@@ -120,6 +120,15 @@ describeNative.each([
         expect(room()).toBe(before);
     });
 
+    it('makes Always allow as tall as the longer of the two', async () => {
+        setHeight(height);
+        await render(<Stateful />, { wrapper });
+        const [shorter, longer] = screen.getByTestId('perm-always-room', { includeHiddenElements: true }).children as never[];
+        await fireEvent(shorter, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 68 } } });
+        await fireEvent(longer, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 88 } } });
+        expect(JSON.stringify(screen.toJSON())).toContain('"minHeight":88');
+    });
+
     it("is not there for a connector's tool, whose answer stays in this chat", async () => {
         setHeight(height);
         const connector = { ...PROMPT, tool: 'mcp_tides_tide_height', mcpServer: 'tides', mcpTool: 'tide_height', alwaysScope: 'tide_height (tides)' };

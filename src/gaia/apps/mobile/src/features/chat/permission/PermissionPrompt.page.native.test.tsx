@@ -450,6 +450,74 @@ describeNative('the order of the answers on the full-screen page', () => {
         expect(moved().mock.calls.at(-1)).toEqual([{ y: 1400 - 16 - 200, animated: false }]);
     });
 
+    const scrollPageTo = (y: number) => fireEvent.scroll(screen.getByTestId('perm-modal-scroll'), { nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 300, height: 400 }, layoutMeasurement: { width: 300, height: 300 } } });
+    const spoken = () => allowableRef.current?.() ?? null;
+    /** A page that scrolls 100 points to show a failure, which brings the whole box into view. */
+    const scrolledItself = async (p: GaiaNotification, more: object = {}) => {
+        await screen.rerender(tree(p, 620, { allowableRef, error: failure, ...more }));
+        await fireEvent(screen.getByText(failure).parent!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 60 } } });
+        await content(400);
+        await wait(motion.duration.standard + 150);
+        await scrollPageTo(100);
+        await settled();
+    };
+
+    it("counts nothing the page's own scroll brought into view as seen, until the person scrolls, by wheel or key too", async () => {
+        await show(LASTING, 620, 150, { allowableRef }, true);
+        await at('perm-page-heading', 200);
+        await at('perm-modal-scroll', 300);
+        await content(400);
+        await settled();
+        expect(spoken()).toBeNull();
+        await scrolledItself(LASTING);
+        expect(moved().mock.calls.at(-1)).toEqual([{ y: 100, animated: false }]);
+        expect(spoken()).toBeNull();
+        // A late event from that scroll.
+        await scrollPageTo(100);
+        await settled();
+        expect(spoken()).toBeNull();
+        await scrollPageTo(90);
+        await wait(APPROVAL_ARM_MS - 100);
+        expect(spoken()).toBeNull();
+        await settled();
+        expect(spoken()).not.toBeNull();
+    });
+
+    it('holds a card with no box after the page moved itself, until the person has scrolled or it all fits', async () => {
+        const bare = prompt('run_shell_command', {}, { alwaysScope: 'run_shell_command:cmd:ledger' });
+        const open = async () => {
+            await act(async () => Dimensions.set({ window: { width: 390, height: 620, fontScale: 2, scale: 2 } }));
+            await render(tree(bare, 620));
+            await at('perm-head', 48);
+            await at('perm-answers', 400);
+            await wait(FULL_SCREEN_SETTLE_MS);
+            await window(620);
+            await at('perm-modal-scroll', 300);
+            await at('perm-page-heading', 40);
+            await settled();
+        };
+        await open();
+        await settled();
+        expect(screen.queryByTestId('perm-preview-scroll')).toBeNull();
+        expect(await press('perm-allow')).toBe(true);
+        await scrolledItself(bare);
+        await settled();
+        expect(await press('perm-allow')).toBe(false);
+        expect(await press('perm-always')).toBe(false);
+        expect(await press('perm-deny')).toBe(true);
+        await scrollPageTo(0);
+        await settled();
+        expect(await press('perm-allow')).toBe(true);
+        // Again, and this time the page grows tall enough to show it all.
+        await screen.rerender(tree(bare, 620, { error: null }));
+        await scrolledItself(bare);
+        await settled();
+        expect(await press('perm-allow')).toBe(false);
+        await at('perm-modal-scroll', 500);
+        await settled();
+        expect(await press('perm-allow')).toBe(true);
+    });
+
     it('takes the one-screen layout without a deadline too', async () => {
         await show({ ...LASTING, timeoutSeconds: undefined }, 900, 100, undefined, false);
         expect(inBar()).toBe(false);

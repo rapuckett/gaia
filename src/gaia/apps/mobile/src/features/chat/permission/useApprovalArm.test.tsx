@@ -6,7 +6,7 @@ import { createRoot } from 'test-renderer';
 
 import { APPROVAL_ARM_CAP_MS, APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
-import { CONTENT_ARM_MS, useApprovalArm, type ApprovalArm, type Measurable } from './useApprovalArm';
+import { CONTENT_ARM_MS, DENY_RETAKE_MS, useApprovalArm, type ApprovalArm, type Measurable } from './useApprovalArm';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -102,6 +102,29 @@ describe('useApprovalArm cap', () => {
         // Once it has sat still, a single move makes Deny wait again.
         act(() => jest.advanceTimersByTime(APPROVAL_ARM_MS));
         expect(arm().armed()).toBe(true);
+        act(() => arm().rearmDeny());
+        expect(arm().denyArmed()).toBe(false);
+    });
+
+    it('does not take Deny back again within a second, so slow moves leave it open', async () => {
+        const r = createRoot();
+        await act(async () => r.render(<Probe />));
+        act(() => jest.advanceTimersByTime(APPROVAL_ARM_MS));
+        act(() => arm().rearmDeny());
+        expect(arm().denyArmed()).toBe(false);
+        act(() => jest.advanceTimersByTime(450));
+        // Moves every 450 ms: taken back at most once a second.
+        let open = 0;
+        for (let i = 0; i < 20; i++) {
+            act(() => arm().rearmDeny());
+            act(() => jest.advanceTimersByTime(225));
+            open += arm().denyArmed() ? 1 : 0;
+            act(() => jest.advanceTimersByTime(225));
+            open += arm().denyArmed() ? 1 : 0;
+        }
+        expect(open).toBeGreaterThanOrEqual(30);
+        // Left alone, one move makes it wait again.
+        act(() => jest.advanceTimersByTime(DENY_RETAKE_MS));
         act(() => arm().rearmDeny());
         expect(arm().denyArmed()).toBe(false);
     });

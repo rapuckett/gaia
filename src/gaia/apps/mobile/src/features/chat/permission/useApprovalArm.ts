@@ -9,6 +9,9 @@ import { APPROVAL_ARM_MS, armDelay, buttonsMoved, type ButtonsBox } from '@webui
 
 const KEYBOARD_MOVES = ['keyboardWillShow', 'keyboardDidShow', 'keyboardWillHide', 'keyboardDidHide'] as const;
 
+/** Once Deny is taken back, how long before it can be again: a card that moves now and then stays mostly deniable. */
+export const DENY_RETAKE_MS = 1000;
+
 /** How long an allow waits after the request itself is replaced: it has to be read again. */
 export const CONTENT_ARM_MS = 1000;
 
@@ -69,6 +72,7 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
     // The length of Deny's present wait: under APPROVAL_ARM_MS, the cap is what opens it.
     const denyWait = useRef(APPROVAL_ARM_MS);
     const allowNotBefore = useRef(0);
+    const denyTakenAt = useRef(-Infinity);
     const start = useCallback((denyMoved?: boolean) => {
         turns.current += 1;
         const now = Date.now();
@@ -77,7 +81,7 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         startedAt.current = now;
         const denyWasOn = denyOn();
         // The cap let it through a card that keeps moving: no move takes it back until the card settles.
-        const denyKept = denyWasOn && (denyWait.current < APPROVAL_ARM_MS || (!ready.current && !denyMoved));
+        const denyKept = denyWasOn && (now - denyTakenAt.current < DENY_RETAKE_MS || denyWait.current < APPROVAL_ARM_MS || (!ready.current && !denyMoved));
         ready.current = false;
         opacity.set(withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: APPROVAL_ARM_MS })));
         clearTimeout(timer.current);
@@ -89,7 +93,10 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         }
         if (denyKept) return;
         setDenyShown(false);
-        if (denyWasOn) denyHeldSince.current = Date.now();
+        if (denyWasOn) {
+            denyTakenAt.current = now;
+            denyHeldSince.current = now;
+        }
         denyReady.current = false;
         clearTimeout(denyTimer.current);
         const wait = armDelay(Date.now() - denyHeldSince.current);
@@ -146,6 +153,7 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         denyReady.current = false;
         denyDue.current = Infinity;
         denyHeldSince.current = Date.now();
+        denyTakenAt.current = -Infinity;
         start();
         const subs = keyboard ? KEYBOARD_MOVES.map((name) => KeyboardEvents.addListener(name, rearm)) : [];
         return () => {

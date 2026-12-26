@@ -161,6 +161,8 @@ const PREVIEW_HEIGHT_SHARE = 0.4;
 const DETAILS_ROW_HEIGHT = 48;
 /** How long a scroll goes untold before it counts as stopped. */
 const SCROLL_SETTLE_MS = 120;
+/** The longest quiet a move still on its way is given. */
+const SCROLL_STALL_MS = 1000;
 /** How long "Read it first" stays readable after the first early tap, even once taps count. */
 const EARLY_LINE_MS = 1500;
 /** With less time than this the countdown matters more than the line. */
@@ -1407,6 +1409,7 @@ function ApprovalPage({
     failed,
     failedHeight,
     onShownFailure,
+    onSelfScrolled,
     reduced,
 }: {
     head: ReactNode;
@@ -1440,6 +1443,8 @@ function ApprovalPage({
     failedHeight: number;
     /** The page is about to move to the failure, or has stopped. */
     onShownFailure(): void;
+    /** Whether what is on screen got there by the page's own scroll, not the person's. */
+    onSelfScrolled(on: boolean): void;
     reduced: boolean;
 }) {
     const insets = useSafeAreaInsets();
@@ -1456,6 +1461,8 @@ function ApprovalPage({
     const held = useRef({ finger: false, drag: false });
     // The page scrolled itself: what that brought into view hasn't been seen by anyone.
     const selfScrolled = useRef(false);
+    // Where that scroll was sent: a late event from it reports the same place.
+    const selfTo = useRef(0);
     const seen = useRef({ shows: false, from: 0, to: 0 });
     const due = useRef(false);
     const moving = useRef(false);
@@ -1471,8 +1478,17 @@ function ApprovalPage({
     const covers = pins && !!pinned;
     const hasPinned = !!pinned;
     const { answers: oneAnswers, line: oneLine, isOne } = one ?? {};
+    const ownScroll = useCallback(
+        (on: boolean) => {
+            selfScrolled.current = on;
+            onSelfScrolled(on);
+        },
+        [onSelfScrolled],
+    );
     const place = useCallback(() => {
         const { scrolled, region: shown, head: headHeight, pinned: tall, notes, content } = at.current;
+        // With the whole page on screen, nothing is left that only the page's own scroll brought there.
+        if (selfScrolled.current && !moving.current && shown !== undefined && content !== undefined && content <= shown + 1) ownScroll(false);
         const more = shown !== undefined && content !== undefined && content - space.lg > scrolled + shown + 1;
         if (shown !== undefined && content !== undefined) onMore(more);
         setBelow(more);
@@ -1505,23 +1521,30 @@ function ApprovalPage({
         seen.current = { shows: inView && (!self || seen.current.shows), from: from0, to };
         onPreviewShows(seen.current.shows);
         boxPart.set({ from: from0, to });
-    }, [pins, covers, hint, oneAnswers, oneLine, isOne, whole, hasPinned, height, fontScale, insets.top, insets.bottom, space.xs, space.lg, space.md, onFits, onPreviewShows, onAllowShows, onMore, boxPart]);
+    }, [pins, covers, hint, oneAnswers, oneLine, isOne, whole, hasPinned, height, fontScale, insets.top, insets.bottom, space.xs, space.lg, space.md, onFits, onPreviewShows, onAllowShows, onMore, boxPart, ownScroll]);
     useLayoutEffect(place, [place]);
     const laidOut = (now: Partial<typeof at.current>) => {
         Object.assign(at.current, now);
         place();
     };
     const onScrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-        if (moving.current) settle();
-        laidOut({ scrolled: e.nativeEvent.contentOffset.y });
+        const y = e.nativeEvent.contentOffset.y;
+        if (moving.current) settle(Math.abs(y - selfTo.current) <= 1);
+        // A mouse wheel, a keyboard or a screen reader scrolls with no drag.
+        else if (selfScrolled.current && Math.abs(y - selfTo.current) > 1) ownScroll(false);
+        laidOut({ scrolled: y });
     };
     // The move ends once no scroll has been told for a moment.
-    const settle = () => {
+    // Short of where it was sent, a quiet spell may only be a busy phone.
+    const settle = (there: boolean) => {
         clearTimeout(settleTimer.current);
-        settleTimer.current = setTimeout(() => {
-            moving.current = false;
-            onShownFailure();
-        }, SCROLL_SETTLE_MS);
+        settleTimer.current = setTimeout(
+            () => {
+                moving.current = false;
+                onShownFailure();
+            },
+            there ? SCROLL_SETTLE_MS : SCROLL_STALL_MS,
+        );
     };
     const showFailure = () => {
         const { scrolled, region: shown, pinned: tall, content } = at.current;
@@ -1534,11 +1557,13 @@ function ApprovalPage({
         const end = Math.max(0, content - shown);
         // Whole when it fits, else from its first line.
         const y = Math.min(end, Math.max(0, failedHeight + space.lg <= shown - cover ? end : first - cover));
-        selfScrolled.current = true;
+        ownScroll(true);
+        selfTo.current = y;
         moving.current = true;
         onShownFailure();
         scroller.current?.scrollTo({ y, animated: !reduced });
-        settle();
+        // An instant move tells at once, or not at all where the page was already there.
+        settle(reduced);
     };
     const show = useRef(showFailure);
     useLayoutEffect(() => {
@@ -1603,7 +1628,8 @@ function ApprovalPage({
                     held.current.drag = true;
                     // The person has the page now.
                     due.current = false;
-                    selfScrolled.current = false;
+                    moving.current = false;
+                    ownScroll(false);
                     place();
                 }}
                 contentContainerStyle={{ paddingTop: space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
@@ -1759,11 +1785,14 @@ function ApprovalCard({
     // A screen reader reads the box without scrolling it.
     const screenReader = useScreenReader(false);
     const mustScroll = lead === 'scroll' && !screenReader;
+    // With no box to have been seen, a page that moved itself may have passed warnings nobody reached.
+    const [selfScrolled, setSelfScrolled] = useState(false);
+    const unreached = selfScrolled && fullScreen && !showMain && !screenReader;
     // What can't be seen is neither read nor answered: Allow's wait starts over once nothing is over the card.
     const cardId = useId();
     const pageScope = useId();
     const { covered, panel, times } = useCovered(cardId, fullScreen && !expired ? pageScope : null);
-    const arm = useApprovalArm({ keyboard: true, hold: covered || loading || lead === 'measuring' || mustScroll });
+    const arm = useApprovalArm({ keyboard: true, hold: covered || loading || lead === 'measuring' || mustScroll || unreached });
     // One that came and went at once restarts the wait too.
     const timesSeen = useRef(times);
     useLayoutEffect(() => {
@@ -1863,7 +1892,7 @@ function ApprovalCard({
     // An activation is aimed by focus, so Deny takes one at once: VoiceOver (and Full Keyboard Access, which sighted people use)
     // through onAccessibilityTap, TalkBack through the standard activate action, which adds no custom action. Allow waits as for a tap.
     const loadingText = t(facts.command || facts.code ? 'mobileApp.approval.loadingCommand' : 'mobileApp.approval.loadingRequest');
-    const scrollHint = t(toward === 'up' ? 'mobileApp.approval.scrollUp' : toward === 'down' ? 'mobileApp.approval.scrollDown' : 'mobileApp.approval.scrollBox');
+    const scrollHint = t(toward === 'up' || unreached ? 'mobileApp.approval.scrollUp' : toward === 'down' ? 'mobileApp.approval.scrollDown' : 'mobileApp.approval.scrollBox');
     const pressBegan = useRef<Partial<Record<PermissionChoice, number>>>({});
     const guarded = (answer: () => void, choice?: PermissionChoice) => {
         const allows = !!choice && choice !== 'deny';
@@ -1874,13 +1903,13 @@ function ApprovalCard({
                 return;
             }
             // Only a tap the card answers with "Read it first" holds that line.
-            const read = !allows || (!loading && !mustScroll && !(wasLoading && !facts.cut));
+            const read = !allows || (!loading && !mustScroll && !unreached && !(wasLoading && !facts.cut));
             setEarly((was) => ({ deny: !allows, taps: (was?.taps ?? 0) + 1, hold: was && was.hold !== 'none' ? was.hold : read ? 'running' : 'none', asking }));
             if (allows && loading) {
                 AccessibilityInfo.announceForAccessibility(loadingText);
                 return;
             }
-            if (allows && mustScroll) {
+            if (allows && (mustScroll || unreached)) {
                 AccessibilityInfo.announceForAccessibility(scrollHint);
                 return;
             }
@@ -1962,7 +1991,7 @@ function ApprovalCard({
         always: spoken(lastingLabel(true), labels.always),
         always_changes: spoken(changesLabel(true), labels.always_changes),
     };
-    const answerButton = (choice: PermissionChoice, look: Pick<ButtonProps, 'size' | 'full' | 'wrap' | 'shrink' | 'ref'>) => (
+    const answerButton = (choice: PermissionChoice, look: Pick<ButtonProps, 'size' | 'full' | 'wrap' | 'shrink' | 'ref' | 'minHeight'>) => (
         <Button
             key={choice}
             label={labels[choice]}
@@ -1977,14 +2006,13 @@ function ApprovalCard({
     );
 
     const showKeep = choices.includes('always') && !chatOnlyAnswer && !!onEverywhere && !expired;
-    // Always allow is as tall as its longer wording, so ticking Keep moves nothing.
-    const reserved = (choice: PermissionChoice, button: ReactNode) =>
+    // Always allow is as tall as its longer wording, the label centered, so ticking Keep moves nothing.
+    const reserved = (choice: PermissionChoice, button: (minHeight?: number) => ReactNode) =>
         choice === 'always' && showKeep ? (
-            // Side by side with one pulled over the other: the row is as tall as the taller, and nothing overlaps below it.
-            <View key={choice} style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-                <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: 0, width: '100%', flexShrink: 0, flexDirection: 'row', overflow: 'hidden' }} testID="perm-always-room">
+            <View key={choice}>
+                <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ opacity: 0, position: 'absolute', top: 0, start: 0, end: 0, flexDirection: 'row', alignItems: 'flex-start', overflow: 'hidden' }} testID="perm-always-room">
                     {[false, true].map((kept) => (
-                        <View key={String(kept)} style={{ width: '100%', flexShrink: 0, minHeight: 48, paddingHorizontal: 16, borderWidth: 1, borderColor: 'transparent', justifyContent: 'center' }}>
+                        <View key={String(kept)} onLayout={(e) => wordingHeight(kept, e.nativeEvent.layout.height)} style={{ width: '100%', flexShrink: 0, minHeight: 48, paddingHorizontal: 16, borderWidth: 1, borderColor: 'transparent', justifyContent: 'center' }}>
                             <View style={{ paddingVertical: 10 }}>
                                 <Text role="ui" weight="medium" align="center" glossInline maxScale={CARD_MAX_SCALE}>
                                     {glossOnOwnLine(lastingLabel(false, kept))}
@@ -1993,10 +2021,10 @@ function ApprovalCard({
                         </View>
                     ))}
                 </View>
-                <View style={{ width: '100%', flexShrink: 0, marginStart: '-100%' }}>{button}</View>
+                {button(Math.max(alwaysH.this, alwaysH.every))}
             </View>
         ) : (
-            button
+            button()
         );
     // In the footer the heading and answers are fixed; what the call does and its details share the rest of maxHeight.
     const showDetailsBody = fullAccessPending || (autoPending && !autoReason) || hasNotes(facts, question, autoReason) || (suggestAlways && !chatOnlyAnswer);
@@ -2045,6 +2073,12 @@ function ApprovalCard({
     const [pageWhole, setPageWhole] = useState(0);
     const [noteH, setNoteH] = useState(0);
     const [keepH, setKeepH] = useState(0);
+    // Both wordings of Always allow, as drawn.
+    const [alwaysH, setAlwaysH] = useState({ this: 0, every: 0 });
+    const wordingHeight = (kept: boolean, height: number) => {
+        const key = kept ? 'every' : 'this';
+        setAlwaysH((was) => (was[key] === Math.ceil(height) ? was : { ...was, [key]: Math.ceil(height) }));
+    };
     const denyFocused = useRef(false);
     const [lineH, setLineH] = useState(0);
     const onceH = pageAnswers.once ?? 0;
@@ -2188,7 +2222,7 @@ function ApprovalCard({
         </View>
     );
     // One line at a time: a Deny tapped too soon only waits for the card, whatever Allow waits for.
-    const waits = early?.deny ? 'read' : wasLoading && !facts.cut ? 'loading' : mustScroll && !facts.cut ? 'scroll' : early ? 'read' : page && pageMore && !allowShows.allow ? 'more' : null;
+    const waits = early?.deny ? 'read' : wasLoading && !facts.cut ? 'loading' : (mustScroll || unreached) && !facts.cut ? 'scroll' : early ? 'read' : page && pageMore && !allowShows.allow ? 'more' : null;
     const captions = [
         // Announced in full on the early tap, so the short line isn't read out as well.
         { key: 'read', id: 'perm-arming-wait', text: t('prompt.armingWait'), show: waits === 'read', silent: true },
@@ -2282,7 +2316,6 @@ function ApprovalCard({
             </Pressable>
         </Presence>
     );
-    const everywhereChoice = everywhereBox(!!scope && !chatOnlyAnswer);
     const failureNode = errorPcOnly ? (
         <PcOnlyNotice testID="perm-pc-only" />
     ) : error ? (
@@ -2325,7 +2358,7 @@ function ApprovalCard({
                                 <Stack gap="sm">
                                     {choices.map((choice) => (
                                         <Fragment key={choice}>
-                                            {reserved(choice, answerButton(choice, { full: true, wrap: true }))}
+                                            {reserved(choice, (minHeight) => answerButton(choice, { full: true, wrap: true, minHeight }))}
                                             {choice === 'always' ? everywhereBox(!!scope && !chatOnlyAnswer, true) : null}
                                         </Fragment>
                                     ))}
@@ -2409,7 +2442,7 @@ function ApprovalCard({
     };
     const pageAnswer = (choice: PermissionChoice, ref: Ref<ComponentRef<typeof View>>) => (
         <View ref={ref} onLayout={measureAnswer(choice)} testID={`perm-page-answer-${choice}`}>
-            {reserved(choice, answerButton(choice, { full: true, wrap: true }))}
+            {reserved(choice, (minHeight) => answerButton(choice, { full: true, wrap: true, minHeight }))}
         </View>
     );
     const pageDeny = (
@@ -2457,6 +2490,7 @@ function ApprovalCard({
                                 failed={failed}
                                 failedHeight={fixedH.error}
                                 onShownFailure={rearmDeny}
+                                onSelfScrolled={setSelfScrolled}
                                 reduced={reduced}
                                 bar={
                                     <Stack gap="xs">
@@ -2494,7 +2528,7 @@ function ApprovalCard({
                                                 </Stack>
                                             ) : null}
                                             {choices.includes('always') ? pageAnswer('always', pageLastingRef) : null}
-                                            {showKeep ? <View onLayout={(e) => setKeepH(Math.ceil(e.nativeEvent.layout.height))}>{everywhereChoice}</View> : null}
+                                            {showKeep ? <View onLayout={(e) => setKeepH(Math.ceil(e.nativeEvent.layout.height))}>{everywhereBox(!!scope && !chatOnlyAnswer, true)}</View> : null}
                                             {onePage ? pageDeny : null}
                                             {noteInPage ? (
                                                 <View onLayout={(e) => setNoteH(Math.ceil(e.nativeEvent.layout.height))}>
