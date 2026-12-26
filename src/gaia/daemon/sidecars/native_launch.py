@@ -80,7 +80,6 @@ def settings_flags(
     binary: Path,
     *,
     profile: Optional[Path] = None,
-    environ: Optional[Mapping[str, str]] = None,
 ) -> Tuple[List[str], Tuple[str, ...]]:
     """The flags for the saved settings, and the features *binary* is too old to turn off.
 
@@ -271,7 +270,7 @@ def _saved_flags(
     profile: Optional[Path],
 ) -> List[str]:
     """Keep saved switches only where the caller did not choose the feature."""
-    flags, unsupported = settings_flags(binary, profile=profile, environ=env)
+    flags, unsupported = settings_flags(binary, profile=profile)
     if unsupported:
         logging.getLogger(__name__).warning(
             "This gaiacpp cannot turn off %s. Update it with gaia init.",
