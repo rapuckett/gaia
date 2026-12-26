@@ -5,18 +5,18 @@ import { useEffect, useRef, useState } from 'react';
 import { RefreshCcw, Send } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import type { ImagesHeld } from '../types/api.gen';
-import { heldImagesAction, heldImagesText, onlyWaits, openVisionSettingText, readsSoon, sendsAdded } from '../utils/heldImages';
+import { asksToSend, heldImagesAction, heldImagesText, onlyWaits, openVisionSettingText, readsSoon } from '../utils/heldImages';
 import { announce } from './LiveAnnouncer';
 import { Swap } from './motion/Swap';
 
-/** How long the button waits after the provider it stands for changed. */
+/** How long the button waits after what it stands for changed. */
 const SETTLE_MS = 500;
 
 interface HeldImagesProps {
     docId: string;
     name: string;
     held: ImagesHeld;
-    /** The reader each document's row last named. */
+    /** What each document's button last stood for. */
     lastReaders: Map<string, string>;
     reading: boolean;
     disabled: boolean;
@@ -27,8 +27,8 @@ interface HeldImagesProps {
 /** Why a document's images weren't read, and the click that is a yes to the provider the sentence names. */
 export function HeldImages({ docId, name, held, lastReaders, reading, disabled, onRead, onOpenSetting }: HeldImagesProps) {
     const t = useT();
-    const { reader } = held;
-    // A click meant for the last provider must not be a yes to the new one.
+    // A click meant for the last provider, or as no new yes, must not be one to what the button says now.
+    const reader = `${asksToSend(held) ? 'send' : 'read'} ${held.reader}`;
     const [settled, setSettled] = useState<string | null>(() => ((lastReaders.get(docId) ?? reader) === reader ? reader : null));
     const settling = settled !== reader;
     useEffect(() => {
@@ -46,9 +46,9 @@ export function HeldImages({ docId, name, held, lastReaders, reading, disabled, 
     }, [text]);
 
     const action = heldImagesAction(held, t);
-    const ActionIcon = sendsAdded(held) ? Send : RefreshCcw;
+    const ActionIcon = asksToSend(held) ? Send : RefreshCcw;
     return (
-        <Swap keyed={text} className="doc-held">
+        <Swap keyed={`${text} ${action?.label ?? ''}`} className="doc-held">
             <div className="doc-held-body">
                 <p className={`doc-held-text${onlyWaits(held) ? ' doc-held-note' : ''}`}>{text}</p>
                 {readsSoon(held) ? null : action ? (

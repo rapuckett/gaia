@@ -49,6 +49,16 @@ describeNative('the cloud question', () => {
     });
     afterEach(() => act(async () => cancelConsentAsks()));
 
+    it('speaks of the document, not of adding files, when one is read again', async () => {
+        await mount();
+        const file: ConsentAsk = { ...FIREWORKS, key: 'again', about: 'file', adding: 'file', byPath: true, again: true };
+        await act(async () => void askConsent(file));
+        expect(all()).toContain('Send to Fireworks AI?');
+        expect(all()).toContain('Images and scanned pages in this document go to Fireworks AI to be read. Your PC reads the rest itself.');
+        expect(all()).toContain('GAIA asks again each time you have a document read again.');
+        expect(all()).not.toMatch(/add/i);
+    });
+
     it('names the provider and model, links the policy, and Continue answers yes', async () => {
         await mount();
         let go: boolean | undefined;

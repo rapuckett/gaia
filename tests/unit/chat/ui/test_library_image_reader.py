@@ -37,6 +37,7 @@ from gaia.ui.sse_handler import SSEOutputHandler
 
 from .library_readers import (
     CLOUD_A,
+    CLOUD_A2,
     CLOUD_B,
     HERE,
     catalog,
@@ -225,6 +226,7 @@ def test_an_add_for_another_reader_reads_the_text_and_says_so(
         "provider": "Fireworks AI",
         "reads_soon": False,
         "failed": False,
+        "agreed": False,
     }
     assert sent.to_cloud() == []
 
@@ -400,6 +402,7 @@ def test_read_again_goes_only_to_the_reader_named(client, sent, tmp_path):
         "provider": "the AMD LLM Gateway",
         "reads_soon": False,
         "failed": False,
+        "agreed": False,
     }
 
     row = read_again(client, row["id"], "amd")
@@ -441,6 +444,7 @@ def test_a_changed_file_has_its_new_text_and_says_what_waits(client, sent, tmp_p
         "provider": "Fireworks AI",
         "reads_soon": False,
         "failed": False,
+        "agreed": False,
     }
     # Its new version is the library's now, so the next look finds no change.
     before = len(sent.others)
@@ -595,6 +599,7 @@ def test_a_row_names_the_reader_set_now_not_the_one_it_waited_for(
         "provider": None,
         "reads_soon": True,
         "failed": False,
+        "agreed": False,
     }
 
 
@@ -1432,6 +1437,7 @@ def test_a_row_offers_the_images_a_chat_could_not_have(
         "provider": "the AMD LLM Gateway",
         "reads_soon": False,
         "failed": False,
+        "agreed": False,
     }
     assert client.db.get_document(row["id"])["indexing_status"] == "complete"
 
@@ -1517,6 +1523,7 @@ def test_a_page_the_model_here_fails_on_keeps_the_row(client, sent, tmp_path):
         "provider": None,
         "reads_soon": False,
         "failed": True,
+        "agreed": False,
     }
     assert held(client, row["id"]) == row["images_held"]
     assert "Typed words" in text_of(path) and text_of(path).count(READ) == 2
@@ -1647,6 +1654,49 @@ def test_a_changed_file_the_model_here_fails_on_keeps_its_row(client, sent, tmp_
     fails_on(sent)
     read_again(client, row["id"])
     assert sent.images == []
+
+
+def failed_row(client, sent, tmp_path):
+    """A document one page of which Fireworks, the reader agreed to, failed on."""
+    path = pdf(tmp_path / "scans.pdf", scans=3)
+    fails_on(sent, 2)
+    row = add_from_library(client, path, image_reader="fireworks")
+    fails_on(sent)
+    assert row["images_held"]["failed"] is True
+    return row, path
+
+
+@pytest.mark.parametrize(
+    "model, agreed",
+    [(CLOUD_A, True), (CLOUD_A2, True), (CLOUD_B, False), (HERE, False)],
+)
+def test_a_row_says_whether_the_yes_covers_who_reads_now(
+    client, sent, tmp_path, model, agreed
+):
+    row, _path = failed_row(client, sent, tmp_path)
+    assert row["images_held"]["agreed"] is True
+    configure(last_model=model)
+
+    assert held(client, row["id"])["agreed"] is agreed
+
+    # Without a new yes the images go exactly where the row says they may.
+    read_again(client, row["id"])
+    assert sent.images == ([model] if agreed or model == HERE else [])
+
+
+@pytest.mark.parametrize("settings", [{}, {"vision_model": CLOUD_A}])
+def test_a_row_with_no_yes_on_record_claims_none(client, sent, tmp_path, settings):
+    row, _path = failed_row(client, sent, tmp_path)
+    configure(last_model=CLOUD_A, **settings)
+    client.db.set_document_images(row["id"], image_reader=None)
+    assert held(client, row["id"])["agreed"] is False
+
+
+def test_a_yes_is_not_claimed_for_a_changed_file(client, sent, tmp_path):
+    row, path = failed_row(client, sent, tmp_path)
+    edit(path, text="New words", scans=3)
+    now = held(client, row["id"])
+    assert (now["failed"], now["agreed"]) == (True, False)
 
 
 def test_a_scan_the_reader_fails_on_says_the_model_failed(client, sent, tmp_path):

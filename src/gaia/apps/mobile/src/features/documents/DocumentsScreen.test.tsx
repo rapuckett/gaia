@@ -81,11 +81,16 @@ describe('DocumentsScreen', () => {
         expect(screen.getByText(/Adds to your next new chat/)).toBeTruthy();
     });
 
-    it.each([false, true])('Read again asks about the provider first, then names it to the PC (failed before: %s)', async (failedBefore) => {
+    it.each([
+        ['changed', {}],
+        ['failed, agreed to', { state: 'added', failed: true, agreed: true }],
+        ['failed, not agreed to', { state: 'added', failed: true, agreed: false }],
+        ['failed, on an older PC', { state: 'added', failed: true }],
+    ])('Read again asks about the provider first, then names it to the PC (%s)', async (_what, images) => {
         resetCloudConsentForTest();
         await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
         useConnectionStore.setState({ connection: { baseUrl: 'https://pc', pcId: 'pc-1' } });
-        const held = { ...doc('a', 'lease.pdf', 'complete', 2048), images_held: { state: 'changed', reader: 'fireworks', provider: 'Fireworks AI', failed: failedBefore } };
+        const held = { ...doc('a', 'lease.pdf', 'complete', 2048), images_held: { state: 'changed', reader: 'fireworks', provider: 'Fireworks AI', ...images } };
         const client = createFakeClient({ documents: { documents: [held], total: 1, total_chunks: 3, total_size_bytes: 2048 } as unknown as DocumentListResponse });
         jest.spyOn(client, 'getActiveModel').mockResolvedValue({ provider: 'local', model: 'Qwen4', remote: false, inference_remote: false, images_remote: true, images_provider: 'fireworks', images_provider_name: 'Fireworks AI', image_reader: 'fireworks' } as never);
         const reindex = jest.spyOn(client, 'reindexDocument').mockResolvedValue(held as never);
@@ -94,7 +99,7 @@ describe('DocumentsScreen', () => {
         await fireEvent.press(await screen.findByLabelText('Read again: lease.pdf'));
         await waitFor(() => expect(useCloudConsentPrompt.getState().asks).toHaveLength(1));
         const ask = useCloudConsentPrompt.getState().asks[0]!;
-        expect(ask).toMatchObject({ about: 'file', place: { provider: 'fireworks' } });
+        expect(ask).toMatchObject({ about: 'file', again: true, place: { provider: 'fireworks' } });
         expect(reindex).not.toHaveBeenCalled();
         await act(async () => answerConsent(ask.key, true));
         await waitFor(() => expect(reindex).toHaveBeenCalledWith('a', expect.objectContaining({ imageReader: 'fireworks' })));

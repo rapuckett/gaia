@@ -36,14 +36,14 @@ export function heldImagesText(held: ImagesHeld, t: Translate): string {
 /** The most of a provider's name a button shows; its title and the sentence above have it whole. */
 const BUTTON_NAME_CHARS = 40;
 
-/** Whether the button sends a file just added, rather than reading one again. */
-export const sendsAdded = (held: ImagesHeld): boolean =>
-    !readHere(held) && !held.failed && (held.state === 'added' || held.state === 'added_unread');
+/** Whether the button is the first yes to that provider for this file, rather than reading it again. */
+export const asksToSend = (held: ImagesHeld): boolean =>
+    !readHere(held) && (held.failed ? !held.agreed : held.state === 'added' || held.state === 'added_unread');
 
 /** The button that reads them, or null when GAIA can't name who would get them: nobody can agree to that. */
 export function heldImagesAction(held: ImagesHeld, t: Translate): { label: string; full: string } | null {
     if (!held.provider && !readHere(held)) return null;
-    if (!sendsAdded(held)) return { label: t('docs.held.readAgain'), full: t('docs.held.readAgain') };
+    if (!asksToSend(held)) return { label: t('docs.held.readAgain'), full: t('docs.held.readAgain') };
     return {
         label: t('docs.held.sendTo', { provider: cutAtEnd(held.provider!, BUTTON_NAME_CHARS) }),
         full: t('docs.held.sendTo', { provider: held.provider! }),

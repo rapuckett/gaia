@@ -1949,6 +1949,7 @@ export interface DocumentResponse {
  * Images and scanned pages of a document that weren't read.
  */
 export interface ImagesHeld {
+  agreed?: boolean;
   failed?: boolean;
   provider?: string | null;
   reader: string;

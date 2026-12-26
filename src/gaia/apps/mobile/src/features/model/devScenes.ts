@@ -125,6 +125,7 @@ export const MODEL_SCENES: Record<string, ModelScene> = {
     'consent-images-network': { view: 'consent', consent: { key: 'scene', about: 'chat', forImages: { answeredHere: true }, chat: { id: 'a', title: 'Quarterly reports' }, place: { where: 'cloud', provider: 'studio', name: 'Studio server', model: null, network: 'local_network' } } },
     'consent-images-unnamed': { view: 'consent', consent: { key: 'scene', about: 'chat', forImages: { answeredHere: false }, chat: { id: 'a', title: 'Quarterly reports' }, place: { where: 'cloud', provider: null, name: null, model: null, network: null } } },
     'consent-file': { view: 'consent', consent: { key: 'scene', about: 'file', adding: 'file', byPath: true, place: FIREWORKS } },
+    'consent-again': { view: 'consent', consent: { key: 'scene', about: 'file', adding: 'file', byPath: true, again: true, place: FIREWORKS } },
     'consent-folder': { view: 'consent', consent: { key: 'scene', about: 'file', adding: 'folder', byPath: true, place: FIREWORKS } },
     'consent-files-unnamed': { view: 'consent', consent: { key: 'scene', about: 'file', adding: 'files', place: { where: 'cloud', provider: null, name: null, model: null, network: null } } },
     'consent-file-unknown': { view: 'consent', consent: { key: 'scene', about: 'file', adding: 'file', place: { where: 'unknown' } } },

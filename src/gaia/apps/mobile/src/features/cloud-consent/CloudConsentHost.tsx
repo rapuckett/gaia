@@ -66,7 +66,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
     };
     /** What of an add leaves the PC. A typed path the phone can't tell about is neither "files" nor "this folder". */
     const addedSent = () => {
-        const what = ask.adding === 'folder' ? (ask.subfolders ? 'folderAndSubfolders' : 'folder') : !ask.adding && ask.byPath ? 'adding' : 'files';
+        const what = ask.again ? 'document' : ask.adding === 'folder' ? (ask.subfolders ? 'folderAndSubfolders' : 'folder') : !ask.adding && ask.byPath ? 'adding' : 'files';
         return t(`mobileApp.cloudConsent.${what}.${cloud?.name ? 'sent' : 'sentUnnamed'}`, { provider });
     };
     const answersLead = () => cloud && about === 'file'
@@ -82,13 +82,13 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
         return isUnplacedServer(cloud) ? t('mobileApp.cloudConsent.images.added', { provider }) : null;
     };
     const where = readerIsAt();
-    const unknownTitle = forImages ? (forImages.onlyFiles ? 'images.filesTitle' : 'images.unknownTitle') : (`${about === 'file' ? added : about}.unknownTitle` as const);
+    const unknownTitle = forImages ? (forImages.onlyFiles ? 'images.filesTitle' : 'images.unknownTitle') : (`${about === 'file' ? (ask.again ? 'document' : added) : about}.unknownTitle` as const);
     const remembered = rememberedAs(place) !== null;
     /** How long a yes lasts, as `withCloudConsent` keeps it; yesLasts.native.test.tsx ties the two. */
     const lasts = () => {
         if (!cloud) return null;
         if (remembered && !forImages && about !== 'file') return t('mobileApp.cloudConsent.remembered', { provider });
-        if (about !== 'chat') return t(`mobileApp.cloudConsent.${about === 'job' ? 'jobOnly' : 'filesOnly'}`);
+        if (about !== 'chat') return t(`mobileApp.cloudConsent.${about === 'job' ? 'jobOnly' : ask.again ? 'documentOnly' : 'filesOnly'}`);
         return t(`mobileApp.cloudConsent.${remembered ? 'images.chatOnly' : 'messageOnly'}`);
     };
     const covers = lasts();

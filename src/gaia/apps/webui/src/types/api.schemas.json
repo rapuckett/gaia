@@ -8029,6 +8029,11 @@
   "ImagesHeld": {
     "description": "Images and scanned pages of a document that weren't read.",
     "properties": {
+      "agreed": {
+        "default": false,
+        "title": "Agreed",
+        "type": "boolean"
+      },
       "failed": {
         "default": false,
         "title": "Failed",

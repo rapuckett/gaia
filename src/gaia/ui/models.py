@@ -1117,6 +1117,9 @@ class ImagesHeld(BaseModel):
     #: They were sent to a reader, which couldn't read some of them. ``reader``
     #: still says who gets those if the document is read again.
     failed: bool = False
+    #: The person already agreed to ``reader``'s provider getting this version
+    #: of the file. Never said of this PC, which needs no yes.
+    agreed: bool = False
 
 
 class DocumentResponse(BaseModel):

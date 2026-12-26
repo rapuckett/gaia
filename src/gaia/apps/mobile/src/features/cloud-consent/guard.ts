@@ -64,9 +64,9 @@ const readerAt = (place: ModelPlace, named: string): string => (place.where === 
 /** What the sheet needs to know about files the PC holds. */
 type OnPc = Pick<ConsentAsk, 'byPath' | 'subfolders' | 'rereads'> & { held?: boolean };
 
-const asked = (onPc?: () => OnPc): Omit<OnPc, 'held'> => {
-    const { held: _held, ...shown } = onPc?.() ?? {};
-    return shown;
+const asked = (onPc?: () => OnPc): Pick<ConsentAsk, 'byPath' | 'subfolders' | 'rereads' | 'again'> => {
+    const { held, ...shown } = onPc?.() ?? {};
+    return held ? { ...shown, again: true } : shown;
 };
 
 /** What a yes is remembered under; null when it can't be. A server the person added is not the same place once the PC reports it somewhere else. */

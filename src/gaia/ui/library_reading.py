@@ -126,17 +126,20 @@ class ReaderNow(NamedTuple):
     name: str
     #: For display; None for this PC and for a reader GAIA can't name.
     provider: Optional[str]
+    #: The model itself; None when GAIA can't tell.
+    model: Optional[str] = None
 
 
 def reader_now() -> ReaderNow:
     """May read the model server's list, so never call it on the event loop."""
     place = _current_place()
     if place is not None and not place.remote and proven_here(place.model):
-        return ReaderNow(THIS_PC, None)
+        return ReaderNow(THIS_PC, None, place.model)
     key = consent_key(place)
     if key is not None:
-        return ReaderNow(key, provider_name(place))
-    return ReaderNow(f"model:{current_model() or 'unknown'}", None)
+        return ReaderNow(key, provider_name(place), place.model)
+    model = current_model()
+    return ReaderNow(f"model:{model or 'unknown'}", None, model)
 
 
 def current_reader() -> str:
@@ -269,7 +272,18 @@ def held_for_response(
         "provider": now.provider,
         "reads_soon": soon and now.name == THIS_PC,
         "failed": bool(readers_failed(doc)),
+        "agreed": _agreed(doc, now),
     }
+
+
+def _agreed(doc: Dict[str, Any], now: ReaderNow) -> bool:
+    """Whether the person's yes for this version of *doc* covers who reads now."""
+    changed = doc.get("images_held") == CHANGED_UNREAD or _edited(doc)
+    again = read_again(doc, None, changed)
+    # With no yes on record the gate has only GAIA's own rule, which is no yes.
+    if now.name == THIS_PC or not now.model or again.changed or not again.reader:
+        return False
+    return again.gate.withheld_from(now.model) is None
 
 
 def record_held(db: Any, path: str, *, text_read: bool) -> None:

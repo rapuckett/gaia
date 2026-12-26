@@ -1724,19 +1724,20 @@ constexpr SectionEntry kSections[] = {
          "\n"
          "When a model on your PC reads images, GAIA soon reads the waiting ones there by\n"
          "itself, and the line says so. If that didn't work, **Read again** tries once\n"
-         "more on your PC and sends nothing to a provider.\n"
-         "\n"
-         "When that model can't read some of the images or scanned pages, the document\n"
-         "keeps the text it has, and its line says that some couldn't be read. **Read\n"
-         "again** tries only the pages that failed; if a cloud provider reads images, the\n"
-         "line names it. GAIA doesn't ask the same model again on its own. It tries once\n"
-         "more when the file changes, or when images are read by another model that may\n"
-         "have them. The line goes away once every page is read.",
+         "more on your PC and sends nothing to a provider.",
      "",
      ""},
     {"agent_ui",
      "Documents, files and history \342\200\272 Ask about a document \342\200\272 Images and scanned pages, and who reads them",
-     "If the provider changed since the line was shown, nothing is sent: the line and\n"
+     "When that model can't read some of the images or scanned pages, the document\n"
+         "keeps the text it has, and its line says that some couldn't be read. **Read\n"
+         "again** tries only the pages that failed; if a cloud provider reads images, the\n"
+         "line names it. The button says **Send to** and the provider's name when you\n"
+         "haven't agreed to that provider for this version of the document. GAIA doesn't ask the same model again on its own. It tries once\n"
+         "more when the file changes, or when images are read by another model that may\n"
+         "have them. The line goes away once every page is read.\n"
+         "\n"
+         "If the provider changed since the line was shown, nothing is sent: the line and\n"
          "the button show the new name, and you decide again. A changed picture or a scan\n"
          "without any typed text stays as it was until GAIA may read it by itself or you\n"
          "press the button.\n"
@@ -1751,18 +1752,18 @@ constexpr SectionEntry kSections[] = {
          "for (or, if none is recorded, the model picked in Settings), or to a model on\n"
          "your PC. GAIA says which files have images it didn't read or couldn't read.\n"
          "The same goes for folders a chat watches. A changed scan nobody has read again is\n"
-         "left out of answers rather than quoted from its old version.\n"
-         "\n"
-         "An agent program older than this version of the app doesn't know these rules. In\n"
-         "its chats, attaching or opening a document sends its images to the model that\n"
-         "reads images, even when they are waiting for your answer in the library.\n"
-         "\n"
-         "Some documents aren't covered by these rules yet:",
+         "left out of answers rather than quoted from its old version.",
      "",
      "settings.agent"},
     {"agent_ui",
      "Documents, files and history \342\200\272 Ask about a document \342\200\272 Images and scanned pages, and who reads them",
-     "- A file you both renamed and edited counts as a new one.\n"
+     "An agent program older than this version of the app doesn't know these rules. In\n"
+         "its chats, attaching or opening a document sends its images to the model that\n"
+         "reads images, even when they are waiting for your answer in the library.\n"
+         "\n"
+         "Some documents aren't covered by these rules yet:\n"
+         "\n"
+         "- A file you both renamed and edited counts as a new one.\n"
          "- A copy, under another name, of a document GAIA hasn't read yet counts as a new\n"
          "  file.\n"
          "- A document you add from your phone while GAIA is replying is covered from the\n"

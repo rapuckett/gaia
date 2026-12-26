@@ -88,7 +88,8 @@ const HELD_HERE = [
 
 const HELD_FAILED = [
     doc('h7', 'site-survey.pdf', 2_100_000, { images_held: { state: 'added', reader: 'this_pc', provider: null, failed: true } }),
-    doc('h8', 'lease-agreement.pdf', 740_000, { images_held: { state: 'added', ...FIREWORKS, failed: true } }),
+    doc('h8', 'lease-agreement.pdf', 740_000, { images_held: { state: 'added', ...FIREWORKS, failed: true, agreed: true } }),
+    doc('h9', 'floor-plan.pdf', 610_000, { images_held: { state: 'added', ...FIREWORKS, failed: true } }),
 ];
 
 const LONG = Array.from({ length: 24 }, (_, i) => doc(`l${i}`, i % 5 === 0 ? `quarterly-financial-review-for-the-board-of-directors-draft-${i}.pdf` : `document-${i + 1}.${['pdf', 'txt', 'md', 'xlsx'][i % 4]}`, 40_000 + i * 173_000, { indexed_at: ago(10 + i * 90) }));

@@ -197,15 +197,51 @@ describe('a document with images the reader failed on', () => {
         await waitFor(() => expect(mockedApi.reindexDocument).toHaveBeenCalledWith('d1', 'this_pc'));
     });
 
-    it('names the provider another try sends them to', async () => {
-        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'added', ...FIREWORKS, failed: true })));
+    it.each([
+        ['agreed to', { agreed: true }, 'Read again', '.lucide-refresh-ccw'],
+        ['not agreed to', { agreed: false }, 'Send to Fireworks AI', '.lucide-send'],
+        ['an older PC says nothing about', {}, 'Send to Fireworks AI', '.lucide-send'],
+    ])('names a provider %s, and the button asks for a yes only where one is missing', async (_who, agreed, action, icon) => {
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'added', ...FIREWORKS, failed: true, ...agreed })));
         mockedApi.reindexDocument.mockResolvedValue(doc(null));
         render(<DocumentLibrary />);
 
         expect(await screen.findByText("GAIA couldn't read some of the images and scanned pages. Reading them again sends them to Fireworks AI.")).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Read again: contract.pdf' }));
+        const button = screen.getByRole('button', { name: `${action}: contract.pdf` });
+        expect(button).toHaveClass('btn-secondary');
+        expect(button.querySelector(icon)).not.toBeNull();
+        fireEvent.click(button);
 
         await waitFor(() => expect(mockedApi.reindexDocument).toHaveBeenCalledWith('d1', 'fireworks'));
+    });
+
+    it.each([
+        ['another provider', AMD, 'Send to AMD AI Developer Program'],
+        ['a changed file', FIREWORKS, 'Send to Fireworks AI'],
+    ])('switches the button and waits a moment after %s left it without a yes', async (_what, reader, action) => {
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'added', ...FIREWORKS, failed: true, agreed: true })));
+        mockedApi.reindexDocument.mockResolvedValue(doc(null));
+        const { container } = render(<DocumentLibrary />);
+        expect(await screen.findByRole('button', { name: 'Read again: contract.pdf' })).toBeEnabled();
+
+        vi.useFakeTimers();
+        try {
+            act(() => useChatStore.setState({ documents: [doc({ state: 'added', ...reader, failed: true, agreed: false })] }));
+            const next = screen.getByRole('button', { name: `${action}: contract.pdf` });
+            expect(next).toBeDisabled();
+            fireEvent.click(next);
+            expect(mockedApi.reindexDocument).not.toHaveBeenCalled();
+            const [leaving] = [...container.querySelectorAll<HTMLElement>('.doc-held > .presence')];
+            expect(leaving).toHaveAttribute('aria-hidden', 'true');
+            expect(leaving).toHaveTextContent('Read again');
+            act(() => { vi.advanceTimersByTime(600); });
+        } finally {
+            vi.useRealTimers();
+        }
+        const next = screen.getByRole('button', { name: `${action}: contract.pdf` });
+        expect(next).toBeEnabled();
+        fireEvent.click(next);
+        await waitFor(() => expect(mockedApi.reindexDocument).toHaveBeenCalledWith('d1', reader.reader));
     });
 
     it('only waits once another model on this PC is about to read them', async () => {
