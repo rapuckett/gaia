@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { render, screen } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Platform } from 'react-native';
 
 import { translate } from '@webui/i18n/registry';
@@ -32,7 +32,7 @@ describeNative('GAIA’s own messages as they are drawn', () => {
 
     const TITLE = 'Modellserver-Einstellungen';
     const own = () => translate('de', 'settings.advanced.serverTitle');
-    const show = async (node: ReactNode, scale = 3.1) => {
+    const show = async (node: ReactElement, scale = 3.1) => {
         atFontScale(scale);
         await render(node, { wrapper: wrap });
     };
