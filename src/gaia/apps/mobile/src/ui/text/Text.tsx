@@ -249,7 +249,9 @@ export function Text({
     }, [fitKey, fitted]);
 
     // Web never scales text itself; a dev build's ?fontScale= stands in for the phone's text size, up to this text's cap.
-    const cap = maxScale ?? maxScaleFor(role, compact);
+    // A card's title stops growing where a screen's does; a heading inside written content keeps the content's scale.
+    const cardTitle = accessibilityRole === 'header' && weight === 'semibold' && !selectable && (role === undefined || role === 'body' || role === 'ui');
+    const cap = maxScale ?? maxScaleFor(role, compact) ?? (cardTitle ? TITLE_MAX_FONT_SCALE : undefined);
     const webScale = Platform.OS === 'web' ? Math.min(fontScale, cap ?? fontScale) : 1;
 
     // A nested Text is a span: it inherits everything it isn't given.
@@ -337,6 +339,8 @@ export function Text({
     };
     // react-native-web turns `dir` into the DOM attribute (else dir="auto"); RN's types don't know it.
     const webDir = Platform.OS === 'web' && isolatePinned ? { dir } : null;
+    // A heading drawn with soft hyphens: Android ignores them unless asked to hyphenate, and a screen reader gets the plain word.
+    const softened = role === 'title' && typeof children === 'string' && children.includes('\u00AD') ? children : null;
     const main = (
         <InsideText.Provider value>
             <RNText
@@ -347,10 +351,12 @@ export function Text({
                 onTextLayout={onTextLayout}
                 maxFontSizeMultiplier={cap}
                 ellipsizeMode={ellipsize ?? 'tail'}
-                android_hyphenationFrequency={role === 'prose' || hyphenate ? 'normal' : undefined}
+                android_hyphenationFrequency={role === 'prose' || hyphenate || softened !== null ? 'normal' : undefined}
+                // Greedy breaking adds a hyphen only to a word wider than the whole line, so an unmarked word keeps its place.
+                textBreakStrategy={softened !== null ? 'simple' : undefined}
                 selectable={selectable}
                 onPress={onPress}
-                accessibilityLabel={spoken(accessibilityLabel)}
+                accessibilityLabel={spoken(accessibilityLabel ?? softened?.replace(/\u00AD/g, ''))}
                 accessibilityHint={accessibilityHint}
                 accessibilityRole={accessibilityRole}
                 testID={testID}

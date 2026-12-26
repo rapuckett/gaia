@@ -8,7 +8,7 @@ import { SettingsHeader } from '@/features/settings/SettingsHeader';
 import { useT } from '@/i18n/useT';
 import { Icon, List, ListRow, Screen, SearchField, Stack, Text, useTheme } from '@/ui';
 import { ChevronRight } from '@/ui/icons';
-import { isolate } from '@webui/i18n/registry';
+import { isolate, translateDraw } from '@webui/i18n/registry';
 
 import { buildNotices, type NoticeEntry } from './notices';
 
@@ -27,7 +27,7 @@ export function LicensesScreen({ initialQuery = '', onBack }: { initialQuery?: s
     const goBack = onBack ?? (() => (router.canGoBack() ? router.back() : router.replace({ pathname: '/settings/[section]', params: { section: 'about' } })));
 
     return (
-        <Screen header={<SettingsHeader title={t('mobileApp.licenses.title')} backLabel={t('setup.back')} onBack={goBack} />}>
+        <Screen header={<SettingsHeader title={translateDraw(t.locale, 'mobileApp.licenses.title')} backLabel={t('setup.back')} onBack={goBack} />}>
             <List
                 data={shown}
                 keyExtractor={(n) => n.id}

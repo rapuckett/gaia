@@ -10,6 +10,7 @@ import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useT } from '@/i18n/useT';
 import { Button, Card, ChoiceList, Disclosure, Icon, Ltr, Notice, Presence, Row, ScrollBox, Stack, Switch, Text, FirstLine } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { CircleCheck, Cpu, Sparkles, Square } from '@/ui/icons';
 
 import { PcOnlyNotice } from '../../settings/PcOnlyNotice';
@@ -100,11 +101,11 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
         <Card padding="lg" testID={`profile-${kind}`}>
             <Stack gap="md">
                 <Row align="start" gap="sm" accessibilityRole="header">
-                    <FirstLine>
+                    <FirstLine maxScale={TITLE_MAX_FONT_SCALE}>
                         <Icon icon={copy.icon} size="md" tone="secondary" />
                     </FirstLine>
                     <Stack flex={1}>
-                        <Text role="body" weight="semibold">
+                        <Text role="body" weight="semibold" maxScale={TITLE_MAX_FONT_SCALE}>
                             {t(copy.title)}
                         </Text>
                     </Stack>

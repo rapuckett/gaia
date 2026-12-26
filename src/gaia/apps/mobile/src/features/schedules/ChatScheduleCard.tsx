@@ -6,6 +6,7 @@ import type { MessageKey, Say } from '@webui/i18n/registry';
 import type { Automation } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
 import { Badge, Button, Icon, Row, Stack, Surface, Text, FirstLine } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { Bot, Clock, Pause, Play, Trash2 } from '@/ui/icons';
 
 import { everyPhrase } from '@/features/settings/panes/automationText';
@@ -48,7 +49,7 @@ export function ChatScheduleCard({ item, now, onTogglePaused, onDelete }: ChatSc
             <Stack gap="sm">
                 <Row gap="sm" wrap>
                     <Stack flex={1}>
-                        <Text role="ui" weight="semibold" dir="auto" numberOfLines={1}>
+                        <Text role="ui" weight="semibold" dir="auto" numberOfLines={1} maxScale={TITLE_MAX_FONT_SCALE}>
                             {item.name}
                         </Text>
                     </Stack>

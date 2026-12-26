@@ -4,6 +4,8 @@
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 
+import { translateDraw } from '@webui/i18n/registry';
+
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { useT } from '@/i18n/useT';
 import { useDemoStore, useInDemo } from '@/state/demo';
@@ -18,7 +20,7 @@ function AskToPair() {
     const t = useT();
     const router = useRouter();
     return (
-        <Screen banner={null} header={<ScreenHeader title={t('mobileApp.pairing.pcs.title')} />}>
+        <Screen banner={null} header={<ScreenHeader title={translateDraw(t.locale, 'mobileApp.pairing.pcs.title')} />}>
             <EmptyState icon={Monitor} title={t('mobileApp.noPc.needs')} message={t('mobileApp.demo.needs.pair')} />
             <LeaveDemoSheet
                 open
@@ -40,7 +42,7 @@ function NoPcsInDemo() {
     const leave = useLeaveDemo();
     const [confirming, setConfirming] = useState(false);
     return (
-        <Screen banner={null} header={<ScreenHeader title={t('mobileApp.pairing.pcs.title')} />}>
+        <Screen banner={null} header={<ScreenHeader title={translateDraw(t.locale, 'mobileApp.pairing.pcs.title')} />}>
             <EmptyState
                 icon={Monitor}
                 title={t('mobileApp.noPc.needs')}
