@@ -190,10 +190,10 @@ function partOrder(listed: boolean): Part[] {
     return ['fromRow', ...warnings, 'placeLines', ...approved, ...(listed ? ['lastingPair' as const, ...rest] : [...rest, 'lastingPair' as const])];
 }
 
-/** The connector's tool and who runs it, always on the card: the tool exactly as the server names it. */
 /** A marked line as a screen reader says it: in the UI's language, with no mark or isolate. */
 const spokenText = (text: string) => stripIsolates(bracketParts(text)[0]).replace(/[\ue000\ue001]/g, '').trim();
 
+/** The connector's tool and who runs it, always on the card: the tool exactly as the server names it. */
 function ConnectorRows({ call, part }: { call: { server: string; tool: string }; part?: 'tool' | 'from' }) {
     const t = useT();
     const tool = part !== 'from' && call.tool;
@@ -1153,7 +1153,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                                         disabled={busy}
                                         title={notification.changesScope ? visibleStrict(notification.changesScope) : undefined}
                                         aria-label={spokenGrant(changesText)}
-                                    data-testid="perm-always-changes"
+                                        data-testid="perm-always-changes"
                                     >
                                         <span className="perm-btn-label"><MarkedText piece={grantPiece} text={changesText} /></span>
                                     </button>
