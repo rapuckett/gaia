@@ -5,9 +5,11 @@
 A gate is held over a turn started on a phone or joined from one, over a run
 nobody is asked about, over a library file being indexed, and over a file GAIA
 reads again by itself. A run's gate and a file's own can hold at once: an image
-then has to pass both. With none open, nothing here refuses or asks. The check
-sits in ``VLMClient``, where an image is about to be sent, so every reader passes
-it; only the image tools ask, through :meth:`ImageGate.ask`.
+then has to pass both. A chat reply relayed to the agent's program has no run
+gate, so a picture it opens for a phone follows the phone's answer alone. With no
+gate open, nothing here refuses or asks. The check sits in ``VLMClient``, where an
+image is about to be sent, so every reader passes it; only the image tools ask,
+through :meth:`ImageGate.ask`.
 """
 
 from __future__ import annotations

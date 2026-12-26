@@ -92,7 +92,7 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
                                 {notes}
                             </Text>
                         ) : null}
-                        {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} /> : null}
+                        {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} /> : null}
                         {goal.tasks.length > 0 ? (
                             <Stack gap="sm">
                                 {goal.tasks.map((task) => (

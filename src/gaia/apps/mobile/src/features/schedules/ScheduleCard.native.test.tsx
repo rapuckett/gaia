@@ -3,6 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -112,11 +113,16 @@ describeNative('a past run that left images out', () => {
         expect(screen.queryByTestId('unread-images')).toBeNull();
     });
 
-    it('offers no setting for a file added for another model', async () => {
-        const note = "Images GAIA didn't read: chart.png. They were added for another model to read. To have the model you use now read them, read them again in Documents.";
+    it('opens Documents, not the setting, for a file added for a different model', async () => {
+        const note = "Images GAIA didn't read: chart.png. They were added for a different model. To have the model you use now read them, open Documents and read them again.";
         mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: note, error: null, unread_images: { text: note, items: [{ kind: 'file_rule', files: ['chart.png'], more: false, provider: null }] } }];
         await render(<ScheduleCard schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         await fireEvent.press(screen.getByRole('button', { name: 'Past runs: inbox-triage' }));
-        expect(within(await screen.findByTestId('unread-images')).queryByRole('button')).toBeNull();
+        const navigate = jest.spyOn(router, 'navigate').mockImplementation(() => {});
+        const notice = within(await screen.findByTestId('unread-images'));
+        expect(notice.getAllByRole('button')).toHaveLength(1);
+        await fireEvent.press(notice.getByRole('button', { name: 'Open Documents' }));
+        expect(navigate).toHaveBeenCalledWith({ pathname: '/documents', params: { chat: undefined } });
+        navigate.mockRestore();
     });
 });

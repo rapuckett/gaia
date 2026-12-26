@@ -21,6 +21,7 @@ from gaia.ui.unread_images import (
     UnreadImages,
     not_picked,
     notice_of,
+    saved_notice,
 )
 
 FIREWORKS = "Fireworks AI"
@@ -84,8 +85,8 @@ def test_a_reader_nobody_can_place_is_worded_apart(who):
 @pytest.mark.parametrize(
     "kind, words",
     [
-        (FILE_RULE, "They were added for another model to read. To have the model"),
-        (UPDATE, "The GAIA agent on this PC is too old to read them when GAIA works"),
+        (FILE_RULE, "They were added for a different model. To have the model you use"),
+        (UPDATE, "The GAIA agent on your PC is too old to read them when GAIA works"),
     ],
 )
 def test_another_reason_has_its_own_words_and_names_no_provider(kind, words):
@@ -97,7 +98,7 @@ def test_another_reason_has_its_own_words_and_names_no_provider(kind, words):
 @pytest.mark.parametrize("kind", [MAYBE, NOT_PICKED, FILE_RULE])
 def test_images_nobody_can_name_get_a_general_sentence(kind):
     images = _run(UnreadImage(kind))
-    assert _text(images).startswith("GAIA may have left out images in documents. ")
+    assert _text(images).startswith("Some images in documents may not have been read. ")
     assert images.notice["items"][0]["kind"] == MAYBE
 
 
@@ -236,7 +237,7 @@ def test_an_agent_that_cannot_name_documents_gets_the_general_sentence():
     told = ToldAgent(NOT_PICKED, FIREWORKS, reports=False, unnamed_documents=True)
     read = {"success": True, "summary": "Indexed r.pdf (3 chunks)"}
     images = _relayed(told, ("index_document", {"file_path": "r.pdf"}, read))
-    assert _text(images).startswith("GAIA may have left out images in documents.")
+    assert _text(images).startswith("Some images in documents may not have been read.")
     assert _relayed(told, ("read_file", {}, read)).notice is None
 
 
@@ -281,3 +282,22 @@ def test_ten_fake_names_do_not_hide_a_real_one():
     images.tool_returned("analyze_image", refused)
     [item] = images.notice["items"]
     assert (item["files"], item["more"]) == (["real.png"], False)
+
+
+# ── A notice read back from storage ────────────────────────────────────────
+
+ITEM = {"kind": "not_picked", "files": ["a.png"], "more": False, "provider": None}
+
+
+def test_a_newer_versions_reason_is_kept():
+    notice = {"text": "Resting.", "items": [{**ITEM, "kind": "resting"}]}
+    assert saved_notice(notice, "Message 1") == notice
+
+
+@pytest.mark.parametrize(
+    "saved",
+    ["a.png", [], {"text": "x"}, {"text": "x", "items": [{"kind": "not_picked"}]}],
+)
+def test_a_notice_of_another_shape_is_dropped_and_logged(saved, caplog):
+    assert saved_notice(saved, "Message 1") is None
+    assert "Message 1: dropped a notice" in caplog.text

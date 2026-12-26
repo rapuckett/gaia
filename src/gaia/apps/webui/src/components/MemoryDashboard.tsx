@@ -180,7 +180,7 @@ function GoalNotes({ goal }: { goal: Goal }) {
     return (
         <>
             {notes && <p className="mem-goal-progress"><bdi>{notes}</bdi></p>}
-            {unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} />}
+            {unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} />}
         </>
     );
 }

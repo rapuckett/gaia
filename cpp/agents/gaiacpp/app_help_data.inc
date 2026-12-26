@@ -1752,7 +1752,9 @@ constexpr SectionEntry kSections[] = {
          "Chats follow the same rules for every document in the library, attached to the\n"
          "chat or not: an unchanged document's images go only to the provider it was added\n"
          "for (or, if none is recorded, the model picked in Settings), or to a model on\n"
-         "your PC. GAIA says which files have images it didn't read or couldn't read.",
+         "your PC. GAIA says which files have images it didn't read or couldn't read.\n"
+         "In a reply you start or join from your phone, a single picture from the library\n"
+         "goes by your answer on the phone instead.",
      "",
      "settings.agent"},
     {"agent_ui",
@@ -1761,7 +1763,9 @@ constexpr SectionEntry kSections[] = {
          "send images and scanned pages to a provider only if you chose a model from that\n"
          "provider in **Settings \342\200\272 Models \342\200\272 Reading images**. A model on your PC reads them\n"
          "as usual. A file you added for another reader keeps its own rule in these runs\n"
-         "too. The run's answer names the images it didn't read.\n"
+         "too. The run's answer names the images it didn't read. With more than 5,000 files\n"
+         "in the library, a run may read no images outside your PC; its answer then says\n"
+         "that some may not have been read, without naming them.\n"
          "The same goes for folders a chat watches. A changed scan nobody has read again is\n"
          "left out of answers rather than quoted from its old version.\n"
          "\n"
@@ -3333,7 +3337,7 @@ constexpr SectionEntry kSections[] = {
      "Connect and extend \342\200\272 Scheduled tasks \342\200\272 How scheduled runs behave: approvals, errors, queue and timeout",
      "- Scheduled runs use the GAIA agent and the model you picked; with a local model nothing leaves your machine.\n"
          "- Nobody is there to approve a tool call during a scheduled run, so a run that reaches a step needing approval (a shell command, a file write) stops there and fails, naming the step. Do that work in a chat, where you can approve it.\n"
-         "- When a run opens an image or a scanned page, GAIA sends it only to a model on your PC or to the model you picked under **Settings \342\200\272 Models \342\200\272 Reading images**. If images are read by another cloud model, or GAIA can't tell where that model runs, the run goes on without the image, and an amber notice under its answer names the images GAIA didn't read, with a link to that setting. A file in your document library that you added for another model keeps to that model here too, and the notice tells you how to have it read again. Goals that GAIA works on by itself follow the same rule, and the goal's notes say so. An older version of the GAIA agent that can't leave an image out fails the run instead and asks you to update GAIA or choose an image model on your PC.\n"
+         "- When a run opens an image or a scanned page, GAIA sends it only to a model on your PC or to the model you picked under **Settings \342\200\272 Models \342\200\272 Reading images**. If images are read by another cloud model, or GAIA can't tell where that model runs, the run goes on without the image, and an amber notice under its answer names the images GAIA didn't read, with a link to that setting. A file in your document library that you added for another model keeps to that model here too, and the notice links to **Documents**, where you can have it read again. Goals that GAIA works on by itself follow the same rule, and the goal's notes say so. An older version of the GAIA agent that can't leave an image out fails the run instead and asks you to update GAIA or choose an image model on your PC.\n"
          "- A run that fails shows its error on the schedule card and raises a notification in the notification center's **Errors** tab. A run that finishes cleanly raises an unread notification with the start of its answer; runs that finished before the app opened don't.\n"
          "- Runs are **suspended while mobile access (tunnel) is active**, matching the autonomous agent loop's security posture. Set `GAIA_AUTONOMOUS_ALLOW_TUNNEL=1` to override.",
      "",

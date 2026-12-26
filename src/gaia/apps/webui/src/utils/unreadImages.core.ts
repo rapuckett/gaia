@@ -10,6 +10,9 @@ import type { UnreadImages, UnreadImagesItem } from '../types';
 /** Where the PC's image model is picked, by the settings' own names. */
 export const readingImagesPath = (): MessageRef => ref('unreadImages.path', { settings: ref('settings.title'), group: ref('settings.group.models'), page: ref('setup.job.vision') });
 
+/** Where the PC's app updates GAIA. */
+const updatesPath = (): MessageRef => ref('unreadImages.path', { settings: ref('settings.title'), group: ref('settings.section.general'), page: ref('update.settings.title') });
+
 const KINDS = ['not_picked', 'file_rule', 'update', 'maybe'];
 
 function sentence(item: UnreadImagesItem, say: Say, code: string): string {
@@ -21,7 +24,7 @@ function sentence(item: UnreadImagesItem, say: Say, code: string): string {
         case 'file_rule':
             return say('unreadImages.fileRule', { names });
         case 'update':
-            return say('unreadImages.update', { names });
+            return say('unreadImages.update', { names, path: updatesPath() });
         default:
             return item.provider
                 // "the AMD LLM Gateway" keeps its article in English only.
@@ -44,6 +47,8 @@ export interface SplitUnreadImages {
     note: string;
     /** The reading-images setting decides about at least one of them. */
     setting: boolean;
+    /** At least one can be read again in Documents. */
+    documents: boolean;
 }
 
 /** *text* around the PC's sentences; all of it before them when it doesn't hold them. */
@@ -59,7 +64,8 @@ export function splitUnreadImages(t: Translate, text: string, notice: UnreadImag
     return {
         body: [before.trimEnd(), after.trim()].filter(Boolean).join(' '),
         note: noteOf(t, notice),
-        setting: notice.items.some((item) => item.kind !== 'file_rule' && item.kind !== 'update'),
+        setting: notice.items.some((item) => item.kind === 'not_picked' || item.kind === 'maybe'),
+        documents: notice.items.some((item) => item.kind === 'file_rule'),
     };
 }
 

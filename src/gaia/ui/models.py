@@ -1046,7 +1046,8 @@ class UnreadImagesItem(BaseModel):
     # not_picked: *provider*'s model isn't the image model chosen in Settings;
     # null is a model GAIA can't place. file_rule: the files were added for another
     # model. update: the agent is too old to tell. maybe: GAIA can't name any.
-    kind: Literal["not_picked", "file_rule", "update", "maybe"]
+    # Another one is from a newer GAIA: show the notice's text.
+    kind: str
     files: List[str]
     # There were more than *files* lists.
     more: bool

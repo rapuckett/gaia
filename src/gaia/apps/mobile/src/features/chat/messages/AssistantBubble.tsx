@@ -195,7 +195,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                 </Text>
             ) : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}
-            {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} /> : null}
+            {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} /> : null}
             <Presence show={!!message.notSaved && !activity.isError}>
                 {message.notSaved && !activity.isError ? (
                     <Notice tone="danger" message={serverMessageText(t, message.notSaved)} testID="not-saved">

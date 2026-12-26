@@ -1638,7 +1638,10 @@ Deleting a chat deletes its copies.
     the reply for everyone. What a relayed agent was told can't change midway, so
     its reply takes the message only when the agent asks about images anyway, or
     reads them on the PC or with a provider this phone named too. It answers 409
-    otherwise. A message from the PC changes nothing.
+    otherwise. In such a reply the phone's yes decides for a single picture from
+    the document library too, whichever reader that file was added for; indexing a
+    document there still follows the file's own reader. A message from the PC
+    changes nothing.
   </Accordion>
 
   <Accordion title="GET /api/chat/followup/{session_id}">
@@ -3838,8 +3841,9 @@ paired device, and mobile access gets a `403`.
     images that run left out, as `{text, items}`, or is `null`. `items` lists
     them by reason: `{kind, files, more, provider}`, `kind` being `not_picked`
     (the image model isn't the one picked in Settings), `file_rule` (the file
-    was added for another reader), `update` (the agent is too old) or `maybe` (a
-    document's images may be missing). `files` holds up to 10 names and `more`
+    was added for another reader), `update` (the agent is too old) or `maybe`
+    (images may be missing, and GAIA can't name them). For any other `kind`, from
+    a newer GAIA, show `text`. `files` holds up to 10 names and `more`
     says there were others. The result ends with `text`, the same in words. Draw
     a notice from this field only: the model can write such a sentence too. A past
     run, a chat message and a goal carry the same as `unread_images`.
@@ -4482,8 +4486,9 @@ release.
     `unattended_images_picked_only` is `true` when a schedule, automation or goal
     sends images off the PC only to the model picked in Settings
     (`vision_model`) and goes on without the others. It is left out by an older
-    PC, and while the agent installed on this one is too old for that or isn't
-    running yet.
+    PC, while the agent on this one is too old for that, and when GAIA can't
+    tell. A running agent says so itself; otherwise the installed agent's version
+    settles it.
     `image_reader` names who reads a library file's images now: send it back as
     `image_reader` when you add or reindex a document, and its images go to that
     reader only. `this_pc` is a model proven to run on this PC; `model:<id>` is

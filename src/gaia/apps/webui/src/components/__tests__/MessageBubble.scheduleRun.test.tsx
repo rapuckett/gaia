@@ -65,11 +65,15 @@ describe('MessageBubble scheduled-run divider', () => {
         expect(container.textContent).toContain("Images GAIA didn't read: chart.png.");
     });
 
-    it('offers no setting for a file added for another model', () => {
+    it('opens Documents, not the setting, for a file added for a different model', () => {
         const items: typeof UNREAD.items = [{ kind: 'file_rule', files: ['chart.png'], more: false, provider: null }];
         const { container } = render(<MessageBubble message={{ ...marker, role: 'assistant', content: CONTENT, unread_images: { text: NOTICE, items } }} />);
-        expect(container.querySelector('.unread-images-notice')?.textContent).toContain('added for another model to read');
-        expect(container.querySelector('.unread-images-notice button')).toBeNull();
+        expect(container.querySelector('.unread-images-notice')?.textContent).toContain('added for a different model');
+        expect(container.querySelectorAll('.unread-images-notice button')).toHaveLength(1);
+        useChatStore.setState({ showDocLibrary: false, showSchedules: true });
+        fireEvent.click(screen.getByRole('button', { name: 'Open Documents' }));
+        expect(useChatStore.getState()).toMatchObject({ showDocLibrary: true, showSchedules: false });
+        useChatStore.setState({ showDocLibrary: false });
     });
 
     it('shows the label in Arabic', () => {

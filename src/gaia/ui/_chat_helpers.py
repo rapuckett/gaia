@@ -56,7 +56,7 @@ from gaia.llm.hybrid import (
     reading_models,
 )
 from gaia.llm.image_gate import (
-    FILE_RULE,
+    MAYBE,
     NOT_PICKED,
     JoinableGate,
     gates_held,
@@ -4004,7 +4004,8 @@ def _unattended_images(
 
     They go to a reader on this PC or the image model picked in Settings, and a
     library file's images only where its own rule lets them go too. An agent too
-    old to hold both gets no reader off this PC while a file has a stricter one.
+    old to hold both gets no reader off this PC while a file has a stricter one,
+    nor does gaiacpp while the library is too large to list whole.
 
     Raises:
         _CannotAskAboutImagesError: an agent that can neither ask nor be told to
@@ -4048,11 +4049,12 @@ def _unattended_images(
     kept: list[dict] | None = []
     if away and allowed and library_files is not None:
         kept = kept_from(library_files, reader)
-        if kept != [] and not takes_unattended:
-            allowed, kind = False, UPDATE
+        if kept is None and not python:
+            # Updating wouldn't help: its list of files must be complete.
+            allowed, kind = False, MAYBE
             why = library_rule_unheld(name)
-        elif kept is None and not python:
-            allowed, kind = False, FILE_RULE
+        elif kept != [] and not takes_unattended:
+            allowed, kind = False, UPDATE
             why = library_rule_unheld(name)
     images.told = ToldAgent(
         kind,

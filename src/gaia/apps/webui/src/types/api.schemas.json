@@ -21626,12 +21626,6 @@
         "type": "array"
       },
       "kind": {
-        "enum": [
-          "not_picked",
-          "file_rule",
-          "update",
-          "maybe"
-        ],
         "title": "Kind",
         "type": "string"
       },

@@ -23,6 +23,7 @@ from gaia.agents.base.goal_store import (
     is_damaged_store_error,
 )
 from gaia.ui.models import UnreadImagesNotice, WireModel
+from gaia.ui.unread_images import saved_notice
 
 from ..devices.changes import record_device_change
 from ..security import audit_approval, open_to_devices, require_pc_or_allowed_device
@@ -234,7 +235,7 @@ def _goal_to_dict(goal) -> dict:
         "approved_for_auto": goal.approved_for_auto,
         "priority": goal.priority,
         "progress_notes": goal.progress_notes,
-        "unread_images": goal.unread_images,
+        "unread_images": saved_notice(goal.unread_images, f"Goal {goal.id}"),
         "created_at": goal.created_at,
         "updated_at": goal.updated_at,
         "tasks": [_task_to_dict(t) for t in goal.tasks],

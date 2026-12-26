@@ -3,6 +3,7 @@
 
 """Unit tests for GAIA Agent UI database layer."""
 
+import json
 import os
 import sqlite3
 import subprocess
@@ -14,6 +15,8 @@ from pathlib import Path
 import pytest
 
 from gaia.ui.database import ChatDatabase
+from gaia.ui.routers.schedules import ScheduleResponse
+from gaia.ui.utils import message_to_response
 
 
 @pytest.fixture
@@ -257,6 +260,38 @@ class TestUnreadImagesMigration:
         finally:
             database.close()
         assert "unreadable saved details" in caplog.text
+
+    @pytest.mark.parametrize(
+        "saved, kept",
+        [
+            ({"kind": "resting", "files": [], "more": False, "provider": None}, True),
+            ({"kind": "resting"}, False),
+        ],
+    )
+    def test_a_newer_versions_notice_never_stops_a_chat_or_schedule_loading(
+        self, old, saved, kept
+    ):
+        path, chat = old
+        ChatDatabase(path).close()
+        notice = {"text": "Images are resting.", "items": [saved]}
+        conn = sqlite3.connect(path)
+        for table, column in self.COLUMNS.items():
+            conn.execute(f"UPDATE {table} SET {column} = ?", (json.dumps(notice),))
+        conn.commit()
+        conn.close()
+        database = ChatDatabase(path)
+        read = notice if kept else None
+        try:
+            [message] = database.get_messages(chat)
+            shown = message_to_response(message).unread_images
+            assert (shown and shown.model_dump()) == read
+            assert database.get_schedule_results("t1")[0]["unread_images"] == read
+            [task] = database.list_scheduled_tasks()
+            assert task["last_unread_images"] == read
+            daily = {"description": "Daily", "description_parts": {"kind": "daily"}}
+            ScheduleResponse(**{**task, **daily})
+        finally:
+            database.close()
 
 
 class TestLegacyAgentModeMigration:

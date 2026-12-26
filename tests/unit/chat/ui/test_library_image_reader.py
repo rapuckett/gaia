@@ -28,12 +28,14 @@ import gaia.ui.server as server
 from gaia.agents.registry import machine_embedding_model
 from gaia.agents.tools import rag_tools
 from gaia.llm import library_files
+from gaia.llm.image_gate import run_gate, unattended_gate
 from gaia.llm.library_files import LibraryFiles
 from gaia.rag.sdk import RAGSDK, RAGConfig
 from gaia.ui import _chat_helpers as helpers
 from gaia.ui.document_monitor import DocumentMonitor
 from gaia.ui.library_reading import ReaderNow, held_for_response
 from gaia.ui.sse_handler import SSEOutputHandler
+from gaia.ui.unread_images import UnreadImages
 
 from .library_readers import (
     CLOUD_A,
@@ -822,6 +824,24 @@ def test_a_search_names_the_files_whose_images_went_unread(sent, tmp_path):
     assert result["images_not_read"][0]["file"] == "notes.pdf"
     assert "Fireworks AI" in result["instruction"]
     assert "never present these files as complete" in result["instruction"]
+
+
+def test_a_runs_result_hears_of_every_file_not_only_the_named(sent, tmp_path):
+    index = rag(tmp_path)
+    paths = [str(tmp_path / f"{n}.pdf") for n in range(7)]
+    held = {"unread_image_pages": 1, "images_withheld_from": "Fireworks AI"}
+    index.file_metadata.update({path: held for path in paths})
+    gate, run = unattended_gate(), UnreadImages()
+    run.follow(gate)
+    result = {"instruction": "Answer."}
+
+    with run_gate(gate):
+        rag_tools._note_unread_images(index, result, paths, SimpleNamespace())
+
+    assert len(result["images_not_read"]) == 5
+    assert "; and 2 more" in result["instruction"]
+    [item] = run.notice["items"]
+    assert item["files"] == [f"{n}.pdf" for n in range(7)]
 
 
 def test_a_changed_file_never_has_its_text_split_by_a_cloud(sent, tmp_path):

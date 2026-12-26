@@ -2305,7 +2305,7 @@ export interface UnreadImagesNotice {
  */
 export interface UnreadImagesItem {
   files: string[];
-  kind: "not_picked" | "file_rule" | "update" | "maybe";
+  kind: string;
   more: boolean;
   provider: string | null;
 }

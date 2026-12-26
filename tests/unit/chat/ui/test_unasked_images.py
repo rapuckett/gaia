@@ -464,9 +464,25 @@ def test_an_older_agent_is_named_as_the_reason_an_image_went_unread(monkeypatch,
     )
     _relay(monkeypatch, ASKS, events=refused + FINAL)
     assert run().endswith(
-        "Images GAIA didn't read: a.png. The GAIA agent on this PC is too old to "
-        "read them when GAIA works on its own. Update GAIA."
+        "Images GAIA didn't read: a.png. The GAIA agent on your PC is too old to "
+        "read them when GAIA works on its own. Update GAIA on your PC in Settings › "
+        "General › Updates."
     )
+
+
+@pytest.mark.parametrize("capabilities", [REPORTS, ASKS])
+def test_a_library_too_large_to_list_is_no_files_fault(monkeypatch, run, capabilities):
+    _configure(vision_model=CLOUD_READER, flagship_agent="gaiacpp")
+    _library(monkeypatch, _file("fireworks"), complete=False)
+    refused = _refused(
+        "analyze_image", {"path": "a.png"}, REFUSAL.format("Fireworks AI")
+    )
+    refused[-1]["data"]["images_unread"] = "not_picked"
+    proxy = _relay(monkeypatch, capabilities, events=refused + FINAL)
+    said = run()
+    assert "vision_model" not in proxy.bodies[0]
+    assert "Some images in documents may not have been read." in said
+    assert "a.png" not in said and "different model" not in said
 
 
 def test_an_older_gaiapy_that_cannot_name_documents_says_so_in_general(
@@ -479,7 +495,7 @@ def test_an_older_gaiapy_that_cannot_name_documents_says_so_in_general(
         {"type": "tool_result", "tool": "index_document", "data": {"success": True}},
     ]
     _relay(monkeypatch, {}, contract="2.36", events=events + FINAL)
-    assert "GAIA may have left out images in documents." in run()
+    assert "Some images in documents may not have been read." in run()
 
 
 def test_a_run_that_fails_still_says_which_image_it_left_out(monkeypatch, db):
@@ -628,7 +644,7 @@ def test_in_process_a_library_pictures_own_rule_holds_beside_the_runs(
     result = run()
     [agent] = agents
     assert agent.sent == sent
-    kept = "Images GAIA didn't read: a.png. They were added for another model"
+    kept = "Images GAIA didn't read: a.png. They were added for a different model"
     assert (kept in result) is (sent == 0)
 
 

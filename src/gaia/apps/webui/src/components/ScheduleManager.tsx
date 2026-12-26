@@ -180,7 +180,7 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
             {schedule.last_error && !(isSelected && !resultsLoading && results.some((r) => r.error)) && (
                 <>
                     <div className="schedule-card-error">{t('schedules.card.lastFailed', { error: lastUnread ? lastUnread.body : schedule.last_error })}</div>
-                    {lastUnread && <UnreadImagesNotice note={lastUnread.note} setting={lastUnread.setting} />}
+                    {lastUnread && <UnreadImagesNotice note={lastUnread.note} setting={lastUnread.setting} documents={lastUnread.documents} />}
                 </>
             )}
             <div className="schedule-card-actions">
@@ -250,7 +250,7 @@ function RunOutcome({ run }: { run: ScheduleResult }) {
             ) : !unread && (
                 <div className="schedule-result-content">{t('schedules.noOutput')}</div>
             )}
-            {unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} />}
+            {unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} />}
         </>
     );
 }

@@ -53,6 +53,22 @@ def client(goal_store):
     goals_router_mod._store = None
 
 
+@pytest.mark.parametrize("complete", [True, False])
+def test_a_newer_versions_notice_never_stops_the_goals_loading(
+    client, goal_store, complete
+):
+    goal = _create_goal(client)
+    item = {"kind": "resting"}
+    if complete:
+        item.update(files=[], more=False, provider=None)
+    notice = {"text": "Images are resting.", "items": [item]}
+    goal_store.update_goal_status(
+        goal["id"], "failed", progress_notes="Half.", unread_images=notice
+    )
+    [listed] = client.get("/api/goals").json()["goals"]
+    assert listed["unread_images"] == (notice if complete else None)
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------

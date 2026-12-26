@@ -46,7 +46,7 @@ const TO_FIREWORKS = 'When GAIA works on its own, it sends images to Fireworks A
 const LEFT_OUT = leftOut('not_picked', ['chart.png'], 'Fireworks AI', TO_FIREWORKS);
 const LEFT_OUT_MANY = leftOut('not_picked', ['harbor-sunrise.jpg', 'receipt-scan-2026-11-02.png', 'whiteboard-planning-session.jpg', 'plant-label.png', 'scan-of-the-quarterly-board-report-final-version-2.pdf', 'floor-plan.png', 'passport-form.pdf', 'menu.jpg', 'invoice-acme-1042.pdf', 'team-photo.jpg'], 'Fireworks AI', TO_FIREWORKS, true);
 const LEFT_OUT_UNPLACED = leftOut('not_picked', ['chart.png'], null, "When GAIA works on its own, it sends images to a model it can't place only if you choose that model in Settings › Models › Reading images.");
-const LEFT_OUT_KEPT = leftOut('file_rule', ['chart.png'], null, 'They were added for another model to read. To have the model you use now read them, read them again in Documents.');
+const LEFT_OUT_KEPT = leftOut('file_rule', ['chart.png'], null, 'They were added for a different model. To have the model you use now read them, open Documents and read them again.');
 const endedBy = (result: string, unread_images: UnreadImages) => ({ result: [result, unread_images.text].filter(Boolean).join('\n\n'), unread_images });
 
 const RESULTS: Record<string, ScheduleResult[]> = {

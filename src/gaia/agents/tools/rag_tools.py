@@ -538,24 +538,24 @@ def _note_unread_images(
     if not unread:
         return
     shown = []
-    for path, pages, failed in unread[:_MAX_UNREAD_NAMED]:
+    for path, pages, failed in unread:
         if failed:
             reason = "some of its images and scanned pages couldn't be read"
-            shown.append(
-                {"file": display_file_name(path), "pages": pages, "reason": reason}
+        else:
+            # Asked now: the reader may be another one than when they were held
+            # back. A run's result hears of every file, named here or not.
+            with own_reading(host, rag, path), reading_document(path):
+                who = rag.images_would_go_to()
+                if who:
+                    image_left_unread()
+            reason = (
+                f"its images and scanned pages would go to {who}, and nobody has "
+                "agreed to that"
+                if who
+                else "its images and scanned pages have not been read yet"
             )
+        if len(shown) == _MAX_UNREAD_NAMED:
             continue
-        # Asked now: the reader may be another one than when they were held back.
-        with own_reading(host, rag, path), reading_document(path):
-            who = rag.images_would_go_to()
-            if who:
-                image_left_unread()
-        reason = (
-            f"its images and scanned pages would go to {who}, and nobody has "
-            "agreed to that"
-            if who
-            else "its images and scanned pages have not been read yet"
-        )
         shown.append(
             {"file": display_file_name(path), "pages": pages, "reason": reason}
         )
@@ -2426,7 +2426,7 @@ class RAGToolsMixin:
                 if save_warning:
                     result["warning"] = save_warning
                     result["message"] += f". {save_warning}"
-                _note_unread_images(rag, result, [target_file])
+                _note_unread_images(rag, result, [target_file], self)
 
                 # Add debug info to result if debug mode is enabled
                 if debug_info:
@@ -2555,7 +2555,7 @@ class RAGToolsMixin:
                     if left_out:
                         result["files_left_out"] = _public(list(left_out.values()))
                         result["instruction"] = _left_out_note(left_out)
-                    _note_unread_images(self.rag, result, indexed)
+                    _note_unread_images(self.rag, result, indexed, self)
                     if debug_info:
                         result["debug_info"] = debug_info
                     return result
@@ -2615,7 +2615,7 @@ class RAGToolsMixin:
                     result["instruction"] = (
                         _left_out_note(left_out) + result["instruction"]
                     )
-                _note_unread_images(self.rag, result, indexed)
+                _note_unread_images(self.rag, result, indexed, self)
 
                 # Add debug info to result if debug mode is enabled
                 if debug_info:

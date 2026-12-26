@@ -564,7 +564,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                     )}
                 >
                     <RenderedContent content={unread ? unread.body : message.content} sessionId={message.session_id} />
-                    {unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} />}
+                    {unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} />}
                 </AutomationNote>
             </div>
         );
@@ -779,7 +779,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                     {endedBy && (
                         <p className="msg-cut-off" role="note" dir="auto">{replyCut ? localizeReplyCut(t, endedBy) : serverMessageText(t, endedBy)}</p>
                     )}
-                    {message.role === 'assistant' && unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} />}
+                    {message.role === 'assistant' && unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} />}
                     {message.notSaved && !isError && (
                         <p className="msg-cut-off is-error" role="alert" dir="auto">
                             {serverMessageText(t, message.notSaved)}

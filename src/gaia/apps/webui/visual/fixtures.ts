@@ -590,12 +590,12 @@ const UNREAD_NAMES = {
     kept: ['chart.png'],
 };
 
-/** What a run left out, as the PC sends it: `kept` is a file added for another model to read. */
+/** What a run left out, as the PC sends it: `kept` is a file added for a different model. */
 function unreadNotice(names: keyof typeof UNREAD_NAMES) {
     const files = UNREAD_NAMES[names], more = names === 'many';
     const said = `Images GAIA didn't read: ${files.join(', ')}${more ? ', …' : ''}. `;
     return names === 'kept'
-        ? { text: `${said}They were added for another model to read. To have the model you use now read them, read them again in Documents.`, items: [{ kind: 'file_rule', files, more, provider: null }] }
+        ? { text: `${said}They were added for a different model. To have the model you use now read them, open Documents and read them again.`, items: [{ kind: 'file_rule', files, more, provider: null }] }
         : { text: `${said}When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.`, items: [{ kind: 'not_picked', files, more, provider: 'Fireworks AI' }] };
 }
 

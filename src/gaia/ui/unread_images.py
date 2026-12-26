@@ -28,7 +28,10 @@ from gaia.llm.image_gate import (
     ImageGate,
     UnreadImage,
 )
+from gaia.logger import get_logger
 from gaia.upload_names import display_file_name
+
+log = get_logger(__name__)
 
 #: The agent's program is too old to keep a library file's images from a reader.
 UPDATE = "update"
@@ -108,6 +111,25 @@ class RunTimedOutError(asyncio.TimeoutError):
     """The same for a run stopped for taking too long."""
 
     unread_images: Optional[Dict[str, Any]] = None
+
+
+def saved_notice(saved: Any, where: str) -> Optional[Dict[str, Any]]:
+    """A notice read back from storage; None, with a warning, when it isn't one.
+
+    A reason this version doesn't know is kept: its text says it.
+    """
+    from pydantic import ValidationError
+
+    from gaia.ui.models import UnreadImagesNotice
+
+    if saved is None:
+        return None
+    try:
+        UnreadImagesNotice.model_validate(saved)
+    except ValidationError as exc:
+        log.warning("%s: dropped a notice of unread images: %s", where, exc)
+        return None
+    return saved
 
 
 def notice_of(result: Any) -> Optional[Dict[str, Any]]:
@@ -268,21 +290,21 @@ def _sentence(item: Dict[str, Any]) -> str:
     kind, who = item["kind"], item["provider"]
     if kind == MAYBE:
         return (
-            "GAIA may have left out images in documents. When GAIA works on its "
-            "own, it sends images only to a model on this PC or the one you choose "
+            "Some images in documents may not have been read. When GAIA works on its "
+            "own, it sends images only to a model on your PC or to the one you chose "
             "in Settings › Models › Reading images."
         )
     names = ", ".join(item["files"]) + (", …" if item["more"] else "")
     said = f"Images GAIA didn't read: {names}. "
     if kind == FILE_RULE:
         return said + (
-            "They were added for another model to read. To have the model you use "
-            "now read them, read them again in Documents."
+            "They were added for a different model. To have the model you use now "
+            "read them, open Documents and read them again."
         )
     if kind == UPDATE:
         return said + (
-            "The GAIA agent on this PC is too old to read them when GAIA works on "
-            "its own. Update GAIA."
+            "The GAIA agent on your PC is too old to read them when GAIA works on "
+            "its own. Update GAIA on your PC in Settings › General › Updates."
         )
     if who is None:
         return said + (

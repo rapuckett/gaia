@@ -7,12 +7,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { en } from '../../i18n/locales/en';
-import { stripIsolates } from '../../i18n/registry';
+import { stripIsolates, type MessageKey } from '../../i18n/registry';
 import { translator } from '../../i18n/translator';
 import type { UnreadImages, UnreadImagesItem } from '../../types';
 import { localizeUnreadImages, splitUnreadImages } from '../unreadImages.core';
 
 const SETTING = 'Settings › Models › Reading images';
+const UPDATES = 'Settings › General › Updates';
 const item = (over: Partial<UnreadImagesItem> = {}): UnreadImagesItem => ({ kind: 'not_picked', files: ['chart.png', 'scan.v2.pdf'], more: false, provider: 'Fireworks AI', ...over });
 const notice = (text: string, ...items: UnreadImagesItem[]): UnreadImages => ({ text, items });
 
@@ -21,9 +22,9 @@ const PROVIDER_TEXT = `${NAMED} When GAIA works on its own, it sends images to F
 const TO_PROVIDER = notice(PROVIDER_TEXT, item());
 const TO_AMD = notice(PROVIDER_TEXT.replaceAll('Fireworks AI', 'the AMD LLM Gateway'), item({ provider: 'the AMD LLM Gateway' }));
 const UNPLACED = notice(`${NAMED} When GAIA works on its own, it sends images to a model it can't place only if you choose that model in ${SETTING}.`, item({ provider: null }));
-const FILE_RULE = notice(`${NAMED} They were added for another model to read. To have the model you use now read them, read them again in Documents.`, item({ kind: 'file_rule', provider: null }));
-const UPDATE = notice(`${NAMED} The GAIA agent on this PC is too old to read them when GAIA works on its own. Update GAIA.`, item({ kind: 'update', provider: null }));
-const MAYBE = notice(`GAIA may have left out images in documents. When GAIA works on its own, it sends images only to a model on this PC or the one you choose in ${SETTING}.`, item({ kind: 'maybe', files: [], provider: null }));
+const FILE_RULE = notice(`${NAMED} They were added for a different model. To have the model you use now read them, open Documents and read them again.`, item({ kind: 'file_rule', provider: null }));
+const UPDATE = notice(`${NAMED} The GAIA agent on your PC is too old to read them when GAIA works on its own. Update GAIA on your PC in ${UPDATES}.`, item({ kind: 'update', provider: null }));
+const MAYBE = notice(`Some images in documents may not have been read. When GAIA works on its own, it sends images only to a model on your PC or to the one you chose in ${SETTING}.`, item({ kind: 'maybe', files: [], provider: null }));
 const ALL = [TO_PROVIDER, TO_AMD, UNPLACED, FILE_RULE, UPDATE, MAYBE];
 const LOCALES = ['de', 'es-419', 'pt-BR', 'ar'];
 
@@ -32,17 +33,18 @@ const said = (code: string, of: UnreadImages) => stripIsolates(localizeUnreadIma
 describe('images a run left out', () => {
     it("is worded as the backend's own sentences in English", () => {
         const python = readFileSync(resolve(__dirname, '../../../../../ui/unread_images.py'), 'utf8').replace(/"\s+f?"/g, '').replaceAll('{who}', '{provider}');
-        const told = (key: keyof typeof en.messages) => en.messages[key].replace('{path}', SETTING).replace("Images GAIA didn't read: {names}. ", '');
+        const told = (key: keyof typeof en.messages) => en.messages[key].replace('{path}', key === 'unreadImages.update' ? UPDATES : SETTING).replace("Images GAIA didn't read: {names}. ", '');
         for (const key of ['unreadImages.toProvider', 'unreadImages.unplaced', 'unreadImages.fileRule', 'unreadImages.update', 'unreadImages.maybe'] as const) expect(python).toContain(told(key));
         for (const of of ALL) expect(said('en', of)).toBe(of.text);
     });
 
     it.each(LOCALES)('is said in %s, naming the images, the provider and the way to the setting', (code) => {
         const t = translator(code);
-        const path = (['settings.title', 'settings.group.models', 'setup.job.vision'] as const).map((key) => t.bare(key).replace(/\u00AD/g, '')).join(' › ');
+        const path = (group: MessageKey, page: MessageKey) => (['settings.title', group, page] as const).map((key) => t.bare(key).replace(/\u00AD/g, '')).join(' › ');
         for (const of of ALL) expect(said(code, of)).not.toMatch(/GAIA didn't|Reading images|works on its own/);
         for (const of of [TO_PROVIDER, UNPLACED, FILE_RULE, UPDATE]) expect(said(code, of)).toContain('chart.png, scan.v2.pdf');
-        for (const of of [TO_PROVIDER, UNPLACED, MAYBE]) expect(said(code, of)).toContain(path);
+        for (const of of [TO_PROVIDER, UNPLACED, MAYBE]) expect(said(code, of)).toContain(path('settings.group.models', 'setup.job.vision'));
+        expect(said(code, UPDATE)).toContain(path('settings.section.general', 'update.settings.title'));
         expect(said(code, TO_PROVIDER).match(/Fireworks AI/g)).toHaveLength(2);
         expect(said(code, TO_AMD)).not.toContain('the AMD');
     });
@@ -52,8 +54,8 @@ describe('images a run left out', () => {
     });
 
     it("keeps the PC's words for a reason this app doesn't know", () => {
-        const later = notice('Images are resting.', { ...item(), kind: 'resting' as UnreadImagesItem['kind'] });
-        expect(splitUnreadImages(translator('de'), 'All done.\n\nImages are resting.', later)).toEqual({ body: 'All done.', note: 'Images are resting.', setting: true });
+        const later = notice('Images are resting.', { ...item(), kind: 'resting' });
+        expect(splitUnreadImages(translator('de'), 'All done.\n\nImages are resting.', later)).toEqual({ body: 'All done.', note: 'Images are resting.', setting: false, documents: false });
     });
 
     it('keeps the words around it, wherever a goal or a schedule quotes it', () => {
@@ -66,9 +68,11 @@ describe('images a run left out', () => {
 
     it('comes apart from the answer it ends', () => {
         const de = translator('de');
-        expect(splitUnreadImages(de, `All done.\n\n${UNPLACED.text}`, UNPLACED)).toEqual({ body: 'All done.', note: localizeUnreadImages(de, UNPLACED.text, UNPLACED), setting: true });
+        expect(splitUnreadImages(de, `All done.\n\n${UNPLACED.text}`, UNPLACED)).toEqual({ body: 'All done.', note: localizeUnreadImages(de, UNPLACED.text, UNPLACED), setting: true, documents: false });
         expect(splitUnreadImages(de, UNPLACED.text, UNPLACED)?.body).toBe('');
-        expect(splitUnreadImages(de, 'All done.', FILE_RULE)).toMatchObject({ body: 'All done.', setting: false });
+        expect(splitUnreadImages(de, 'All done.', FILE_RULE)).toMatchObject({ body: 'All done.', setting: false, documents: true });
+        expect(splitUnreadImages(de, 'All done.', UPDATE)).toMatchObject({ setting: false, documents: false });
+        expect(splitUnreadImages(de, 'All done.', MAYBE)).toMatchObject({ setting: true, documents: false });
     });
 
     it('is only ever the field, never the same words in an answer', () => {

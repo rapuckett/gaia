@@ -23836,8 +23836,11 @@ for (const locale of ['en', 'ar'] as const) {
 
             const link = card.locator('.unread-images-notice .link-btn');
             if (names === 'kept') {
-                // The setting doesn't decide about a file added for another model.
-                await expect(link).toHaveCount(0);
+                // The setting doesn't decide about a file added for a different model.
+                await expect(link).toHaveCount(1);
+                await link.click();
+                await expect(page.locator('.schedule-card')).toHaveCount(0);
+                await expect(page.locator('.doc-modal')).toBeVisible();
                 return;
             }
             await link.click();

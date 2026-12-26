@@ -38,7 +38,7 @@ function RunOutcome({ run }: { run: ScheduleResult }) {
                     {body}
                 </Text>
             ) : null}
-            {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} /> : null}
+            {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} /> : null}
         </>
     );
 }
@@ -168,7 +168,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                         ) : null}
                     </Stack>
                 </Pressable>
-                {lastUnread && !historyShowsFailure ? <UnreadImagesNotice note={lastUnread.note} setting={lastUnread.setting} /> : null}
+                {lastUnread && !historyShowsFailure ? <UnreadImagesNotice note={lastUnread.note} setting={lastUnread.setting} documents={lastUnread.documents} /> : null}
                 <LockGroup locked={pc}>
                     <Row gap="xs" wrap>
                         <Button locked={pc} size="sm"

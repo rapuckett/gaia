@@ -25,7 +25,7 @@ export function AutomationBubble({ message, origin }: { message: Message; origin
                         {[...head, automationDue(origin, t)].join(' · ')}
                     </Text>
                     {unread?.body === '' ? null : <Markdown text={unread ? unread.body : message.content} streaming={false} />}
-                    {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} /> : null}
+                    {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} /> : null}
                 </Stack>
             </Card>
         </Stack>
