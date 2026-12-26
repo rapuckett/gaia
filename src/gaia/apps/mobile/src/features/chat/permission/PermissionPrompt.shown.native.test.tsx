@@ -71,7 +71,7 @@ const layOutDrawn = () => fireEvent(screen.getAllByTestId('perm-code-chunk').at(
 const drawAll = async () => {
     for (let i = 0; i < 40 && screen.queryByTestId('perm-loading'); i++) await layOutDrawn();
 };
-const still = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50)); });
+const still = () => act(async () => { jest.advanceTimersByTime(APPROVAL_ARM_MS + 50); });
 
 const previewHolds = (height: number) => fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 342, height);
 
@@ -90,6 +90,8 @@ beforeAll(() => {
     Dimensions.set({ window: { ...saved, width: 390, height: 844, fontScale: 1 } });
 });
 afterAll(() => Dimensions.set({ window: saved }));
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
 
 describeNative('the approval card shows what will run beside its answers', () => {
     const expectWhole = () => {
@@ -123,22 +125,17 @@ describeNative('the approval card shows what will run beside its answers', () =>
     });
 
     it('on the full-screen page', async () => {
-        jest.useFakeTimers();
-        try {
-            await mount(shell(COMMAND), { maxHeight: 300 });
-            await layout('perm-head', 24);
-            await layout('perm-answers', 260);
-            await previewHolds(600);
-            await act(async () => {
-                jest.advanceTimersByTime(FULL_SCREEN_SETTLE_MS);
-            });
-            expect(screen.getByTestId('perm-modal')).toBeTruthy();
-            expectWhole();
-            const json = tree();
-            expect(json.indexOf('echo \\"step 30')).toBeLessThan(json.indexOf('"testID":"perm-allow"'));
-        } finally {
-            jest.useRealTimers();
-        }
+        await mount(shell(COMMAND), { maxHeight: 300 });
+        await layout('perm-head', 24);
+        await layout('perm-answers', 260);
+        await previewHolds(600);
+        await act(async () => {
+            jest.advanceTimersByTime(FULL_SCREEN_SETTLE_MS);
+        });
+        expect(screen.getByTestId('perm-modal')).toBeTruthy();
+        expectWhole();
+        const json = tree();
+        expect(json.indexOf('echo \\"step 30')).toBeLessThan(json.indexOf('"testID":"perm-allow"'));
     });
 
     it('or offers no answer until the keyboard is away, when there is no room for both', async () => {
@@ -938,8 +935,6 @@ describeNative('a request whose content changes', () => {
     });
 
     describe('in the open details sheet', () => {
-        beforeEach(() => jest.useFakeTimers());
-        afterEach(() => jest.useRealTimers());
         const lines = (n: number) => Array.from({ length: n }, (_, i) => `echo ${i + 1}`).join('\n');
         const chunks = () => queriesWithin(screen.getByTestId('perm-details-sheet')).getAllByTestId('perm-code-chunk');
         const last = () => queriesWithin(screen.getByTestId('perm-details-sheet')).queryByText('echo 300');
@@ -1454,25 +1449,20 @@ describeNative('where a line of a command or code starts', () => {
 
 describeNative('the full-screen page', () => {
     it('keeps the preview at the top while the answers scroll under it', async () => {
-        jest.useFakeTimers();
-        try {
-            await mount(shell(COMMAND), { maxHeight: 200 });
-            await layout('perm-head', 24);
-            await layout('perm-answers', 230);
-            await previewHolds(600);
-            await act(async () => {
-                jest.advanceTimersByTime(FULL_SCREEN_SETTLE_MS);
-            });
-            expect(screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices).toEqual([1]);
-            expect(within(screen.getByTestId('perm-preview'), 'perm-modal-pinned')).toBe(true);
-            expect(within(screen.getByTestId('perm-allow'), 'perm-modal-pinned')).toBe(false);
-            // A shorter page takes the room from the preview, not from the answer under it.
-            const tall = screen.getByTestId('perm-preview').props.style[0].maxHeight as number;
-            await layout('perm-modal-scroll', 260);
-            expect(screen.getByTestId('perm-preview').props.style[0].maxHeight).toBeLessThan(tall);
-        } finally {
-            jest.useRealTimers();
-        }
+        await mount(shell(COMMAND), { maxHeight: 200 });
+        await layout('perm-head', 24);
+        await layout('perm-answers', 230);
+        await previewHolds(600);
+        await act(async () => {
+            jest.advanceTimersByTime(FULL_SCREEN_SETTLE_MS);
+        });
+        expect(screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices).toEqual([1]);
+        expect(within(screen.getByTestId('perm-preview'), 'perm-modal-pinned')).toBe(true);
+        expect(within(screen.getByTestId('perm-allow'), 'perm-modal-pinned')).toBe(false);
+        // A shorter page takes the room from the preview, not from the answer under it.
+        const tall = screen.getByTestId('perm-preview').props.style[0].maxHeight as number;
+        await layout('perm-modal-scroll', 260);
+        expect(screen.getByTestId('perm-preview').props.style[0].maxHeight).toBeLessThan(tall);
     });
 });
 
@@ -1495,7 +1485,6 @@ describeNative('a folder grant', () => {
 
 describeNative('the wait before an answer counts', () => {
     it('is not started again by the countdown, once its English has a line of its own', async () => {
-        jest.useFakeTimers();
         useLocaleStore.getState().setLocale('ar');
         try {
             noAnswer.mockClear();
@@ -1516,35 +1505,29 @@ describeNative('the wait before an answer counts', () => {
             expect(noAnswer).toHaveBeenCalledWith('once');
         } finally {
             useLocaleStore.getState().setLocale(null);
-            jest.useRealTimers();
         }
     });
 
     it('starts over for Allow at every move, and still lets Deny through', async () => {
-        jest.useFakeTimers();
-        try {
-            const rearmRef: { current: (() => void) | null } = { current: null };
-            const onAnswer = jest.fn();
-            await render(
-                <ThemeProvider>
-                    <SheetHost>
-                        <PermissionPrompt prompt={shell('ls')} rearmRef={rearmRef} onAnswer={onAnswer} />
-                    </SheetHost>
-                </ThemeProvider>,
-            );
-            for (let i = 0; i < 6; i++) {
-                await act(async () => {
-                    jest.advanceTimersByTime(APPROVAL_ARM_MS / 2);
-                    rearmRef.current?.();
-                });
-            }
-            await fireEvent.press(screen.getByTestId('perm-allow'));
-            expect(onAnswer).not.toHaveBeenCalled();
-            await fireEvent.press(screen.getByTestId('perm-deny'));
-            expect(onAnswer.mock.calls).toEqual([['deny']]);
-        } finally {
-            jest.useRealTimers();
+        const rearmRef: { current: (() => void) | null } = { current: null };
+        const onAnswer = jest.fn();
+        await render(
+            <ThemeProvider>
+                <SheetHost>
+                    <PermissionPrompt prompt={shell('ls')} rearmRef={rearmRef} onAnswer={onAnswer} />
+                </SheetHost>
+            </ThemeProvider>,
+        );
+        for (let i = 0; i < 6; i++) {
+            await act(async () => {
+                jest.advanceTimersByTime(APPROVAL_ARM_MS / 2);
+                rearmRef.current?.();
+            });
         }
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        expect(onAnswer).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        expect(onAnswer.mock.calls).toEqual([['deny']]);
     });
 });
 

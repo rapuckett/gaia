@@ -264,9 +264,12 @@ class DeviceAccess:
             if store.setting(_ROUTE_SETTING.format(route.kind)) != "on":
                 continue
             try:
-                await route.start()
+                await route.resume()
             except RuntimeError as e:
                 logger.error("Away route %s not resumed: %s", route.kind, e)
+                continue
+            if route.wanted and not route.on:
+                logger.info("Away route %s waiting for its network", route.kind)
 
     def _listening_port(self) -> Optional[int]:
         return self._listener.port if self.listening and self._listener else None

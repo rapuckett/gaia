@@ -3835,6 +3835,7 @@ export const enMessages = {
     'settings.devices.tailnetHint': 'Paired devices can reach this PC from anywhere through Tailscale. Each device needs Tailscale on, signed in to the same account.',
     'settings.devices.tailnetOnHint': 'Paired devices can reach this PC from anywhere through Tailscale, at {address}. Each device needs Tailscale on, signed in to the same account.',
     'settings.devices.tailnetMissing': "Tailscale isn't running on this PC. Start Tailscale and sign in, then turn this on again.",
+    'settings.devices.tailnetWaiting': "Waiting for Tailscale on this PC. Start Tailscale, or install it if it isn't there yet. Paired devices can't connect through Tailscale until then.",
     'settings.devices.pair': 'Pair a phone or tablet',
     'settings.devices.scan': 'Open the GAIA app and scan this code. Only the first device to scan it can pair.',
     'settings.devices.expiresIn': 'The code stops working in {time}.',
