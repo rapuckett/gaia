@@ -57,6 +57,12 @@ def client(sent, monkeypatch, tmp_path):
     app = server.create_app(db_path=str(tmp_path / "chat.db"))
     with TestClient(app, client=("127.0.0.1", 50000)) as http:
         http.db = app.state.db
+        # Start-up rewrites config.json, over what a test would set meanwhile.
+        jobs = app.state.dispatch_queue._jobs
+        for _ in range(500):
+            if all(job.completed_at for job in jobs.values()):
+                break
+            time.sleep(0.02)
         yield http
 
 
@@ -1127,6 +1133,43 @@ def test_a_library_the_agent_doesnt_know_whole_sends_nothing(
     ask(agent, monkeypatch, "index_document", file_path=str(path))
 
     assert any("Typed" in chunk for chunk in agent.rag.chunks)
+    assert sent.to_cloud() == []
+
+
+def test_a_copy_that_cant_be_checked_keeps_its_images_here(
+    client, agent, sent, monkeypatch
+):
+    path = pdf(agent.work / "notes.pdf")
+    add_from_library(client, path, image_reader="this_pc")
+    other = agent.work / "copy.pdf"
+    shutil.copy(path, other)
+    open_chat(client, agent)
+
+    def locked(_path):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr("gaia.llm.library_files._sha256_of", locked)
+
+    ask(agent, monkeypatch, "index_document", file_path=str(other))
+
+    assert sent.to_cloud() == []
+
+
+def test_another_name_is_known_after_the_file_was_replaced(
+    client, agent, sent, monkeypatch
+):
+    path = pdf(agent.work / "notes.pdf")
+    add_from_library(client, path, image_reader="this_pc")
+    open_chat(client, agent)
+    first = agent.work / "first.pdf"
+    os.link(path, first)
+    assert agent.library_files.gate_for(str(first)) is not None
+    os.replace(pdf(agent.work / "saved.pdf", text="New", scans=2), path)
+    second = agent.work / "second.pdf"
+    os.link(path, second)
+
+    ask(agent, monkeypatch, "index_document", file_path=str(second))
+
     assert sent.to_cloud() == []
 
 

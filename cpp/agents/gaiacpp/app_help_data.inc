@@ -1746,7 +1746,16 @@ constexpr SectionEntry kSections[] = {
          "\n"
          "An agent program older than this version of the app doesn't know these rules. In\n"
          "its chats, attaching or opening a document sends its images to the model that\n"
-         "reads images, even when they are waiting for your answer in the library.",
+         "reads images, even when they are waiting for your answer in the library.\n"
+         "\n"
+         "Some documents aren't covered by these rules yet:\n"
+         "\n"
+         "- A file you both renamed and edited counts as a new one.\n"
+         "- A document you add from your phone while GAIA is replying is covered from the\n"
+         "  next reply on.\n"
+         "- The terminal app and the command line don't know these rules. With the\n"
+         "  Full-featured agent (`gaiapy`), opening a waiting document there sends its\n"
+         "  images to the model that reads images.",
      "",
      "settings.agent"},
     {"agent_ui",

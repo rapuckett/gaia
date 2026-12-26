@@ -113,7 +113,11 @@ class LibraryFiles:
         *first_read* is for a file the user attached to the chat: the PC always
         lists those it has read, so one it left out is new.
         """
-        entry = self._entry(path) or self._copy(path)
+        try:
+            entry = self._entry(path) or self._copy(path)
+        except OSError as exc:
+            log.warning("Can't tell whether the library has %s: %s", path, exc)
+            return only_this_pc()
         if entry is None:
             return None if self.complete or first_read else only_this_pc()
         if "image_reader" not in entry:
@@ -137,20 +141,17 @@ class LibraryFiles:
             if name in self._by_path:
                 return self._by_path[name]
         # Another spelling: a link, or other letter case where that is one file.
-        if self._by_inode is None:
+        inode = _inode_of(path)
+        if self._by_inode is None or inode not in self._by_inode:
+            # A save that replaces a file gives it another inode.
             self._by_inode = _index(
                 self._by_path.values(), lambda f: _inode_of(f["path"])
             )
-        return self._by_inode.get(_inode_of(path))
+        return self._by_inode.get(inode)
 
     def _copy(self, path: str) -> Optional[Dict[str, Any]]:
         """The entry of the same bytes at another path; the library keeps one."""
-        if not self._by_content:
-            return None
-        try:
-            return self._by_content.get(_sha256_of(path))
-        except OSError:
-            return None
+        return self._by_content.get(_sha256_of(path)) if self._by_content else None
 
 
 def _index(files: Iterable[Any], key: Callable[[Any], Any]) -> Dict[Any, Any]:

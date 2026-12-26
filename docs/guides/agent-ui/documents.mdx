@@ -139,6 +139,15 @@ An agent program older than this version of the app doesn't know these rules. In
 its chats, attaching or opening a document sends its images to the model that
 reads images, even when they are waiting for your answer in the library.
 
+Some documents aren't covered by these rules yet:
+
+- A file you both renamed and edited counts as a new one.
+- A document you add from your phone while GAIA is replying is covered from the
+  next reply on.
+- The terminal app and the command line don't know these rules. With the
+  Full-featured agent (`gaiapy`), opening a waiting document there sends its
+  images to the model that reads images.
+
 </Accordion>
 
 <Accordion title="Limits, indexing progress and links to pages">
