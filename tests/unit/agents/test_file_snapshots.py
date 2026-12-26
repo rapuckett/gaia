@@ -1124,6 +1124,32 @@ class TestUndoChecksItsRecord:
         assert entry["path"] == str(target)
         assert (kept / entry["copy"]).read_bytes() == b"typed later"
 
+    def test_undo_counts_files_already_matching_but_not_written_ones(self, root, work):
+        same, edited = work / "same.txt", work / "edited.txt"
+        same.write_bytes(b"v0")
+        edited.write_bytes(b"v0")
+        with _record(root) as rec:
+            fs.before_change(same, "edit_file")
+            same.write_bytes(b"v0")
+            fs.before_change(edited, "edit_file")
+            edited.write_bytes(b"v1")
+        result = fs.restore_turn(SID, rec.turn_id, root=root)
+        assert result["unchanged"] == 1
+        assert result["restored"] == [str(edited)]
+
+    def test_undo_all_counts_files_already_matching(self, root, work):
+        same, edited = work / "same.txt", work / "edited.txt"
+        same.write_bytes(b"v0")
+        edited.write_bytes(b"v0")
+        with fs.recording_turn(SID, "20260101000000-aaaaaaaa", root=root):
+            fs.before_change(same, "edit_file")
+            same.write_bytes(b"v0")
+            fs.before_change(edited, "edit_file")
+            edited.write_bytes(b"v1")
+        result = fs.restore_session(SID, root=root)
+        assert result["unchanged"] == 1
+        assert result["restored"] == [str(edited)]
+
     def test_undo_all_keeps_what_it_overwrote(self, root, work):
         target = work / "a.txt"
         target.write_bytes(b"v0")
