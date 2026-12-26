@@ -13,7 +13,7 @@ import { atFontScale } from '@/test-support/fontScale';
 
 import { ListRow } from '../lists/ListRow';
 import { ThemeProvider } from '../theme/ThemeProvider';
-import { joinLines } from './catalogForms';
+import { drawnForms, joinLines } from './catalogForms';
 import { englishBreaks, germanBreaks } from './wordBreaks';
 import { ExactText } from './exactText';
 import { Text } from './Text';
@@ -171,5 +171,19 @@ describeNative('a model’s or a provider’s name as it is drawn', () => {
         await show(<Text testID="t">{line}</Text>);
         expect(drawn()).toContain('my-own model');
         expect(drawn()).toContain('Fireworks\u00A0AI');
+    });
+});
+
+describe('an attachment chip’s statuses', () => {
+    const KEYS = ['uploading', 'uploadingPercent', 'mediaReady', 'upload.noExtension', 'upload.unsupported', 'upload.legacyOffice', 'upload.empty', 'upload.tooLarge'] as const;
+
+    // The chip is narrower than one of these words at the largest sizes, so each needs a place to break with a hyphen.
+    it.each(['en', 'de', 'es-419', 'pt-BR'])('can break every long word, in %s', (code) => {
+        const whole = KEYS.flatMap((key) => {
+            const line = translate(code, `composer.${key}`, { percent: 40, ext: '.xyz', modern: '.docx', size: 12, max: 10 });
+            const broken = drawnForms(line)?.broken ?? line;
+            return broken.match(/[^\s…,.\-]{6,}/g)?.filter((word) => /^\p{L}+$/u.test(word)) ?? [];
+        });
+        expect(whole).toEqual([]);
     });
 });

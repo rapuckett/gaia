@@ -4,22 +4,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
-import { isolate } from '@webui/i18n/registry';
-import { middleTruncate } from '@webui/utils/format';
 import { visibleName } from '@webui/utils/calendarApproval.core';
 import { documentName, samePath } from '@webui/utils/documentPath.core';
 
 import type { StreamEvent } from '@/api/client.types';
 import { useGaiaClient } from '@/data/GaiaClientProvider';
 import { useT } from '@/i18n/useT';
-import { Icon, Pressable, Row, Stack, StatusDot, Surface, Text } from '@/ui';
+import { FileName, Icon, Pressable, Row, Stack, StatusDot, Surface, Text } from '@/ui';
 import { FileText } from '@/ui/icons';
 
 import { useOpenDocument } from './openDocument';
 import { savedDocuments, turnDocuments, type TurnDocument } from './turnDocuments';
-
-/** Longer names are cut in the middle, so the extension stays visible. */
-const NAME_CHARS = 28;
 
 const META = {
     writing: 'docPane.card.writing',
@@ -47,9 +42,9 @@ export function DocumentCard({ path, status, onOpen }: TurnDocument & { onOpen: 
                     <Row gap="md" align="center">
                         <Icon icon={FileText} tone={status === 'stopped' || status === 'declined' ? 'muted' : 'secondary'} />
                         <Stack flex={1}>
-                            <Text role="label" weight="semibold" ellipsize="middle" numberOfLines={1} dir="ltr" align="ltr">
-                                {isolate(middleTruncate(name, NAME_CHARS), 'ltr')}
-                            </Text>
+                            <FileName role="label" weight="semibold" align="ltr">
+                                {name}
+                            </FileName>
                             {status === 'writing' ? (
                                 <StatusDot tone="running" label={meta} showLabel />
                             ) : (
