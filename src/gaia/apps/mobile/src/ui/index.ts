@@ -29,7 +29,7 @@ export { IconButton, type IconButtonProps } from './controls/IconButton';
 export { UpButton, type UpButtonProps } from './controls/UpButton';
 export { Icon, type IconProps } from './controls/Icon';
 export { Screen, type ScreenProps } from './controls/Screen';
-export { ClearOfControls, HeaderRow, TitleBar, WindowPane, type ClearOfControlsProps } from './layout/ClearOfControls';
+export { ClearOfControls, HeaderRow, TitleBar, useControlsRoom, WindowPane, type ClearOfControlsProps } from './layout/ClearOfControls';
 export { HeaderTag, HeaderTagProvider, useHeaderTag } from './layout/HeaderTag';
 export { ScreenBannerProvider, useScreenBanner } from './controls/ScreenBanner';
 export { TextField, type TextFieldProps } from './controls/TextField';

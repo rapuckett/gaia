@@ -17,7 +17,7 @@ import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { CircleHelp, Cloud, Cpu, FileText, Folder, FolderLock, FolderPlus, GitBranch, Globe, Info, Monitor, ShieldAlert, ShieldCheck, ShieldHalf, Smartphone, X } from '@/ui/icons';
 import { formatWindow } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
-import { lostModelShort, lostModelText } from '@webui/utils/lostModel';
+import { lostModelShort, lostModelTextJoined } from '@webui/utils/lostModel';
 import { commandsAskNote } from '@webui/utils/permissionChip.core';
 import { environmentOffline } from '@webui/utils/sessionPanelSummary.core';
 
@@ -470,7 +470,7 @@ function RunsOn({ sessionId }: { sessionId: string }) {
                 <CompactRow
                     icon={active.data?.place === 'cloud' ? Cloud : CircleHelp}
                     accessibilityLabel={`${runs}: ${short}`}
-                    below={<Text role="caption" tone="warning">{lostModelText(t, lost)}</Text>}
+                    below={<Text role="caption" tone="warning">{lostModelTextJoined(t, lost)}</Text>}
                 >
                     <RowText>{short}</RowText>
                 </CompactRow>
