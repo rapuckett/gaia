@@ -109,7 +109,7 @@ describeNative.each([
         expect(order()).toEqual(wanted);
     });
 
-    it('holds the room of both wordings of Always allow, so ticking it adds no line', async () => {
+    it('draws both wordings of Always allow for its height, ticked or not', async () => {
         setHeight(height);
         await render(<Stateful />, { wrapper });
         const room = () => JSON.stringify(screen.getByTestId('perm-always-room', { includeHiddenElements: true }), (key, value) => (key === 'parent' || key === '_fiber' ? undefined : value));

@@ -21,6 +21,8 @@ export interface ButtonProps {
     label: string;
     onPress?: () => void;
     onPressIn?: () => void;
+    /** For a button that opens something in place: whether it is open. */
+    expanded?: boolean;
     variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
     size?: 'md' | 'sm';
     icon?: LucideIcon;
@@ -59,6 +61,7 @@ export function Button({
     label,
     onPress,
     onPressIn,
+    expanded,
     variant = 'secondary',
     size = 'md',
     icon,
@@ -136,6 +139,7 @@ export function Button({
                 onAccessibilityAction={onAccessibilityAction}
                 onAccessibilityTap={onAccessibilityTap}
                 aria-busy={!!busy}
+                aria-expanded={expanded}
                 ref={ref}
                 testID={testID}
             >

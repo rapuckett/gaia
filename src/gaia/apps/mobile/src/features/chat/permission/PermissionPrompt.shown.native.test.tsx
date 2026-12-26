@@ -391,7 +391,7 @@ describeNative('the approval card shows a direction mark outside prose as a code
     it.each(MARKS)('in the raw arguments: %j', async (char) => {
         await mount(prompt({ tool: 'mcp_job', toolArgs: { note: `x ${char}10 - 3` } }));
         const before = tree().split(codeOf(char)).length;
-        await fireEvent.press(screen.getByLabelText(translator('en')('prompt.details')));
+        await fireEvent.press(screen.getByTestId('perm-details-toggle'));
         expect(tree().split(codeOf(char)).length).toBe(before + 1);
         expect(tree()).not.toContain(`x ${char}10`);
     });
@@ -689,6 +689,10 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         await screen.rerender(<Card p={shell(`${COMMAND}\nls`)} maxHeight={560} />);
         await lay();
         expect(await allow()).toBe(false);
+        // New content is held a second, to be read again.
+        await still();
+        await still();
+        await still();
         await scrollTo(100);
         expect(await allow()).toBe(true);
     });
@@ -923,6 +927,11 @@ describeNative('a request whose content changes', () => {
         await screen.rerender(<Card p={shell('ls -la')} maxHeight={560} />);
         await fireEvent.press(screen.getByTestId('perm-allow'));
         expect(noAnswer).not.toHaveBeenCalled();
+        // Longer than a move would hold it: the new request has to be read.
+        await still();
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        expect(noAnswer).not.toHaveBeenCalled();
+        await still();
         await still();
         await fireEvent.press(screen.getByTestId('perm-allow'));
         expect(noAnswer.mock.calls).toEqual([['once']]);

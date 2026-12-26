@@ -3,7 +3,7 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Dimensions, Platform } from 'react-native';
+import { AccessibilityInfo, Dimensions, Platform, ScrollView } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { GaiaNotification } from '@webui/types/agent';
@@ -14,9 +14,11 @@ import { useLocaleStore } from '@/state/locale';
 import { prompt, withApprovalPhone } from '@/test-support/approvalPhone';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
+import { motion } from '@/ui/tokens/generated';
 
 import { FULL_SCREEN_SETTLE_MS, PermissionPrompt } from './PermissionPrompt';
 import { moreLines } from './PreviewBox';
+import { CONTENT_ARM_MS } from './useApprovalArm';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -335,7 +337,7 @@ describeNative('the order of the answers on the full-screen page', () => {
         nothingWhereDenyWas(was);
     });
 
-    it('moves no button when Keep is ticked, and waits again before what it changes counts', async () => {
+    it('keeps the order when Keep is ticked, and waits again before what it changes counts', async () => {
         await show(LASTING, 900, 100);
         await wait();
         await wait();
@@ -345,6 +347,107 @@ describeNative('the order of the answers on the full-screen page', () => {
         expect(await press('perm-always')).toBe(false);
         await wait();
         expect(await press('perm-always')).toBe(true);
+    });
+
+    const kept = () => !!screen.queryByRole('checkbox', { checked: true });
+
+    it('takes no tap on Keep before Deny would, and answers an early one as Deny does', async () => {
+        const said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+        await show(LASTING, 900, 100);
+        await wait();
+        await window(320);
+        await at('perm-modal-scroll', 260);
+        said.mockClear();
+        await fireEvent.press(screen.getByTestId('perm-everywhere'));
+        expect(kept()).toBe(false);
+        expect(said).toHaveBeenCalled();
+        const early = said.mock.calls.at(-1)![0];
+        said.mockClear();
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        expect(said.mock.calls.at(-1)![0]).toBe(early);
+        await wait();
+        await fireEvent.press(screen.getByTestId('perm-everywhere'));
+        expect(kept()).toBe(true);
+    });
+
+    it('holds the allows a second after new content under the same id, and Deny as after a move', async () => {
+        await show(LASTING, 900, 100);
+        await wait();
+        await wait();
+        await screen.rerender(tree({ ...LASTING, toolArgs: { command: 'git status --long' } }, 900));
+        await measureRequest(100);
+        await answersLaidOut();
+        await wait(APPROVAL_ARM_MS + 50);
+        expect(await press('perm-always')).toBe(false);
+        expect(await press('perm-allow')).toBe(false);
+        expect(await press('perm-deny')).toBe(true);
+        await wait(CONTENT_ARM_MS - APPROVAL_ARM_MS);
+        expect(await press('perm-allow')).toBe(true);
+    });
+
+    const failure = 'The PC did not take it.';
+    const moved = () => (ScrollView.prototype as unknown as { scrollTo: jest.Mock }).scrollTo;
+    const fail = async (p: GaiaNotification, height = 620) => {
+        await screen.rerender(tree(p, height, { error: failure }));
+        await fireEvent(screen.getByText(failure).parent!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 200 } } });
+    };
+    const settled = () => wait(1000);
+
+    it('brings a failed answer into view once, instantly under Reduce Motion, holds every answer again, and again for the next failure', async () => {
+        const said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+        await show(LASTING, 620, 100);
+        await settled();
+        await settled();
+        moved().mockClear();
+        said.mockClear();
+        await fail(LASTING);
+        await content(1400);
+        await at('perm-modal-scroll', 560);
+        await wait(motion.duration.standard + 150);
+        // The test phone has Reduce Motion on.
+        expect(moved().mock.calls).toEqual([[{ y: 840, animated: false }]]);
+        expect(await press('perm-deny')).toBe(false);
+        await settled();
+        expect(moved()).toHaveBeenCalledTimes(1);
+        // Android reads the notice's own live region.
+        expect(said.mock.calls.filter(([line]) => String(line).includes(failure))).toHaveLength(Platform.OS === 'ios' ? 1 : 0);
+        await screen.rerender(tree(LASTING, 620, { error: null }));
+        await fail(LASTING);
+        await settled();
+        expect(moved()).toHaveBeenCalledTimes(2);
+    });
+
+    it('never moves the page under a finger, only once it lifts, and not at all once dragged', async () => {
+        await show(LASTING, 620, 100);
+        await settled();
+        moved().mockClear();
+        const page = () => screen.getByTestId('perm-modal-scroll');
+        await fireEvent(page(), 'touchStart');
+        await fail(LASTING);
+        await content(1400);
+        await at('perm-modal-scroll', 560);
+        await settled();
+        expect(moved()).not.toHaveBeenCalled();
+        await fireEvent(page(), 'touchEnd');
+        await settled();
+        expect(moved()).toHaveBeenCalledTimes(1);
+        await screen.rerender(tree(LASTING, 620, { error: null }));
+        await fireEvent(page(), 'scrollBeginDrag');
+        await fail(LASTING);
+        await settled();
+        expect(moved()).toHaveBeenCalledTimes(1);
+    });
+
+    it('puts the first line at the top of a failure taller than the page', async () => {
+        await show(LASTING, 620, 100);
+        await settled();
+        moved().mockClear();
+        await fail(LASTING);
+        await content(1400);
+        await at('perm-modal-scroll', 180);
+        await settled();
+        // The content ends with 16 of padding under the 200 of the failure; on a page this short the box scrolls away.
+        expect(moved().mock.calls.at(-1)).toEqual([{ y: 1400 - 16 - 200, animated: false }]);
     });
 
     it('takes the one-screen layout without a deadline too', async () => {

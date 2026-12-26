@@ -89,7 +89,7 @@ import { useDirection, useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { appTouched } from '@/platform/systemPanels';
 import { useScreenReader } from '@/platform/useScreenReader';
-import { Button, ClearOfControls, Disclosure, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, SCROLL_FADE_WIDTH, Sheet, SheetScope, Stack, Surface, Swap, Text, useHeaderTag, useTheme, VScrollFade, WindowPane, breakPath, type ButtonProps } from '@/ui';
+import { Button, ClearOfControls, Disclosure, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, PRESSABLE_MIN_SIZE, Row, ScrollBox, SCROLL_FADE_WIDTH, Sheet, SheetScope, Stack, Surface, Swap, Text, useHeaderTag, useTheme, VScrollFade, WindowPane, breakPath, type ButtonProps } from '@/ui';
 import { EasedFade } from '@/ui/layout/VScrollFade';
 import { ExactText } from '@/ui/text/exactText';
 import { ChevronDown, ChevronRight, Circle, CircleCheck, ShieldQuestion } from '@/ui/icons';
@@ -159,6 +159,8 @@ const BODY_HEIGHT_SHARE = 0.35;
 const PREVIEW_HEIGHT_SHARE = 0.4;
 /** The Show details row, until it is measured. */
 const DETAILS_ROW_HEIGHT = 48;
+/** How long a scroll goes untold before it counts as stopped. */
+const SCROLL_SETTLE_MS = 120;
 /** How long "Read it first" stays readable after the first early tap, even once taps count. */
 const EARLY_LINE_MS = 1500;
 /** With less time than this the countdown matters more than the line. */
@@ -1327,7 +1329,7 @@ const hasNotes = (facts: CallFacts, question: string, autoReason?: string): bool
     !!autoReason || (requiresFreshConsent(facts.tool) && !!question) || facts.chatOnly?.kind === 'reading' || !!facts.asked || (facts.hasArgs && !facts.exactText);
 
 /** What there is to know about the call beyond what it does: why it asks, what an answer covers, the raw arguments. */
-function CallNotes({ facts, question, autoReason }: { facts: CallFacts; question: string; autoReason?: string }) {
+function CallNotes({ facts, question, autoReason, inCard }: { facts: CallFacts; question: string; autoReason?: string; inCard?: boolean }) {
     const t = useT();
     const { tool, args, asked, chatOnly, detailArgs, exactText, hasArgs } = facts;
     const [showArgs, setShowArgs] = useState(false);
@@ -1349,7 +1351,21 @@ function CallNotes({ facts, question, autoReason }: { facts: CallFacts; question
                 </Text>
             ) : null}
             {asked ? <FilesCover asked={asked} newIn={chatOnly ? shortScope(` ${chatOnly.folder}`).trim() : undefined} /> : null}
-            {hasArgs && !exactText ? (
+            {hasArgs && !exactText && inCard ? (
+                // The card's one look for "there is more", whether it opens here or in a sheet.
+                <Stack gap="sm" testID="perm-details">
+                    <Button
+                        label={t(fileChange(tool, args) || asked ? 'prompt.technicalDetails' : 'mobileApp.permission.showDetails')}
+                        iconEnd={showArgs ? ChevronDown : ChevronRight}
+                        expanded={showArgs}
+                        full
+                        maxScale={CARD_MAX_SCALE}
+                        onPress={() => setShowArgs((v) => !v)}
+                        testID="perm-details-toggle"
+                    />
+                    {showArgs ? <Collapsible text={shownExact(argsText(detailArgs))} /> : null}
+                </Stack>
+            ) : hasArgs && !exactText ? (
                 <Disclosure
                     title={t(fileChange(tool, args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
                     open={showArgs}
@@ -1388,6 +1404,10 @@ function ApprovalPage({
     onAllowShows,
     onMore,
     onEscape,
+    failed,
+    failedHeight,
+    onShownFailure,
+    reduced,
 }: {
     head: ReactNode;
     /** Given the most height it can take and still leave an answer in view under it. */
@@ -1415,6 +1435,12 @@ function ApprovalPage({
     /** Told whether anything on the page is out of view below. */
     onMore(more: boolean): void;
     onEscape(): void;
+    /** A new failed answer, at the end of the page, and its height; empty while there is none. */
+    failed: string;
+    failedHeight: number;
+    /** The page is about to move to the failure, or has stopped. */
+    onShownFailure(): void;
+    reduced: boolean;
 }) {
     const insets = useSafeAreaInsets();
     const { colors, space } = useTheme();
@@ -1426,6 +1452,15 @@ function ApprovalPage({
     const touched = useRef(false);
     const [childrenHeight, setChildrenHeight] = useState(0);
     const [boxPart] = useState(boxPartStore);
+    const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+    const held = useRef({ finger: false, drag: false });
+    // The page scrolled itself: what that brought into view hasn't been seen by anyone.
+    const selfScrolled = useRef(false);
+    const seen = useRef({ shows: false, from: 0, to: 0 });
+    const due = useRef(false);
+    const moving = useRef(false);
+    const showTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const at = useRef<{ scrolled: number; region?: number; head?: number; pinned?: number; notes?: number; content?: number }>({ scrolled: 0 });
     const [pinnedHeight, setPinnedHeight] = useState(0);
     // All that is under the pinned box fits below it, so the box never covers a button.
@@ -1461,17 +1496,72 @@ function ApprovalPage({
         const start = space.lg + headHeight;
         const top = pins ? Math.max(start, scrolled) : start;
         // The gap under the box may be cut.
-        onPreviewShows(top >= scrolled - 1 && top + tall - space.md <= scrolled + clear + 1);
+        const inView = top >= scrolled - 1 && top + tall - space.md <= scrolled + clear + 1;
         const box = top + space.md;
         const within = (y: number) => Math.min(tall, Math.max(0, y - box));
-        boxPart.set({ from: within(scrolled), to: within(scrolled + clear) });
+        const self = selfScrolled.current;
+        const from0 = self ? Math.max(seen.current.from, within(scrolled)) : within(scrolled);
+        const to = Math.max(from0, self ? Math.min(seen.current.to, within(scrolled + clear)) : within(scrolled + clear));
+        seen.current = { shows: inView && (!self || seen.current.shows), from: from0, to };
+        onPreviewShows(seen.current.shows);
+        boxPart.set({ from: from0, to });
     }, [pins, covers, hint, oneAnswers, oneLine, isOne, whole, hasPinned, height, fontScale, insets.top, insets.bottom, space.xs, space.lg, space.md, onFits, onPreviewShows, onAllowShows, onMore, boxPart]);
     useLayoutEffect(place, [place]);
     const laidOut = (now: Partial<typeof at.current>) => {
         Object.assign(at.current, now);
         place();
     };
-    const onScrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => laidOut({ scrolled: e.nativeEvent.contentOffset.y });
+    const onScrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        if (moving.current) settle();
+        laidOut({ scrolled: e.nativeEvent.contentOffset.y });
+    };
+    // The move ends once no scroll has been told for a moment.
+    const settle = () => {
+        clearTimeout(settleTimer.current);
+        settleTimer.current = setTimeout(() => {
+            moving.current = false;
+            onShownFailure();
+        }, SCROLL_SETTLE_MS);
+    };
+    const showFailure = () => {
+        const { scrolled, region: shown, pinned: tall, content } = at.current;
+        // Never under a finger: its lifting asks again.
+        if (!due.current || held.current.finger || held.current.drag || shown === undefined || content === undefined || failedHeight <= 0) return;
+        due.current = false;
+        const cover = covers ? (tall ?? 0) : 0;
+        const first = content - space.lg - failedHeight;
+        if (first >= scrolled + cover - 1 && first + failedHeight <= scrolled + shown + 1) return;
+        const end = Math.max(0, content - shown);
+        // Whole when it fits, else from its first line.
+        const y = Math.min(end, Math.max(0, failedHeight + space.lg <= shown - cover ? end : first - cover));
+        selfScrolled.current = true;
+        moving.current = true;
+        onShownFailure();
+        scroller.current?.scrollTo({ y, animated: !reduced });
+        settle();
+    };
+    const show = useRef(showFailure);
+    useLayoutEffect(() => {
+        show.current = showFailure;
+    });
+    // The failure grows into place, so the page is moved once its height has stopped changing.
+    const showSoon = useCallback(() => {
+        clearTimeout(showTimer.current);
+        showTimer.current = setTimeout(() => show.current(), motion.duration.standard + SCROLL_SETTLE_MS);
+    }, []);
+    useEffect(() => {
+        due.current = !!failed;
+    }, [failed]);
+    useEffect(() => {
+        if (due.current) showSoon();
+    }, [failed, failedHeight, showSoon]);
+    useEffect(
+        () => () => {
+            clearTimeout(showTimer.current);
+            clearTimeout(settleTimer.current);
+        },
+        [],
+    );
     // Android focuses the first text a person can select as the page opens, and would scroll the question away to reach it.
     const [opened, setOpened] = useState(false);
     useEffect(() => {
@@ -1496,21 +1586,43 @@ function ApprovalPage({
             {/* Inset the scroll itself, so text scrolls behind the page's background, not under the clock. */}
             <View style={{ flex: 1, marginTop: insets.top }}>
             <ScrollView
+                ref={scroller}
                 style={{ flex: 1 }}
+                onTouchStart={() => {
+                    held.current.finger = true;
+                }}
+                onTouchEnd={() => {
+                    held.current.finger = false;
+                    if (due.current) showSoon();
+                }}
+                onTouchCancel={() => {
+                    held.current.finger = false;
+                }}
                 onScrollBeginDrag={() => {
                     touched.current = true;
+                    held.current.drag = true;
+                    // The person has the page now.
+                    due.current = false;
+                    selfScrolled.current = false;
+                    place();
                 }}
                 contentContainerStyle={{ paddingTop: space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
                 scrollsChildToFocus={opened}
                 stickyHeaderIndices={pinned && pins ? [1] : undefined}
-                onContentSizeChange={(_, height) => laidOut({ content: height })}
+                onContentSizeChange={(_, height) => {
+                    laidOut({ content: height });
+                    if (due.current) showSoon();
+                }}
                 onLayout={(e) => {
                     setRegion(Math.round(e.nativeEvent.layout.height));
                     laidOut({ region: e.nativeEvent.layout.height });
                 }}
                 scrollEventThrottle={16}
                 onScroll={onScrolled}
-                onScrollEndDrag={onScrolled}
+                onScrollEndDrag={(e) => {
+                    held.current.drag = false;
+                    onScrolled(e);
+                }}
                 onMomentumScrollEnd={onScrolled}
                 testID="perm-modal-scroll"
             >
@@ -1680,7 +1792,7 @@ function ApprovalCard({
     useLayoutEffect(() => {
         if (waitedFor.current === content) return;
         waitedFor.current = content;
-        arm.rearm();
+        arm.rearmContent();
     }, [content, arm]);
     // The height that holds everything Allow waits for; kept while the page draws its box anew.
     const [needs, setNeeds] = useState({ content, height: 0 });
@@ -2059,7 +2171,7 @@ function ApprovalCard({
                 </Presence>
                 {whole ? <CallWarnings warnings={facts.warnings} sheet /> : null}
                 {whole ? <CallMain key={content} facts={facts} sheet /> : null}
-                <CallNotes facts={facts} question={question} autoReason={autoReason} />
+                <CallNotes facts={facts} question={question} autoReason={autoReason} inCard={!whole} />
                 <Presence show={suggestAlways && !chatOnlyAnswer && !expired} kind="height">
                     <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                         {t.compose(
@@ -2143,16 +2255,19 @@ function ApprovalCard({
             </Text>
         );
     // Where a lasting answer reaches, as the desktop's checkbox. An answer for this chat only has none; the one for changes to files, behind More choices, still does.
-    const everywhereBox = (show: boolean) => (
-        <Presence show={show && !!onEverywhere && !expired} kind="height">
+    // `tight` sits it under the button it changes, its target reaching down.
+    const everywhereBox = (show: boolean, tight?: boolean) => (
+        <Presence show={show && !!onEverywhere && !expired} kind="height" style={tight ? { marginTop: -space.xs } : undefined}>
             <Pressable
-                onPress={() => onEverywhere?.(!everywhere)}
+                // It changes what an allow does, so it waits as Deny does and an early tap gets Deny's answer.
+                {...guarded(() => onEverywhere?.(!everywhere))}
                 disabled={busy}
                 accessibilityRole="checkbox"
                 aria-checked={everywhere}
                 accessibilityLabel={t('prompt.everywhere')}
                 testID="perm-everywhere"
             >
+                <View style={tight ? { minHeight: PRESSABLE_MIN_SIZE, paddingTop: space.xs } : undefined}>
                 <Row align="start" gap="sm">
                     <FirstLine role="caption" maxScale={CARD_MAX_SCALE}>
                         <Icon icon={everywhere ? CircleCheck : Circle} size="sm" tone={everywhere ? 'accent' : 'muted'} />
@@ -2163,6 +2278,7 @@ function ApprovalCard({
                         </Text>
                     </Stack>
                 </Row>
+                </View>
             </Pressable>
         </Presence>
     );
@@ -2177,6 +2293,13 @@ function ApprovalCard({
             {measure ? <View onLayout={(e) => setFixedH((f) => ({ ...f, error: Math.round(e.nativeEvent.layout.height) }))}>{failureNode}</View> : failureNode}
         </Presence>
     );
+
+    // What a failed answer says, empty while there is none: a retry clears it before the next one.
+    const failed = errorPcOnly ? t('mobileApp.settings.pcOnly') : [error, errorDetail].filter(Boolean).join(' ');
+    useEffect(() => {
+        // Android and the browser read the notice's live region.
+        if (failed && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(failed);
+    }, [failed]);
 
     // The warnings, then the buttons, then the timer: always at the card's foot, never inside what scrolls.
     const answers = (
@@ -2203,7 +2326,7 @@ function ApprovalCard({
                                     {choices.map((choice) => (
                                         <Fragment key={choice}>
                                             {reserved(choice, answerButton(choice, { full: true, wrap: true }))}
-                                            {choice === 'always' ? everywhereChoice : null}
+                                            {choice === 'always' ? everywhereBox(!!scope && !chatOnlyAnswer, true) : null}
                                         </Fragment>
                                     ))}
                                 </Stack>
@@ -2236,7 +2359,7 @@ function ApprovalCard({
         placed.current = denyPlace;
         if (denyMoved) rearmDeny();
         else rearm();
-    }, [rearm, rearmDeny, typing, oneRow, inSheet, answersHidden, detailsUp, keeps, denyPlace]);
+    }, [rearm, rearmDeny, typing, oneRow, inSheet, answersHidden, detailsUp, everywhere, denyPlace]);
     // Deny is drawn anew where it goes, so a keyboard's focus follows it.
     useEffect(() => {
         if (!denyFocused.current) return;
@@ -2331,6 +2454,10 @@ function ApprovalCard({
                                 }}
                                 onPreviewShows={onPreviewShows}
                                 onEscape={focusDeny}
+                                failed={failed}
+                                failedHeight={fixedH.error}
+                                onShownFailure={rearmDeny}
+                                reduced={reduced}
                                 bar={
                                     <Stack gap="xs">
                                         {onePage ? null : (

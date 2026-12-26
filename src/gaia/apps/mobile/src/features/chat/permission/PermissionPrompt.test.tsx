@@ -775,7 +775,7 @@ describe('PermissionPrompt asks about a re-run of a declined call', () => {
         await act(async () => {
             r.render(<PermissionPrompt prompt={rerun({ alwaysScope: 'bash_execute:cmd:git fetch' })} everywhere onEverywhere={jest.fn()} onAnswer={jest.fn()} />);
         });
-        expect(Object.keys(buttons).sort()).toEqual(['Allow once', 'Deny']);
+        expect(Object.keys(buttons).sort()).toEqual(['Allow once', 'Deny', enMessages['mobileApp.permission.showDetails']]);
         expect(JSON.stringify(r.container.toJSON())).not.toContain(enMessages['prompt.everywhere']);
     });
 

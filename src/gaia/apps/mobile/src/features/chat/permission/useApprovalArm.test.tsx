@@ -6,7 +6,7 @@ import { createRoot } from 'test-renderer';
 
 import { APPROVAL_ARM_CAP_MS, APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
-import { useApprovalArm, type ApprovalArm, type Measurable } from './useApprovalArm';
+import { CONTENT_ARM_MS, useApprovalArm, type ApprovalArm, type Measurable } from './useApprovalArm';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -75,23 +75,51 @@ describe('useApprovalArm cap', () => {
         expect(arm().armed()).toBe(true);
     });
 
-    it('never holds Deny past the cap, however long the card moves', async () => {
+    const moves: [string, (i: number) => void][] = [
+        ['the card', () => arm().rearm()],
+        ['Deny', () => arm().rearmDeny()],
+        ["Deny's own box", (i) => arm().buttonsLaidOut('bar', box(i % 2 ? 400 : 300))],
+    ];
+    it.each(moves)('never holds Deny past the cap, however long %s moves', async (_name, move) => {
         const r = createRoot();
         await act(async () => r.render(<Probe />));
         act(() => jest.advanceTimersByTime(APPROVAL_ARM_MS));
-        act(() => arm().rearm());
+        let i = 0;
+        act(() => move(i++));
+        act(() => move(i++));
         expect(arm().denyArmed()).toBe(false);
         for (let at = 0; at < APPROVAL_ARM_CAP_MS; at += 100) {
             act(() => jest.advanceTimersByTime(100));
-            if (at + 100 < APPROVAL_ARM_CAP_MS) act(() => arm().rearm());
+            if (at + 100 < APPROVAL_ARM_CAP_MS) act(() => move(i++));
         }
-        for (let i = 0; i < 20; i++) {
+        for (let n = 0; n < 20; n++) {
             expect(arm().denyArmed()).toBe(true);
-            act(() => arm().rearm());
+            act(() => move(i++));
             act(() => jest.advanceTimersByTime(100));
         }
         expect(arm().denyArmed()).toBe(true);
         expect(arm().armed()).toBe(false);
+        // Once it has sat still, a single move makes Deny wait again.
+        act(() => jest.advanceTimersByTime(APPROVAL_ARM_MS));
+        expect(arm().armed()).toBe(true);
+        act(() => arm().rearmDeny());
+        expect(arm().denyArmed()).toBe(false);
+    });
+
+    it('holds an allow longer after new content, and Deny no longer than after a move', async () => {
+        const r = createRoot();
+        await act(async () => r.render(<Probe />));
+        act(() => jest.advanceTimersByTime(APPROVAL_ARM_MS));
+        act(() => arm().rearmContent());
+        act(() => jest.advanceTimersByTime(APPROVAL_ARM_MS));
+        expect(arm().denyArmed()).toBe(true);
+        expect(arm().armed()).toBe(false);
+        // A relayout from the new content doesn't cut the wait short.
+        act(() => arm().rearm());
+        act(() => jest.advanceTimersByTime(CONTENT_ARM_MS - APPROVAL_ARM_MS - 1));
+        expect(arm().armed()).toBe(false);
+        act(() => jest.advanceTimersByTime(1));
+        expect(arm().armed()).toBe(true);
     });
 
     it('waits the full wait again after a move once armed', async () => {

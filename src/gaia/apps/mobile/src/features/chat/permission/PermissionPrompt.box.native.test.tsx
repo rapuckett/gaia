@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Alert, AppState, Dimensions, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -369,6 +369,21 @@ describeNative('a finger held down while the wait runs out', () => {
         expect(answered).not.toHaveBeenCalled();
         await hold(id, async () => undefined);
         expect(answered.mock.calls).toEqual([[choice]]);
+    });
+    it('waits again once Keep under More choices is ticked', async () => {
+        function Ticked() {
+            const [everywhere, setEverywhere] = useState(false);
+            return <PermissionPrompt prompt={p} maxHeight={560} onAnswer={answered} everywhere={everywhere} onEverywhere={setEverywhere} />;
+        }
+        await render(app(<Ticked />));
+        await fireEvent.press(within(screen.getByTestId('perm-more', HIDDEN)).getByRole('button', HIDDEN));
+        await still();
+        await fireEvent.press(within(screen.getByTestId('perm-more', HIDDEN)).getByRole('checkbox', HIDDEN));
+        await fireEvent.press(screen.getByTestId('perm-always-changes', HIDDEN));
+        expect(answered).not.toHaveBeenCalled();
+        await still();
+        await fireEvent.press(screen.getByTestId('perm-always-changes', HIDDEN));
+        expect(answered.mock.calls).toEqual([['always_changes']]);
     });
     it('still denies', async () => {
         await render(app(card(p)));
