@@ -299,7 +299,7 @@ export function AdvancedSettings() {
 
             <SettingsDisclosure title={t('settings.advanced.customTitle')} hint={savedCustomModel ? isolate(savedCustomModel, 'ltr') : t('settings.advanced.customHint')} targetId="custom-model">
                 <p className="model-override-desc">{t('settings.advanced.customDesc')}</p>
-                <div className="model-input-row">
+                <div className="model-input-row is-wrapping">
                     <input
                         type="text"
                         className={`model-input${savedCustomModel ? ' has-override' : ''}`}
