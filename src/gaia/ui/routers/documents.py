@@ -963,6 +963,7 @@ async def reindex_document(
 
     _index_document = _server_mod()._index_document
     temp_path = None
+    file_stat = None
     reading = None
     try:
         # Index a process-controlled temp copy opened atomically with
