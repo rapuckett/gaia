@@ -136,7 +136,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                     detail={meta || undefined}
                     detailTone="muted"
                     leading={<Icon icon={FileText} size="md" tone="secondary" />}
-                    titleEllipsize="middle"
+                    titleFile
                     titleLines={largeText ? 2 : 1}
                     // The whole name, where one line cuts it.
                     onPress={() => setNameOpen(true)}

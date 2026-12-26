@@ -17,8 +17,6 @@ export interface FileNameProps extends Pick<TextProps, 'align' | 'accessibilityR
     /** The whole name; it is what a screen reader hears. */
     children: string;
     lines?: 1 | 2;
-    /** A folder's name, which reads in the direction of its first letter. */
-    folder?: boolean;
     role?: TypeRole;
     weight?: Weight;
     tone?: Tone;
@@ -43,15 +41,14 @@ const same = (a: number | undefined, b: number | undefined) => a === b || (a !==
 const widthOf = (node: unknown) => (node as { offsetWidth?: number } | null)?.offsetWidth || undefined;
 
 /**
- * A file or folder name on `lines` lines at every text size, cut in the middle with its extension kept. Cut by measured width before the
+ * A file name on `lines` lines at every text size, cut in the middle with its extension kept. Cut by measured width before the
  * first paint, and again whenever its row's room changes.
  */
-export function FileName({ children, lines = 1, folder, role = 'body', weight, tone, onCut, compact, maxScale, accessibilityLabel, ...rest }: FileNameProps) {
+export function FileName({ children, lines = 1, role = 'body', weight, tone, onCut, compact, maxScale, accessibilityLabel, ...rest }: FileNameProps) {
     const { fontScale } = useWindowDimensions();
     const name = stripIsolates(children);
-    // A file name reads left to right in every language, its extension at the right end; a folder's follows its first letter.
-    const own = contentDir(name, 'ltr');
-    const fenced = useDirection() === 'rtl' || name !== children || own === 'rtl';
+    // A file name reads left to right in every language, its extension at the right end.
+    const fenced = useDirection() === 'rtl' || name !== children || contentDir(name, 'ltr') === 'rtl';
     const box = useRef<ComponentRef<typeof View>>(null);
     const ruler = useRef<ComponentRef<typeof RNText>>(null);
     const [size, setSize] = useState<Size>({});
@@ -80,7 +77,7 @@ export function FileName({ children, lines = 1, folder, role = 'body', weight, t
         if (room !== undefined) onCut?.(cut);
     }, [room, cut, onCut]);
 
-    const shown = (line: string) => (fenced ? isolate(line, folder ? own : 'ltr') : line);
+    const shown = (line: string) => (fenced ? isolate(line, 'ltr') : line);
     const text = { role, weight, compact, maxScale, verbatim: true };
     return (
         // The spacer, not the drawn text, sizes the box, so a cut name's box still widens when its row gives it more.

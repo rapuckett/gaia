@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import { FileName, ListRow, Text, ThemeProvider } from '@/ui';
 
 import { DirectionOverride } from '@/i18n/useT';
+import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -15,7 +16,7 @@ const NAME = 'Quarterly report for the planning offsite final draft.docx';
 
 const row = (trailing: string) => (
     <ThemeProvider>
-        <ListRow title={NAME} titleEllipsize="middle" trailing={<Text>{trailing}</Text>} />
+        <ListRow title={NAME} titleFile trailing={<Text>{trailing}</Text>} />
     </ThemeProvider>
 );
 
@@ -46,7 +47,6 @@ const inApp = (code: string, node: ReactNode) => (
 );
 const drawn = () => (screen.getByTestId('name').props.children as string);
 const LRI = '\u2066';
-const RLI = '\u2067';
 const PDI = '\u2069';
 const ARABIC = 'تقرير.pdf';
 const LONG_ARABIC = 'التقرير الفصلي للتخطيط السنوي للمكاتب الإقليمية.pdf';
@@ -79,9 +79,18 @@ describeNative('a file name reads left to right, its extension at the right end'
         expect(drawn().startsWith(`${LRI}الت`)).toBe(true);
         expect(drawn()).toMatch(/….*\.pdf\u2069$/);
     });
+});
 
-    it.each(['en', 'ar'])('a folder’s name follows its first letter in the %s app', async (code) => {
-        await render(inApp(code, <FileName folder testID="name">تقارير 2026</FileName>));
-        expect(drawn()).toBe(`${RLI}تقارير 2026${PDI}`);
+describeNative('a row title that only asks to be cut in the middle', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('is not a file name: large text shows all of it', async () => {
+        atFontScale(AX_FONT_SCALE);
+        await render(
+            <ThemeProvider>
+                <ListRow title={NAME} titleLines={2} titleEllipsize="middle" />
+            </ThemeProvider>,
+        );
+        expect(screen.getByText(NAME).props.numberOfLines).toBeUndefined();
     });
 });
