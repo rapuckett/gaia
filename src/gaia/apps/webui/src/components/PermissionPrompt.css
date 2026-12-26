@@ -408,6 +408,17 @@
     cursor: default;
 }
 
+/* Under "More choices": the checkbox and its button, the card's gap apart. */
+.perm-card-more .presence-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.perm-card[data-compact] .perm-card-more .presence-inner {
+    gap: 6px;
+}
+
 .perm-card-hint {
     color: var(--text-secondary);
     font-size: 13px;

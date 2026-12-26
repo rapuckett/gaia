@@ -23861,3 +23861,27 @@ for (const locale of ['ar', 'en']) {
         await check('usage');
     });
 }
+
+for (const locale of ['ar', 'en']) {
+    test(`under "More choices", the checkbox has room around it (${locale}, dark)`, async ({ page }, info) => {
+        const card = await openSmallCard(page, FILE_CARDS.new, locale, 1280, 900);
+        await card.locator('.perm-card-more > .perm-card-args-toggle').click();
+        const box = card.locator('.perm-card-more .perm-card-everywhere');
+        await expect(box).toBeVisible();
+        await page.waitForTimeout(700);
+        await shotAt(page, info, `more-choices-${locale}`);
+        const gaps = await box.evaluate((el) => {
+            const own = el.getBoundingClientRect();
+            const above = el.closest('.perm-card-more')!.querySelector('.perm-card-args-toggle')!.getBoundingClientRect();
+            const below = el.closest('.perm-card-more')!.querySelector('[data-testid="perm-always-changes"]')!.getBoundingClientRect();
+            return [own.top - above.bottom, below.top - own.bottom].map(Math.round);
+        });
+        for (const gap of gaps) expect.soft(gap, `${locale}: ${gaps}`).toBeGreaterThanOrEqual(6);
+        const places = () => card.locator('[data-testid^="perm-always"], [data-testid="perm-everywhere"], .perm-card-actions .perm-btn').evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(' '); }));
+        const before = await places();
+        await box.locator('input').click();
+        await page.waitForTimeout(300);
+        expect(await places(), 'ticking moves nothing').toEqual(before);
+        await box.locator('input').click();
+    }
+});
