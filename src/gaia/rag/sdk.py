@@ -50,7 +50,12 @@ except ImportError:
 from gaia import config as gaia_config
 from gaia.chat.sdk import AgentConfig, AgentSDK
 from gaia.daemon.broker_client import LeaseWaitCancelled
-from gaia.llm.image_gate import current_gate, images_withheld_from, reading_document
+from gaia.llm.image_gate import (
+    current_gate,
+    images_withheld_from,
+    reading_document,
+    text_withheld_from,
+)
 from gaia.llm.lemonade_client import (
     DEFAULT_EMBEDDING_MODEL,
     EMBED_MAX_CHARS,
@@ -3906,10 +3911,7 @@ These positions indicate where to split the text."""
         overlap_tokens = self.config.chunk_overlap
 
         if self.config.use_llm_chunking:
-            gate = current_gate()
-            withheld_from = gate and gate.text_withheld_from(
-                self.config.model, self.config.base_url
-            )
+            withheld_from = text_withheld_from(self.config.model, self.config.base_url)
             if withheld_from:
                 raise _withheld(
                     ValueError(

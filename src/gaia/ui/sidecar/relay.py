@@ -684,6 +684,13 @@ def _dispatch_one(
             if isinstance(timeout, (int, float)) and timeout > 0:
                 request["timeout_seconds"] = timeout
                 request["expires_at"] = time.time() + timeout
+            if (
+                getattr(handler, "background_mode", False) is True
+                and tool == SEND_IMAGE_PROMPT_TOOL
+            ):
+                # The run goes on without the image, and its result says so.
+                handler.resolve_relay_confirmation(False, confirm_id, timed_out=True)
+                return False
             if getattr(handler, "background_mode", False) is True:
                 # Unattended run (a schedule): nobody can answer, so end it here
                 # rather than race the sidecar, which ends a session-less run

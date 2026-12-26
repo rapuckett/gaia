@@ -4004,6 +4004,12 @@ def _summarize_tool_result(data: Dict[str, Any]) -> str:
     """Create a detailed human-readable summary of a tool result."""
     if not isinstance(data, dict):
         return str(data)[:_SUMMARY_CHAR_CAP]
+    from gaia.ui.unread_images import unread_images_line
+
+    return "\n".join(filter(None, (_result_summary(data), unread_images_line(data))))
+
+
+def _result_summary(data: Dict[str, Any]) -> str:
 
     # Command execution results
     if "command" in data and "stdout" in data:

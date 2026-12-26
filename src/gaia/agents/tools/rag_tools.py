@@ -40,7 +40,12 @@ from gaia.agents.tools.path_access import (
     write_access_error,
 )
 from gaia.agents.tools.workspace_paths import _resolve_target, _workspace_default
-from gaia.llm.image_gate import current_gate, image_gate, own_reading_gate
+from gaia.llm.image_gate import (
+    current_gate,
+    file_gate_open,
+    image_gate,
+    own_reading_gate,
+)
 from gaia.llm.lemonade_client import no_thinking_kwargs
 from gaia.llm.library_files import LibraryFiles
 from gaia.logger import get_logger
@@ -377,7 +382,7 @@ def own_reading(host: Any, rag: Any, path: str) -> ContextManager[None]:
     own re-read: images go to a reader on this PC or the image model picked in
     Settings. A file read for the first time is one the person asked for.
     """
-    if current_gate() is not None:
+    if file_gate_open():
         return nullcontext()
     library = getattr(host, "library_files", None)
     attached = getattr(host, "attached_documents", None)

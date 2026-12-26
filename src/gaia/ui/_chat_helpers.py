@@ -54,10 +54,11 @@ from gaia.llm.hybrid import (
     is_hybrid_model,
     reading_models,
 )
-from gaia.llm.image_gate import current_gate, image_gate
+from gaia.llm.image_gate import current_gate, image_gate, picked_in_settings
 from gaia.llm.inference_location import (
     InferenceLocation,
     known_cloud_provider,
+    listed_as_local,
     resolve_inference_location,
     runs_on_this_pc,
 )
@@ -134,6 +135,7 @@ from .session_environment import with_folder_note, withheld_refusal
 from .sse_handler import _clean_answer_json, clean_reply_text
 from .turn_insights import with_timed_speeds
 from .turn_summary import upload_display_names
+from .unread_images import UnreadImages, not_picked
 from .utils import (
     UPLOAD_LINK_RE,
     attached_upload_paths,
@@ -3696,6 +3698,16 @@ class ModelServerDownError(RuntimeError):
     """A relayed run failed because the model server did not answer."""
 
 
+def finished_events(handler) -> list[dict]:
+    """Every event of a run that has ended: safe, as event_queue is unbounded."""
+    events = []
+    while not handler.event_queue.empty():
+        event = handler.event_queue.get_nowait()
+        if event:
+            events.append(event)
+    return events
+
+
 def relay_one_prompt(
     handler,
     prompt: str,
@@ -3711,6 +3723,8 @@ def relay_one_prompt(
     internet_off: bool = False,
     hold_internet_off: Callable[[], ContextManager[bool]] | None = None,
     library_files: dict | None = None,
+    unattended: bool = True,
+    unread: UnreadImages | None = None,
 ) -> str | None:
     """One prompt through *agent_type*'s installed binary, with no chat history.
 
@@ -3724,6 +3738,10 @@ def relay_one_prompt(
     *hold_internet_off* hold the run to a chat's scope and Internet switch, as
     :func:`_dispatch_sidecar_query` does for a chat turn. *library_files* is what
     the agent may do with the user's library (``library_reading.library_files``).
+
+    *unattended* sends images only to a reader on this PC or the image model
+    picked in Settings; *unread* receives the images that kept from being read,
+    failed runs included. False is for a prompt that opens no file.
     """
     _dispatch_sidecar_query(
         handler,
@@ -3739,14 +3757,14 @@ def relay_one_prompt(
         hold_internet_off=hold_internet_off,
         library_files=library_files,
         max_steps=max_steps,
+        unattended=unattended,
     )
-    # Drained only after the turn ends: safe because event_queue is unbounded.
     answer = None
     failure = None
-    while not handler.event_queue.empty():
-        event = handler.event_queue.get_nowait()
-        if not event:
-            continue
+    events = finished_events(handler)
+    if unread is not None:
+        unread.collect(events)
+    for event in events:
         if event.get("type") == "agent_error":
             failure = str(event.get("content") or "The GAIA agent reported an error.")
         elif event.get("type") == "answer":
@@ -3800,8 +3818,11 @@ def _relayed_image_consent(
     *,
     can_ask: bool = False,
     program: str | None = None,
+    unattended: bool = False,
 ) -> tuple[ImageConsent | None, str | None, str | None]:
-    """How the agent treats images in a turn started away from the PC.
+    """How the agent treats images in a turn started away from the PC, or in one
+    nobody is asked about (*unattended*), where the image model picked in
+    Settings counts as agreed to and *images_allowed* doesn't.
 
     Returns ``(consent, vision_model, vision_unavailable)``. *can_ask* says the
     agent's contract takes the consent; gaiacpp lists it as a capability instead.
@@ -3846,15 +3867,25 @@ def _relayed_image_consent(
         if not off:
             readers.append(picked)
 
+    def agreed(reader: str | None) -> bool:
+        if unattended:
+            return bool(reader) and picked_in_settings(reader)
+        return is_agreed(model_place(reader), images_allowed)
+
+    if unattended and takes_reader:
+        # Told at once: nobody is there to answer this program's question.
+        for reader in readers:
+            if not agreed(reader) and not listed_as_local(reader):
+                consent = ImageConsent() if can_ask else None
+                return consent, None, not_picked(provider_name(model_place(reader)))
     if can_ask:
         reader = readers[0] if readers else None
-        place = model_place(reader)
         consent = ImageConsent(
-            allowed_model=reader if is_agreed(place, images_allowed) else None,
-            provider_name=provider_name(place),
+            allowed_model=reader if agreed(reader) else None,
+            provider_name=provider_name(model_place(reader)),
         )
         return consent, vision_model, None
-    whys = (_why_not_read_by(reader, images_allowed) for reader in readers)
+    whys = (_why_not_read_by(reader) for reader in readers if not agreed(reader))
     why = next(filter(None, whys), None)
     if why is None:
         return None, vision_model, None
@@ -3863,17 +3894,13 @@ def _relayed_image_consent(
     return None, None, why
 
 
-def _why_not_read_by(
-    reader: str | None, images_allowed: list[str] | None
-) -> str | None:
-    """Why an agent that can't ask may not read images with *reader*; None when it may."""
+def _why_not_read_by(reader: str | None) -> str | None:
+    """Why an agent that can't ask may not read images with *reader*, which nobody
+    agreed to; None when it runs on this PC."""
     from gaia.llm.inference_location import check_listed_as_local
     from gaia.llm.lemonade_client import LemonadeClientError, LemonadeServerDownError
 
     unchecked = "GAIA couldn't check where images would be read"
-    place = model_place(reader)
-    if is_agreed(place, images_allowed):
-        return None
     try:
         if check_listed_as_local(reader):
             return None
@@ -3889,7 +3916,7 @@ def _why_not_read_by(
         logger.warning("Can't tell where %s runs: %s", reader, exc)
     return (
         "This version of the GAIA agent can't ask before it sends an image to "
-        f"{provider_name(place) or 'a model GAIA cannot place'}. Update GAIA on "
+        f"{provider_name(model_place(reader)) or 'a model GAIA cannot place'}. Update GAIA on "
         "your PC, or choose an image model that runs on it."
     )
 
@@ -3958,6 +3985,7 @@ def _dispatch_sidecar_query(
     turns: list | None = None,
     warm_up: bool = False,
     away: bool = False,
+    unattended: bool = False,
 ) -> None:
     """Relay one chat turn to *agent_type*'s daemon sidecar (#2109, #4161).
 
@@ -3966,6 +3994,8 @@ def _dispatch_sidecar_query(
 
     *away* says the turn was started away from the PC, by the listener its
     request came in on: the agent then asks before an image leaves the PC.
+    *unattended* says nobody can be asked: images go only to a reader on this PC
+    or the image model picked in Settings.
 
     *record_followup* saves a message the user added mid-turn to the chat. A
     sidecar that takes such messages gets them while it runs; otherwise the
@@ -4342,7 +4372,7 @@ def _dispatch_sidecar_query(
             proxy, agent_type, model_id
         )
         image_consent = None
-        if away:
+        if away or unattended:
             image_consent, vision_model, vision_unavailable = _relayed_image_consent(
                 proxy,
                 model_id,
@@ -4351,6 +4381,7 @@ def _dispatch_sidecar_query(
                 request.images_allowed,
                 can_ask=image_consent_supported(profile, handle.api_version),
                 program=handle.program,
+                unattended=unattended,
             )
     except _CannotAskAboutImagesError as exc:
         sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})

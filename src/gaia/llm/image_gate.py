@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT
 """Whether an image may go to a model outside this PC.
 
-A gate is held over a turn started on a phone, over a library file being indexed,
-and over a file GAIA reads again by itself. With none open, nothing here refuses
-or asks. The check sits in ``VLMClient``, where an image is about to be sent, so
+A gate is held over a turn started on a phone, over a run nobody is asked about,
+over a library file being indexed, and over a file GAIA reads again by itself.
+With none open, nothing here refuses or asks. The check sits in ``VLMClient``, where an image is about to be sent, so
 every reader passes it; only the image tools ask, through :meth:`ImageGate.ask`.
 """
 
@@ -86,14 +86,17 @@ class ImageGate:
         ended: Callable[[], bool] = lambda: False,
         standing: Callable[[str], bool] = lambda _model: False,
         text_stays: bool = False,
+        asks: bool = True,
     ):
         """*allowed_model*, and any model *agreed* says yes to, are not asked about.
 
         *choice* identifies who reads images now; *ended* turns true when no
         more images may leave this PC. *standing* is a rule that holds without a
         question; it is asked before every image, so its answer is never kept.
-        *text_stays* keeps the document's text on this PC too.
+        *text_stays* keeps the document's text on this PC too. *asks* is False
+        where nobody is there to answer, whatever the console says.
         """
+        self._asks = asks
         self._standing = standing
         self._text_stays = text_stays
         #: The model that last asked for an image and didn't get it.
@@ -235,7 +238,8 @@ class ImageGate:
                 return "This reply is over or was stopped, so this image was not read."
             if self._refusal is None:
                 asked_under = self._choice()
-                answer = question(None if who == UNPLACED_READER else who)
+                named = None if who == UNPLACED_READER else who
+                answer = question(named) if self._asks else None
                 if answer is True and model:
                     with self._yes_lock:
                         self._allowed[model] = asked_under
@@ -259,6 +263,10 @@ _DOCUMENT: contextvars.ContextVar[Optional[object]] = contextvars.ContextVar(
 _GATE: contextvars.ContextVar[Optional[ImageGate]] = contextvars.ContextVar(
     "gaia_image_gate", default=None
 )
+#: The gate over a whole run, which decides about images past any file's own.
+_RUN_GATE: contextvars.ContextVar[Optional[ImageGate]] = contextvars.ContextVar(
+    "gaia_run_image_gate", default=None
+)
 
 
 @contextmanager
@@ -271,8 +279,35 @@ def image_gate(gate: Optional[ImageGate]) -> Iterator[None]:
         _GATE.reset(token)
 
 
+@contextmanager
+def run_gate(gate: ImageGate) -> Iterator[None]:
+    """Hold *gate* over a whole run: it decides about every image in it.
+
+    A file's own gate inside the run still keeps that file's text on this PC.
+    """
+    token = _RUN_GATE.set(gate)
+    try:
+        yield
+    finally:
+        _RUN_GATE.reset(token)
+
+
 def current_gate() -> Optional[ImageGate]:
-    return _GATE.get()
+    return _RUN_GATE.get() or _GATE.get()
+
+
+def file_gate_open() -> bool:
+    """Whether a gate narrower than the run's already covers this context."""
+    return _GATE.get() is not None
+
+
+def unattended_gate(ended: Callable[[], bool] = lambda: False) -> ImageGate:
+    """The gate for a run nobody is asked about: a schedule, automation or goal.
+
+    Its images go only to a reader on this PC or the image model the user
+    picked in Settings, and to nobody once *ended*.
+    """
+    return ImageGate(standing=picked_in_settings, ended=ended, asks=False)
 
 
 def own_reading_gate() -> ImageGate:
@@ -288,14 +323,25 @@ def images_withheld_from(
     model: Optional[str], base_url: Optional[str] = None
 ) -> Optional[str]:
     """Who this turn may not send an image to through *model*, or None if it may."""
-    gate = _GATE.get()
+    gate = current_gate()
     return gate.withheld_from(model, base_url) if gate is not None else None
+
+
+def text_withheld_from(
+    model: Optional[str], base_url: Optional[str] = None
+) -> Optional[str]:
+    """Who would get this document's text through *model*, or None if it may go."""
+    for gate in (_RUN_GATE.get(), _GATE.get()):
+        who = gate.text_withheld_from(model, base_url) if gate is not None else None
+        if who:
+            return who
+    return None
 
 
 @contextmanager
 def reading_document() -> Iterator[None]:
     """Hold this over indexing one document, so its pages are told from another's."""
-    gate = _GATE.get()
+    gate = current_gate()
     if gate is None:
         yield
         return

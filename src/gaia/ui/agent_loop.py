@@ -36,12 +36,14 @@ from typing import Any, Dict, List, Optional
 
 from gaia.agents.install_hints import agent_import_error_message
 from gaia.llm.hybrid import is_hybrid_model
+from gaia.llm.image_gate import run_gate, unattended_gate
 from gaia.ui import spending
 from gaia.ui.agent_threads import run_in_own_thread, wait_until_off_the_model
 from gaia.ui.run_manager import run_manager
 from gaia.ui.session_environment import apply_environment, held_internet_off
 from gaia.ui.session_environment import load as load_environment
 from gaia.ui.turn_queue import turn_queue
+from gaia.ui.unread_images import UnreadImages
 
 logger = logging.getLogger(__name__)
 
@@ -436,8 +438,12 @@ class AgentLoop:
                 store.update_goal_status(goal.id, goal.status, progress_notes=note)
 
     @staticmethod
-    def _settle_goal(goal: Any, directive: Dict[str, Any], result: Any) -> None:
+    def _settle_goal(
+        goal: Any, directive: Dict[str, Any], result: Any, unread: UnreadImages
+    ) -> None:
         """End *goal* as the run reported it, or count an unfinished run.
+
+        Its note ends with the images the run left out, if any.
 
         An unfinished goal waits longer after each run and fails after
         ``GOAL_MAX_TRIES``, so one that can't be done stops being paid for.
@@ -450,6 +456,7 @@ class AgentLoop:
             or str(answer or "").strip()
             or "The run ended without saying why."
         )[:_GOAL_NOTE_CHARS]
+        note = unread.added_to(note)
         outcome = directive.get("goal_outcome")
         store = GoalStore()
         if outcome == "done":
@@ -540,6 +547,7 @@ class AgentLoop:
         )
 
         result_holder: Dict[str, Any] = {"error": None, "stats": {}}
+        unread = UnreadImages()
         # Set on timeout so the agent loop stops at its next step boundary.
         cancel_event = threading.Event()
         stopped_for_foreground = threading.Event()
@@ -601,6 +609,7 @@ class AgentLoop:
                             library_files=_helpers._library_told(
                                 db, session.get("document_ids", [])
                             ),
+                            unread=unread,
                         )
                     finally:
                         result_holder["route"] = getattr(
@@ -689,6 +698,7 @@ class AgentLoop:
                 agent._cancel_event = cancel_event
                 result_holder["agent"] = agent
                 result = agent.process_query(tick_prompt)
+                unread.collect(_helpers.finished_events(sse_handler))
                 result_holder["result"] = result
                 result_holder["route"] = _helpers._turn_route(result)
                 if isinstance(result, dict):
@@ -700,7 +710,8 @@ class AgentLoop:
 
             except Exception as exc:
                 logger.error("AgentLoop tick execution failed: %s", exc, exc_info=True)
-                result_holder["error"] = str(exc)
+                unread.collect(_helpers.finished_events(sse_handler))
+                result_holder["error"] = unread.added_to(str(exc))
             finally:
                 try:
                     # Here, not after the wait: a run that outlives its timeout
@@ -750,7 +761,11 @@ class AgentLoop:
             result_holder["model"] = model_id
             return True
 
-        worker = run_in_own_thread(_run_agent, name=f"gaia-tick-{session_id[:8]}")
+        def _run_unattended() -> None:
+            with run_gate(unattended_gate(cancel_event.is_set)):
+                _run_agent()
+
+        worker = run_in_own_thread(_run_unattended, name=f"gaia-tick-{session_id[:8]}")
 
         def _clear_active_goals(_worker) -> None:
             with self._active_goal_ticks_lock:
@@ -794,7 +809,7 @@ class AgentLoop:
                     )
                     self._lingering_ticks[session_id] = worker
                     if not stopped_for_foreground.is_set():
-                        self._settle_goal(goals[0], {"reason": timed_out}, None)
+                        self._settle_goal(goals[0], {"reason": timed_out}, None, unread)
                     return LoopDirective("idle", reason=reason)
         except asyncio.CancelledError:
             cancel_event.set()
@@ -826,7 +841,7 @@ class AgentLoop:
             return LoopDirective("idle", reason="spending limit reached")
         if timed_out:
             # Stopped for running out of time, not failed: count it as a try.
-            self._settle_goal(goals[0], {"reason": timed_out}, None)
+            self._settle_goal(goals[0], {"reason": timed_out}, None, unread)
             return LoopDirective("idle", reason="tick timed out")
         if result_holder["error"]:
             # The goals are still actionable, so continuing would rerun the
@@ -835,7 +850,7 @@ class AgentLoop:
             return LoopDirective("idle", reason="tick failed")
 
         d = sse_handler.loop_state_directive or {}
-        self._settle_goal(goals[0], d, result_holder.get("result"))
+        self._settle_goal(goals[0], d, result_holder.get("result"), unread)
 
         # Read directive from SSE handler (set by set_loop_state tool)
         if d:

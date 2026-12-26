@@ -81,6 +81,9 @@ class _FakeProxy:
     def init(self):
         return 200, {"ready": True}
 
+    def capabilities(self):
+        return {}
+
     def query_stream(self, body, read_timeout, on_response):
         self.bodies.append(body)
         on_response(SimpleNamespace(close=lambda: None))
@@ -95,9 +98,11 @@ class _FakeProxy:
         self.cancelled.append(run_id)
 
 
-def _sidecar_answers(monkeypatch, events, api_version="2.18"):
+def _sidecar_answers(monkeypatch, events, api_version="2.36"):
     proxy = _FakeProxy(events)
-    handle = SimpleNamespace(api_version=api_version, proxy=lambda: proxy)
+    handle = SimpleNamespace(
+        api_version=api_version, program="gaiapy", proxy=lambda: proxy
+    )
     acquired = []
 
     def _acquire(agent_id):
