@@ -390,6 +390,7 @@ const messages: Messages = {
     'folderChip.gaiaFolder': 'مجلد GAIA',
     'folderChip.ownFixedHint': 'أرفق ملفًا أو شغّل GAIA من مجلد مشروع للعمل هناك.',
     'folderChip.picked': 'يمكن لهذه المحادثة القراءة من {path} والكتابة فيه.',
+    'folderChip.show': 'المجلد {name}. عرض مجلدات هذه المحادثة',
     'folderChip.remove': 'لا تمنح هذه المحادثة {name}',
     'folderChip.workingFolder': 'مجلد العمل {name}، اعرض مجلدات المحادثة',
     'newChat.setupFailed.title': 'لم يكتمل الإعداد الأولي لـ GAIA، لذا ستفشل المحادثة التي تستخدم نموذج هذا الجهاز.',
