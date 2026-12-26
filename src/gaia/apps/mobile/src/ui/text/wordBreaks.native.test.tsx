@@ -135,7 +135,7 @@ describeNative('GAIA’s own messages as they are drawn', () => {
     });
 });
 
-describeNative('a model’s or a provider’s name as it is drawn', () => {
+describeNative('a model’s, a provider’s or an image file’s name as it is drawn', () => {
     beforeEach(() => Object.defineProperty(RNText.prototype, 'offsetWidth', { configurable: true, get: () => 2000 }));
     afterEach(() => delete (RNText.prototype as unknown as { offsetWidth?: number }).offsetWidth);
 
@@ -154,6 +154,13 @@ describeNative('a model’s or a provider’s name as it is drawn', () => {
         expect(drawn()).toContain('glm\u20115p2');
         expect(drawn()).toContain('Fireworks\u00A0AI');
         expect(screen.getByTestId('t').props.accessibilityLabel).toBe(line);
+    });
+
+    it.each(['en', 'ar'])('is held together for each image file in a %s list', async (code) => {
+        const line = translate(code, 'unreadImages.names3', { image1: 'harbor-sunrise.jpg', image2: 'team photo.jpg', image3: 'a-b.pdf' });
+        await show(<Text testID="t">{line}</Text>, 1);
+        for (const name of ['harbor\u2011sunrise.jpg', 'team\u00A0photo.jpg', 'a\u2011b.pdf']) expect(drawn()).toContain(name);
+        expect(line).not.toMatch(HELD);
     });
 
     it('is left alone under ExactText, as on an approval card', async () => {

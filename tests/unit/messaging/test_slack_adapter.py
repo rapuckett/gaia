@@ -453,9 +453,9 @@ def test_a_library_file_kept_here_is_named_in_a_message_of_its_own(adapter):
 
     assert web.updated[-1]["text"] == "I couldn't see it."
     assert web.posted[-1]["text"] == (
-        "Images GAIA didn't read: `a_&lt;b&gt;.png`. They were added for a different "
-        "model. To have the model you use now read them, open Documents in the GAIA "
-        "app and read them again."
+        "Images GAIA didn't read: `a_&lt;b&gt;.png`. It was added for a different "
+        "model. To have the model you use now read it, open Documents in the GAIA "
+        "app and read it again."
     )
     assert web.posted[-1]["thread_ts"] == turn.context.thread_ts
 

@@ -23960,7 +23960,9 @@ for (const locale of ['en', 'ar'] as const) {
         await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
         const card = page.locator('.schedule-card').first();
         await card.locator('.schedule-history-toggle').click();
-        await expect(card.locator('.schedule-result-error')).toContainText(locale === 'ar' ? 'لم تُنفَّذ هذه المهمة' : "This job didn't run.");
+        await expect(card.locator('.schedule-result-error')).toContainText(locale === 'ar' ? 'لم تُنفَّذ هذه المهمة' : "This job didn't run: it could have");
+        // Amber: what to change, not a failure.
+        await expect(card.locator('.schedule-result-error')).toHaveClass(/is-fixable/);
         await expect(card.locator('.unread-images-notice')).toHaveCount(0);
         await shotAt(page, info, `run-not-started-${locale}`);
         expect(await audit(page)).toEqual([]);
@@ -23978,6 +23980,21 @@ for (const locale of ['en', 'ar'] as const) {
             const card = page.locator('.schedule-card').first();
             await card.locator('.schedule-history-toggle').click();
             await expect(card.locator('.unread-images-notice')).toBeVisible();
+            // The whole explanation shows without scrolling the past runs.
+            expect(await card.locator('.schedule-results-list').evaluate((list) => list.scrollHeight - list.clientHeight)).toBeLessThanOrEqual(0);
+            // A name that fits a line sits on one, left to right, whatever the app's direction.
+            for (const [name, lines] of await card.locator('.unread-images-notice .id-unit').evaluateAll((units) => units.map((unit) => {
+                const whole = document.createRange();
+                whole.selectNodeContents(unit);
+                const room = unit.closest('.unread-images-notice > span')!.getBoundingClientRect().width;
+                const oneLine = unit.cloneNode(true) as HTMLElement;
+                oneLine.style.cssText = 'position: absolute; white-space: nowrap; max-width: none;';
+                unit.parentElement!.append(oneLine);
+                const fits = oneLine.getBoundingClientRect().width <= room;
+                oneLine.remove();
+                return [unit.textContent, fits ? new Set([...whole.getClientRects()].map((r) => Math.round(r.top))).size : 1] as const;
+            }))) expect(lines, `${name} on one line`).toBe(1);
+            await expect(card.locator('.unread-images-notice bdi[dir="ltr"] > .id-unit').first()).toHaveText(names === 'many' ? 'harbor-sunrise.jpg' : 'chart.png');
             await shotAt(page, info, `unread-images-run-${names}-${locale}`);
             expect(await audit(page)).toEqual([]);
 

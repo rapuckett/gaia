@@ -34,7 +34,7 @@ function RunOutcome({ run, onOpenUnreadImages }: { run: ScheduleResult; onOpenUn
     return (
         <>
             {body ? (
-                <Text role="label" tone={run.error ? 'danger' : 'secondary'} numberOfLines={run.error ? undefined : 6}>
+                <Text role="label" tone={unread?.refused ? 'warning' : run.error ? 'danger' : 'secondary'} numberOfLines={run.error ? undefined : 6}>
                     {body}
                 </Text>
             ) : null}
@@ -61,11 +61,11 @@ function capitalized(label: string, locale: string | undefined): string {
     return label.charAt(0).toLocaleUpperCase(locale) + label.slice(1);
 }
 
-/** The desktop's `.schedule-card-error`: a tinted strip with a danger hairline border. */
-function ErrorStrip({ children }: { children: ReactNode }) {
+/** The desktop's `.schedule-card-error`: a tinted strip with a hairline border, amber for a run that never started. */
+function ErrorStrip({ refused, children }: { refused: boolean; children: ReactNode }) {
     const { colors } = useTheme();
     return (
-        <View style={{ borderWidth: 1, borderColor: colors.danger, borderRadius: 6, backgroundColor: colors.dangerDim, paddingHorizontal: 8, paddingVertical: 6 }}>
+        <View style={{ borderWidth: 1, borderColor: refused ? colors.accentYellow : colors.danger, borderRadius: 6, backgroundColor: refused ? colors.accentYellowDim : colors.dangerDim, paddingHorizontal: 8, paddingVertical: 6 }}>
             {children}
         </View>
     );
@@ -161,10 +161,10 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onOpenUnre
                             </Text>
                         </Row>
                         {schedule.last_error && !historyShowsFailure ? (
-                            <ErrorStrip>
+                            <ErrorStrip refused={!!lastUnread?.refused}>
                                 <Stack gap="xs">
-                                    <Text role="label">{t('mobileApp.schedules.card.lastFailedLabel')}</Text>
-                                    <Text role="label" dir={lastUnread && !lastUnread.note ? 'auto' : 'ltr'}>{lastUnread ? lastUnread.body : schedule.last_error}</Text>
+                                    {lastUnread?.refused ? null : <Text role="label">{t('mobileApp.schedules.card.lastFailedLabel')}</Text>}
+                                    <Text role="label" dir={lastUnread?.refused ? 'auto' : 'ltr'}>{lastUnread ? lastUnread.body : schedule.last_error}</Text>
                                 </Stack>
                             </ErrorStrip>
                         ) : null}

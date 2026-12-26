@@ -254,9 +254,9 @@ def test_the_reply_to_a_person_names_a_library_file_it_kept_here():
     ad._on_agent_event({"type": "final", "answer": "I couldn't see it."}, turn)
 
     assert ad.transport.sent[-1]["text"] == (
-        "I couldn't see it.\n\nImages GAIA didn't read: `a.png`. They were added for "
-        "a different model. To have the model you use now read them, open Documents in "
-        "the GAIA app and read them again."
+        "I couldn't see it.\n\nImages GAIA didn't read: `a.png`. It was added for "
+        "a different model. To have the model you use now read it, open Documents in "
+        "the GAIA app and read it again."
     )
 
 

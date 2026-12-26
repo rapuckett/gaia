@@ -586,23 +586,23 @@ export async function mockApi(page: Page): Promise<string[]> {
 
 const UNREAD_NAMES = {
     one: ['chart.png'],
-    many: ['harbor-sunrise.jpg', 'receipt-scan-2026-11-02.png', 'whiteboard-planning-session.jpg', 'plant-label.png', 'scan-of-the-quarterly-board-report-final-version-2.pdf', 'floor-plan.png', 'passport-form.pdf', 'menu.jpg', 'invoice-acme-1042.pdf', 'team-photo.jpg'],
+    many: ['harbor-sunrise.jpg', 'scan-of-the-quarterly-board-report-final-version-2.pdf', 'team-photo.jpg'],
     kept: ['chart.png'],
 };
 
 /** What a run left out, as the PC sends it: `kept` is a file added for a different model. */
 function unreadNotice(names: keyof typeof UNREAD_NAMES) {
-    const files = UNREAD_NAMES[names], more = names === 'many';
-    const said = `Images GAIA didn't read: ${files.join(', ')}${more ? ', …' : ''}. `;
+    const files = UNREAD_NAMES[names], more = names === 'many' ? 9 : 0;
+    const said = `Images GAIA didn't read: ${files.join(', ')}${more ? ` and ${more} more` : ''}. `;
     return names === 'kept'
-        ? { text: `${said}They were added for a different model. To have the model you use now read them, open Documents and read them again.`, items: [{ kind: 'file_rule', files, more, provider: null }] }
+        ? { text: `${said}It was added for a different model. To have the model you use now read it, open Documents and read it again.`, items: [{ kind: 'file_rule', files, more, provider: null }] }
         : { text: `${said}When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.`, items: [{ kind: 'not_picked', files, more, provider: 'Fireworks AI' }] };
 }
 
 /** A schedule whose last run never started: its agent is too old to leave images unread. */
 export async function withRunNotStarted(page: Page): Promise<void> {
-    const error = "This job didn't run. The GAIA agent on your PC is too old to leave images unread, and a model from Fireworks AI would read them. Update GAIA on your PC in Settings › General › Updates. You can also choose an image model that runs on your PC, or the one that reads images now, in Settings › Models › Reading images.";
-    const unread_images = { text: error, items: [{ kind: 'not_run', files: [], more: false, provider: 'Fireworks AI', fixes: ['update', 'local_model', 'pick_model'] }] };
+    const error = "This job didn't run: it could have sent images to Fireworks AI, and the GAIA agent on your PC is too old to leave them out. Update GAIA on your PC in Settings › General › Updates, or choose an image model that runs on your PC in Settings › Models › Reading images.";
+    const unread_images = { text: error, items: [{ kind: 'not_run', files: [], more: 0, provider: 'Fireworks AI', fixes: ['update', 'local_model'] }] };
     await page.route((url) => /^\/api\/schedules\/[^/]+\/results$/.test(url.pathname), (route: Route) => route.fulfill({
         json: { results: [{ id: 'r1', task_id: 's1', executed_at: iso(60 * 7), result: null, error, unread_images }], total: 1 },
     }));

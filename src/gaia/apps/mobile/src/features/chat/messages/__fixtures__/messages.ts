@@ -313,9 +313,9 @@ const INDEX_FAILURES = [
 
 // A run GAIA did on its own, as the PC stores what it says of the images it left out.
 const CHART = ['chart.png'];
-const MANY_IMAGES = ['harbor-sunrise.jpg', 'receipt-scan-2026-11-02.png', 'whiteboard-planning-session.jpg', 'plant-label.png', 'scan-of-the-quarterly-board-report-final-version-2.pdf', 'floor-plan.png', 'passport-form.pdf', 'menu.jpg', 'invoice-acme-1042.pdf', 'team-photo.jpg'];
-const unreadRun = (role: 'assistant' | 'system', files: string[], more = false): Message => {
-    const text = `Images GAIA didn't read: ${files.join(', ')}${more ? ', …' : ''}. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.`;
+const MANY_IMAGES = ['harbor-sunrise.jpg', 'scan-of-the-quarterly-board-report-final-version-2.pdf', 'team-photo.jpg'];
+const unreadRun = (role: 'assistant' | 'system', files: string[], more = 0): Message => {
+    const text = `Images GAIA didn't read: ${files.join(', ')}${more ? ` and ${more} more` : ''}. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.`;
     return { ...msg(role, `Two orders came in.\n\n${text}`, 1), unread_images: { text, items: [{ kind: 'not_picked', files, more, provider: 'Fireworks AI' }] } };
 };
 
@@ -340,7 +340,7 @@ export const FIXTURES: Record<MessagesFixture, { messages: Message[]; live?: Mes
         ],
     },
     'unread-images': { messages: [unreadRun('assistant', CHART)] },
-    'unread-images-many': { messages: [unreadRun('assistant', MANY_IMAGES, true)] },
+    'unread-images-many': { messages: [unreadRun('assistant', MANY_IMAGES, 9)] },
     'unread-images-automation': {
         messages: [{ ...unreadRun('system', CHART), automation: { name: 'Inbox digest', kind: 'summary', due_at: Date.UTC(2026, 10, 13, 14, 0) / 1000, late: false } } as Message],
     },

@@ -255,39 +255,28 @@ def test_an_older_gaiacpp_is_told_to_leave_images_alone(monkeypatch, db, run):
     assert "Fireworks AI" in body["vision_unavailable"]
 
 
-TOO_OLD = (
-    "This job didn't run. The GAIA agent on your PC is too old to leave images "
-    "unread, and "
-)
-UPDATE_IT = " Update GAIA on your PC in Settings › General › Updates."
-LOCAL_OR_PICK = (
-    " You can also choose an image model that runs on your PC, or the one that "
-    "reads images now, in Settings › Models › Reading images."
-)
-PICK = (
-    " You can also choose the model that reads images now in Settings › Models › "
-    "Reading images."
-)
-LOCAL = (
-    " You can also choose an image model that runs on your PC in Settings › Models "
-    "› Reading images."
+TOO_OLD = ", and the GAIA agent on your PC is too old to leave them out. "
+UPDATE_IT = "Update GAIA on your PC in Settings › General › Updates"
+OR_LOCAL = (
+    ", or choose an image model that runs on your PC in Settings › Models › Reading "
+    "images."
 )
 
 
 @pytest.mark.parametrize("prompt", ["Say good morning", "Look at /docs/a.png"])
 @pytest.mark.parametrize(
     "agent, contract, others",
-    [("gaiacpp", "2.27", PICK), ("gaiapy", "2.35", LOCAL_OR_PICK)],
+    [("gaiacpp", "2.27", "."), ("gaiapy", "2.35", OR_LOCAL)],
 )
 @pytest.mark.parametrize(
-    "reader, by",
+    "reader, to",
     [
-        (CLOUD_READER, "a model from Fireworks AI would read them."),
-        (UNPLACED, "a model GAIA can't confirm is on your PC would read them."),
+        (CLOUD_READER, "Fireworks AI"),
+        (UNPLACED, "a model GAIA can't confirm is on your PC"),
     ],
 )
 def test_a_job_an_older_agent_cannot_run_says_why_and_what_helps(
-    monkeypatch, db, agent, contract, others, reader, by, prompt
+    monkeypatch, db, agent, contract, others, reader, to, prompt
 ):
     """With or without an image in it: nobody can tell before it runs."""
     _configure(flagship_agent=agent)
@@ -300,7 +289,8 @@ def test_a_job_an_older_agent_cannot_run_says_why_and_what_helps(
         server._run_scheduled_prompt(
             db, prompt, console=SSEOutputHandler(background_mode=True)
         )
-    assert str(failure.value) == TOO_OLD + by + UPDATE_IT + others
+    could = f"This job didn't run: it could have sent images to {to}"
+    assert str(failure.value) == could + TOO_OLD + UPDATE_IT + others
     notice = notice_of(failure.value)
     assert notice["text"] == str(failure.value)
     assert [item["kind"] for item in notice["items"]] == ["not_run"]
@@ -313,18 +303,6 @@ def test_a_goal_an_older_agent_cannot_run_says_so_once(monkeypatch, db):
     _relay(monkeypatch, OLDEST, contract="2.35")
     note = _goal(db)
     assert note.count(TOO_OLD) == 1 and note.count(UPDATE_IT) == 1
-
-
-def test_a_yes_to_the_model_is_not_offered_where_a_file_would_still_forbid_it(
-    monkeypatch, db
-):
-    _configure(flagship_agent="gaiapy")
-    db.set_setting("custom_model", CLOUD_READER)
-    _library(monkeypatch, _file("this_pc"))
-    _relay(monkeypatch, OLDEST, contract="2.35")
-    with pytest.raises(RuntimeError) as failure:
-        _schedule(db)
-    assert str(failure.value).endswith(UPDATE_IT + LOCAL)
 
 
 def test_an_older_gaiapy_runs_with_the_picked_reader(monkeypatch, db):
@@ -490,7 +468,8 @@ def test_an_agent_too_old_for_the_files_rule_gets_no_cloud_reader(
 
 
 @pytest.mark.parametrize(
-    "agent, contract, others", [("gaiacpp", "2.27", ""), ("gaiapy", "2.35", LOCAL)]
+    "agent, contract, others",
+    [("gaiacpp", "2.27", "."), ("gaiapy", "2.35", OR_LOCAL)],
 )
 def test_an_agent_too_old_to_hold_images_does_not_run_over_a_stricter_file(
     monkeypatch, db, agent, contract, others
@@ -501,8 +480,11 @@ def test_an_agent_too_old_to_hold_images_does_not_run_over_a_stricter_file(
     proxy = _relay(monkeypatch, OLDEST, contract=contract)
     with pytest.raises(RuntimeError) as failure:
         _schedule(db)
-    files = "some files in your library were added for a different model."
-    assert str(failure.value) == TOO_OLD + files + UPDATE_IT + others
+    could = (
+        "This job didn't run: it could have sent images from your library to a model "
+        "they weren't added for"
+    )
+    assert str(failure.value) == could + TOO_OLD + UPDATE_IT + others
     assert proxy.bodies == []
 
 
@@ -524,7 +506,7 @@ def test_an_older_agent_is_named_as_the_reason_an_image_went_unread(monkeypatch,
     _relay(monkeypatch, ASKS, events=refused + FINAL)
     assert run().endswith(
         "Images GAIA didn't read: a.png. The GAIA agent on your PC is too old to "
-        "read them when GAIA works on its own. Update GAIA on your PC in Settings › "
+        "read it when GAIA works on its own. Update GAIA on your PC in Settings › "
         "General › Updates."
     )
 
@@ -701,7 +683,7 @@ def test_in_process_a_library_pictures_own_rule_holds_beside_the_runs(
     result = run()
     [agent] = agents
     assert agent.sent == sent
-    kept = "Images GAIA didn't read: a.png. They were added for a different model"
+    kept = "Images GAIA didn't read: a.png. It was added for a different model"
     assert (kept in result) is (sent == 0)
 
 

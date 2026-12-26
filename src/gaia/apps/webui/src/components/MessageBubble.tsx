@@ -74,6 +74,7 @@ import { localizeServerDownReply } from '../utils/serverDownReply';
 import { localizeReplyCut, splitReplyCut } from '../utils/replyCut.core';
 import { splitUploadedImages } from '../utils/messageImages';
 import { localizeUnreadImages, splitUnreadImages } from '../utils/unreadImages.core';
+import { markLtr } from './MarkedText';
 import { UnreadImagesNotice } from './UnreadImagesNotice';
 import { ImageThumbs } from './ImageThumbs';
 import {
@@ -344,7 +345,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     useModelNames();
     // The images a run GAIA did on its own left out, shown apart from its answer.
     const unread = useMemo(
-        () => ((message.role === 'assistant' && !isStreaming) || message.automation ? splitUnreadImages(t, message.content, message.unread_images) : null),
+        () => ((message.role === 'assistant' && !isStreaming) || message.automation ? splitUnreadImages(t, message.content, message.unread_images, markLtr) : null),
         [message.automation, message.content, message.role, message.unread_images, isStreaming, t],
     );
     const written = unread ? unread.body : message.content;
@@ -564,7 +565,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                     )}
                 >
                     <RenderedContent content={unread ? unread.body : message.content} sessionId={message.session_id} />
-                    {unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} />}
+                    {unread && <UnreadImagesNotice note={unread.drawn} setting={unread.setting} documents={unread.documents} />}
                 </AutomationNote>
             </div>
         );
@@ -779,7 +780,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                     {endedBy && (
                         <p className="msg-cut-off" role="note" dir="auto">{replyCut ? localizeReplyCut(t, endedBy) : serverMessageText(t, endedBy)}</p>
                     )}
-                    {message.role === 'assistant' && unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} />}
+                    {message.role === 'assistant' && unread && <UnreadImagesNotice note={unread.drawn} setting={unread.setting} documents={unread.documents} />}
                     {message.notSaved && !isError && (
                         <p className="msg-cut-off is-error" role="alert" dir="auto">
                             {serverMessageText(t, message.notSaved)}

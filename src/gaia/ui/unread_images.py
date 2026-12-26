@@ -39,21 +39,20 @@ log = get_logger(__name__)
 #: The agent's program is too old to keep a library file's images from a reader.
 UPDATE = "update"
 _KINDS = (NOT_PICKED, FILE_RULE, UPDATE, MAYBE)
-#: The run never started: its agent can't leave images unread, and *provider*'s
-#: model would read them, or some library files were added for a different one.
+#: The run never started: its agent can't leave images unread, and they could have
+#: gone to *provider*'s model, or a library file's to one it wasn't added for.
 NOT_RUN = "not_run"
 NOT_RUN_FILES = "not_run_files"
 
-#: What lets such a run start: newer agent, a reader on this PC, or picking the
-#: model that reads images now.
+#: What lets such a run start: a newer agent, or a reader on this PC.
 FIX_UPDATE = "update"
 FIX_LOCAL = "local_model"
-FIX_PICK = "pick_model"
 
-_MAX_NAMED = 10
+_MAX_NAMED = 3
 _MAX_PROVIDER = 80
 #: A provider name no chat app reads as formatting or a link.
 _PLAIN_NAME = re.compile(r"[A-Za-z0-9 ]+")
+_UNCONFIRMED = "a model GAIA can't confirm is on your PC"
 
 #: The tools that open a picture, in either program.
 _IMAGE_TOOLS = frozenset({"analyze_image", "answer_question_about_image"})
@@ -92,7 +91,7 @@ class RunRefusedError(RuntimeError):
         self.item: Dict[str, Any] = {
             "kind": kind,
             "files": [],
-            "more": False,
+            "more": 0,
             "provider": _shown_provider(provider),
             "fixes": fixes,
         }
@@ -180,7 +179,7 @@ def notice_of(result: Any) -> Optional[Dict[str, Any]]:
     """The images *result* (a run's text or its error) left out, for the apps.
 
     ``{"text": the sentences result ends with, "items": [{"kind", "files",
-    "more", "provider"}]}``.
+    "more", "provider"}]}``, ``more`` being how many images ``files`` leaves out.
     """
     return getattr(result, "unread_images", None)
 
@@ -312,7 +311,7 @@ class UnreadImages:
             {
                 "kind": kind,
                 "files": names[:_MAX_NAMED],
-                "more": len(names) > _MAX_NAMED,
+                "more": max(0, len(names) - _MAX_NAMED),
                 "provider": provider,
             }
             for (kind, provider), names in self._left_out().items()
@@ -403,12 +402,14 @@ def _sentence_to_a_person(item: Dict[str, Any]) -> str:
             "Some images in documents may not have been read. The images of a file in "
             "GAIA's library go only to a model it was added for."
         )
-    names = ", ".join(item["files"]) + (", …" if item["more"] else "")
-    said = f"Images GAIA didn't read: {names}. "
+    said = f"Images GAIA didn't read: {_names(item)}. "
     if kind != NOT_PICKED:
+        one = len(item["files"]) + item["more"] == 1
+        them = "it" if one else "them"
         return said + (
-            "They were added for a different model. To have the model you use now "
-            "read them, open Documents in the GAIA app and read them again."
+            f"{'It was' if one else 'They were'} added for a different model. To have "
+            f"the model you use now read {them}, open Documents in the GAIA app and "
+            f"read {them} again."
         )
     if who is None:
         return said + (
@@ -433,16 +434,17 @@ def _sentence(item: Dict[str, Any]) -> str:
             "own, it sends images only to a model on your PC or to the one you chose "
             "in Settings › Models › Reading images."
         )
-    names = ", ".join(item["files"]) + (", …" if item["more"] else "")
-    said = f"Images GAIA didn't read: {names}. "
+    said = f"Images GAIA didn't read: {_names(item)}. "
+    one = len(item["files"]) + item["more"] == 1
+    them = "it" if one else "them"
     if kind == FILE_RULE:
         return said + (
-            "They were added for a different model. To have the model you use now "
-            "read them, open Documents and read them again."
+            f"{'It was' if one else 'They were'} added for a different model. To have "
+            f"the model you use now read {them}, open Documents and read {them} again."
         )
     if kind == UPDATE:
         return said + (
-            "The GAIA agent on your PC is too old to read them when GAIA works on "
+            f"The GAIA agent on your PC is too old to read {them} when GAIA works on "
             "its own. Update GAIA on your PC in Settings › General › Updates."
         )
     if who is None:
@@ -456,31 +458,25 @@ def _sentence(item: Dict[str, Any]) -> str:
     )
 
 
+def _names(item: Dict[str, Any]) -> str:
+    names = ", ".join(item["files"])
+    return f"{names} and {item['more']} more" if item["more"] else names
+
+
 def _not_run(kind: str, who: Optional[str], fixes: List[str]) -> str:
-    said = (
-        "This job didn't run. The GAIA agent on your PC is too old to leave images "
-        "unread, and "
-    )
+    # "Could": the run is refused before anyone knows whether it has images.
     if kind == NOT_RUN_FILES:
-        said += "some files in your library were added for a different model. "
-    elif who is None:
-        said += "a model GAIA can't confirm is on your PC would read them. "
+        sent = "images from your library to a model they weren't added for"
     else:
-        said += f"a model from {who} would read them. "
-    said += "Update GAIA on your PC in Settings › General › Updates."
-    if FIX_LOCAL in fixes and FIX_PICK in fixes:
+        sent = f"images to {who or _UNCONFIRMED}"
+    said = (
+        f"This job didn't run: it could have sent {sent}, and the GAIA agent on your "
+        "PC is too old to leave them out. "
+        "Update GAIA on your PC in Settings › General › Updates"
+    )
+    if FIX_LOCAL in fixes:
         said += (
-            " You can also choose an image model that runs on your PC, or the one "
-            "that reads images now, in Settings › Models › Reading images."
+            ", or choose an image model that runs on your PC in Settings › Models › "
+            "Reading images"
         )
-    elif FIX_LOCAL in fixes:
-        said += (
-            " You can also choose an image model that runs on your PC in Settings › "
-            "Models › Reading images."
-        )
-    elif FIX_PICK in fixes:
-        said += (
-            " You can also choose the model that reads images now in Settings › "
-            "Models › Reading images."
-        )
-    return said
+    return f"{said}."

@@ -65,7 +65,7 @@ def test_an_image_is_named_once_without_its_folder():
             {
                 "kind": NOT_PICKED,
                 "files": ["a.png"],
-                "more": False,
+                "more": 0,
                 "provider": FIREWORKS,
             }
         ],
@@ -86,8 +86,8 @@ def test_a_reader_nobody_can_place_is_worded_apart(who):
 @pytest.mark.parametrize(
     "kind, words",
     [
-        (FILE_RULE, "They were added for a different model. To have the model you use"),
-        (UPDATE, "The GAIA agent on your PC is too old to read them when GAIA works"),
+        (FILE_RULE, "It was added for a different model. To have the model you use"),
+        (UPDATE, "The GAIA agent on your PC is too old to read it when GAIA works on"),
     ],
 )
 def test_another_reason_has_its_own_words_and_names_no_provider(kind, words):
@@ -110,11 +110,38 @@ def test_each_reason_is_an_item_of_its_own():
     assert [i["kind"] for i in images.notice["items"]] == [NOT_PICKED, FILE_RULE]
 
 
-def test_a_long_list_is_cut():
-    images = _run(*(UnreadImage(NOT_PICKED, f"{n}.png", FIREWORKS) for n in range(12)))
+@pytest.mark.parametrize(
+    "count, more, said",
+    [
+        (3, 0, "0.png, 1.png, 2.png. When GAIA"),
+        (4, 1, "0.png, 1.png, 2.png and 1 more. When GAIA"),
+        (12, 9, "0.png, 1.png, 2.png and 9 more. When GAIA"),
+    ],
+)
+def test_three_images_are_named_and_the_others_counted(count, more, said):
+    unread = (UnreadImage(NOT_PICKED, f"{n}.png", FIREWORKS) for n in range(count))
+    images = _run(*unread)
     [item] = images.notice["items"]
-    assert (len(item["files"]), item["more"]) == (10, True)
-    assert "9.png, …. When GAIA" in _text(images)
+    assert (len(item["files"]), item["more"]) == (3, more)
+    assert said in _text(images)
+
+
+@pytest.mark.parametrize(
+    "kind, one, several",
+    [
+        (
+            FILE_RULE,
+            "It was added for a different model. To have the model you use now read "
+            "it, open Documents and read it again.",
+            "They were added for a different model. To have the model you use now read "
+            "them, open Documents and read them again.",
+        ),
+        (UPDATE, "too old to read it when", "too old to read them when"),
+    ],
+)
+def test_one_image_is_not_spoken_of_as_several(kind, one, several):
+    assert one in _text(_run(UnreadImage(kind, "a.png")))
+    assert several in _text(_run(UnreadImage(kind, "a.png"), UnreadImage(kind, "b")))
 
 
 def test_the_notice_follows_the_answer_and_replaces_a_silent_one():
@@ -282,7 +309,7 @@ def test_ten_fake_names_do_not_hide_a_real_one():
     refused = {"status": "error", "error": not_picked(FIREWORKS)}
     images.tool_returned("analyze_image", refused)
     [item] = images.notice["items"]
-    assert (item["files"], item["more"]) == (["real.png"], False)
+    assert (item["files"], item["more"]) == (["real.png"], 0)
 
 
 # ── Under the answer to a person's message in a chat app ────────────────────
@@ -296,15 +323,24 @@ def test_a_person_is_not_told_that_gaia_works_on_its_own():
     assert said.startswith("NOTHING TO REPORT, you asked?\n\nImages GAIA didn't read")
     assert "on its own" not in said
     assert (
-        "Images GAIA didn't read: a.png. They were added for a different model. To "
-        "have the model you use now read them, open Documents in the GAIA app and "
-        "read them again."
+        "Images GAIA didn't read: a.png. It was added for a different model. To have "
+        "the model you use now read it, open Documents in the GAIA app and read it "
+        "again."
     ) in said
     assert (
         "Images GAIA didn't read: a.png. GAIA sends images of files it already has to "
         "Fireworks AI only if you choose a model from Fireworks AI in the GAIA app "
         "under Settings › Models › Reading images."
     ) in said
+
+
+def test_several_images_are_spoken_of_as_several_to_a_person():
+    images = UnreadImages(person=True)
+    for n in range(4):
+        images.add(UnreadImage(FILE_RULE, f"{n}.png"))
+    said = _text(images)
+    assert "0.png, 1.png, 2.png and 1 more. They were added" in said
+    assert "open Documents in the GAIA app and read them again." in said
 
 
 def test_names_can_be_written_for_a_chat_app():
@@ -320,7 +356,7 @@ def test_names_can_be_written_for_a_chat_app():
 
 # ── A notice read back from storage ────────────────────────────────────────
 
-ITEM = {"kind": "not_picked", "files": ["a.png"], "more": False, "provider": None}
+ITEM = {"kind": "not_picked", "files": ["a.png"], "more": 0, "provider": None}
 
 
 def test_a_newer_versions_reason_is_kept():

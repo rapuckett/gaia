@@ -666,9 +666,9 @@ async def test_a_library_document_kept_on_this_pc_is_named_in_the_reply(
         "Review this [file indexed: report.pdf] [some of its images were not read]"
     ]
     assert streamed_reply.edit_text.await_args.args[0] == (
-        "It has two pages.\n\nImages GAIA didn't read: report.pdf. They were added for "
-        "a different model. To have the model you use now read them, open Documents in "
-        "the GAIA app and read them again."
+        "It has two pages.\n\nImages GAIA didn't read: report.pdf. It was added for "
+        "a different model. To have the model you use now read it, open Documents in "
+        "the GAIA app and read it again."
     )
 
 
