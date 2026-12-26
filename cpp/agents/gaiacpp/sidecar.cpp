@@ -1418,6 +1418,7 @@ private:
             ev["tool_label"] = shownTool;
         }
         if (tool == kSendImagePrompt) ev["needs_person"] = true;
+        if (info) ev.update(connectorCardFields(*info));
         if (!key.empty()) {
             const std::string folder = changedFolder(key);
             // The desktop app words a folder grant from the Python agent's phrase.

@@ -293,6 +293,18 @@ std::string grantLabel(const std::string& key) {
     return "Use " + visible(key.substr(0, colon), Shown::Name);
 }
 
+json connectorCardFields(const ToolInfo& tool) {
+    if (!tool.mcpServer || !tool.mcpToolName || tool.mcpServer->empty() || tool.mcpToolName->empty()) {
+        return json::object();
+    }
+    const auto shown = [](const std::string& raw) {
+        constexpr size_t kMaxShownBytes = 64;
+        const std::string kept = utf8Clip(raw, kMaxShownBytes);
+        return visible(kept, Shown::Name) + (kept.size() < raw.size() ? "\xE2\x80\xA6" : "");
+    };
+    return {{"mcp_server", shown(*tool.mcpServer)}, {"mcp_tool", shown(*tool.mcpToolName)}};
+}
+
 std::string toolNarration(const std::string& tool, const json& args) {
     if (tool == "file_read") return "Reading " + argOf(args, "path");
     if (tool == "file_write") return "Writing " + argOf(args, "path");
