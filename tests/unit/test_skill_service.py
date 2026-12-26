@@ -177,7 +177,8 @@ def test_skill_tool_refuses_before_import(packages, installed_tool, refusal, tmp
 
 
 @pytest.mark.parametrize(
-    "tool", ["send-email/send_now", "send-email/list_drafts", "calendar/list_calendar_events"]
+    "tool",
+    ["send-email/send_now", "send-email/list_drafts", "calendar/list_calendar_events"],
 )
 def test_an_email_skill_tool_is_refused_while_email_is_off(packages, tool, tmp_path):
     skill, name = tool.split("/")
@@ -187,7 +188,9 @@ def test_an_email_skill_tool_is_refused_while_email_is_off(packages, tool, tmp_p
         "cwd": str(tmp_path),
         "parts_off": ["email"],
     }
-    with pytest.raises(PermissionError, match=r"email is turned off.*/features on email"):
+    with pytest.raises(
+        PermissionError, match=r"email is turned off.*/features on email"
+    ):
         packages.dispatch("prepare_skill_tool", params)
 
 

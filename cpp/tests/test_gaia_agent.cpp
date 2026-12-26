@@ -7469,6 +7469,8 @@ Offered offeredTo(GaiaAgent& agent, bench::MockLlmServer& mock, const std::strin
 TEST(GaiaAgentTest, ASmallModelIsToldWhichPartsItIsntOfferedAndGetsThemBackOnALargerOne) {
     Workdir w;
     bench::MockLlmServer mock;
+    testsupport::EnvGuard mail("GAIA_MAIL_PYTHON");
+    mail.set((w.path / "unused-interpreter").u8string());
     mock.pushResponses(answer("Hi."), 4);
     AgentConfig c = cfgFor(mock);
     c.nativeToolCalls = NativeToolCalls::Always;
@@ -7476,6 +7478,7 @@ TEST(GaiaAgentTest, ASmallModelIsToldWhichPartsItIsntOfferedAndGetsThemBackOnALa
     const Offered onGemma = offeredTo(agent, mock, "draw a picture of a cat");
     EXPECT_FALSE(has(onGemma.tools, "generate_image"));
     EXPECT_NE(onGemma.prompt.find("no helper agents on this model"), std::string::npos);
+    ASSERT_TRUE(agent.toolRegistry().hasTool("search_email"));
     EXPECT_FALSE(agent.toolRegistry().isEnabled("search_email"));
     EXPECT_FALSE(has(onGemma.tools, "delegate_task"));
     EXPECT_NE(onGemma.prompt.find("Gemma-4-E4B-it-GGUF, isn't offered creating pictures or email and calendar: "
@@ -9807,6 +9810,8 @@ TEST(GaiaAgentTest, AScheduledRunReadsMailAndAnOfflineOneSaysWhy) {
 TEST(GaiaAgentTest, EmailOffRegistersNoMailToolAndThePromptSaysHowToTurnItOn) {
     Workdir w;
     bench::MockLlmServer mock;
+    testsupport::EnvGuard mail("GAIA_MAIL_PYTHON");
+    mail.set((w.path / "unused-interpreter").u8string());
     auto options = optionsFor(w);
     options.mail = false;
     AgentConfig c = cfgFor(mock);
