@@ -6,8 +6,8 @@ import { useEffect, useRef } from 'react';
 /** Mark an inline field or menu whose Escape must not reach the page-wide handlers. */
 export const CLAIMS_ESCAPE = { 'data-claims-escape': '' } as const;
 
-/** An open overlay. `close` is absent when the overlay handles Escape itself. */
-interface Layer { close?: () => void }
+/** An open claim on Escape. `close` is absent when its owner handles Escape itself. */
+interface Layer { close?: () => void; covers?: boolean }
 
 const layers: Layer[] = [];
 const layerListeners = new Set<() => void>();
@@ -18,8 +18,9 @@ export function subscribeLayers(listener: () => void): () => void {
     return () => layerListeners.delete(listener);
 }
 
+/** How many layers cover the app. */
 export function openLayerCount(): number {
-    return layers.length;
+    return layers.filter((l) => l.covers !== false).length;
 }
 
 /**
@@ -65,9 +66,10 @@ export function isEscapeClaimed(e: KeyboardEvent): boolean {
 /**
  * Register an overlay that handles Escape itself, so the key doesn't also stop
  * the reply. Pass `true` only while it is on screen: an open layer claims every Escape.
+ * `covers: false` is for something that takes the key without lying over the app.
  */
-export function useEscapeLayer(isOpen: boolean): void {
-    useEffect(() => (isOpen ? pushLayer({}) : undefined), [isOpen]);
+export function useEscapeLayer(isOpen: boolean, { covers = true }: { covers?: boolean } = {}): void {
+    useEffect(() => (isOpen ? pushLayer({ covers }) : undefined), [isOpen, covers]);
 }
 
 /**
