@@ -5,8 +5,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 /**
- * Voice runs on the phone: dictation, read-aloud and voice mode use its own recognizer and voice. The PC's voice session,
- * its speech routes and the transport's voice engine stay in the code for now, but nothing in the app may reach them.
+ * Voice runs on the phone: dictation, read-aloud and voice mode use its own recognizer and voice. The PC has a
+ * voice session and speech routes for its own apps; nothing in this app may reach them, or stream the microphone.
  */
 
 const SRC = join(__dirname, '../..');
@@ -41,6 +41,12 @@ describe('no voice path reaches the PC', () => {
     it('finds the app sources to check', () => {
         expect(app.length).toBeGreaterThan(100);
         expect(app.some((path) => path.endsWith('features/voice/voiceLoop.ts'))).toBe(true);
+    });
+
+    it('the native transport has no voice module', () => {
+        const config = JSON.parse(readFileSync(join(SRC, '../modules/gaia-transport/expo-module.config.json'), 'utf8')) as Record<'apple' | 'android', { modules: string[] }>;
+        expect(config.apple.modules).toEqual(['GaiaTransportModule']);
+        expect(config.android.modules).toEqual(['ai.amd.gaia.transport.GaiaTransportModule']);
     });
 
     it.each(FORBIDDEN)('nothing in the app uses %s', (_what, pattern) => {

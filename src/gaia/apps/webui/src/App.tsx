@@ -38,7 +38,7 @@ import { restoreFailedText } from './utils/restoreNotice';
 import { afterShown } from './utils/toastClock';
 import { InToastDock } from './components/ToastDock';
 import { ToastClose } from './components/ToastClose';
-import { lostModelText } from './utils/lostModel';
+import { LostModelText } from './components/LostModelText';
 import { LostModelActions } from './components/LostModelActions';
 import { useNotificationStore } from './stores/notificationStore';
 import { handleDeviceEvent, useDeviceStore } from './stores/deviceStore';
@@ -1148,7 +1148,7 @@ function App() {
                 {restoreNotice && !restoreNotice.ok ? (
                     <div className="app-notice is-warning is-dismissible" role="status">
                         <div className="app-notice-body">
-                            <span>{restoreNotice.lost ? lostModelText(t, restoreNotice.lost) : restoreFailedText(t, restoreNotice)}</span>
+                            <span>{restoreNotice.lost ? <LostModelText lost={restoreNotice.lost} /> : restoreFailedText(t, restoreNotice)}</span>
                             <div className="app-notice-actions">
                                 {restoreNotice.lost ? (
                                     <LostModelActions lost={restoreNotice.lost} className="link-btn" onUse={dismissRestoreNotice} onPick={() => openSettings('model')} />

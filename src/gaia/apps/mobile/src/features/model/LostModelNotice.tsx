@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { lostModelText } from '@webui/utils/lostModel';
+import { lostModelTextJoined } from '@webui/utils/lostModel';
 
 import type { ActiveModel } from '@/api/client.types';
 import { openSettings } from '@/features/settings/openSettings';
@@ -30,7 +30,7 @@ export function LostModelNotice({ active, onPick, onUse, onDismiss, testID }: Lo
         openSettings('model', tab === '+add' ? 'add-provider' : 'cloud-key', undefined, undefined, tab);
     };
     return (
-        <Notice tone="warning" role="status" message={lostModelText(t, lost)} onDismiss={onDismiss} dismissLabel={t('banner.dismiss')} testID={testID}>
+        <Notice tone="warning" role="status" message={lostModelTextJoined(t, lost)} onDismiss={onDismiss} dismissLabel={t('banner.dismiss')} testID={testID}>
             {onPick || connect ? (
                 <Row gap="sm" wrap stack>
                     {onPick ? <Button variant="secondary" label={t('setup.test.chooseAnother')} onPress={() => { onUse?.(); onPick(); }} testID="lost-model-pick" /> : null}
