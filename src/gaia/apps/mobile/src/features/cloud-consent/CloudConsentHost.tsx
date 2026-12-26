@@ -30,7 +30,7 @@ export function CloudConsentHost({ inVoice = false }: { inVoice?: boolean }) {
 }
 
 /** Counts a tap only once its own question has been on screen for APPROVAL_ARM_MS, as the approval card does: the second tap of a double tap must not answer the next question. */
-function ContinueButton({ label, full, onPress }: { label: string; full: string; onPress: () => void }) {
+function YesButton({ label, full, onPress }: { label: string; full: string; onPress: () => void }) {
     const armed = useRef(false);
     useEffect(() => {
         // The sheet's host mounts this when the question shows, not while it waits its turn.
@@ -87,34 +87,39 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
         return isUnplacedServer(cloud) ? t('mobileApp.cloudConsent.images.added', { provider }) : null;
     };
     const where = readerIsAt();
-    const unknownTitle = forImages ? (forImages.onlyFiles ? 'images.filesTitle' : 'images.unknownTitle') : (`${about === 'file' ? (ask.again ? 'document' : added) : about}.unknownTitle` as const);
+    const unknownTitle = forImages && about !== 'job' ? (forImages.onlyFiles ? 'images.filesTitle' : 'images.unknownTitle') : (`${about === 'file' ? (ask.again ? 'document' : added) : about}.unknownTitle` as const);
+    const title = () => {
+        if (!cloud) return t(`mobileApp.cloudConsent.${unknownTitle}`);
+        if (cloud.name) return t(about === 'job' ? 'mobileApp.cloudConsent.job.title' : 'mobileApp.cloudConsent.title', { provider });
+        return t(about === 'job' ? 'mobileApp.cloudConsent.job.titleUnnamed' : 'mobileApp.cloudConsent.titleUnnamed');
+    };
     const remembered = rememberedAs(place) !== null;
     /** How long a yes lasts, as `withCloudConsent` keeps it; yesLasts.native.test.tsx ties the two. */
     const lasts = () => {
         if (!cloud) return null;
-        if (remembered && !forImages && about !== 'file') return t('mobileApp.cloudConsent.remembered', { provider });
+        if (remembered && !forImages && about !== 'file') return t('mobileApp.cloudConsent.remembered', { provider, settings: ref('settings.title'), page: ref('settings.group.safety') });
         if (about !== 'chat') return t(`mobileApp.cloudConsent.${about === 'job' ? 'jobOnly' : ask.again ? 'documentOnly' : 'filesOnly'}`);
         return t(`mobileApp.cloudConsent.${remembered ? 'images.chatOnly' : 'messageOnly'}`);
     };
     const covers = lasts();
-    /** What the yes does: a document read again is sent to the provider the title names, and only read when nobody can say who reads it. */
+    /** What the yes does, in the title's own words; a screen reader hears the whole name. */
     const yes = (): { label: string; full: string } => {
         const same = (label: string) => ({ label, full: label });
-        if (!ask.again) return same(t('mobileApp.cloudConsent.continue'));
-        if (!cloud) return same(t('docs.held.readAgain'));
-        if (!cloud.name) return same(t.compose((say) => say('docs.held.sendTo', { provider: say('docs.held.someCloud') })));
-        const sendTo = (name: string) => t('docs.held.sendTo', { provider: isolate(name, 'ltr') });
-        return { label: sendTo(onOneLine(cutAtEnd(cloud.name, BUTTON_NAME_CHARS))), full: sendTo(cloud.name) };
+        if (!cloud) return same(t(`mobileApp.cloudConsent.${about === 'file' ? (ask.again ? 'document' : 'adding') : about}.yesAnyway`));
+        const job = about === 'job';
+        if (!cloud.name) return same(job ? t('mobileApp.cloudConsent.job.yesUnnamed') : t.compose((say) => say('docs.held.sendTo', { provider: say('docs.held.someCloud') })));
+        const named = (name: string) => t(job ? 'mobileApp.cloudConsent.job.yes' : 'docs.held.sendTo', { provider: isolate(name, 'ltr') });
+        return { label: named(onOneLine(cutAtEnd(cloud.name, BUTTON_NAME_CHARS))), full: named(cloud.name) };
     };
     return (
         <Sheet
             open
             over
             onClose={() => onAnswer(false)}
-            title={cloud ? (cloud.name ? t('mobileApp.cloudConsent.title', { provider }) : t('mobileApp.cloudConsent.titleUnnamed')) : t(`mobileApp.cloudConsent.${unknownTitle}`)}
+            title={title()}
             footer={
                 <Stack gap="sm">
-                    <ContinueButton key={ask.key} {...yes()} onPress={() => onAnswer(true)} />
+                    <YesButton key={ask.key} {...yes()} onPress={() => onAnswer(true)} />
                     <Button full label={t('msg.editCancel')} onPress={() => onAnswer(false)} testID="cloud-consent-cancel" />
                 </Stack>
             }
