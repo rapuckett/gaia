@@ -6,6 +6,7 @@ import type { MessageKey, PluralKey } from '@webui/i18n/registry';
 import type { Translate } from '@webui/i18n/translator';
 
 import type { DeviceChange } from '@/api/client.types';
+import { countedKey } from '@/features/chat/changes/changesText';
 
 const P = 'settings.devices.change.';
 
@@ -155,6 +156,13 @@ export function changeText(change: DeviceChange, t: Translate): { title: string;
             }
             const base = (p.source === 'discovery' ? `${P}memoryCommitDiscovery` : `${P}memoryCommitInference`) as PluralKey;
             return { title: t(pluralKey(base, count), { count: keepTogether(String(count)) }) };
+        }
+        case 'turnUndone':
+        case 'chatUndone': {
+            const { files } = p;
+            if (typeof files !== 'number' || !Number.isFinite(files)) return missing('files');
+            const base = `${P}${change.kind}`;
+            return { title: t.compose((say, code) => say(countedKey(base, files, code), { n: keepTogether(String(files)) })) };
         }
         case 'permissionsDefault':
             if (p.mode === 'ask') return { title: t(`${P}permissionsDefaultAsk`) };

@@ -37,11 +37,11 @@ import requests
 from gaia.listener_guard import keep_listening_after_client_resets
 from gaia.ui.api_token import UITokenError
 from gaia.ui.sse_handler import (
-    _RAG_RESULT_JSON_SUB_RE,
     _THINK_TAG_SUB_RE,
-    _THOUGHT_JSON_SUB_RE,
-    _TOOL_CALL_JSON_SUB_RE,
     _TRAILING_CODE_FENCE_RE,
+    strip_rag_result_json,
+    strip_thought_json,
+    strip_tool_call_json,
 )
 
 # ── Limits ──────────────────────────────────────────────────────────────────
@@ -135,9 +135,9 @@ def summarize_args(args: Any) -> str:
 
 def clean_answer(text: str) -> str:
     """Strip the LLM noise the UI strips before it shows answer text."""
-    text = _TOOL_CALL_JSON_SUB_RE.sub("", text or "")
-    text = _THOUGHT_JSON_SUB_RE.sub("", text)
-    text = _RAG_RESULT_JSON_SUB_RE.sub("", text)
+    text = strip_tool_call_json(text or "")
+    text = strip_thought_json(text)
+    text = strip_rag_result_json(text)
     text = _TRAILING_CODE_FENCE_RE.sub("", text)
     text = _THINK_TAG_SUB_RE.sub("", text)
     return re.sub(r"^[}\s`]+", "", text).strip()

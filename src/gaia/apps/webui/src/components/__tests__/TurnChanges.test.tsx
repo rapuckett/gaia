@@ -246,6 +246,23 @@ describe('TurnChanges', () => {
         expect(screen.queryByRole('button', { name: new RegExp(tEn('chg.undoAnyway')) })).not.toBeInTheDocument();
     });
 
+    it.each([
+        [403, 'undo_outside_folders', 'changes.undoOutsideFolders', 'is-warning'],
+        [403, 'undo_force_on_pc', 'changes.undoForceOnPc', 'is-warning'],
+        [409, 'undo_unsafe_record', 'changes.undoUnsafeRecord', 'is-warning'],
+    ] as const)('words a %i %s refusal in the catalog: %s', async (status, reason, key, tone) => {
+        vi.spyOn(api, 'listTurnChanges').mockResolvedValue({ turns: [turn()] });
+        vi.spyOn(api, 'undoTurn').mockRejectedValue(new api.ApiError('raw backend text', status, 'raw backend text', reason));
+        render(<TurnChanges sessionId="s1" messageId={7} />);
+        fireEvent.click(await screen.findByRole('button', { name: new RegExp(tEn('mobileApp.changes.undo')) }));
+        fireEvent.click(screen.getByRole('button', { name: tEn('mobileApp.changes.confirmYes') }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent(stripIsolates(tEn(key, { review: tEn('changes.label') })));
+        expect(alert).not.toHaveTextContent('raw backend text');
+        expect(alert).toHaveClass(tone);
+        expect(screen.queryByRole('button', { name: new RegExp(tEn('chg.undoAnyway')) })).not.toBeInTheDocument();
+    });
+
     it('Review changes opens a diff view fed by the saved copies', async () => {
         vi.spyOn(api, 'listTurnChanges').mockResolvedValue({ turns: [turn()] });
         const diff = vi.spyOn(api, 'getTurnDiff').mockResolvedValue({

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { ApiError } from '@webui/services/apiErrors';
-import { requestErrorParam, requestErrorText } from '@webui/utils/requestErrors.core';
+import { isKeyRefusal, requestErrorParam, requestErrorText } from '@webui/utils/requestErrors.core';
 import type { Say } from '@webui/i18n/registry';
 import { classifyChatError, failureRecordId, type ChatErrorInfo } from '@webui/utils/streamErrors.core';
 
@@ -48,6 +48,13 @@ export function namesFailureRecord(error: GaiaError): boolean {
 /** Why a request (such as a stop) failed, as one line. */
 export function requestFailureText(error: GaiaError, t: Translate): string {
     return error instanceof GaiaConfigError || error instanceof GaiaAuthError ? describeError(error, t) : requestErrorText(webError(error), t);
+}
+
+/** A key the provider refused, in the person's language; retyping fixes it, so show it amber. Null for any other failure. */
+export function keyRefusalText(error: unknown, t: Translate): string | null {
+    if (!(error instanceof GaiaApiError)) return null;
+    const web = webError(error);
+    return isKeyRefusal(web) ? requestErrorText(web, t) : null;
 }
 
 /** `requestFailureText` for a `{param}` inside `t.compose`, so each language half fills its own wording. */

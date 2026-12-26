@@ -260,7 +260,9 @@ const audit = async (page: Page): Promise<string[]> => {
                 if (want && style.direction !== want) problems.push(`clamped ${want} text is cut at the wrong end: ${label(el)}`);
                 // Aligned to its end, the last line's "…" lands past the edge and is clipped: "preparation a."
                 const toEnd = style.textAlign === 'end' || style.textAlign === (style.direction === 'rtl' ? 'left' : 'right');
-                if (toEnd) problems.push(`clamped text aligned to its end hides its "…": ${label(el)}`);
+                // An LTR name in an RTL UI sits at the UI's start edge, keeps its "…" in view.
+                const atUiStart = el.getAttribute('data-cut') === 'name' && style.direction === 'ltr' && document.documentElement.dir === 'rtl' && style.textAlign === 'right';
+                if (toEnd && !atUiStart) problems.push(`clamped text aligned to its end hides its "…": ${label(el)}`);
                 // A fade down the block is taller than one line, so a one-line clamp would dim all of it.
                 const mask = style.maskImage || style.getPropertyValue('-webkit-mask-image');
                 const oneLine = el.clientHeight < 2 * (parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2);
@@ -275,7 +277,9 @@ const audit = async (page: Page): Promise<string[]> => {
             const cut = !srOnly && box.width > 2 && style.whiteSpace === 'nowrap' && style.overflowX === 'hidden'
                 && el.scrollWidth > el.clientWidth + 1;
             const isName = el.getAttribute('data-cut') === 'name';
-            if (isName && style.textOverflow !== 'ellipsis') problems.push(`a cut name must end in "…": ${label(el)}`);
+            // A multi-line clamp ends its last line in "…" itself; the clamp block above checks which end that is.
+            const clamped = style.getPropertyValue('-webkit-line-clamp') !== 'none';
+            if (isName && !clamped && style.textOverflow !== 'ellipsis') problems.push(`a cut name must end in "…": ${label(el)}`);
             else if (!isName && style.textOverflow === 'ellipsis') problems.push(`ends in "…" instead of fading: ${label(el)}`);
             else if (cut && !isName && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
 
@@ -2363,6 +2367,30 @@ for (const width of [1440, 390]) {
     }
 }
 
+test('390 px: the English hint under an amber undo refusal stays gray (ar, dark)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, `#${ANSWER_SESSION}`, 'ar', async (p) => {
+        await withFullAccessWrite(p);
+        await p.route((url) => /\/changes\/[^/]+\/undo$/.test(url.pathname), (route) =>
+            route.fulfill({ status: 403, json: { detail: { status: 'undo_outside_folders', message: 'raw' } } }));
+    }, 'dark');
+    const answer = page.locator('.msg-assistant');
+    await answer.locator('.turn-changes-btn').nth(1).click();
+    await answer.locator('.turn-changes-btn.is-primary').click();
+    const message = answer.locator('.turn-changes-message.is-warning');
+    await expect(message).toBeVisible();
+    const gloss = message.locator('.i18n-gloss');
+    expect(await gloss.count(), 'the refusal carries an English gloss').toBeGreaterThan(0);
+    const tone = await message.evaluate((el) => {
+        const probe = (v: string) => { const p = document.createElement('i'); p.style.color = `var(${v})`; el.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+        return { line: getComputedStyle(el).color, amber: probe('--accent-yellow'), glosses: [...el.querySelectorAll('.i18n-gloss')].map((g) => getComputedStyle(g).color) };
+    });
+    expect(tone.line, 'the refusal line is amber').toBe(tone.amber);
+    for (const c of tone.glosses) expect(c, 'its gloss is not amber').not.toBe(tone.amber);
+    await message.scrollIntoViewIfNeeded();
+    await shot(page, 'undo-gloss-gray-ar-390');
+});
+
 const UNDO_CONFLICT_DETAIL = '3 file(s) changed after this turn: C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\budget-forecast-final-v7-reviewed.xlsx, C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\notes.txt. Undoing it would overwrite those changes. Nothing was restored.';
 
 test('undo conflict: the raw server text waits behind Details (en, dark)', async ({ page }) => {
@@ -3543,6 +3571,28 @@ for (const locale of ['ar', 'en']) {
         await expect(answer.locator('.md-math').first()).toHaveAttribute('dir', 'ltr');
         expect(await audit(page)).toEqual([]);
         await answer.screenshot({ path: info.outputPath(`formula-${locale}.png`) });
+    });
+}
+
+for (const locale of ['ar', 'en']) {
+    test(`an amount beside Arabic keeps its dollar sign where it was written (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Explain the cost', created_at: NOW.toISOString(), rag_sources: null },
+                        { id: 2, session_id: ANSWER_SESSION, role: 'assistant', created_at: NOW.toISOString(), rag_sources: null,
+                            content: 'في هذه المسألة، إذا كان $n$ هو الطول، فإن التكلفة تقريبًا $n \\log n$. السعر $5 لا يتغير، وكان 10$ سابقًا.' },
+                    ],
+                    total: 2,
+                },
+            }));
+        }, 'dark');
+        const answer = page.locator('.msg-assistant').last();
+        await expect(answer.locator('.md-math')).toHaveCount(2);
+        await expect(answer.locator('bdi[dir="ltr"]')).toHaveText(['$5', '10$']);
+        await shot(page, `m19-math-currency-${locale}`);
+        expect(await audit(page)).toEqual([]);
     });
 }
 
@@ -16779,6 +16829,26 @@ for (const locale of ['en', 'ar']) {
         await checkVoice(page, locale, `voice-${locale}-error-mic-denied`);
     });
 
+    for (const [width, height, name] of [[390, 844, '390'], [1440, 900, '1440']] as const) {
+        if (locale === 'ar' && width === 1440) continue;
+        test(`voice mode, leaving a refusal keeps its reason in the chat (${locale}, ${name})`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await open(page, `#${ANSWER_SESSION}`, locale, withVoice(locale, { micDenied: true }), 'dark');
+            if (width < 640) await hideClosedDrawer(page);
+            await page.locator('.composer-send.is-voice').click();
+            await expect(page.locator('.vs-error.is-mic_denied')).toBeVisible();
+            await page.keyboard.press('Escape');
+            const line = page.locator('.voice-refusal-note');
+            await expect(line).toBeVisible();
+            await expect(line).toHaveAttribute('role', 'note');
+            await expect(line.getByRole('button')).toBeVisible();
+            await expect(page.locator('.voice-screen')).toHaveCount(0);
+            await page.waitForTimeout(400);
+            await shot(page, `voice-esc-line-${locale}-${name}`);
+            expect(await audit(page)).toEqual([]);
+        });
+    }
+
     test(`dictation in the composer (${locale})`, async ({ page }) => {
         await open(page, `#${ANSWER_SESSION}`, locale, withVoice(locale));
         await page.locator('textarea').first().fill(locale === 'ar' ? 'ملاحظة للفريق:' : 'Note for the team:');
@@ -19803,7 +19873,7 @@ for (const locale of ['en', 'ar']) {
                 label: 'DeepSeek-V4.1-Flash · AMD LLM Gateway', remote: true, is_default: false, restore: { status: 'none', message: null },
             } })));
         const name = page.locator('.sb-location-name');
-        await expect(name).toHaveText('DeepSeek-V4.1-Flash');
+        await expect(name).toHaveText('DeepSeek-V4.1-Flash'.replace(/-/g, '-\u2060'));
         const cut = await name.evaluate((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
         expect(cut, 'the model name is cut off').toBe(false);
         await expect(page.locator('.sb-location')).toHaveAttribute('title', /amd\.DeepSeek-V4\.1-Flash/);
@@ -19821,6 +19891,64 @@ for (const locale of ['en', 'ar']) {
         expect(box.y + box.height, 'the panel covers the model name').toBeLessThanOrEqual(label.y);
         expect(box.y, 'the panel runs off the top').toBeGreaterThanOrEqual(0);
         await shot(page, `footer-long-model-panel-${locale}`);
+    });
+}
+
+// The footer's model name wraps to 3 lines and ends in "…"; in Arabic its LTR text starts at the right (start) edge.
+const FOOTER_LONG_NAMES = {
+    dotted: 'amd.DeepSeek-V4.1-Flash-Instruct-Preview-1214-Extended-Context-Reasoning-Long-Running-Gateway-Build-Candidate-7',
+    hyphened: 'deepseek-v4-1-flash-instruct-preview-1214-extended-context-reasoning-long-running-gateway-build-candidate-7',
+};
+for (const [kind, FOOTER_LONG_NAME] of Object.entries(FOOTER_LONG_NAMES))
+for (const [locale, width] of [['en', 1440], ['ar', 1440], ['ar', 390]] as const) {
+    test(`the sidebar footer clamps a very long model name at its end (${kind}, ${locale}, ${width}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await open(page, '', locale, (p) => p.route((url) => url.pathname === '/api/providers/active', (route) =>
+            route.fulfill({ json: {
+                provider: 'amd', model: FOOTER_LONG_NAME, display_name: FOOTER_LONG_NAME,
+                label: `${FOOTER_LONG_NAME} · AMD LLM Gateway`, remote: true, is_default: false, restore: { status: 'none', message: null },
+            } })), 'dark');
+        const opener = page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ });
+        if (await opener.isVisible()) await opener.click();
+        const name = page.locator('.sb-bottom .sb-location-name');
+        await expect(name).toHaveText(FOOTER_LONG_NAME.replace(/-/g, '-\u2060'));
+        await expect(name).toHaveAttribute('data-cut', 'name');
+        const m = await name.evaluate((el) => {
+            const s = getComputedStyle(el);
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const text = range.getBoundingClientRect();
+            const box = el.getBoundingClientRect();
+            // Each visible line's text, read character by character.
+            const lines: string[] = [];
+            const widths: number[] = [];
+            let top = -1;
+            const node = el.firstChild as Text;
+            for (let i = 0; i < node.length; i++) {
+                range.setStart(node, i);
+                range.setEnd(node, i + 1);
+                const r = range.getClientRects()[0];
+                if (!r || r.width === 0) continue;
+                if (Math.abs(r.top - top) > 4) { lines.push(''); widths.push(0); top = r.top; }
+                lines[lines.length - 1] += node.data[i];
+                widths[widths.length - 1] += r.width;
+            }
+            range.selectNodeContents(el);
+            return {
+                // A line that ends at a hyphen but stops well short of the edge broke there by choice.
+                hyphenBreaks: lines.slice(0, -1).filter((l, i) => l.endsWith('-') && widths[i] < box.width - 16),
+                clamp: s.getPropertyValue('-webkit-line-clamp'), dir: s.direction, cutOff: el.scrollHeight > el.clientHeight + 1,
+                startGap: document.documentElement.dir === 'rtl' ? box.right - text.right : text.left - box.left,
+                endGap: document.documentElement.dir === 'rtl' ? text.left - box.left : box.right - text.right,
+            };
+        });
+        expect(m.hyphenBreaks, 'a line ends at a hyphen the name did not need to break at').toEqual([]);
+        expect(m.clamp).toBe('3');
+        expect(m.cutOff, 'the name is long enough to be clamped').toBe(true);
+        expect(m.dir, 'the Latin name reads left to right').toBe('ltr');
+        expect(m.startGap, 'the name starts at the start edge of its box').toBeLessThanOrEqual(1);
+        await shot(page, `footer-clamp-${kind}-${locale}-${width}`);
+        expect(await audit(page)).toEqual([]);
     });
 }
 
@@ -22244,4 +22372,152 @@ for (const width of [1440, 390]) {
             });
         });
     }
+}
+
+// ── Merge 19: review and undo a turn's files (#11324), a lost model (#11457, #11495), an unsaved answer (#11194) ──
+
+const LONG_CHANGED_PATH = 'C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\budget-forecast-final-v7-reviewed-by-finance-and-legal-2026-12-24.xlsx';
+const UNDO_FILES = [
+    { path: 'C:\\Users\\me\\notes.txt', change: 'edited', tool: 'write_file' },
+    { path: LONG_CHANGED_PATH, change: 'edited', tool: 'edit_file' },
+    { path: 'C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\summary.md', change: 'created', tool: 'write_file' },
+    { path: 'C:\\Users\\me\\Downloads\\old-draft.txt', change: 'deleted', tool: 'run_shell_command' },
+];
+const UNDO_DIFFS = UNDO_FILES.map((f, i) => ({
+    path: f.path, change: f.change, binary: false, too_large: false, truncated: false, before_size: f.change === 'created' ? 0 : 120, after_size: f.change === 'deleted' ? 0 : 140,
+    unified: f.change === 'created' ? `--- /dev/null\n+++ b/${f.path}\n@@ -0,0 +1,2 @@\n+# Summary ${i}\n+Revenue is up.\n`
+        : f.change === 'deleted' ? `--- a/${f.path}\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-Old draft line one\n-Old draft line two\n`
+            : `--- a/${f.path}\n+++ b/${f.path}\n@@ -1,2 +1,2 @@\n Header line\n-Total: 100\n+Total: 140\n`,
+}));
+
+/** A turn that changed four files, one with a very long path. */
+async function withSeveralChangedFiles(page: Page, undo?: { status: number; json: unknown }): Promise<void> {
+    await withFullAccessWrite(page);
+    await page.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/changes`, (route) =>
+        route.fulfill({
+            json: {
+                turns: [{
+                    turn_id: 't1', session_id: ANSWER_SESSION, message_id: 2, started_at: NOW.toISOString(),
+                    finished_at: NOW.toISOString(), restored_at: null, incomplete: false, untracked: [], files: UNDO_FILES,
+                }],
+            },
+        }));
+    await page.route((url) => /\/changes\/[^/]+\/diff$/.test(url.pathname), (route) => route.fulfill({ json: { turn_id: 't1', files: UNDO_DIFFS } }));
+    if (undo) await page.route((url) => /\/changes\/[^/]+\/undo$/.test(url.pathname), (route) => route.fulfill(undo));
+}
+
+for (const locale of ['en', 'de', 'ar']) {
+    test(`the review of a turn's files lists every file, a long path whole (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, withSeveralChangedFiles, 'dark');
+        const answer = page.locator('.msg-assistant');
+        await expect(answer.locator('.turn-changes-row')).toBeVisible();
+        await shot(page, `m19-undo-row-${locale}`);
+        expect(await audit(page), 'the row under the answer').toEqual([]);
+        await answer.locator('.turn-changes-btn').first().click();
+        const review = page.getByRole('dialog').locator('.changes-review');
+        await expect(review.locator('.changes-review-file')).toHaveCount(UNDO_FILES.length);
+        await shot(page, `m19-undo-review-${locale}`);
+        expect(await audit(page), 'the review dialog').toEqual([]);
+    });
+
+    test(`the undo confirmation for several files fits its row (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, withSeveralChangedFiles, 'dark');
+        const answer = page.locator('.msg-assistant');
+        await answer.locator('.turn-changes-btn').nth(1).click();
+        await expect(answer.locator('.turn-changes-confirm')).toBeVisible();
+        await shot(page, `m19-undo-confirm-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
+}
+
+/** A chip, a composer and a picker for a model that is gone; its name is long. */
+const LOST_LONG_NAME = 'deepseek-v4-1-flash-instruct-preview-1214-extended-context';
+async function withLostModel(page: Page, reason: 'provider_gone' | 'not_found'): Promise<void> {
+    const id = reason === 'provider_gone' ? `venice.${LOST_LONG_NAME}` : `openrouter.${LOST_LONG_NAME}`;
+    const known = reason === 'provider_gone';
+    await page.route((url) => url.pathname === '/api/providers/active', (route) => route.fulfill({ json: {
+        provider: 'local', model: id, display_name: LOST_LONG_NAME, label: LOST_LONG_NAME, remote: known, is_default: false, downloaded: null,
+        provider_name: known ? 'Venice' : null, place: known ? 'cloud' : null, inference_remote: known || null,
+        lost: known
+            ? { reason_code: 'provider_gone', message: 'Venice is gone.', name: LOST_LONG_NAME, provider_name: 'Venice' }
+            : { reason_code: 'not_found', message: 'Not found.', name: LOST_LONG_NAME, provider_name: null },
+        restore: { status: 'none', message: null },
+    } }));
+    // A chat made on the lost pick carries it, as the backend reports it.
+    const sessions = SESSIONS.map((s) => ({ ...s, model: id, effective_model: id }));
+    await page.route((url) => url.pathname === '/api/sessions', (route) => route.fulfill({ json: { sessions, total: sessions.length } }));
+    await page.route('**/api/run-modes', (route) => {
+        const view = runModes('cloud', id) as { active: string | null; modes: Array<{ active: boolean }> };
+        if (!known) { view.active = null; for (const mode of view.modes) mode.active = false; }
+        return route.fulfill({ json: view });
+    });
+}
+
+for (const locale of ['en', 'de', 'ar']) {
+    for (const reason of ['provider_gone', 'not_found'] as const) {
+        test(`a lost model with a long name: notice, chip, footer and picker (${reason}, ${locale})`, async ({ page }) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withLostModel(p, reason), 'dark');
+            const notice = page.locator('.app-notice.is-warning');
+            await expect(notice).toBeVisible();
+            const chip = modeChip(page);
+            await expect(chip.locator('.composer-chip-label')).toHaveAttribute('data-cut', 'name');
+            await expect(chip).toHaveClass(/is-warning/);
+            await expect(chip).toContainText(`${LOST_LONG_NAME.slice(0, 31)}\u2026`);
+            await expect(chip).toHaveAttribute('title', new RegExp(LOST_LONG_NAME.replace(/-/g, '-\\u2060?')));
+            await expect(chip).toHaveAttribute('aria-label', new RegExp(LOST_LONG_NAME));
+            await expect(chip).not.toContainText(/Gemma/);
+            await shot(page, `m19-lost-${reason}-${locale}-notice`);
+            expect.soft(await audit(page), 'notice, composer chip and footer').toEqual([]);
+            await modeChip(page).click();
+            await expect(page.getByRole('dialog')).toBeVisible();
+            await shot(page, `m19-lost-${reason}-${locale}-picker`);
+            expect.soft(await audit(page), 'the model picker').toEqual([]);
+            await page.keyboard.press('Escape');
+            await page.locator('.sb-location').click();
+            await expect(page.locator('.sb-location-wrap').getByRole('dialog')).toBeVisible();
+            await shot(page, `m19-lost-${reason}-${locale}-footer-status`);
+            expect.soft(await audit(page), 'the footer status popover').toEqual([]);
+        });
+    }
+
+    for (const reason of ['provider_gone', 'not_found'] as const) {
+        test(`a lost model with a long name fits a phone: notice and chip (${reason}, ${locale}, 390px)`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withLostModel(p, reason), 'dark');
+            const notice = page.locator('.app-notice.is-warning');
+            await expect(notice).toBeVisible();
+            await expect(notice).toContainText(`${LOST_LONG_NAME.slice(0, 39).replace(/-/g, '-\u2060')}\u2026`);
+            await expect(modeChip(page).locator('.composer-chip-label')).toHaveAttribute('data-cut', 'name');
+            await shot(page, `m19-lost-${reason}-${locale}-390`);
+            const over = await page.evaluate(() => ['.app-notice.is-warning', '.composer-chip[aria-haspopup="dialog"]'].map((sel) => {
+                const el = document.querySelector(sel)!;
+                const r = el.getBoundingClientRect();
+                return { sel, wide: el.scrollWidth > el.clientWidth + 1, off: r.left < -1 || r.right > innerWidth + 1 };
+            }).filter((x) => x.wide || x.off));
+            expect(over, 'notice and composer chip fit 390 px').toEqual([]);
+        });
+    }
+
+    test(`an answer a full disk could not save keeps a Copy that works (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/chat/send', (route) => {
+                const done = { type: 'done', content: 'Fly on Friday and stay near the river.', not_saved: DISK_FULL_ANSWER };
+                return route.fulfill({ status: 200, contentType: 'text/event-stream', body: `data: ${JSON.stringify(done)}\n\n` });
+            });
+        }, 'dark');
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        const box = page.getByRole('textbox').first();
+        await box.fill('Plan Lisbon');
+        await box.press('Enter');
+        const reply = page.locator('.msg-assistant').last();
+        await expect(reply.locator('.msg-cut-off')).toContainText(DISK_FULL_WORDS[locale]);
+        await arrived(reply);
+        await reply.hover();
+        const copy = reply.locator('.msg-copy');
+        await expect(copy).toBeVisible();
+        await copy.click();
+        await expect(copy).toHaveClass(/copied/);
+        await shot(page, `m19-disk-full-copy-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
 }

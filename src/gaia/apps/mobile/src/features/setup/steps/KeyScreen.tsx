@@ -4,11 +4,13 @@
 import { formatSize, ltrIn } from '@webui/components/setup/format';
 import { FIREWORKS_KEYS_URL, GATEWAY_GUIDE_URL } from '@webui/components/setup/keyLinks';
 import { isolate, isolateUnit } from '@webui/i18n/registry';
+import { priceSourceLine } from '@webui/utils/priceSource.core';
 import type { CloudPriceList } from '@webui/types';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import type { TextInput } from 'react-native';
 
 import { GaiaApiError } from '@/api/errors';
+import { keyRefusalText } from '@/features/chat/chatErrors';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { isUsersServerAsk, useActiveModel, useCloudPrices, useCloudProviders, useConnectCloud, useLemonadeTarget, useSendProviderKey } from '@/data';
 import { describeHttpFailure, technicalDetail, useLocaleCode, useT, type Translate } from '@/i18n/useT';
@@ -87,7 +89,7 @@ function Prices({ provider, picked, onPick, disabled, inUse }: {
             <Text role="label" weight="semibold">{t('settings.price.pickLegend')}</Text>
             <ChoiceList options={options} value={chosen} onChange={disabled ? () => undefined : onPick} accessibilityLabel={t('settings.model.prices')} />
             <Text role="caption" tone="secondary">{t('settings.price.payProvider')}</Text>
-            {list.source ? <Text role="caption" tone="muted" dir="ltr">{list.source}</Text> : null}
+            {list.source ? <Text role="caption" tone="muted">{priceSourceLine(list.source, provider, t)}</Text> : null}
         </Stack>
     );
 }
@@ -115,6 +117,8 @@ function refusedByPc(error: unknown): boolean {
 
 function ConnectError({ error, t }: { error: unknown; t: Translate }) {
     if (refusedByPc(error)) return <Notice tone="info" message={t('setup.plan.pcOnly')} testID="key-pc-only" />;
+    const refusal = keyRefusalText(error, t);
+    if (refusal) return <Notice tone="warning" message={refusal} testID="key-refused" />;
     return <Notice tone="danger" message={describeHttpFailure(error, t).text} detail={describeHttpFailure(error, t).detail} />;
 }
 

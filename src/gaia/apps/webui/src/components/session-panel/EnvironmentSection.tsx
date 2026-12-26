@@ -284,7 +284,7 @@ function RunsOn({ sessionId, busy, usage }: { sessionId: string; busy: boolean; 
         const LostIcon = active.place === 'cloud' ? MODE_ICONS.cloud : HelpCircle;
         return (
             <>
-                <Row icon={<LostIcon size={ICON} />} label={lostModelShort(t, active.lost)} title={lostModelText(t, active.lost)} />
+                <Row icon={<LostIcon size={ICON} />} label={lostModelShort(t, active.lost)} title={lostModelText(t, active.lost, true)} />
                 <Row icon={<Cpu size={ICON} />} label={<bdi dir="ltr">{active.lost.name}</bdi>} title={active.model ?? undefined} />
             </>
         );

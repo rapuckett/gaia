@@ -149,7 +149,7 @@ _FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
 #: needs your GPU" caveat survives.
 _SCOPE_BODY_RE = re.compile(
     re.escape(VERIFICATION_SCOPE_PREFIX.strip())
-    + r"\s*[*_~`]*\s*(?:un|partially )?verified\s*[*_~`]*\s*[—–-]"
+    + r"\s*(?:[*_~`]+\s*)?(?:un|partially )?verified\s*(?:[*_~`]+\s*)?[—–-]"
     + r"|I\s+haven['’]t\s+confirmed\s+this\s+works\s*—.*(?:"
     + r"didn['’]t\s+pass|didn['’]t\.|blocked\s+before"
     + r"|didn['’]t\s+run\s+(?:the\s+tests|anything)"

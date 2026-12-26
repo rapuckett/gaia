@@ -4,6 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { INDEX_FAILURE_AWAY } from '@webui/utils/documentFailure';
@@ -514,5 +515,79 @@ describe('DocumentsScreen', () => {
             expect(await screen.findByText(/^No documents match “\u2066?zzz\u2069?”\.$/)).toBeTruthy();
             expect(screen.queryByText('No documents yet')).toBeNull();
         });
+    });
+});
+
+// The web renderer reports no accessibilityState.
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+
+describeNative('Use in chat, while “Add documents to” changes', () => {
+    beforeEach(() => useNextChatDocs.setState({ ids: [] }));
+
+    async function open() {
+        const chat = { id: 'chat-1', title: 'A chat', document_ids: [] as string[] };
+        const documents = [doc('a', 'a.pdf', 'complete', 10)];
+        const client = createFakeClient({ sessions: [chat as never], documents: { documents, total: 1, total_chunks: 3, total_size_bytes: 10 } as DocumentListResponse });
+        const asked: { answer: () => void; refuse: (e: unknown) => void }[] = [];
+        const attach = jest.spyOn(client, 'attachDocument').mockImplementation(() => new Promise<void>((answer, refuse) => asked.push({ answer: () => answer(), refuse })));
+        const getSession = client.getSession;
+        // The PC's list of the chat is whatever `chat` holds now.
+        jest.spyOn(client, 'getSession').mockImplementation(async (...args) => ({ ...(await getSession(...args)), document_ids: chat.document_ids }));
+        await mount(client, 'chat-1');
+        await screen.findByTestId('doc-attach');
+        return { chat, asked, attach };
+    }
+    const busy = () => !!screen.getByTestId('doc-attach').props.accessibilityState.busy;
+    const press = () => fireEvent.press(screen.getByTestId('doc-attach'));
+    async function addTo(target: 'chat' | 'next') {
+        await fireEvent.press(screen.getByTestId('docs-target-change'));
+        await fireEvent.press(await screen.findByTestId(`docs-target-${target}`));
+        // The screen is hidden from queries until the sheet has closed.
+        const line = () => String(screen.getByTestId('docs-target-value').props.children);
+        await waitFor(() => expect(line()).toContain(target === 'next' ? 'your next new chat' : 'A chat'));
+    }
+
+    it('works for the next new chat at once while the first request is still running', async () => {
+        await open();
+        await press();
+        await addTo('next');
+        expect(busy()).toBe(false);
+        await press();
+        expect(useNextChatDocs.getState().ids).toEqual(['a']);
+        await addTo('chat');
+        expect(busy()).toBe(true);
+    });
+
+    it('lists it in the first chat when the PC answered while the next chat was the target', async () => {
+        const { chat, asked } = await open();
+        await press();
+        await addTo('next');
+        chat.document_ids = ['a'];
+        await act(async () => asked[0]!.answer());
+        expect(busy()).toBe(false);
+        await addTo('chat');
+        await waitFor(() => expect(screen.queryByTestId('doc-attach')).toBeNull());
+        expect(screen.getByText('In this chat')).toBeTruthy();
+    });
+
+    it('is free again in the first chat after a refusal that arrived while the target was elsewhere', async () => {
+        const { asked, attach } = await open();
+        await press();
+        await addTo('next');
+        expect(busy()).toBe(false);
+        await act(async () => asked[0]!.refuse(new GaiaApiError(500, 'No room.')));
+        await addTo('chat');
+        expect(busy()).toBe(false);
+        await press();
+        expect(attach).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops spinning when the PC said yes and the chat’s list never shows it', async () => {
+        const { asked, attach } = await open();
+        await press();
+        await act(async () => asked[0]!.answer());
+        await waitFor(() => expect(busy()).toBe(false));
+        await press();
+        expect(attach).toHaveBeenCalledTimes(2);
     });
 });

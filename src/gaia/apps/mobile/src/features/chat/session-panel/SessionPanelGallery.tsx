@@ -50,6 +50,7 @@ export type SessionPanelGalleryState =
     | 'chgList'
     | 'chgConfirm'
     | 'chgConflict'
+    | 'chgOutside'
     | 'chgGit'
     | 'chgGitPr'
     | 'chgGitUnchecked'
@@ -73,7 +74,7 @@ const CONTEXT_STATES: readonly SessionPanelGalleryState[] = ['ctxMeasuring', 'ct
 
 const ENV_STATES: readonly SessionPanelGalleryState[] = ['envFolders', 'envRemove', 'envOffline', 'envFullWaiting', 'envFull', 'envEmpty', 'envWorkspace', 'envWorkspaceSandboxed', 'envPick', 'envPickRefused'];
 
-const CHANGES_STATES: readonly SessionPanelGalleryState[] = ['chgList', 'chgConfirm', 'chgConflict', 'chgGit', 'chgGitPr', 'chgGitUnchecked', 'chgPending', 'chgError', 'chgReview'];
+const CHANGES_STATES: readonly SessionPanelGalleryState[] = ['chgList', 'chgConfirm', 'chgConflict', 'chgOutside', 'chgGit', 'chgGitPr', 'chgGitUnchecked', 'chgPending', 'chgError', 'chgReview'];
 
 const DIFF = '@@ -1,3 +1,3 @@\n # Q3 summary\n-Revenue was flat.\n+Revenue grew 4%.\n Costs held steady.\n';
 const CHANGE = (path: string, change: 'edited' | 'created' | 'deleted', additions: number | null, deletions: number | null, turns = 1): SessionChanges['files'][number] => ({
@@ -444,7 +445,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             sessions: seeded || ctx ? [sp34 ? SP34_SESSION : SESSION] : undefined,
             sessionChanges: chg && state !== 'chgError' ? { dev: { ...CHANGES, pending: state === 'chgPending' } } : undefined,
             sessionGit: state === 'chgGitPr' ? { dev: GIT_PR } : state === 'chgGitUnchecked' ? { dev: GIT_UNCHECKED } : state === 'chgGit' || state === 'chgConfirm' || state === 'envFolders' ? { dev: GIT } : undefined,
-            undoConflict: state === 'chgConflict' ? new GaiaApiError(409, UNDO_CONFLICT, undefined, undefined, { status: 'conflict' }) : undefined,
+            undoConflict: state === 'chgConflict' ? new GaiaApiError(409, UNDO_CONFLICT, undefined, undefined, { status: 'conflict', conflicts: [{ path: CHANGES.files[0]!.path }] }) : state === 'chgOutside' ? new GaiaApiError(403, 'undo_outside_folders', undefined, undefined, { status: 'undo_outside_folders' }) : undefined,
             environments: seeded || ctx ? { dev: environment } : undefined,
             fileFolders: env ? (state === 'envPickRefused' ? { ...BROWSE_FOLDERS, '': BROWSE_FOLDERS['/Users/avery']! } : BROWSE_FOLDERS) : undefined,
             permissions: state === 'envOffline' || state === 'envFullWaiting' ? { dev: 'full_access' } : state.startsWith('envWorkspace') ? { dev: 'workspace' } : undefined,
@@ -539,10 +540,10 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
         store.setSection('session', state === 'sp34Session');
         for (const id of ['plan', 'schedule', 'commands', 'documents'] as const) store.setSection(id, true);
         store.setChangesSeed(
-            state === 'chgConfirm'
+            state === 'chgConfirm' || state === 'chgOutside'
                 ? { phase: 'confirm' }
                 : state === 'chgConflict'
-                  ? { phase: 'conflict', detail: UNDO_CONFLICT }
+                  ? { phase: 'conflict', detail: UNDO_CONFLICT, files: [CHANGES.files[0]!.path] }
                   : null,
         );
         writeTurn(

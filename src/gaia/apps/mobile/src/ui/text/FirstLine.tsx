@@ -36,7 +36,8 @@ export function FirstLine({ role = 'body', inset = 0, maxScale, compact, markHei
     const overflow = markHeight !== undefined && markHeight > line ? (markHeight - line) / 2 : 0;
     return (
         <View testID="first-line" style={{ minHeight: line, marginTop: inset, justifyContent: 'center', alignItems: 'center' }}>
-            {overflow ? <View style={{ marginVertical: -overflow }}>{children}</View> : children}
+            {/* The wrapper stays for any `markHeight`, so a height measured after mount doesn't remount the mark. */}
+            {markHeight !== undefined ? <View style={{ marginVertical: -overflow }}>{children}</View> : children}
         </View>
     );
 }

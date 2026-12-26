@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from gaia.ui import _chat_helpers as helpers
-from gaia.ui import artifacts, session_outputs
+from gaia.ui import artifacts, chat_folders, session_outputs
 from gaia.ui.database import ChatDatabase
 from gaia.ui.turn_summary import TurnLedger
 
@@ -20,7 +20,7 @@ def env(tmp_path, monkeypatch):
     session = db.create_session(model="M-GGUF", agent_type="gaia")
     docs_dir = tmp_path / "documents"
     docs_dir.mkdir()
-    monkeypatch.setattr(artifacts, "document_roots", lambda: [docs_dir])
+    monkeypatch.setattr(chat_folders, "document_roots", lambda: [docs_dir])
     try:
         yield db, session["id"], docs_dir
     finally:

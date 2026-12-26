@@ -14,7 +14,8 @@ import { useNeedsPc } from '@/features/states/useNeedsPc';
 import { Button, Notice, Row, Stack, Text } from '@/ui';
 
 import { ChatChangesReview } from '../changes/ChatChangesReview';
-import { countsText, filesRef, summaryText, totalText, undoneText, untrackedNotice } from '../changes/changesText';
+import { ConflictNotice } from '../changes/ConflictNotice';
+import { conflictFiles, conflictText, countsText, filesRef, summaryText, totalText, undoneText, undoRefusalText, untrackedNotice } from '../changes/changesText';
 import { GitSheet, repoName, type GitKind } from '../changes/GitSheet';
 import { failureNoticeProps } from '../header/failureText';
 import { PanelSection } from './PanelSection';
@@ -62,26 +63,34 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
     const { undoAll } = useChangesActions(sessionId);
     const seed = useSessionPanelStore((s) => s.changesSeed);
     const [phase, setPhase] = useState<UndoPhase>(seed ? seed.phase : 'idle');
-    const [message, setMessage] = useState<string | null>(seed?.phase === 'conflict' ? t('mobileApp.changes.undoConflict') : null);
+    const [message, setMessage] = useState<string | null>(seed?.phase === 'conflict' ? conflictText(t, 'mobileApp.changes.undoConflict') : null);
     const [detail, setDetail] = useState<string | undefined>(seed?.detail);
+    const [refused, setRefused] = useState(false);
+    const [files, setFiles] = useState<string[] | undefined>(seed?.files);
     const [reviewing, setReviewing] = useState(false);
     const count = changes.files.length;
     const groups = groupUntracked(changes.untracked, t);
 
-    const run = async (force: boolean) => {
+    const run = async () => {
         setPhase('working');
         setMessage(null);
         setDetail(undefined);
+        setRefused(false);
         try {
-            const text = undoneText(await undoAll.mutateAsync(force), t);
+            const text = undoneText(await undoAll.mutateAsync(), t);
             setMessage(text);
             setPhase('done');
             onUndone(text);
         } catch (err) {
             const conflict = err instanceof GaiaApiError && err.status === 409 && err.body?.status === 'conflict';
+            const refusal = undoRefusalText(err, t);
             if (conflict) {
-                setMessage(t('mobileApp.changes.undoConflict'));
+                setMessage(conflictText(t, 'mobileApp.changes.undoConflict'));
                 setDetail((err as GaiaApiError).detail);
+                setFiles(conflictFiles(err as GaiaApiError));
+            } else if (refusal) {
+                setMessage(refusal);
+                setRefused(true);
             } else {
                 const failure = failureNoticeProps(err, t, { withReason: 'mobileApp.chg.undoFailed', noReason: 'mobileApp.chg.undoFailedShort' });
                 setMessage(failure.message);
@@ -142,28 +151,25 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
                 <Stack gap="sm">
                     <Text role="caption" dir="auto" accessibilityRole="header">{t(count === 1 ? 'chg.confirm.one' : 'chg.confirm.other', { files: filesRef(count) })}</Text>
                     <Row gap="sm" wrap stack>
-                        <Button locked={pc} size="sm" variant="danger" label={t('chg.undoAll')} disabled={live} onPress={() => void run(false)} testID="changes-undo-confirm" />
+                        <Button locked={pc} size="sm" variant="danger" label={t('chg.undoAll')} disabled={live} onPress={() => void run()} testID="changes-undo-confirm" />
                         <Button size="sm" variant="secondary" label={t('mobileApp.changes.cancel')} onPress={() => setPhase('idle')} testID="changes-undo-cancel" />
                     </Row>
                 </Stack>
             ) : null}
-            {message ? <Notice tone={phase === 'done' ? 'success' : 'danger'} message={message} detail={detail} testID="changes-undo-message" /> : null}
-            {phase === 'conflict' ? (
-                <Row gap="sm" wrap stack>
-                    <Button locked={pc} size="sm" variant="danger" label={t('chg.undoAnyway')} onPress={() => void run(true)} testID="changes-undo-force" />
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        label={t('chg.keep')}
-                        onPress={() => {
-                            setPhase('idle');
-                            setMessage(null);
-                            setDetail(undefined);
-                        }}
-                        testID="changes-undo-keep"
-                    />
-                </Row>
+            {message && phase === 'conflict' ? (
+                <ConflictNotice
+                    message={message}
+                    files={files}
+                    detail={detail}
+                    onKeep={() => {
+                        setPhase('idle');
+                        setMessage(null);
+                        setDetail(undefined);
+                    }}
+                    testID="changes-undo"
+                />
             ) : null}
+            {message && phase !== 'conflict' ? <Notice tone={phase === 'done' ? 'success' : refused ? 'warning' : 'danger'} message={message} detail={detail} testID="changes-undo-message" /> : null}
             {reviewing ? <ChatChangesReview changes={changes} onClose={() => setReviewing(false)} /> : null}
         </Stack>
     );
