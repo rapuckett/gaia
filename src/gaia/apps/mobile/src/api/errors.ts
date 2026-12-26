@@ -46,6 +46,11 @@ export class GaiaApiError extends GaiaError {
     }
 }
 
+/** The PC says an undo stopped part-way, so some files did change. */
+export function isPartialUndo(err: unknown): err is GaiaApiError {
+    return err instanceof GaiaApiError && err.status === 409 && err.body?.status === 'undo_partial';
+}
+
 export class GaiaAuthError extends GaiaApiError {
     constructor(detail: string) {
         super(401, detail, 'mobileApp.error.auth', { detail });

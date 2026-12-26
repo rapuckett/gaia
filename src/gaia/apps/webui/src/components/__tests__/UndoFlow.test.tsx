@@ -32,6 +32,23 @@ beforeEach(() => resetTurnChangesCache());
 afterEach(() => vi.restoreAllMocks());
 
 describe('undo confirm', () => {
+    it('follows a name two files share with the folder that tells them apart, also in the conflict list', async () => {
+        const twins = [
+            { path: '/work/2025/summary.md', change: 'edited' as const, tool: null },
+            { path: '/work/2026/summary.md', change: 'created' as const, tool: null },
+            { path: '/work/notes.md', change: 'edited' as const, tool: null },
+        ];
+        vi.spyOn(api, 'listTurnChanges').mockResolvedValue({ turns: [turn(twins)] });
+        vi.spyOn(api, 'undoTurn').mockRejectedValue(new api.ApiError('changed', 409, 'changed', 'conflict', [], { status: 'conflict', conflicts: [{ path: '/work/2026/summary.md' }] }));
+        render(<TurnChanges sessionId="s1" messageId={7} />);
+        const dialog = await openConfirm();
+        const rows = () => within(screen.getByRole('dialog')).getAllByRole('listitem').map((li) => li.textContent);
+        expect(rows()).toEqual(['summary.md· 2025', 'notes.md', 'summary.md· 2026']);
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Put back 3 files' }));
+        await screen.findByRole('button', { name: tEn('turnUndo.putBackAnyway') });
+        expect(rows()).toEqual(['summary.md· 2026']);
+    });
+
     it('gives Cancel the focus and never makes the destructive button the default', async () => {
         vi.spyOn(api, 'listTurnChanges').mockResolvedValue({ turns: [turn()] });
         const undo = vi.spyOn(api, 'undoTurn');

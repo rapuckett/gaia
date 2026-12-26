@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
 import type { FileDiff, TurnChanges, UndoResult } from '@/api/client.types';
+import { isPartialUndo } from '@/api/errors';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { requireClient } from './queries';
@@ -42,9 +43,15 @@ export function useUndoTurn(sessionId: string) {
     const queryClient = useQueryClient();
     return useCallback(
         async (turnId: string): Promise<UndoResult> => {
-            const result = await requireClient(client).undoTurn(sessionId, turnId);
-            await queryClient.invalidateQueries({ queryKey: turnChangesKeys.chat(sessionId) });
-            return result;
+            const refresh = () => queryClient.invalidateQueries({ queryKey: turnChangesKeys.chat(sessionId) });
+            try {
+                const result = await requireClient(client).undoTurn(sessionId, turnId);
+                await refresh();
+                return result;
+            } catch (err) {
+                if (isPartialUndo(err)) await refresh();
+                throw err;
+            }
         },
         [client, queryClient, sessionId],
     );

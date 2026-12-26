@@ -7,30 +7,26 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useT } from '../i18n/useT';
-import type { MessageKey } from '../i18n/registry';
 import type { TurnFileChange } from '../types/changes';
 import { baseName } from '../utils/undoneText';
+import { sharedNameFolders, undoGroups, undoListHead } from '../utils/undoGroups.core';
 import { SplitName } from './SplitName';
 
-/** Files shown per group before "+N more". */
-export const UNDO_LIST_MAX = 5;
-
-const GROUPS: ReadonlyArray<{ change: TurnFileChange['change']; heading: MessageKey }> = [
-    { change: 'edited', heading: 'turnUndo.group.edited' },
-    { change: 'created', heading: 'turnUndo.group.created' },
-    { change: 'deleted', heading: 'turnUndo.group.deleted' },
-];
-
-/** File names, middle-cut with the extension kept; the full path is the tooltip and the accessible name. */
-export function UndoFileList({ paths, onMore }: { paths: readonly string[]; onMore: () => void }) {
+/** File names, middle-cut with the extension kept; the full path is the tooltip and the accessible name. A name two of `among` share is followed by the folder that tells them apart. */
+export function UndoFileList({ paths, among = paths, onMore }: { paths: readonly string[]; among?: readonly string[]; onMore: () => void }) {
     const t = useT();
-    const shown = paths.slice(0, UNDO_LIST_MAX);
-    const more = paths.length - shown.length;
+    const { shown, more } = undoListHead(paths);
+    const folders = sharedNameFolders(among);
     return (
         <ul className="undo-confirm-list">
             {shown.map((path) => (
                 <li key={path}>
                     <SplitName className="undo-confirm-name" name={baseName(path)} title={path} aria-label={path} />
+                    {folders.has(path) && (
+                        <span className="undo-confirm-folder" title={path}>
+                            <span aria-hidden="true">·</span> <bdi dir="ltr">{folders.get(path)}</bdi>
+                        </span>
+                    )}
                 </li>
             ))}
             {more > 0 && (
@@ -60,6 +56,7 @@ export function UndoConfirmDialog({ files, conflicts, onConfirm, onCancel, onRev
     useFocusTrap(dialogRef, true);
     useDialogFocus(dialogRef, true, () => cancelRef.current);
     const conflict = conflicts !== null;
+    const among = files.map((f) => f.path);
     return (
         <div className="modal-overlay" onClick={onCancel}>
             <div
@@ -76,20 +73,17 @@ export function UndoConfirmDialog({ files, conflicts, onConfirm, onCancel, onRev
                             <p className="undo-confirm-conflict" role="alert">
                                 <AlertTriangle size={14} aria-hidden="true" /> <span>{t('turnUndo.conflict')}</span>
                             </p>
-                            <UndoFileList paths={conflicts} onMore={onReview} />
+                            <UndoFileList paths={conflicts} among={[...among, ...conflicts]} onMore={onReview} />
                         </>
                     ) : (
                         <>
                             <p className="undo-confirm-question">{t.plural('mobileApp.changes.confirm', files.length)}</p>
-                            {GROUPS.map(({ change, heading }) => {
-                                const paths = files.filter((f) => f.change === change).map((f) => f.path);
-                                return paths.length === 0 ? null : (
-                                    <section key={change} className="undo-confirm-group">
-                                        <h4 className="undo-confirm-heading">{t(heading)}</h4>
-                                        <UndoFileList paths={paths} onMore={onReview} />
-                                    </section>
-                                );
-                            })}
+                            {undoGroups(files).map(({ change, heading, paths }) => (
+                                <section key={change} className="undo-confirm-group">
+                                    <h4 className="undo-confirm-heading">{t(heading)}</h4>
+                                    <UndoFileList paths={paths} among={among} onMore={onReview} />
+                                </section>
+                            ))}
                         </>
                     )}
                 </div>
