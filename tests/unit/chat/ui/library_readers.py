@@ -10,6 +10,10 @@ from contextlib import nullcontext
 
 from PIL import Image, ImageDraw
 
+# Imported before install() swaps LemonadeClient: a module first imported while
+# the fake is in place would keep it for every later test.
+import gaia.llm.cloud_keys  # noqa: F401
+import gaia.llm.gateway  # noqa: F401
 import gaia.llm.lemonade_client as lemonade_client
 from gaia.config import GaiaConfig
 
