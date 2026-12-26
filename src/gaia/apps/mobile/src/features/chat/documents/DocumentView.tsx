@@ -15,7 +15,7 @@ import { sessionArtifactsPath } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useDirection, useT } from '@/i18n/useT';
 import { useChatStreamStore } from '@/state/chatStreams';
-import { Button, EmptyState, ErrorState, HeaderRow, HeaderTag, IconButton, LoadingState, Notice, Screen, SegmentedControl, Sheet, SheetScope, Stack, StatusDot, Text, UpButton, useTheme, WindowPane, type StatusTone } from '@/ui';
+import { Button, EmptyState, ErrorState, TitleBar, IconButton, LoadingState, Notice, Screen, SegmentedControl, Sheet, SheetScope, Stack, StatusDot, Text, UpButton, useTheme, WindowPane, type StatusTone } from '@/ui';
 import { NUMBER_PAD_DONE_BAR_FOOTPRINT, NumberPadDoneBar, setNumberPadFocused } from '@/ui/controls/NumberPadDoneBar';
 import { Check, Copy, FileText } from '@/ui/icons';
 import { contentDir, inputAlign } from '@/ui/text/direction';
@@ -172,7 +172,7 @@ function Editor({ value, rtlUi, label, readOnly, onChange, onBlur }: { value: st
 /** The name takes the header's whole row and is cut in the middle only when it doesn't fit, so the extension stays visible. */
 function TitleName({ name }: { name: string }) {
     return (
-        <View style={{ flex: 1, minWidth: 0 }} testID="document-title-slot">
+        <View style={{ minWidth: 0 }} testID="document-title-slot">
             <Text role="title" weight="semibold" numberOfLines={1} ellipsize="middle" dir="ltr" align="ltr" testID="document-title">
                 {isolate(name, 'ltr')}
             </Text>
@@ -347,18 +347,20 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
             keyboard="avoid"
             header={
                 <Stack paddingX="lg" paddingY="sm" gap="sm">
-                    <HeaderRow>
-                        <UpButton onPress={requestLeave} testID="document-back" />
-                        <HeaderTag />
+                    <TitleBar
+                        start={<UpButton onPress={requestLeave} testID="document-back" />}
+                        end={
+                            <IconButton
+                                icon={copyState === 'copied' ? Check : Copy}
+                                scaled
+                                label={copyLabel}
+                                onPress={() => (shown !== null && shown.trim() !== '' ? copy(shown) : setAskedEmptyCopy(true))}
+                                testID="document-copy"
+                            />
+                        }
+                    >
                         <TitleName name={name} />
-                        <IconButton
-                            icon={copyState === 'copied' ? Check : Copy}
-                            scaled
-                            label={copyLabel}
-                            onPress={() => (shown !== null && shown.trim() !== '' ? copy(shown) : setAskedEmptyCopy(true))}
-                            testID="document-copy"
-                        />
-                    </HeaderRow>
+                    </TitleBar>
                     {status ? (
                         <StatusLine tone={status.tone} text={t(status.key)} />
                     ) : unavailable && loaded.state === 'ready' ? (

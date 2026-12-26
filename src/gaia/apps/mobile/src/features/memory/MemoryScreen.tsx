@@ -4,6 +4,8 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { View, type ScrollView } from 'react-native';
 
+import { translateDraw } from '@webui/i18n/registry';
+
 import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useLoadGate, useMemoryMaintenance, useMemorySettings, useMemoryStore, useRefreshMemory, type MemoryMaintenanceAction } from '@/data';
@@ -15,7 +17,7 @@ import { GaiaError } from '@/api/errors';
 import { useWaitsForPc } from '@/state/pcReach';
 import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
 import { useReadError, WaitsForPc } from '@/features/states/WaitsForPc';
-import { ActionSheet, Badge, ErrorState, HeaderRow, HeaderTag, IconButton, LoadingState, LockGroup, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction, Swap } from '@/ui';
+import { ActionSheet, Badge, ErrorState, TitleBar, IconButton, LoadingState, LockGroup, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction, Swap } from '@/ui';
 import { Ellipsis, RefreshCw } from '@/ui/icons';
 
 import { failureNotice, MAINTENANCE_ACTIONS, MAINTENANCE_LABELS, outcomeNotice } from './maintenance';
@@ -104,27 +106,29 @@ function MemoryScreenPage({ onBack, onOpenChat, initialTab = 'about' }: MemorySc
         <Stack gap="sm" paddingY="sm">
             <LockGroup locked={pc} inset={16}>
             <Stack paddingX="lg">
-                <HeaderRow>
-                    <UpButton label={t('mem.back')} onPress={onBack} />
-                    <HeaderTag />
-                    <Stack flex={1}>
-                        <Row gap="sm" wrap>
-                            <Text role="title" weight="semibold" accessibilityRole="header">
-                                {t('mem.title')}
-                            </Text>
-                            {offlineEngineAvailable() ? (
-                                <View style={{ alignSelf: 'center' }}>
-                                    <Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" />
-                                </View>
+                <TitleBar
+                    start={<UpButton label={t('mem.back')} onPress={onBack} />}
+                    end={
+                        <>
+                            <UnreachableSign />
+                            <IconButton locked={pc} icon={RefreshCw} label={t('mem.refreshAria')} busy={refreshing} onPress={() => void pullToRefresh()} testID="memory-refresh" />
+                            {tab === 'advanced' && store.data ? (
+                                <IconButton locked={pc} icon={Ellipsis} label={t('mem.maint.label')} busy={!!running} onPress={() => setMenuOpen(true)} testID="memory-maintenance" />
                             ) : null}
-                        </Row>
-                    </Stack>
-                    <UnreachableSign />
-                    <IconButton locked={pc} icon={RefreshCw} label={t('mem.refreshAria')} busy={refreshing} onPress={() => void pullToRefresh()} testID="memory-refresh" />
-                    {tab === 'advanced' && store.data ? (
-                        <IconButton locked={pc} icon={Ellipsis} label={t('mem.maint.label')} busy={!!running} onPress={() => setMenuOpen(true)} testID="memory-maintenance" />
-                    ) : null}
-                </HeaderRow>
+                        </>
+                    }
+                >
+                    <Row gap="sm" wrap>
+                        <Text role="title" weight="semibold" accessibilityRole="header">
+                            {translateDraw(t.locale, 'mem.title')}
+                        </Text>
+                        {offlineEngineAvailable() ? (
+                            <View style={{ alignSelf: 'center' }}>
+                                <Badge label={t.bare('mem.beta')} accessibilityLabel={t('mem.beta')} tone="warning" />
+                            </View>
+                        ) : null}
+                    </Row>
+                </TitleBar>
             </Stack>
             </LockGroup>
             <MemoryTabs value={tab} onChange={setTab} />
