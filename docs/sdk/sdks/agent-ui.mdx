@@ -4464,7 +4464,10 @@ release.
     `POST /api/chat/send` takes `images_allowed`; an older PC leaves it out.
     `image_reader` names who reads a library file's images now: send it back as
     `image_reader` when you add or reindex a document, and its images go to that
-    reader only. An older PC leaves it out too.
+    reader only. `this_pc` is a model proven to run on this PC; `model:<id>` is
+    one whose provider GAIA can't name, and `images_remote` is then `null`. The
+    PC's own app can't reindex a document for a `model:<id>` reader (**422**); a
+    device can, since it asks its user first. An older PC leaves it out too.
     With an unreadable config, `model` is
     `null` and `config_error` says why. On the first call of a backend run it also
     restores `last_model` from `~/.gaia/config.json`; `restore.status` is

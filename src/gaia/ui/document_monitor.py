@@ -17,6 +17,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional, Set
 
 from .database import ChatDatabase
 from .library_reading import (
+    CHANGED_UNREAD,
     ImagesWithheldError,
     LibraryRead,
     current_model,
@@ -225,6 +226,14 @@ class DocumentMonitor:
                 # Update stored mtime to avoid re-checking next cycle
                 logger.debug("File touched (mtime changed, hash same): %s", filepath)
                 self._db.update_document_mtime(doc_id, current_mtime)
+                if doc.get("images_held") == CHANGED_UNREAD:
+                    # Put back: it is the version the library read.
+                    reading = await loop.run_in_executor(
+                        None, read_again, doc, None, False
+                    )
+                    await self._reindex_document(
+                        doc, new_hash, current_mtime, current_size, reading=reading
+                    )
                 continue
 
             # Content actually changed → re-index
@@ -306,6 +315,7 @@ class DocumentMonitor:
                 )
             else:
                 self._save_reindex(doc, new_hash, mtime, chunk_count, size)
+                self._db.set_document_images(doc_id, image_reader=reading.reader)
                 if reading.held_back or not reading.images_unread:
                     self._db.set_document_images(doc_id, **reading.outcome(read=True))
         except ImagesWithheldError as e:

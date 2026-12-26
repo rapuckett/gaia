@@ -53,6 +53,7 @@ from ..library_reading import (
     LibraryRead,
     add_by_person,
     read_again,
+    reader_now,
 )
 from ..models import (
     IMAGE_READER_DESCRIPTION,
@@ -274,12 +275,15 @@ def _sanitize_stem(stem: str, max_length: int = 80) -> str:
 async def list_documents(http_request: Request, db: ChatDatabase = Depends(get_db)):
     """List all documents in the library."""
     docs = db.list_documents()
+    held = any(d.get("images_held") for d in docs)
+    reader = await asyncio.to_thread(reader_now) if held else None
     total_size = sum(d.get("file_size", 0) for d in docs)
     total_chunks = sum(d.get("chunk_count", 0) for d in docs)
 
     return DocumentListResponse(
         documents=[
-            doc_to_response(d, away=not is_local_pc(http_request)) for d in docs
+            doc_to_response(d, away=not is_local_pc(http_request), reader=reader)
+            for d in docs
         ],
         total=len(docs),
         total_size_bytes=total_size,
@@ -394,8 +398,10 @@ async def upload_by_path(
                         error_kind=error_kind,
                     )
                     _save_reading(db, doc["id"], reading, read=False)
-                    return doc_to_response(
-                        db.get_document(doc["id"]), away=not is_local_pc(http_request)
+                    return await asyncio.to_thread(
+                        doc_to_response,
+                        db.get_document(doc["id"]),
+                        away=not is_local_pc(http_request),
                     )
 
                 doc = db.add_document(
@@ -412,8 +418,10 @@ async def upload_by_path(
                     db.update_document_status(
                         doc["id"], "complete", chunk_count=chunk_count
                     )
-                return doc_to_response(
-                    db.get_document(doc["id"]), away=not is_local_pc(http_request)
+                return await asyncio.to_thread(
+                    doc_to_response,
+                    db.get_document(doc["id"]),
+                    away=not is_local_pc(http_request),
                 )
 
             # Large file: create placeholder and index in background
@@ -495,7 +503,9 @@ async def upload_by_path(
             )
             indexing_tasks[doc_id] = task
             doc["indexing_status"] = "indexing"
-            return doc_to_response(doc, away=not is_local_pc(http_request))
+            return await asyncio.to_thread(
+                doc_to_response, doc, away=not is_local_pc(http_request)
+            )
 
         finally:
             if temp_path is not None:
@@ -625,7 +635,9 @@ async def upload_document_blob(
                 display_name,
                 existing.get("id"),
             )
-            return doc_to_response(existing, away=not is_local_pc(http_request))
+            return await asyncio.to_thread(
+                doc_to_response, existing, away=not is_local_pc(http_request)
+            )
 
         # 6. Promote partial -> final (atomic rename) under the sanitized
         # original name, so the agent reads and quotes the name the person
@@ -727,7 +739,9 @@ async def upload_document_blob(
         bytes_written,
         doc.get("chunk_count", 0),
     )
-    return doc_to_response(doc, away=not is_local_pc(http_request))
+    return await asyncio.to_thread(
+        doc_to_response, doc, away=not is_local_pc(http_request)
+    )
 
 
 @router.get(
@@ -923,6 +937,17 @@ async def reindex_document(
         )
     if not _is_server_owned(filepath):
         _refuse_secret(Path(filepath))
+    named = request.image_reader if request else None
+    if named and named.startswith("model:") and is_local_pc(http_request):
+        # The desktop app asks only about a provider it can name.
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "GAIA can't tell who runs the model that would read these images, "
+                "so nothing was sent. Choose the model under Settings › Models › "
+                "Reading images, then try again."
+            ),
+        )
 
     before = doc
     db.update_document_status(doc_id, "indexing", last_error=None)
@@ -939,9 +964,7 @@ async def reindex_document(
         current_hash = await asyncio.to_thread(compute_file_hash, Path(temp_path))
         never_read = is_waiting_hash(doc.get("file_hash"))
         changed = not never_read and current_hash != doc.get("file_hash")
-        reading = await asyncio.to_thread(
-            read_again, doc, request.image_reader if request else None, changed
-        )
+        reading = await asyncio.to_thread(read_again, doc, named, changed)
         with reading.open():
             chunk_count = await _index_document(
                 temp_path,
@@ -953,8 +976,11 @@ async def reindex_document(
         content_hash = current_hash if never_read or changed else None
     except ImagesWithheldError as exc:
         # Nothing was sent. What the library had of the file stays as it was.
+        # The row still has the old version's hash, which a yes now wasn't for.
         db.set_document_images(
-            doc_id, image_reader=reading.reader, **reading.outcome(read=False)
+            doc_id,
+            image_reader=None if reading.changed else reading.reader,
+            **reading.outcome(read=False),
         )
         if before.get("chunk_count"):
             db.update_document_status(doc_id, "complete")
@@ -967,8 +993,8 @@ async def reindex_document(
                 error_kind=_failure_kind(exc),
             )
         logger.info("Images of %s were not sent to another reader", doc_id)
-        return doc_to_response(
-            db.get_document(doc_id), away=not is_local_pc(http_request)
+        return await asyncio.to_thread(
+            doc_to_response, db.get_document(doc_id), away=not is_local_pc(http_request)
         )
     except Exception as exc:
         error_msg = _failure_text(exc)
@@ -1005,7 +1031,7 @@ async def reindex_document(
                 doc_id,
                 holder["id"],
             )
-            return doc_to_response(holder)
+            return await asyncio.to_thread(doc_to_response, holder)
         db.reindex_document(
             doc_id,
             content_hash,
@@ -1023,7 +1049,9 @@ async def reindex_document(
         raise HTTPException(
             status_code=404, detail="Document was deleted during reindex"
         )
-    return doc_to_response(updated, away=not is_local_pc(http_request))
+    return await asyncio.to_thread(
+        doc_to_response, updated, away=not is_local_pc(http_request)
+    )
 
 
 @router.delete(
@@ -1430,7 +1458,9 @@ async def _run_index_job(
                     item.state = "done"
                     item.doc_id = doc["id"]
                     item.chunk_count = chunk_count
-                    job.documents.append(doc_to_response(doc, away=job.away))
+                    job.documents.append(
+                        await asyncio.to_thread(doc_to_response, doc, away=job.away)
+                    )
                 except asyncio.CancelledError:  # pylint: disable=try-except-raise
                     raise
                 except Exception as e:  # pylint: disable=broad-except

@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import hashlib
 import json
 import os
+import shutil
 import time
 from types import SimpleNamespace
 
@@ -21,13 +23,23 @@ from fastapi.testclient import TestClient
 
 pytest.importorskip("reportlab")
 
+import gaia.llm.lemonade_client as lemonade_client
 import gaia.ui.server as server
 from gaia.agents.tools import rag_tools
 from gaia.rag.sdk import RAGSDK, RAGConfig
 from gaia.ui import _chat_helpers as helpers
 from gaia.ui.document_monitor import DocumentMonitor
+from gaia.ui.sse_handler import SSEOutputHandler
 
-from .library_readers import CLOUD_A, CLOUD_B, HERE, configure, install, pdf
+from .library_readers import (
+    CLOUD_A,
+    CLOUD_B,
+    HERE,
+    catalog,
+    configure,
+    install,
+    pdf,
+)
 
 
 @pytest.fixture
@@ -476,6 +488,125 @@ def test_an_added_file_is_not_sent_to_a_reader_picked_later(client, sent, tmp_pa
     assert held(client, row["id"])["reader"] == "amd"
 
 
+# ── Who the row and the apps name now ──────────────────────────────────────
+
+
+def listed_elsewhere(monkeypatch, model):
+    """The server's list says *model* is a cloud one, though GAIA declares it."""
+    listed = [
+        {**m, "recipe": "cloud", "cloud_provider": "proxy"} if m["id"] == model else m
+        for m in catalog()
+    ]
+    monkeypatch.setattr(
+        "gaia.llm.lemonade_client.LemonadeClient.list_models",
+        lambda *_a, **_k: {"data": listed},
+    )
+    monkeypatch.setattr("gaia.ui.library_reading._proven", {})
+
+
+def test_a_reader_the_list_doesnt_prove_here_is_reported_as_unknown(
+    client, sent, tmp_path, monkeypatch
+):
+    configure(last_model=HERE)
+    listed_elsewhere(monkeypatch, HERE)
+
+    active = client.get("/api/providers/active").json()
+
+    assert active["images_remote"] is None
+    assert active["image_reader"] == f"model:{HERE}"
+    row = add_from_library(client, pdf(tmp_path / "a.pdf"), image_reader="this_pc")
+    assert row["images_held"]["reader"] == f"model:{HERE}"
+    assert row["images_held"]["provider"] is None
+    assert sent.images == []
+
+    # The yes the phone then gets is for that model, and holds.
+    row = read_again_from_phone(client, row["id"], f"model:{HERE}")
+    assert sent.images == [HERE] and row["images_held"] is None
+
+
+def read_again_from_phone(client, doc_id, reader):
+    """As the device route calls it: the request doesn't come from this PC."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("gaia.ui.routers.documents.is_local_pc", lambda _r: False)
+        return read_again(client, doc_id, reader)
+
+
+def test_the_pc_itself_never_sends_images_to_a_reader_without_a_name(
+    client, sent, tmp_path, monkeypatch
+):
+    configure(last_model=HERE)
+    listed_elsewhere(monkeypatch, HERE)
+    row = add_from_library(client, pdf(tmp_path / "a.pdf"), image_reader="this_pc")
+    before = client.db.get_document(row["id"])
+
+    response = client.post(
+        f"/api/documents/{row['id']}/reindex", json={"image_reader": f"model:{HERE}"}
+    )
+
+    assert response.status_code == 422
+    assert "Settings" in response.json()["detail"]
+    assert sent.images == []
+    assert client.db.get_document(row["id"]) == before
+
+
+def test_a_changed_scan_put_back_no_longer_says_changed(client, sent, tmp_path):
+    path = pdf(tmp_path / "scan.pdf", text="")
+    first = path.read_bytes()
+    doc_id = changed_in_library(client, sent, path, text="", scans=2)
+    assert held(client, doc_id)["state"] == "changed_unread"
+
+    path.write_bytes(first)
+    later = time.time() + 20
+    os.utime(path, (later, later))
+    wait_for_changes(client)
+
+    assert held(client, doc_id) is None
+    assert client.db.get_document(doc_id)["indexing_status"] == "complete"
+    assert sent.to_cloud() == []
+
+
+def test_a_row_names_the_reader_set_now_not_the_one_it_waited_for(
+    client, sent, tmp_path
+):
+    row = add_from_library(client, pdf(tmp_path / "a.pdf"), image_reader="amd")
+    assert row["images_held"]["provider"] == "Fireworks AI"
+
+    configure(last_model=HERE)
+
+    assert held(client, row["id"]) == {
+        "state": "added",
+        "reader": "this_pc",
+        "provider": None,
+    }
+
+
+def test_a_provider_called_this_pc_is_never_this_pc(
+    client, sent, tmp_path, monkeypatch
+):
+    provider = {
+        "id": "this_pc",
+        "name": "This PC",
+        "base_url": "https://api.example.com/v1",
+        "auth_header_name": "Authorization",
+        "auth_header_prefix": "Bearer ",
+    }
+    model = "this_pc.vision"
+    entry = {**catalog()[1], "id": model, "cloud_provider": "this_pc"}
+    monkeypatch.setitem(lemonade_client._CLOUD_MODELS, model, entry)
+    monkeypatch.setattr(
+        "gaia.llm.lemonade_client.LemonadeClient.list_models",
+        lambda *_a, **_k: {"data": [*catalog(), entry]},
+    )
+    configure(last_model=model, cloud_providers=[provider])
+
+    active = client.get("/api/providers/active").json()
+    assert active["image_reader"] == "this_pc@unplaced"
+    row = add_from_library(client, pdf(tmp_path / "a.pdf"), image_reader="this_pc")
+
+    assert row["images_held"]["reader"] == "this_pc@unplaced"
+    assert sent.images == []
+
+
 # ── In a chat ──────────────────────────────────────────────────────────────
 
 
@@ -730,6 +861,383 @@ def test_a_turn_never_cites_the_old_version_of_a_changed_scan(
     assert sent.to_cloud() == []
 
 
+# ── What a chat may do with a library file ─────────────────────────────────
+
+
+def open_chat(client, agent, *attached_ids):
+    """Tell *agent* about the library, as a turn from the desktop does."""
+    helpers._tell_library(agent, client.db, list(attached_ids))
+
+
+def attach(client, agent, row):
+    open_chat(client, agent, row["id"])
+    agent._index_documents([row["filepath"]])
+
+
+def reads_images_with(agent, model, **settings):
+    configure(**settings)
+    agent._rag_config.vlm_model = model
+
+
+def test_a_held_file_the_chat_opens_unattached_sends_no_images(
+    client, agent, sent, monkeypatch
+):
+    path = pdf(agent.work / "notes.pdf")
+    row = add_from_library(client, path, image_reader="this_pc")
+    assert row["images_held"]["state"] == "added"
+    open_chat(client, agent)
+
+    told = ask(agent, monkeypatch, "index_document", file_path=str(path))
+
+    assert sent.to_cloud() == []
+    assert "Fireworks AI" in told and '"status": "success"' in told
+
+
+def test_a_yes_for_one_provider_does_not_reach_the_one_picked_in_settings(
+    client, agent, sent
+):
+    reads_images_with(agent, CLOUD_B, last_model=HERE, vision_model=CLOUD_B)
+    path = pdf(agent.work / "notes.pdf")
+    row = add_from_library(client, path, image_reader="fireworks")
+    assert row["images_held"]["reader"] == "amd"
+
+    attach(client, agent, row)
+
+    assert any("Typed" in chunk for chunk in agent.rag.chunks)
+    assert sent.to_cloud() == []
+
+
+def test_a_file_one_provider_read_does_not_reach_another_from_a_chat(
+    client, agent, sent
+):
+    """The chat's document cache is empty, so it opens the file itself."""
+    row = add_from_library(
+        client, pdf(agent.work / "notes.pdf"), image_reader="fireworks"
+    )
+    assert sent.images == [CLOUD_A] and row["images_held"] is None
+    sent.images.clear()
+    reads_images_with(agent, CLOUD_B, last_model=HERE, vision_model=CLOUD_B)
+
+    attach(client, agent, row)
+
+    assert any("Typed" in chunk for chunk in agent.rag.chunks)
+    assert sent.to_cloud() == []
+
+
+def test_a_pushed_out_scan_is_still_one_gaia_read_before(agent, sent):
+    path = pdf(agent.work / "scan.pdf", text="")
+    attached(agent, sent, path)
+    agent.rag.remove_document(str(path))
+    agent.indexed_files.clear()
+    edit(path, text="", scans=2)
+
+    agent._index_documents([str(path)])
+
+    assert sent.to_cloud() == []
+
+
+def test_an_agreed_reader_still_in_use_reads_an_unchanged_file(client, agent, sent):
+    row = add_from_library(
+        client, pdf(agent.work / "notes.pdf"), image_reader="fireworks"
+    )
+    sent.images.clear()
+
+    attach(client, agent, row)
+
+    assert sent.images == [CLOUD_A]
+
+
+@pytest.mark.parametrize("asked", [False, True])
+def test_a_yes_covers_only_the_version_it_was_given_for(client, agent, sent, asked):
+    """The library read the edited version on this PC; that is no yes to anyone."""
+    path = pdf(agent.work / "notes.pdf")
+    row = add_from_library(client, path, image_reader="fireworks")
+    sent.images.clear()
+    configure(last_model=HERE)
+    edit(path)
+    if asked:
+        read_again(client, row["id"])
+    else:
+        wait_for_changes(client)
+    assert sent.images == [HERE] and held(client, row["id"]) is None
+
+    configure(last_model=CLOUD_A)
+    attach(client, agent, row)
+
+    assert sent.to_cloud() == []
+
+
+def test_an_edited_file_goes_to_the_image_model_picked_in_settings(client, agent, sent):
+    path = pdf(agent.work / "notes.pdf", text="First")
+    row = add_from_library(client, path, image_reader="fireworks")
+    sent.images.clear()
+    reads_images_with(agent, CLOUD_B, last_model=HERE, vision_model=CLOUD_B)
+    edit(path, text="Second")
+
+    attach(client, agent, row)
+
+    assert sent.images == [CLOUD_B]
+
+
+def test_a_phone_turns_own_question_decides_over_the_library(client, agent, sent):
+    from gaia.llm.image_gate import ImageGate, image_gate
+
+    row = add_from_library(client, pdf(agent.work / "notes.pdf"), image_reader="amd")
+    with image_gate(ImageGate()):
+        attach(client, agent, row)
+    assert sent.to_cloud() == []
+
+    agent.rag.remove_document(row["filepath"])
+    agent.indexed_files.clear()
+    with image_gate(ImageGate(CLOUD_A)):
+        attach(client, agent, row)
+    assert sent.images == [CLOUD_A]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {},
+        {"sha256": "content"},
+        {"image_reader": "", "sha256": "content"},
+        {"image_reader": 7, "sha256": "content"},
+        {"image_reader": "someone", "sha256": "content"},
+        {"image_reader": "fireworks"},
+        {"image_reader": "fireworks", "sha256": None},
+        {"image_reader": "fireworks", "sha256": "not a hash"},
+    ],
+)
+def test_an_entry_the_agent_cant_use_sends_nothing(agent, sent, entry):
+    """Even with the reader picked in Settings, which an edited file may go to."""
+    reads_images_with(agent, CLOUD_A, last_model=HERE, vision_model=CLOUD_A)
+    path = pdf(agent.work / "notes.pdf")
+    if entry.get("sha256") == "content":
+        entry = {**entry, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    rag_tools.note_library(
+        agent, {"complete": True, "files": [{"path": str(path), **entry}]}
+    )
+
+    agent._index_documents([str(path)])
+
+    assert any("Typed" in chunk for chunk in agent.rag.chunks)
+    assert sent.to_cloud() == []
+
+
+@pytest.mark.parametrize(
+    "told",
+    [
+        None,
+        {},
+        {"files": []},
+        {"complete": False, "files": []},
+        {"complete": "yes", "files": []},
+        {"complete": True, "files": None},
+        {"complete": True, "files": ["notes.pdf"]},
+        {"complete": True, "files": [{"image_reader": None}]},
+    ],
+)
+def test_a_library_the_agent_doesnt_know_whole_sends_nothing(
+    agent, sent, monkeypatch, told
+):
+    path = pdf(agent.work / "notes.pdf")
+    rag_tools.note_library(agent, told)
+
+    ask(agent, monkeypatch, "index_document", file_path=str(path))
+
+    assert any("Typed" in chunk for chunk in agent.rag.chunks)
+    assert sent.to_cloud() == []
+
+
+@pytest.mark.parametrize("how", ["hard link", "copy"])
+def test_a_library_file_under_another_name_is_the_same_file(
+    client, agent, sent, monkeypatch, how
+):
+    path = pdf(agent.work / "notes.pdf")
+    add_from_library(client, path, image_reader="this_pc")
+    other = agent.work / "other.pdf"
+    os.link(path, other) if how == "hard link" else shutil.copy(path, other)
+    open_chat(client, agent)
+
+    ask(agent, monkeypatch, "index_document", file_path=str(other))
+
+    assert sent.to_cloud() == []
+
+
+def test_a_file_outside_the_library_is_read_as_before(client, agent, sent, monkeypatch):
+    add_from_library(client, pdf(agent.work / "a.pdf"), image_reader="this_pc")
+    open_chat(client, agent)
+    other = pdf(agent.work / "b.pdf", text="Other")
+
+    ask(agent, monkeypatch, "index_document", file_path=str(other))
+
+    assert sent.images == [CLOUD_A]
+
+
+def test_a_long_library_is_cut_and_says_so(client, sent, tmp_path, monkeypatch):
+    from gaia.ui import library_reading
+
+    rows = [
+        add_from_library(client, pdf(tmp_path / f"{n}.pdf", text=n), image_reader="amd")
+        for n in ("one", "two", "three")
+    ]
+    monkeypatch.setattr(library_reading, "LIBRARY_FILES_LIMIT", 2)
+
+    told = library_reading.library_files(client.db, [rows[0]["id"]])
+
+    assert told["complete"] is False
+    assert [f["path"] for f in told["files"]] == [
+        rows[0]["filepath"],
+        rows[2]["filepath"],
+    ]
+    assert told["files"][0]["image_reader"] == "amd"
+    monkeypatch.setattr(library_reading, "LIBRARY_FILES_LIMIT", 3)
+    assert library_reading.library_files(client.db)["complete"] is True
+
+
+def test_the_agent_is_told_what_the_library_would_allow(client, sent, tmp_path):
+    from gaia.ui.library_reading import library_files
+
+    changed = changed_in_library(client, sent, pdf(tmp_path / "a.pdf"), text="New")
+    late = pdf(tmp_path / "late.pdf")
+    [waiting] = client.db.add_waiting_documents(
+        [(late.name, str(late), late.stat().st_size)]
+    ).values()
+    client.db.set_document_images(waiting, image_reader="fireworks")
+
+    by_id = {
+        client.db.get_document(i)["filepath"]: client.db.get_document(i)
+        for i in (changed, waiting)
+    }
+    files = {f["path"]: f for f in library_files(client.db)["files"]}
+
+    assert set(files) == set(by_id)
+    edited = files[client.db.get_document(changed)["filepath"]]
+    assert edited["image_reader"] is None and "sha256" in edited
+    # Its content was never read, so no answer holds for it.
+    assert files[str(late)] == {"path": str(late), "image_reader": "fireworks"}
+
+
+def test_a_file_just_dropped_into_the_chat_is_left_out(client, sent, tmp_path):
+    from gaia.ui.library_reading import library_files
+
+    path = pdf(tmp_path / "new.pdf")
+    [doc_id] = client.db.add_waiting_documents(
+        [(path.name, str(path), path.stat().st_size)]
+    ).values()
+
+    assert library_files(client.db, [doc_id]) == {"complete": True, "files": []}
+    assert len(library_files(client.db)["files"]) == 1
+
+
+@pytest.mark.parametrize("tool", ["index_document", "query_documents"])
+def test_read_again_reaches_an_open_chat(client, agent, sent, monkeypatch, tool):
+    path = pdf(agent.work / "notes.pdf")
+    row = add_from_library(client, path, image_reader="this_pc")
+    attach(client, agent, row)
+    assert not any("text read from the image" in c for c in agent.rag.chunks)
+    # The library's own index writes the cache the chat reads.
+    monkeypatch.setattr(
+        "gaia.rag.sdk.RAGConfig.cache_dir", agent._rag_config.cache_dir, raising=False
+    )
+    monkeypatch.setattr(server, "_index_document", _index_into(agent))
+
+    row = read_again(client, row["id"], "fireworks")
+    assert row["images_held"] is None and sent.images == [CLOUD_A]
+    sent.images.clear()
+    args = (
+        {"file_path": str(path)}
+        if tool == "index_document"
+        else {"query": "sentence number"}
+    )
+    told = ask(agent, monkeypatch, tool, **args)
+
+    assert any("text read from the image" in c for c in agent.rag.chunks)
+    assert "nobody has agreed" not in told and "Already indexed" not in told
+    assert sent.to_cloud() == []
+
+
+def _index_into(agent):
+    """The library's index of a copy, in the cache *agent* shares with it."""
+
+    async def index(path, display_name=None, progress_key=None):
+        library = RAGSDK(
+            RAGConfig(
+                allowed_paths=[str(path.parent)],
+                cache_dir=agent._rag_config.cache_dir,
+                vlm_model=CLOUD_A,
+                show_stats=False,
+            )
+        )
+        result = library.index_document(str(path), display_name=display_name)
+        assert result["success"], result
+        return result["num_chunks"]
+
+    return index
+
+
+@pytest.mark.parametrize(
+    "tool, args",
+    [
+        ("summarize_document", {"file_path": "notes.pdf"}),
+        ("dump_document", {"file_name": "notes.pdf"}),
+    ],
+)
+def test_a_whole_document_tool_uses_the_new_text_and_names_unread_images(
+    agent, sent, monkeypatch, tool, args
+):
+    path = pdf(agent.work / "notes.pdf", text="First")
+    attached(agent, sent, path)
+    edit(path, text="Second")
+    seen = []
+    monkeypatch.setattr(
+        rag_tools, "_summary_text", lambda _c, prompt: seen.append(prompt) or "Short."
+    )
+
+    told = ask(agent, monkeypatch, tool, **args)
+
+    if tool == "dump_document":
+        seen.append(open(json.loads(told)["output_path"], encoding="utf-8").read())
+    assert "Second" in seen[0] and "First" not in seen[0]
+    assert "images_not_read" in told and "Fireworks AI" in told
+    assert sent.to_cloud() == []
+
+
+@pytest.mark.parametrize("text, state", [("Typed", "added"), ("", "added_unread")])
+def test_a_row_offers_the_images_a_chat_could_not_have(
+    client, agent, sent, text, state
+):
+    """The library read them once, and its document cache is gone since."""
+    path = pdf(agent.work / "notes.pdf", text=text)
+    row = add_from_library(client, path)
+    assert row["images_held"] is None
+    sent.images.clear()
+    reads_images_with(agent, CLOUD_B, last_model=CLOUD_B)
+    open_chat(client, agent, row["id"])
+    handler = SSEOutputHandler(background_mode=True)
+
+    helpers._index_rag_with_progress(agent, [str(path)], handler)
+    assert sent.to_cloud() == []
+    asyncio.run(helpers._add_indexed_documents_to_library(client.db, "s", handler))
+
+    assert held(client, row["id"]) == {
+        "state": state,
+        "reader": "amd",
+        "provider": "the AMD LLM Gateway",
+    }
+    assert client.db.get_document(row["id"])["indexing_status"] == "complete"
+
+
+def test_a_row_offers_nothing_the_library_may_read_itself(client, sent, tmp_path):
+    """Refused in a phone's turn only: the row's own reader is still agreed."""
+    from gaia.ui.library_reading import record_held
+
+    row = add_from_library(client, pdf(tmp_path / "a.pdf"), image_reader="fireworks")
+
+    record_held(client.db, row["filepath"], text_read=True)
+
+    assert held(client, row["id"]) is None
+
+
 # ── Old and new versions of the agent and the PC app ───────────────────────
 
 
@@ -740,14 +1248,15 @@ def test_only_an_agent_that_takes_the_field_is_sent_it(
     from .test_image_consent import _turn
 
     path = str(pdf(tmp_path / "notes.pdf"))
+    library = {"complete": True, "files": [{"path": path, "image_reader": None}]}
     [body], errors = _turn(
         monkeypatch,
         {},
         contract=contract,
         documents=[path],
-        documents_read_before=[path],
+        library_files=library,
     )
     assert errors == []
     assert body["documents"] == [path]
-    assert body.get("documents_read_before") == ([path] if told else None)
-    assert ("documents_read_before" in body) is told
+    assert body.get("library_files") == (library if told else None)
+    assert ("library_files" in body) is told

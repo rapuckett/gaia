@@ -1105,9 +1105,11 @@ class ImagesHeld(BaseModel):
     #: nothing read at all. "changed" / "changed_unread": the same for a file
     #: that changed on the PC.
     state: Literal["added", "added_unread", "changed", "changed_unread"]
-    #: Send this as image_reader to read the document again with this reader.
+    #: Who would read them now. Send it as image_reader to read the document
+    #: again; "this_pc" when a model on this PC reads images now.
     reader: str
-    #: Who runs the reader, for display; None when GAIA can't name it.
+    #: Who runs the reader, for display; None for this PC, and when GAIA can't
+    #: name it.
     provider: Optional[str] = None
 
 

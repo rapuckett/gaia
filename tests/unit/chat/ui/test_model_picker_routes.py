@@ -871,6 +871,7 @@ def test_restart_failure_is_shown_in_status(client, lemonade, monkeypatch):
     monkeypatch.setattr(
         lemonade_client.LemonadeClient, "__init__", lambda self, **k: None
     )
+    monkeypatch.setattr("gaia.ui.library_reading.proven_here", lambda model: True)
     # pylint: disable=protected-access
     assert providers._restart_lock.acquire(blocking=False)
     providers._restart_job(DEFAULT_MODEL_NAME, True)
