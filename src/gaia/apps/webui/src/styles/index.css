@@ -906,6 +906,7 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     --toast-lift: 0px;
     --toast-lift-left: 0px;
     --toast-lift-w: 100%;
+    --toast-room: none;
 }
 /* While an approval card is open the dock is a box at every size: right above the card, or at the very top of
    the window (ToastDock.tsx). The toasts keep their own animations, so none starts over as it moves. */
@@ -958,7 +959,7 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 }
 .toast-dock.is-lifted .toast,
 .toast-dock.is-lifted .mem-toast {
-    max-height: var(--toast-room, none);
+    max-height: var(--toast-room);
     overflow-y: auto;
 }
 /* One that fits is drawn as its words alone, with no close button of its own. */
