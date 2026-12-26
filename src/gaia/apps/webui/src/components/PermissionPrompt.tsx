@@ -71,9 +71,10 @@ import {
     recipientArgs,
     summarizeField,
     takesAnyArgs,
+    alwaysScopeWith,
     type MailHeader,
 } from '../utils/permissionPrompts.core';
-import { bracketParts, pluralKey, stripIsolates, type MessageKey } from '../i18n/registry';
+import { bracketParts, isolate, pluralKey, stripIsolates, type MessageKey } from '../i18n/registry';
 import { useT } from '../i18n/useT';
 import { automationArgsPhrase } from '../utils/automationSchedule';
 import { MarkedText, markLtr } from './MarkedText';
@@ -191,6 +192,9 @@ const PART_ORDER: readonly Part[] = [
     'readsAs', 'imageBlock', 'commandBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBox',
     'relayedLines', 'consentLine',
 ];
+
+/** Each line as its own left-to-right island: an isolate ends at a line break. */
+const isolateLines = (text: string) => text.replace(/[^\r\n]+/g, (line) => isolate(line, 'ltr'));
 
 /** A marked line as a screen reader says it: in the UI's language, with no mark or isolate. */
 const spokenText = (text: string) => stripIsolates(bracketParts(text)[0]).replace(/[\ue000\ue001]/g, '').trim();
@@ -512,6 +516,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const markedNotice = { ...notification, alwaysScope: markedScope };
     const scopeText = alwaysScopeText(markedNotice, t)
         ?? visibleStrict(notification.alwaysLabel ?? scope ?? '');
+    // Tooltips are plain text, so each inserted path or command carries its own left-to-right isolate.
+    const scopeTitle = alwaysScopeWith(markedNotice, (key, params) => t.bare(key, params), isolateLines)
+        ?? isolateLines(visibleStrict(notification.alwaysLabel ?? scope ?? ''));
     // A multi-line grant that isn't the command shown is spelled out, its line breaks as "↵".
     const buttonScope = notification.alwaysScope && /^bash_execute:(?:exact|cmd):/.test(notification.alwaysScope)
         ? visibleStrict(notification.alwaysScope.replace(/\r?\n/g, ' ↵ '))
@@ -920,7 +927,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             className={`perm-btn is-lasting${suggestAlways ? ' is-suggested' : ''}${early === 'always' || early === 'always_everywhere' ? ' is-pressed' : ''}`}
             onClick={clicked(everywhere && !chatOnlyAnswer ? 'always_everywhere' : 'always')}
             disabled={busy}
-            title={scopeText}
+            title={scopeTitle}
             aria-label={alwaysAria ?? spokenGrant(lastingText)}
             data-testid="perm-always"
         >
@@ -1198,7 +1205,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                                         className="perm-btn is-lasting"
                                         onClick={clicked(everywhere ? 'always_changes_everywhere' : 'always_changes')}
                                         disabled={busy}
-                                        title={notification.changesScope ? visibleStrict(notification.changesScope) : undefined}
+                                        title={notification.changesScope ? isolateLines(visibleStrict(notification.changesScope)) : undefined}
                                         aria-label={spokenGrant(changesText)}
                                         data-testid="perm-always-changes"
                                     >
