@@ -8,6 +8,7 @@ import { isolate } from '@webui/i18n/registry';
 import { formatTimestamp } from '@webui/utils/documentLibrary.core';
 import { formatSize } from '@webui/utils/format';
 import { isExtensionSupported } from '@webui/utils/uploadErrors.core';
+import { heldImagesText } from '@webui/utils/heldImages';
 
 import type { FileEntry, QuickLink } from '@/api/client.types';
 import { GaiaApiError, GaiaConsentDeclinedError } from '@/api/errors';
@@ -180,6 +181,11 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
                         const left = [...unreadable.map((d) => d.filename), ...failures.filter((f) => !f.document).map((f) => folderName(f.path))];
                         setResult({ tone: 'info', message: all ? t('mobileApp.cloudConsent.fileStopped') : partlyAdded(t, inLibrary, left) });
                         setSelected(new Set(canceled.map((f) => f.path)));
+                        return;
+                    }
+                    const held = bad === 1 ? unreadable[0]?.images_held : null;
+                    if (held && added.length === 0) {
+                        setResult({ tone: 'info', message: heldImagesText(held, t) });
                         return;
                     }
                     if (ask) {

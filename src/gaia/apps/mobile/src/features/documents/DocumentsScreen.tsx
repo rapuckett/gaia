@@ -136,7 +136,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     };
     const onRetry = (id: string) => {
         action.dismiss();
-        reindex.mutate(id, { onError: (e) => action.report(e instanceof GaiaConsentDeclinedError ? t('mobileApp.cloudConsent.jobStopped') : plainOr(t, 'docs.retryFailed', { name: nameOf(id) }, e)) });
+        reindex.mutate({ id, held: !!all.find((d) => d.id === id)?.images_held }, { onError: (e) => action.report(e instanceof GaiaConsentDeclinedError ? t('mobileApp.cloudConsent.jobStopped') : plainOr(t, 'docs.retryFailed', { name: nameOf(id) }, e)) });
     };
     const onRemove = (id: string) => {
         action.dismiss();
@@ -292,7 +292,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                         progress={view.progress[item.id]}
                         startedAt={view.startedAt[item.id]}
                         now={view.now}
-                        retrying={reindex.isPending && reindex.variables === item.id}
+                        retrying={reindex.isPending && reindex.variables.id === item.id}
                         inChat={!!targetChat?.documentIds.includes(item.id)}
                         inNextChat={nextIds.includes(item.id)}
                         hasChat={!!targetChat}

@@ -34,8 +34,8 @@ export function useCancelIndexing() {
 export function useReindexDocument() {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    return useMutation<DocumentResponse, Error, string>({
-        mutationFn: (docId) => requireClient(client).reindexDocument(docId),
+    return useMutation<DocumentResponse, Error, { id: string; held: boolean }>({
+        mutationFn: ({ id, held }) => requireClient(client).reindexDocument(id, held ? { held } : undefined),
         onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.documents }),
     });
 }

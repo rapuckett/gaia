@@ -22,4 +22,11 @@ describe('libraryStats', () => {
         expect(stats.unreadable).toContain('2');
         expect(stats.readable).toContain('1');
     });
+
+    it("doesn't count a file waiting for a yes to its images as unreadable", () => {
+        const held = { ...doc('failed', 'images_withheld'), images_held: { state: 'added_unread', reader: 'fireworks', provider: 'Fireworks AI' } } as unknown as Doc;
+        const stats = libraryStats([doc('complete'), held], translator('en'))!;
+        expect(stats.unreadable).toBeNull();
+        expect(stats.readable).toContain('2');
+    });
 });

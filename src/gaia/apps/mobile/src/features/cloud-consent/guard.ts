@@ -54,6 +54,21 @@ export function placeOfImages(active: ActiveModel): ModelPlace {
     return place.where === 'cloud' ? place : { where: 'unknown' };
 }
 
+/** The same for a file added now. A PC that names the reader is taken at its word when it can't say where that is. */
+const placeOfFileImages = (active: ActiveModel): ModelPlace =>
+    active.image_reader && typeof active.images_remote !== 'boolean' ? { where: 'unknown' } : placeOfImages(active);
+
+/** The reader a yes to `place` covers, by the name the PC holds it to; `named` is the one it uses now. */
+const readerAt = (place: ModelPlace, named: string): string => (place.where === 'local' ? 'this_pc' : (rememberedAs(place) ?? named));
+
+/** What the sheet needs to know about files the PC holds. */
+type OnPc = Pick<ConsentAsk, 'byPath' | 'subfolders' | 'rereads'> & { held?: boolean };
+
+const asked = (onPc?: () => OnPc): Omit<OnPc, 'held'> => {
+    const { held: _held, ...shown } = onPc?.() ?? {};
+    return shown;
+};
+
 /** What a yes is remembered under; null when it can't be. A server the person added is not the same place once the PC reports it somewhere else. */
 export function rememberedAs(place: ModelPlace): string | null {
     if (place.where !== 'cloud' || !place.provider) return null;
@@ -177,18 +192,19 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         batch: Omit<BatchAnswer, 'key'> = { agreed: {}, declined: false },
         whatIsAdded?: () => Promise<Adding | undefined>,
         chatAsking?: () => AskingChat,
-        onPc?: Pick<ConsentAsk, 'byPath' | 'subfolders'>,
+        onPc?: () => OnPc,
     ): Promise<void> {
         const declined = () => new GaiaConsentDeclinedError(about);
         if (batch.declined) throw declined();
         await loadCloudConsent();
         const thisCall = ownScope('call');
+        // Read again on a document names no provider on its button, so it asks whatever was allowed before.
+        const allowed = (saved: string | null) => !!saved && !onPc?.().held && isCloudAllowed(pc, saved);
         // Read again after every yes: the model may have changed on the PC while the sheet was open.
         for (;;) {
             const needs = await inTime(read, signal);
             const mayAsk = needs.some(({ place }) => {
-                const saved = rememberedAs(place);
-                return place.where !== 'local' && !(saved && isCloudAllowed(pc, saved));
+                return place.where !== 'local' && !allowed(rememberedAs(place));
             });
             const adding = mayAsk ? await whatIsAdded?.() : undefined;
             if (signal?.aborted || pcOf(useConnectionStore.getState().connection) !== pc) throw declined();
@@ -196,7 +212,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             const open = needs.find(({ place, forImages }) => {
                 if (place.where === 'local') return false;
                 const saved = rememberedAs(place);
-                if (saved && isCloudAllowed(pc, saved)) return false;
+                if (allowed(saved)) return false;
                 if (saved && forImages && chat) return !isImagesYesInChat(pc, chat.id, saved);
                 // A yes to adding files is for those files alone, so only a saved one spares that question.
                 if (saved && !forImages && about !== 'file') return true;
@@ -216,7 +232,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
                 continue;
             }
             try {
-                if (!(await askConsent({ key, about, place, adding, chat, forImages, ...onPc }, signal))) {
+                if (!(await askConsent({ key, about, place, adding, chat, forImages, ...asked(onPc) }, signal))) {
                     batch.declined = true;
                     throw declined();
                 }
@@ -284,14 +300,19 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             return null;
         }
     };
-    const forFile = (options: AddFileOptions | undefined, adding: () => Promise<Adding | undefined>, onPc?: Pick<ConsentAsk, 'byPath' | 'subfolders'>) => {
+    /** Resolves to the options to add with, which name the reader that was agreed to: the PC sends images to no other. */
+    const forFile = async <T extends AddFileOptions>(options: T | undefined, adding: () => Promise<Adding | undefined>, onPc: OnPc = {}): Promise<T | undefined> => {
         const batch = batchAnswer(options?.batch);
+        let reader: string | undefined;
         const read = async (o: RequestOptions): Promise<Need[]> => {
             const active = await readActive(o);
             const model = options?.forChat && saidForNpuOnly(active, null) ? await modelOfChat(options.forChat, o) : null;
-            return [{ place: model && saidForNpuOnly(active, model) ? { where: 'unknown' } : placeOfImages(active) }];
+            const place: ModelPlace = model && saidForNpuOnly(active, model) ? { where: 'unknown' } : placeOfFileImages(active);
+            reader = active.image_reader ? readerAt(place, active.image_reader) : undefined;
+            return [{ place }];
         };
-        return clear('file', batch.key, read, options?.signal, batch, adding, undefined, onPc);
+        await clear('file', batch.key, read, options?.signal, batch, adding, undefined, () => ({ ...onPc, rereads: !!onPc.byPath && !reader }));
+        return reader ? ({ ...options, imageReader: reader } as T) : options;
     };
     const picked = (options?: AddFileOptions) => async (): Promise<Adding | undefined> => {
         const files = options?.batch?.files;
@@ -356,20 +377,18 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             return client.retryWith(sessionId, messageId, model, options);
         },
         async uploadDocument(file, options) {
-            await forFile(options, picked(options));
-            return client.uploadDocument(file, options);
+            return client.uploadDocument(file, await forFile(options, picked(options)));
         },
         async uploadDocumentByPath(filepath, sessionId, options) {
-            await forFile(options, typed(filepath, sessionId, options), { byPath: true, subfolders: options?.batch?.subfolders });
-            return client.uploadDocumentByPath(filepath, sessionId, options);
+            const agreed = await forFile(options, typed(filepath, sessionId, options), { byPath: true, subfolders: options?.batch?.subfolders });
+            return client.uploadDocumentByPath(filepath, sessionId, agreed);
         },
         async indexFolder(folderPath, recursive, sessionId, options) {
-            await forFile(options, async () => 'folder', { byPath: true, subfolders: recursive });
-            return client.indexFolder(folderPath, recursive, sessionId, options);
+            const agreed = await forFile(options, async () => 'folder', { byPath: true, subfolders: recursive });
+            return client.indexFolder(folderPath, recursive, sessionId, agreed);
         },
         async reindexDocument(docId, options) {
-            await forFile(options, async () => 'file', { byPath: true });
-            return client.reindexDocument(docId, options);
+            return client.reindexDocument(docId, await forFile(options, async () => 'file', { byPath: true, held: options?.held }));
         },
         async createSchedule(request, options) {
             await forJob(options);

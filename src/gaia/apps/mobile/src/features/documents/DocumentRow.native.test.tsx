@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -186,5 +186,26 @@ describeNative('DocumentRow badge accessibility', () => {
     it("exposes a plain failed row's badge", async () => {
         await row(failed(INDEX_FAILURE_AWAY));
         expect(screen.getByLabelText(/^Failed: /, { includeHiddenElements: false }).props.accessible).toBe(true);
+    });
+});
+
+describeNative('DocumentRow images waiting for a yes', () => {
+    const FIREWORKS = { reader: 'fireworks', provider: 'Fireworks AI' };
+
+    it.each([
+        ['changed', 'Changed on your PC. GAIA read the new text, but not its images and scanned pages, because they would go to Fireworks AI.'],
+        ['added', "GAIA read the text, but not the images and scanned pages. They would go to Fireworks AI, which you haven't agreed to."],
+        ['added_unread', "GAIA didn't read this file. Its images would go to Fireworks AI, which you haven't agreed to."],
+        ['changed_unread', "Changed on your PC. GAIA hasn't read the new version, because it would go to Fireworks AI."],
+    ] as const)('%s says why, with Read again and no other error', async (state, sentence) => {
+        const onRetry = jest.fn();
+        const unread = state === 'added_unread';
+        const doc = { ...failed(INDEX_FAILURE_AWAY), indexing_status: unread ? 'failed' : 'complete', error_kind: unread ? 'images_withheld' : null, images_held: { state, ...FIREWORKS } } as unknown as Doc;
+        await render(<DocumentRow document={doc} now={Date.now()} retrying={false} onCancel={jest.fn()} onRetry={onRetry} onRemove={jest.fn()} />, { wrapper: wrap });
+        expect(screen.getByText(sentence)).toBeTruthy();
+        expect(screen.queryByText('Failed')).toBeNull();
+        expect(screen.queryByText('Retry')).toBeNull();
+        await fireEvent.press(screen.getByRole('button', { name: 'Read again: bad.pdf' }));
+        expect(onRetry).toHaveBeenCalledWith('b');
     });
 });

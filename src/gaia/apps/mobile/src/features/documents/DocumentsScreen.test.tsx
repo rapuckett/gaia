@@ -16,6 +16,10 @@ import { GaiaApiError, GaiaError, GaiaNetworkError } from '@/api/errors';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { pickDocuments, pickPhotos } from '@/platform/pickers';
+import { withCloudConsent } from '@/features/cloud-consent/guard';
+import { allowCloud, resetCloudConsentForTest } from '@/state/cloudConsent';
+import { answerConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
+import { useConnectionStore } from '@/state/connection';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
@@ -74,6 +78,27 @@ describe('DocumentsScreen', () => {
         expect(screen.getByText(/couldn't be read/)).toBeTruthy();
         expect(screen.getByText(/3 KB/)).toBeTruthy();
         expect(screen.getByText(/Adds to your next new chat/)).toBeTruthy();
+    });
+
+    it('Read again asks about the provider first, then names it to the PC', async () => {
+        resetCloudConsentForTest();
+        await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
+        useConnectionStore.setState({ connection: { baseUrl: 'https://pc', pcId: 'pc-1' } });
+        const held = { ...doc('a', 'lease.pdf', 'complete', 2048), images_held: { state: 'changed', reader: 'fireworks', provider: 'Fireworks AI' } };
+        const client = createFakeClient({ documents: { documents: [held], total: 1, total_chunks: 3, total_size_bytes: 2048 } as unknown as DocumentListResponse });
+        jest.spyOn(client, 'getActiveModel').mockResolvedValue({ provider: 'local', model: 'Qwen4', remote: false, inference_remote: false, images_remote: true, images_provider: 'fireworks', images_provider_name: 'Fireworks AI', image_reader: 'fireworks' } as never);
+        const reindex = jest.spyOn(client, 'reindexDocument').mockResolvedValue(held as never);
+        await mount(withCloudConsent(client, 'pc-1') as typeof client);
+
+        await fireEvent.press(await screen.findByLabelText('Read again: lease.pdf'));
+        await waitFor(() => expect(useCloudConsentPrompt.getState().asks).toHaveLength(1));
+        const ask = useCloudConsentPrompt.getState().asks[0]!;
+        expect(ask).toMatchObject({ about: 'file', place: { provider: 'fireworks' } });
+        expect(reindex).not.toHaveBeenCalled();
+        await act(async () => answerConsent(ask.key, true));
+        await waitFor(() => expect(reindex).toHaveBeenCalledWith('a', expect.objectContaining({ imageReader: 'fireworks' })));
+        useConnectionStore.setState({ connection: null });
+        resetCloudConsentForTest();
     });
 
     it('explains the library under the title, with the same words as the PC', async () => {
