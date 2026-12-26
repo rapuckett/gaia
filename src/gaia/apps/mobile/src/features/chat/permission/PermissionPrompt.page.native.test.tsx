@@ -392,6 +392,13 @@ describeNative('the order of the answers on the full-screen page', () => {
         await at('perm-modal-scroll', 260);
         expect(inBar()).toBe(true);
         expect(sent).toHaveBeenCalledWith(expect.anything(), 'focus');
+        // A browser has no such call, so only the node's own focus is used there.
+        sent.mockClear();
+        jest.replaceProperty(Platform, 'OS', 'web');
+        await window(900);
+        await at('perm-modal-scroll', 840);
+        await at('perm-modal-pinned', 100);
+        expect(sent).not.toHaveBeenCalled();
     });
 });
 

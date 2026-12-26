@@ -1998,7 +1998,8 @@ export function PermissionPrompt({
         if (page && Platform.OS === 'web') startOnHeading();
     }, [page]);
     const focusDeny = () => {
-        if (denyRef.current) AccessibilityInfo.sendAccessibilityEvent(denyRef.current, 'focus');
+        // react-native-web has no sendAccessibilityEvent; the node's own focus() covers the browser.
+        if (Platform.OS !== 'web' && denyRef.current) AccessibilityInfo.sendAccessibilityEvent(denyRef.current, 'focus');
     };
 
     // Above the keyboard the buttons share one row when their own widths fit the card, measured, never guessed from the labels.
