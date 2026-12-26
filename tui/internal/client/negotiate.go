@@ -168,8 +168,9 @@ type peerContract struct {
 	// supportsReplyStyle is true only when the peer is the gaia agent at >= 2.34,
 	// or lists capabilities.reply_style (gaiacpp).
 	supportsReplyStyle bool
-	// supportsWorkspace is true only when the peer is the gaia agent at >= 2.35.
-	supportsWorkspace bool
+	// gaiacpp advertises workspace support separately from its contract version.
+	supportsWorkspace    bool
+	workspaceCommandsAsk string
 	// answered is true only when the /version probe actually heard from the
 	// peer: a parsed 200 body, or a 404 (no such route -- which is itself a
 	// definitive "old enough to predate every contract this file tracks").
@@ -274,9 +275,11 @@ func (s *SSEClient) probeContract(ctx context.Context, inst *daemon.Instance) pe
 		Version      string `json:"version"`
 		AgentVersion string `json:"agentVersion"`
 		// What the peer takes beyond its contract: gaiacpp reports 2.27 but
-		// lists reply_style here.
+		// lists reply_style and workspace support here.
 		Capabilities struct {
-			ReplyStyle bool `json:"reply_style"`
+			ReplyStyle  bool   `json:"reply_style"`
+			Workspace   bool   `json:"workspace_folders"`
+			CommandsAsk string `json:"workspace_commands_ask"`
 		} `json:"capabilities"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil || payload.APIVersion == "" {
@@ -297,14 +300,11 @@ func (s *SSEClient) probeContract(ctx context.Context, inst *daemon.Instance) pe
 	supportsReplyStyle := s.agentID == surfaceAgentID &&
 		(contractAtLeast(payload.APIVersion, replyStyleContractMajor, replyStyleContractMinor) ||
 			payload.Capabilities.ReplyStyle)
-	s.opts.Logf("sse: '%s' speaks contract %s (mid-run questions: %t, session: %t, mid-run follow-ups: %t, tool decisions: %t, surface: %t, start folder: %t, reply style: %t)",
-		s.agentID, payload.APIVersion, supports, supportsSession, supportsFollowUp, supportsDecision,
-		supportsSurface, supportsWorkingDirectory, supportsReplyStyle)
 	supportsWorkspace := s.agentID == surfaceAgentID &&
-		contractAtLeast(payload.APIVersion, workspaceContractMajor, workspaceContractMinor)
-	s.opts.Logf("sse: '%s' speaks contract %s (mid-run questions: %t, session: %t, mid-run follow-ups: %t, tool decisions: %t, surface: %t, start folder: %t, workspace: %t)",
+		(payload.Capabilities.Workspace || contractAtLeast(payload.APIVersion, workspaceContractMajor, workspaceContractMinor))
+	s.opts.Logf("sse: '%s' speaks contract %s (mid-run questions: %t, session: %t, mid-run follow-ups: %t, tool decisions: %t, surface: %t, start folder: %t, reply style: %t, workspace: %t)",
 		s.agentID, payload.APIVersion, supports, supportsSession, supportsFollowUp, supportsDecision,
-		supportsSurface, supportsWorkingDirectory, supportsWorkspace)
+		supportsSurface, supportsWorkingDirectory, supportsReplyStyle, supportsWorkspace)
 	agentVersion := payload.Version
 	if agentVersion == "" {
 		agentVersion = payload.AgentVersion
@@ -321,6 +321,7 @@ func (s *SSEClient) probeContract(ctx context.Context, inst *daemon.Instance) pe
 		supportsWorkingDirectory: supportsWorkingDirectory,
 		supportsReplyStyle:       supportsReplyStyle,
 		supportsWorkspace:        supportsWorkspace,
+		workspaceCommandsAsk:     payload.Capabilities.CommandsAsk,
 	}
 }
 

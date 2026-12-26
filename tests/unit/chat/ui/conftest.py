@@ -11,6 +11,32 @@ from gaia.ui.database import ChatDatabase
 from gaia.ui.run_manager import RunManager
 
 
+@pytest.fixture
+def register_in_process_agent(monkeypatch):
+    """Give route tests an agent that supports both JSON and streamed replies.
+
+    Call after TestClient has entered its lifespan and populated the registry.
+    These tests supply a cached agent or intercept the call before creation.
+    """
+    from gaia.agents.registry import AgentRegistration
+    from gaia.ui._chat_helpers import get_agent_registry
+
+    def register(agent_id):
+        registration = AgentRegistration(
+            id=agent_id,
+            name="In-process test agent",
+            description="",
+            source="installed",
+            conversation_starters=[],
+            factory=lambda **kw: pytest.fail("unexpected agent construction"),
+            agent_dir=None,
+            models=[],
+        )
+        monkeypatch.setitem(get_agent_registry()._agents, agent_id, registration)
+
+    return register
+
+
 @pytest.fixture(autouse=True)
 def _forget_who_reads_images(monkeypatch):
     """The model list of the last test's fake server says nothing about this one's."""

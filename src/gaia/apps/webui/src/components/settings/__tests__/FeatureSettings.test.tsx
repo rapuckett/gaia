@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUSY_POLL_MS, FeatureSettings, formatSavedGb } from '../FeatureSettings';
 import * as api from '../../../services/api';
 import { syncModelAfterSettingChange, useModelStore } from '../../../stores/modelStore';
+import { harnessParts } from '../../../test/harnessModes';
 import type { ActiveModel, HarnessModeId, HarnessParts, HarnessView } from '../../../types';
 
 vi.mock('../../../services/api', async (importOriginal) => {
@@ -35,7 +36,7 @@ const modeSaved = (textBuild: boolean): Record<HarnessModeId, number> =>
 function harnessView(mode: HarnessModeId, overrides: Partial<HarnessParts> = {}, over: Partial<HarnessView> = {}): HarnessView {
     const saved = modeSaved(over.image_reading_available ?? true);
     return {
-        mode,
+        ...harnessParts(mode, overrides),
         auto: false,
         auto_reason: null,
         recommended: 'full',
@@ -394,24 +395,22 @@ describe('FeatureSettings', () => {
         expect(mockedApi.getHarness).toHaveBeenCalledTimes(1);
     });
 
-    it('marks the parts that do nothing for the agent in use', async () => {
+    it('uses the search model for documents independently of native memory', async () => {
         mockedApi.getHarness.mockResolvedValue(harnessView('full', {}, { harness: 'gaiacpp' }));
         const { container } = render(<FeatureSettings />);
         await screen.findByRole('radio', { name: /^Full/ });
         const noted = [...container.querySelectorAll('[data-part]')]
             .filter((row) => row.textContent?.includes('Does nothing for Fast and light, the agent in use.'))
             .map((row) => row.getAttribute('data-part'));
-        // Document search works on both agents.
         expect(noted).toEqual(['media', 'email']);
-        // Only Full-featured uses the embedding search model; Fast and light searches by words.
         expect(container.querySelector('[data-part="memory"]')).not.toHaveTextContent('frees the search model');
         const docs = container.querySelector('[data-part="document_search"]');
-        expect(docs).toHaveTextContent('search them by words');
-        expect(docs).not.toHaveTextContent('by meaning');
-        expect(docs).not.toHaveTextContent('frees the search model');
+        expect(docs).toHaveTextContent('by meaning');
+        expect(docs).toHaveTextContent('frees the search model');
     });
 
-    it('on Full\u2011featured, Helper agents is the part that does nothing', async () => {
+    it('on a legacy Full\u2011featured response, Helper agents is the part that does nothing', async () => {
+        mockedApi.getHarness.mockResolvedValue(harnessView('full', {}, { harness: 'gaiapy' }));
         const { container } = render(<FeatureSettings />);
         await screen.findByRole('radio', { name: /^Full/ });
         const noted = [...container.querySelectorAll('[data-part]')]
@@ -423,7 +422,7 @@ describe('FeatureSettings', () => {
 
     // #10120: the expected set comes from the backend's own capability data
     // (applies_to), so a new part or a changed agent list is covered without
-    // editing this test, and both agents run every time.
+    // editing this test. Cover both native and legacy responses.
     it.each(['gaiapy', 'gaiacpp'] as const)(
         'marks exactly the parts %s cannot do, as its capability data says',
         async (agent) => {
@@ -644,8 +643,8 @@ describe('FeatureSettings: Image reading and Document search', () => {
         expect(row.querySelector('bdi[dir="ltr"]')).toHaveTextContent('1.5 GB');
     });
 
-    it('on Full\u2011featured with Memory on, Document search claims to free nothing: Memory keeps the model loaded', async () => {
-        mockedApi.getHarness.mockResolvedValue(harnessView('light', { memory: true }));
+    it('on a legacy Full\u2011featured response with Memory on, Document search claims to free nothing', async () => {
+        mockedApi.getHarness.mockResolvedValue(harnessView('light', { memory: true }, { harness: 'gaiapy' }));
         const { container } = render(<FeatureSettings />);
         await screen.findByRole('radio', { name: /^Light/ });
         const row = container.querySelector('[data-part="document_search"]')!;

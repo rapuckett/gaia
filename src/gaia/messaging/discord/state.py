@@ -100,7 +100,7 @@ class BridgeConfig:
     autostart: bool = False
     #: Chat model the agent runs; empty means the agent's own default.
     model: str = ""
-    #: Command that starts the agent; empty means the installed gaia-agent.
+    #: Command that starts the agent; empty means verified gaiacpp.
     agent_command: str = ""
     #: The paired device that started the pairing behind ``owner_id`` (or the
     #: one still waiting for a code); empty when it was the PC. Unpairing that

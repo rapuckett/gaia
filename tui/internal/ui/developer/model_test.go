@@ -147,11 +147,12 @@ func TestTurnedOffThisSessionSaysTheSessionKeepsIt(t *testing.T) {
 	}
 }
 
-func TestTheNativeAgentHoldsItBack(t *testing.T) {
+func TestNativeDeveloperModeExplainsTheMissingService(t *testing.T) {
+	t.Setenv("GAIA_ENGINEERING_PYTHON", "")
 	f := &fakeStore{cfg: preflight.DeveloperModeConfig{Enabled: true}}
 	got := view(newWith(f.store(), Session{ModelID: RecommendedModel, Native: true}, 120, 40))
-	if !strings.Contains(got, "gaiacpp can't work on GAIA's code") || !strings.Contains(got, "/agent gaiapy") {
-		t.Errorf("gaiacpp must be named as what stops it:\n%s", got)
+	if !strings.Contains(got, "GAIA_ENGINEERING_PYTHON") || strings.Contains(got, "/agent gaiapy") {
+		t.Errorf("missing service must be explained:\n%s", got)
 	}
 }
 
@@ -263,7 +264,7 @@ func TestAFailedCoderSaveKeepsTheChoiceAndShowsTheReason(t *testing.T) {
 		t.Errorf("a failed save must keep GAIA and say why:\n%s", got)
 	}
 }
-
+
 func TestClaudeCodeChosenButMissingSaysAFixCannotStart(t *testing.T) {
 	f := &fakeStore{coder: preflight.DeveloperCoderConfig{Coder: CoderClaudeCode, Model: "not-a-model"}}
 	m := newWith(f.store(), Session{}, 100, 40)
@@ -275,4 +276,3 @@ func TestClaudeCodeChosenButMissingSaysAFixCannotStart(t *testing.T) {
 		t.Fatalf("space must move the choice to GAIA, wrote %v", f.coderWrites)
 	}
 }
-

@@ -140,8 +140,8 @@ func TestGaiacppFlagsMatchThePythonTable(t *testing.T) {
 		overrides map[string]any
 		want      []string
 	}{
-		{"light", nil, []string{"--all-features", "--no-memory", "--no-documents", "--no-vision", "--no-skills", "--no-pictures", "--max-helpers", "0", "--no-full-model-server"}},
-		{"balanced", nil, []string{"--all-features", "--no-pictures", "--max-helpers", "0", "--no-full-model-server"}},
+		{"light", nil, []string{"--all-features", "--no-memory", "--no-documents", "--no-vision", "--no-skills", "--no-pictures", "--no-media", "--max-helpers", "0", "--no-full-model-server"}},
+		{"balanced", nil, []string{"--all-features", "--no-pictures", "--no-media", "--max-helpers", "0", "--no-full-model-server"}},
 		{"full", nil, []string{"--all-features"}},
 		{"full", map[string]any{"web": false}, []string{"--all-features", "--no-web"}},
 		{"full", map[string]any{"full_model_server": false}, []string{"--all-features", "--no-full-model-server"}},
@@ -373,7 +373,7 @@ func TestInstalledRAMGBReadsTheOS(t *testing.T) {
 func TestAutomaticLightResolvesFromRAMAndModel(t *testing.T) {
 	t.Setenv(HarnessRAMEnv, "16")
 	// Pictures and helpers are not named: the agent leaves them out for this model by itself.
-	want := []string{"--no-memory", "--no-documents", "--no-vision", "--no-skills", "--no-full-model-server"}
+	want := []string{"--no-memory", "--no-documents", "--no-vision", "--no-skills", "--no-media", "--no-full-model-server"}
 	s, err := HarnessSetupFromConfig([]byte(`{"default_model":"Gemma-4-E4B-it-GGUF"}`), noCloud)
 	if err != nil || s.Mode != "light" || !s.Auto || s.AutoReason != AutoReasonRAM || *s.Host.RAMGB != 16 {
 		t.Fatalf("setup = %+v err=%v", s, err)

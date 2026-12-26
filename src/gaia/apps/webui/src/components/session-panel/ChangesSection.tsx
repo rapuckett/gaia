@@ -20,11 +20,13 @@ import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { refreshTurnChanges } from '../../hooks/useTurnChanges';
+import { keptCopiesNote } from '../../utils/keptCopies';
 import { announceUndo, useUndoEvents } from '../../utils/undoEvents';
 import { undoneText } from '../../utils/undoneText';
 import { untrackedWarning } from '../../utils/untrackedWork';
 import { DiffCard } from '../render/DiffCard';
 import { UndoFileList } from '../UndoConfirmDialog';
+import { UndoVersions } from '../UndoVersions';
 import { PanelSection } from './PanelSection';
 import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import { useSessionPanelStore } from '../../stores/sessionPanelStore';
@@ -136,7 +138,9 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
     const [message, setMessage] = useState<string | null>(null);
     const [fixable, setFixable] = useState(false);
     const [notChanged, setNotChanged] = useState<string[]>([]);
+    const [originals, setOriginals] = useState<string[]>([]);
     const count = changes.files.length;
+    const choices = changes.files.filter((f) => f.turn_start);
 
     const undoAll = async (force: boolean) => {
         setPhase('working');
@@ -144,8 +148,8 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
         setFixable(false);
         setNotChanged([]);
         try {
-            const result = await api.undoAllChanges(sessionId, force);
-            const text = undoneText(result, t);
+            const result = await api.undoAllChanges(sessionId, force, originals);
+            const text = undoneText(result, t) + t.compose((say) => keptCopiesNote(result.kept_copies, say));
             setMessage(text);
             setPhase('done');
             onUndone(text);
@@ -221,7 +225,7 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
                     <button
                         type="button"
                         className="sp-action"
-                        onClick={() => setPhase('confirm')}
+                        onClick={() => { setOriginals([]); setPhase('confirm'); }}
                         disabled={phase === 'working' || busy}
                         title={busy ? t('chg.wait') : undefined}
                     >
@@ -231,7 +235,9 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
             </div>
             {phase === 'confirm' && (
                 <div className="sp-confirm" role="group" aria-label={t('chg.confirmLabel')}>
-                    {t(count === 1 ? 'chg.confirm.one' : 'chg.confirm.other', { files: filesRef(count) })}
+                    {choices.length
+                        ? <UndoVersions files={choices} text={t('chg.versions')} originals={originals} onChange={setOriginals} />
+                        : t(count === 1 ? 'chg.confirm.one' : 'chg.confirm.other', { files: filesRef(count) })}
                     <span className="sp-actions-row">
                         <button type="button" className="sp-action is-danger" onClick={() => void undoAll(false)}>{t('chg.undoAll')}</button>
                         <button type="button" className="sp-action" onClick={() => setPhase('idle')}>{t('sp.cancel')}</button>

@@ -287,6 +287,7 @@ def test_gaiacpp_flags_for_light():
         "--no-vision",
         "--no-skills",
         "--no-pictures",
+        "--no-media",
         "--max-helpers",
         "0",
         "--no-full-model-server",

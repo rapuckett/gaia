@@ -613,6 +613,10 @@ export function summarizeField(n: GaiaNotification): { key: string; text: string
   const none = { key: '', text: '' };
   if (mcpCall(n)) return none;
   const args = n.toolArgs ?? {};
+  // Native downloads bind approval to both the source and the new local file.
+  if (n.tool === 'download_file' && typeof args.url === 'string' && typeof args.path === 'string') {
+    return { key: 'path', text: args.url + ' → ' + args.path };
+  }
   const any = takesAnyArgs(n);
   const key = (any ? ANY_MAIN_ARGS : mainArgs(n.tool)).find((k) => textArg(args[k]));
   if (!key || (any && Object.keys(args).some((k) => k !== key && args[k] !== undefined && !SHOWN_APART.has(k)))) return none;

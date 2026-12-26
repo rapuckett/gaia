@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from gaiapy import stdio
+from gaia_reference import stdio
 
 from gaia.agents.base import model_switch  # noqa: E402
 from gaia.agents.base.history import HIDDEN_TURNS_NOTE
@@ -98,7 +98,7 @@ def _run(agent, query):
 
 
 def test_settings_rebuild_warns_on_the_next_real_stdio_turn(monkeypatch):
-    from gaiapy import agent as agent_mod
+    from gaia_reference import agent as agent_mod
 
     from gaia.skills.errors import SkillUnavailableError
 
@@ -1069,7 +1069,7 @@ def test_model_switch_to_a_custom_model_uses_the_name_lemonade_lists(
 
 
 def test_model_switch_unknown_claude_id_is_refused_not_accepted(monkeypatch):
-    from gaiapy import stdio as stdio_mod
+    from gaia_reference import stdio as stdio_mod
 
     called = []
     monkeypatch.setattr(
@@ -1533,7 +1533,7 @@ def test_lemonade_models_excludes_embedding_and_image_and_not_downloaded(monkeyp
     """Offering a non-chat model as a switch target reports success and
     breaks silently on the NEXT turn — far from the mistake. Must never
     happen."""
-    from gaiapy import stdio as stdio_mod
+    from gaia_reference import stdio as stdio_mod
 
     fake = _FakeLemonadeClient
     fake.catalog = {
@@ -1560,7 +1560,7 @@ def test_lemonade_models_excludes_embedding_and_image_and_not_downloaded(monkeyp
 
 
 def test_lemonade_models_unreachable_names_url_and_fix(monkeypatch):
-    from gaiapy import stdio as stdio_mod
+    from gaia_reference import stdio as stdio_mod
 
     fake = _FakeLemonadeClient
     fake.error = model_switch.LemonadeClientError("connection refused")
@@ -1939,7 +1939,7 @@ class TestAMultiLineQuestionArrivesWhole:
     """
 
     def test_a_wrapped_query_keeps_its_newlines(self):
-        from gaiapy.stdio import QUERY_KEY, parse_query
+        from gaia_reference.stdio import QUERY_KEY, parse_query
 
         question = "line one\nline two\nline three"
         wire = json.dumps({QUERY_KEY: question})
@@ -1949,7 +1949,7 @@ class TestAMultiLineQuestionArrivesWhole:
 
     def test_a_bare_line_is_still_a_query(self):
         """An older host sends the question verbatim; that must keep working."""
-        from gaiapy.stdio import parse_query
+        from gaia_reference.stdio import parse_query
 
         assert parse_query("what is 17 times 23?") == "what is 17 times 23?"
 
@@ -1963,12 +1963,12 @@ class TestAMultiLineQuestionArrivesWhole:
         ],
     )
     def test_a_question_that_looks_like_json_stays_a_question(self, line):
-        from gaiapy.stdio import parse_query
+        from gaia_reference.stdio import parse_query
 
         assert parse_query(line) == line
 
     def test_control_messages_are_still_routed_away_from_queries(self):
-        from gaiapy.stdio import CONTROL_KEY, parse_control, parse_query
+        from gaia_reference.stdio import CONTROL_KEY, parse_control, parse_query
 
         control = json.dumps({CONTROL_KEY: "full_access", "enabled": True})
         assert parse_control(control) is not None
@@ -2112,10 +2112,22 @@ def _go_flags_passed_to_the_flagship() -> dict:
     }
 
 
-def test_the_parser_declares_every_flag_the_go_side_passes():
+def test_the_parser_declares_shared_flags_the_go_side_passes():
     by_source = _go_flags_passed_to_the_flagship()
     empty = [source for source, flags in by_source.items() if not flags]
     assert not empty, f"no flags found in {empty}; the Go source moved"
+
+    # Only a native child that advertised this capability is ever sent the
+    # question flag. Keep that contract checked against the native parser.
+    factory = (_TUI / "client" / "factory.go").read_text(encoding="utf-8")
+    native = _TUI.parents[1] / "cpp" / "agents" / "gaiacpp" / "main.cpp"
+    assert re.search(
+        r'if opts\.Interactive && known\["--stdio-questions"\] \{\s+'
+        r'args = append\(args, "--stdio-questions"\)',
+        factory,
+    )
+    assert 'a == "--stdio-questions"' in native.read_text(encoding="utf-8")
+    by_source["factory.go appends"].remove("--stdio-questions")
 
     parser = stdio.build_parser()
     declared = {opt for action in parser._actions for opt in action.option_strings}
@@ -2124,7 +2136,9 @@ def test_the_parser_declares_every_flag_the_go_side_passes():
         for source, flags in by_source.items()
         if set(flags) - declared
     }
-    assert not unknown, f"the Go TUI passes flags gaiapy.stdio rejects: {unknown}"
+    assert (
+        not unknown
+    ), f"the Go TUI passes flags gaia_reference.stdio rejects: {unknown}"
 
 
 def test_the_parser_accepts_the_spellings_the_go_side_pins():
@@ -2223,7 +2237,7 @@ def test_main_exits_cleanly_when_the_parent_closes_the_pipe(monkeypatch):
     second time, and escaped ``main`` — so the process died by traceback
     instead of through its clean exit.
     """
-    import gaiapy.agent as agent_mod
+    import gaia_reference.agent as agent_mod
 
     class _Agent:
         def __init__(self, config=None):
@@ -2254,7 +2268,7 @@ def test_main_exits_cleanly_when_the_parent_leaves_during_model_load(monkeypatch
     which is written before the run loop, so neither the loop's guard nor the
     exit flush ever ran and the exception escaped ``main``.
     """
-    import gaiapy.agent as agent_mod
+    import gaia_reference.agent as agent_mod
 
     class _Agent:
         def __init__(self, config=None):
@@ -2280,7 +2294,7 @@ def test_a_failed_startup_reports_nothing_to_a_dead_parent(monkeypatch):
     It must still return its exit code rather than raise the write failure over
     the construction failure that is the real news.
     """
-    import gaiapy.agent as agent_mod
+    import gaia_reference.agent as agent_mod
 
     def _boom(**kwargs):
         raise RuntimeError("model file is corrupt")
@@ -2339,7 +2353,7 @@ def _memory_agent_class(extract):
 
 
 def _run_main_until_exit(monkeypatch, agent_cls, stdin_text):
-    import gaiapy.agent as agent_mod
+    import gaia_reference.agent as agent_mod
 
     monkeypatch.setattr(agent_mod, "GaiaAgent", agent_cls)
     monkeypatch.setattr(agent_mod, "GaiaAgentConfig", lambda **kwargs: None)
@@ -2400,7 +2414,7 @@ def test_a_drain_that_runs_out_says_how_many_jobs_it_dropped(monkeypatch, caplog
 
 def test_main_reports_a_crashed_turn_and_keeps_going(monkeypatch):
     """The other half of the same handler: a live wire still gets the error."""
-    import gaiapy.agent as agent_mod
+    import gaia_reference.agent as agent_mod
 
     class _Agent:
         def __init__(self, config=None):
@@ -2676,7 +2690,7 @@ def test_clear_conversation_over_real_stdio_process():
     script = r"""
 import json
 import sys
-from gaiapy import stdio
+from gaia_reference import stdio
 class Agent:
     console = None
     conversation_history = []

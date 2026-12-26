@@ -631,7 +631,7 @@ export function MemoryDashboard() {
                 loadUpcoming(),
                 loadEmbeddingCoverage(),
                 loadEntities(),
-                // Only Full-featured runs goals.
+                // Older backends can report no support for goals.
                 ...(found.supports.goals ? [loadGoals()] : []),
             ]);
             setAboutReloadKey(k => k + 1);
@@ -644,7 +644,7 @@ export function MemoryDashboard() {
         loadAll();
     }, [loadAll]);
 
-    // The agent can be changed in Settings while this page is open; only Full-featured runs goals.
+    // Refresh goal support when the memory store changes.
     const settingsWasOpen = useRef(false);
     useEffect(() => {
         const closed = settingsWasOpen.current && !settingsOpen;

@@ -24,6 +24,7 @@ func TestColdStartThroughTheRealGaiaDaemonStart(t *testing.T) {
 		t.Skip("spawns a real daemon")
 	}
 	python := os.Getenv("GAIA_E2E_PYTHON")
+	required := python != ""
 	if python == "" {
 		p, err := exec.LookPath("python3")
 		if err != nil {
@@ -40,6 +41,9 @@ func TestColdStartThroughTheRealGaiaDaemonStart(t *testing.T) {
 	probe := exec.Command(python, "-c", "import gaia.cli, gaia.daemon.server")
 	probe.Env = env
 	if out, err := probe.CombinedOutput(); err != nil {
+		if required {
+			t.Fatalf("GAIA_E2E_PYTHON=%s cannot import the GAIA daemon from %s: %v\n%s", python, src, err, out)
+		}
 		t.Skipf("%s cannot import the GAIA daemon from %s: %v\n%s", python, src, err, out)
 	}
 
@@ -95,6 +99,7 @@ func isolatedDaemonEnv(t *testing.T, src string) []string {
 		"USERPROFILE":       root,
 		"GAIA_HOME":         gaiaHome,
 		"GAIA_CONFIG_DIR":   gaiaHome,
+		"GAIA_CONFIG_FILE":  filepath.Join(gaiaHome, "config.json"),
 		daemon.EnvHome:      filepath.Join(gaiaHome, "host"),
 		"GAIA_LOG_FILE":     filepath.Join(gaiaHome, "gaia.log"),
 		"LEMONADE_BASE_URL": "http://127.0.0.1:9",

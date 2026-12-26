@@ -576,7 +576,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const anyArgs = takesAnyArgs(notification);
     // An email is approved as it will be sent, so all of it shows, uncollapsed.
     // Over the sidecar relay it arrives as the summary.
-    const exactText = typeof args._exact_text === 'string'
+    // A skill review binds consent to both sections in the native summary.
+    const skillReview = notification.tool === 'review_skill_suggestion';
+    const exactText = skillReview ? notification.summary ?? '' : typeof args._exact_text === 'string'
         ? args._exact_text
         : EXACT_SUMMARY_TOOLS.has(notification.tool ?? '') ? notification.summary ?? '' : '';
     // Only a tool GAIA knows has a main argument; any other's are all listed by name.
@@ -610,7 +612,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const relayed = !hasArgs && COMMAND_SUMMARY_TOOLS.has(notification.tool ?? '')
         ? splitCommandSummary(notification.summary ?? '')
         : null;
-    const mail = exactText ? splitMailHeader(exactText) : null;
+    const mail = exactText && !skillReview ? splitMailHeader(exactText) : null;
     const connector = mcpCall(notification);
     const summaryText = connector ? mcpSummaryArgs(notification) : notification.summary ?? '';
     // Neither a title of its own nor a connector's: the card says so and names the tool.
@@ -650,6 +652,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const addedSite = field.key === '_site' ? '' : added.site;
     const shownKeys = new Set([
         field.key,
+        ...(notification.tool === 'download_file' && field.key === 'path' ? ['url'] : []),
         ...added.keys,
         '_risk_note',
         ...(typeof args._exact_text === 'string' ? ['_exact_text'] : []),
