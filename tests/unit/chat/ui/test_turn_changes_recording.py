@@ -101,6 +101,7 @@ def _relay_to_a_sidecar_that_edits(monkeypatch, api_version, created, deleted):
 
     handle = types.SimpleNamespace(
         api_version=api_version,
+        program=None,
         proxy=lambda: types.SimpleNamespace(
             init=lambda: (200, {}), capabilities=lambda: {}
         ),

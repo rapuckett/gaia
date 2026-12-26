@@ -27,7 +27,7 @@ import time
 import uuid
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from gaia.automations import files, store
 from gaia.automations.runner import AlertFilter, AnswerFilter, reminder_text
@@ -76,6 +76,8 @@ class Delivery:
     started_at: float = 0.0
     #: The process running this turn (:func:`_process_mark`).
     claimed_by: str = ""
+    #: The images its turn left out; *text* ends with the same in words.
+    unread_images: Optional[Dict[str, Any]] = None
 
 
 def path() -> Path:
@@ -196,7 +198,12 @@ def finish_turn(turn: Delivery, answers: Sequence[Delivery]) -> bool:
 
 
 def answers_for(
-    turn: Delivery, text: str, *, discord: bool, failed: bool = False
+    turn: Delivery,
+    text: str,
+    *,
+    discord: bool,
+    failed: bool = False,
+    unread_images: Optional[Dict[str, Any]] = None,
 ) -> List[Delivery]:
     """The messages a turn that ran in the app becomes, one per place."""
 
@@ -210,6 +217,7 @@ def answers_for(
             heading="",
             failed=failed,
             claimed_by="",
+            unread_images=unread_images,
         )
 
     out = [message(TO_APP, text)]
@@ -227,9 +235,19 @@ def answers_for(
     return out
 
 
-def _copy_for_app(turn: Delivery, text: str, failed: bool) -> None:
+def _copy_for_app(
+    turn: Delivery, text: str, failed: bool, unread_images: Optional[Dict[str, Any]]
+) -> None:
     try:
-        enqueue(*answers_for(turn, text, discord=False, failed=failed))
+        enqueue(
+            *answers_for(
+                turn,
+                text,
+                discord=False,
+                failed=failed,
+                unread_images=unread_images,
+            )
+        )
     except (files.StateFileError, OSError) as e:
         log.error("Could not queue %s for the GAIA app: %s", turn.name, e)
 
@@ -249,7 +267,8 @@ def copying_filter(turn: Delivery) -> AnswerFilter:
     def keep(answer: str) -> Optional[str]:
         kept = own(answer) if own is not None else answer
         if kept is not None:
-            _copy_for_app(turn, without_discord_notes(kept), failed=False)
+            images = getattr(kept, "unread_images", None)
+            _copy_for_app(turn, without_discord_notes(kept), False, images)
         return kept
 
     return keep
@@ -259,7 +278,8 @@ def copying_failure(turn: Delivery) -> Callable[[str], None]:
     """For the Discord bridge: why *turn* failed, copied to the app."""
 
     def copy(why: str) -> None:
-        _copy_for_app(turn, why.removeprefix("⚠️ ").strip(), failed=True)
+        images = getattr(why, "unread_images", None)
+        _copy_for_app(turn, why.removeprefix("⚠️ ").strip(), True, images)
 
     return copy
 

@@ -17,7 +17,7 @@ export function AttachmentPreview({ file, onClose }: { file: SentAttachment; onC
     const { state, retry } = useUploadedFile(file.url);
     const name = isolate(file.name, 'ltr');
     return (
-        <Sheet open onClose={onClose} title={name}>
+        <Sheet open onClose={onClose} title={name} fileTitle>
             <Stack gap="md" testID="attachment-preview">
                 {state.status === 'loading' ? (
                     <Row gap="sm" justify="center">

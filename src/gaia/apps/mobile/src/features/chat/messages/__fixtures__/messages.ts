@@ -174,6 +174,9 @@ const MEDIA = [
 ];
 
 export type MessagesFixture =
+    | 'unread-images'
+    | 'unread-images-many'
+    | 'unread-images-automation'
     | 'not-saved'
     | 'activity'
     | 'cutoff-ran-commands'
@@ -308,6 +311,14 @@ const INDEX_FAILURES = [
     msg('assistant', "I couldn't read the invoice, so I can't say what it billed.\n\nFailed to index invoice-0317.pdf: RAG indexing failed for invoice-0317.pdf: PDF stream is truncated", 3),
 ];
 
+// A run GAIA did on its own, as the PC stores what it says of the images it left out.
+const CHART = ['chart.png'];
+const MANY_IMAGES = ['harbor-sunrise.jpg', 'scan-of-the-quarterly-board-report-final-version-2.pdf', 'team-photo.jpg'];
+const unreadRun = (role: 'assistant' | 'system', files: string[], more = 0): Message => {
+    const text = `Images GAIA didn't read: ${files.join(', ')}${more ? ` and ${more} more` : ''}. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.`;
+    return { ...msg(role, `Two orders came in.\n\n${text}`, 1), unread_images: { text, items: [{ kind: 'not_picked', files, more, provider: 'Fireworks AI' }] } };
+};
+
 const LIBRARY_NOTICES = [
     msg('user', 'Add these to my documents: notes.md, run.exe and budget.xlsx.', 0),
     {
@@ -327,6 +338,11 @@ export const FIXTURES: Record<MessagesFixture, { messages: Message[]; live?: Mes
             msg('user', 'Summarize the three quotes and tell me which to take.', 0),
             { ...msg('assistant', 'Take the second quote. It costs a little more than the first, but it includes installation and a two-year warranty.\n\nThe third is missing delivery, so its total is not comparable.', 1), id: -5, notSaved: "The disk is full (C:), so GAIA couldn't save this answer; copy it if you need it, then free some space and you can carry on." },
         ],
+    },
+    'unread-images': { messages: [unreadRun('assistant', CHART)] },
+    'unread-images-many': { messages: [unreadRun('assistant', MANY_IMAGES, 9)] },
+    'unread-images-automation': {
+        messages: [{ ...unreadRun('system', CHART), automation: { name: 'Inbox digest', kind: 'summary', due_at: Date.UTC(2026, 10, 13, 14, 0) / 1000, late: false } } as Message],
     },
     badCards: { messages: BAD_CARDS },
     cards: { messages: CARDS },

@@ -65,6 +65,41 @@ class ImageConsent(_Strict):
     )
 
 
+class LibraryFile(_Strict):
+    """One file of ``/query``'s ``library_files``."""
+
+    path: str = Field(min_length=1, description="Absolute path of the file.")
+    image_reader: Optional[str] = Field(
+        default=None,
+        description=(
+            "Who may read its images: the provider key stored when it was added, "
+            "'model:<id>' for a model without one, or 'this_pc'. Holds while the "
+            "file's content is `sha256`. null means a model on this PC or the "
+            "image model picked in Settings, as for a file whose content changed. "
+            "Left out means this PC only."
+        ),
+    )
+    sha256: str = Field(
+        default=None,
+        description=(
+            "SHA-256 of the content `image_reader` was stored for, 64 lowercase "
+            "hex digits. Without it a named `image_reader` means this PC only."
+        ),
+    )
+
+
+class LibraryFiles(_Strict):
+    """``/query``'s ``library_files`` (``capabilities.library_files``)."""
+
+    complete: StrictBool = Field(
+        description=(
+            "Whether `files` lists every library file. When false, every image "
+            "stays on this PC."
+        )
+    )
+    files: List[LibraryFile] = Field(description="The library's files.")
+
+
 class QueryRequest(_Strict):
     """``POST /v1/gaia/query`` body (frozen #2015 contract, spec §2.2)."""
 
@@ -269,6 +304,34 @@ class QueryRequest(_Strict):
             "documents are left unread instead, and the result says so. Never "
             "carried into the next turn; omit it to ask about nothing. Null or "
             "malformed is a 422."
+        ),
+    )
+
+    # Not Optional: a null is a 422, never read as "no library".
+    library_files: LibraryFiles = Field(
+        default=None,
+        description=(
+            "Who may read the images of each file in the user's document library, "
+            "attached to this chat or not (capabilities.library_files). Applies "
+            "whenever the agent opens one, unless this turn's `image_consent` is "
+            "required: then that question decides. With `unattended` it holds "
+            "beside that rule, and the stricter wins. An image that may go nowhere "
+            "is left unread and the result says so. Send it on every turn. Omit it "
+            "when the caller keeps no library."
+        ),
+    )
+
+    unattended: StrictBool = Field(
+        default=False,
+        description=(
+            "Nobody can be asked during this turn: a schedule, an automation or a "
+            "goal (capabilities.unattended). An image goes only to a model on this "
+            "PC or `image_consent.allowed_model`, without asking. What was left out "
+            "is named in that tool_result's data: `images_unread` is 'not_picked' "
+            "(the model wasn't allowed), 'file_rule' (the file was added for "
+            "another reader) or 'maybe' (GAIA can't tell the file's rule), and "
+            "`image_path` is the file. Other approvals work as without it. Send it "
+            "on every such turn."
         ),
     )
 

@@ -6,6 +6,8 @@ import { X } from 'lucide-react';
 import * as api from '../services/api';
 import { ref } from '../i18n/registry';
 import { useT, type Translate } from '../i18n/useT';
+import { markLtr } from './MarkedText';
+import { IdRuns } from './IdRuns';
 import { useChatStore } from '../stores/chatStore';
 import { syncModelAfterSettingChange, useModelStore } from '../stores/modelStore';
 import { toldParts } from '../utils/harnessParts.core';
@@ -46,7 +48,7 @@ export function FeaturesChangedNotice() {
         <div className="app-notice harness-notice features-changed-notice" role="status">
             <span className="harness-notice-text">
                 <span className="harness-notice-title">
-                    {t('harnessNotice.changed', { model: active?.display_name ?? active?.model ?? '', mode: ref(`features.mode.${changed.mode}.name`) })}
+                    <IdRuns text={t('harnessNotice.changed', { model: markLtr(active?.display_name ?? active?.model ?? ''), mode: ref(`features.mode.${changed.mode}.name`) })} />
                 </span>
                 <span className="harness-notice-off">
                     {[on.length && partsText('harnessNotice.on', on, t), off.length && partsText('harnessNotice.off', off, t)].filter(Boolean).join(' ')}
@@ -165,7 +167,7 @@ export function HarnessNotice({ ready }: { ready: boolean }) {
         <Presence show={shown} kind="height">
         <div className="app-notice harness-notice" role="status" data-mode={view.mode}>
             <span className="harness-notice-text">
-                <span className="harness-notice-title">{view.auto_reason === 'model' ? t('features.auto.why.model', { mode, model: view.chat_model ?? '' }) : t('harnessNotice.title', { mode })}</span>
+                <span className="harness-notice-title">{view.auto_reason === 'model' ? <IdRuns text={t('features.auto.why.model', { mode, model: markLtr(view.chat_model ?? '') })} /> : t('harnessNotice.title', { mode })}</span>
                 {off && <span className="harness-notice-off">{off}</span>}
                 {error && <span className="harness-notice-error" role="alert">{error}</span>}
             </span>

@@ -6,7 +6,6 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import { StyleSheet } from 'react-native';
 
-import { middleTruncate } from '@webui/utils/format';
 import { USER_COLLAPSE_LINES } from '@webui/utils/longContent';
 import type { Message } from '@/api/client.types';
 import { translator } from '@/i18n/useT';
@@ -101,11 +100,10 @@ describe('UserBubble', () => {
                 </ThemeProvider>
             </QueryClientProvider>,
         );
-        const shown = middleTruncate(name);
-        expect(shown).not.toBe(name);
-        expect(shown).toContain('…');
-        expect(screen.getByText(shown)).toBeTruthy();
-        expect(screen.queryByText(name)).toBeNull();
+        // No layout to measure here, so the platform's own middle cut holds the line.
+        const shown = screen.getByText(name);
+        expect(shown.props.numberOfLines).toBe(1);
+        expect(shown.props.ellipsizeMode).toBe('middle');
         expect(screen.getByTestId('user-attachment').props.accessibilityLabel).toBe(name);
     });
 });

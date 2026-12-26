@@ -76,6 +76,9 @@ class _FakeProxy:
     def init(self):
         return 200, {"ready": True}
 
+    def capabilities(self):
+        return {}
+
     def query_stream(self, body, read_timeout, on_response):
         self.bodies.append(body)
         on_response(SimpleNamespace(close=lambda: None))
@@ -90,9 +93,11 @@ class _FakeProxy:
         self.cancelled.append(run_id)
 
 
-def _sidecar_answers(monkeypatch, events, api_version="2.18"):
+def _sidecar_answers(monkeypatch, events, api_version="2.36"):
     proxy = _FakeProxy(events)
-    handle = SimpleNamespace(api_version=api_version, proxy=lambda: proxy)
+    handle = SimpleNamespace(
+        api_version=api_version, program="gaiapy", proxy=lambda: proxy
+    )
     acquired = []
 
     def _acquire(agent_id):
@@ -250,8 +255,10 @@ def test_a_run_needing_approval_never_reads_as_an_out_of_date_agent(
 ):
     """The rc18 failure: the deny raced the sidecar's own end of the run."""
     proxy = _EndedRunProxy([_prompt(), _final("I stopped before running it.")])
-    handle = SimpleNamespace(api_version="2.18", proxy=lambda: proxy)
+    handle = SimpleNamespace(api_version="2.18", program="gaiapy", proxy=lambda: proxy)
     monkeypatch.setattr(daemon_client_module, "acquire_handle", lambda _id: handle)
+    # Its images are read on this PC, so this older agent may run at all.
+    monkeypatch.setattr(chat_helpers_module, "listed_as_local", lambda _model: True)
 
     with pytest.raises(RuntimeError) as exc:
         server._run_scheduled_prompt(

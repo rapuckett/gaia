@@ -25,6 +25,9 @@ import {
 } from '../utils/memoryFormat.core';
 import { MEMORY_SOURCE_KEYS, MemoryDashboardAboutYou } from './MemoryDashboardAboutYou';
 import { UndoBar } from './UndoBar';
+import { splitUnreadImages } from '../utils/unreadImages.core';
+import { markLtr } from './MarkedText';
+import { UnreadImagesNotice } from './UnreadImagesNotice';
 import { ConfirmSheet } from './setup/ConfirmSheet';
 import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 import { InToastDock } from './ToastDock';
@@ -170,6 +173,19 @@ function activateOnKey(fn: () => void) {
             fn();
         }
     };
+}
+
+/** What GAIA noted on a goal; the images it left out show under it. */
+function GoalNotes({ goal }: { goal: Goal }) {
+    const t = useT();
+    const unread = splitUnreadImages(t, goal.progress_notes, goal.unread_images, markLtr);
+    const notes = unread ? unread.body : goal.progress_notes;
+    return (
+        <>
+            {notes && <p className="mem-goal-progress"><bdi>{notes}</bdi></p>}
+            {unread && <UnreadImagesNotice note={unread.drawn} setting={unread.setting} documents={unread.documents} />}
+        </>
+    );
 }
 
 export function MemoryDashboard() {
@@ -2817,7 +2833,7 @@ export function MemoryDashboard() {
                                                         <p className="mem-goal-desc"><bdi>{goal.description}</bdi></p>
                                                     )}
                                                     {goal.progress_notes && (
-                                                        <p className="mem-goal-progress"><bdi>{goal.progress_notes}</bdi></p>
+                                                        <GoalNotes goal={goal} />
                                                     )}
                                                     {goal.tasks.length > 0 ? (
                                                         <div className="mem-task-list">

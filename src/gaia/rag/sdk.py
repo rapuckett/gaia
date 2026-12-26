@@ -50,7 +50,13 @@ except ImportError:
 from gaia import config as gaia_config
 from gaia.chat.sdk import AgentConfig, AgentSDK
 from gaia.daemon.broker_client import LeaseWaitCancelled
-from gaia.llm.image_gate import current_gate, images_withheld_from, reading_document
+from gaia.llm.image_gate import (
+    gates_in_force,
+    image_left_unread,
+    images_withheld_from,
+    reading_document,
+    text_withheld_from,
+)
 from gaia.llm.lemonade_client import (
     DEFAULT_EMBEDDING_MODEL,
     EMBED_MAX_CHARS,
@@ -1409,9 +1415,8 @@ class RAGSDK:
         model answers now. Pages the model failed on count only while the gate
         asks for them again. Older caches never recorded it and are left alone.
         """
-        gate = current_gate()
-        retry = bool(metadata.get("failed_image_pages")) and bool(
-            gate and gate.retry_failed
+        retry = bool(metadata.get("failed_image_pages")) and any(
+            gate.retry_failed for gate in gates_in_force()
         )
         if not retry and not _images_skipped(metadata):
             return False
@@ -2387,6 +2392,8 @@ class RAGSDK:
                             unread_image_pages += 1
                     except PdfPageInspectionError:
                         unread_image_pages += 1  # may hold images: unknown
+                    if unread_image_pages:
+                        image_left_unread()
 
                 # Step 3: Extract from images if present
                 image_texts = []
@@ -2418,6 +2425,7 @@ class RAGSDK:
                         # As if withheld from the start, so a later index reads it.
                         unread_image_pages += 1
                         withheld_from = withheld.withheld_from
+                        image_left_unread()
                         vlm_available, unavailable = False, True
                 if image_texts:
                     vlm_pages_count += 1
@@ -2841,6 +2849,8 @@ class RAGSDK:
                             "count_images_in_slide failed on slide %d: %s", i, e
                         )
                         unread_image_pages += 1  # may hold images: unknown
+                    if unread_image_pages:
+                        image_left_unread()
 
                 # Step 4: Extract from images if present
                 image_texts = []
@@ -2862,6 +2872,7 @@ class RAGSDK:
                         # As if withheld from the start, so a later index reads it.
                         unread_image_pages += 1
                         withheld_from = withheld.withheld_from
+                        image_left_unread()
                         vlm_available, unavailable = False, True
                     except Exception as img_error:
                         self.log.warning(
@@ -3923,10 +3934,7 @@ These positions indicate where to split the text."""
         overlap_tokens = self.config.chunk_overlap
 
         if self.config.use_llm_chunking:
-            gate = current_gate()
-            withheld_from = gate and gate.text_withheld_from(
-                self.config.model, self.config.base_url
-            )
+            withheld_from = text_withheld_from(self.config.model, self.config.base_url)
             if withheld_from:
                 raise _withheld(
                     ValueError(
@@ -4834,19 +4842,20 @@ These positions indicate where to split the text."""
         previous = getattr(_HEARTBEAT, "fn", None)
         _HEARTBEAT.fn = heartbeat
         try:
-            with reading_document():
+            with reading_document(display_name or file_path):
                 stats = self._index_document(
                     file_path, progress_callback, wait_callback
                 )
+                if stats.get("unread_image_pages") or stats.get("images_withheld_from"):
+                    image_left_unread()
         finally:
             _HEARTBEAT.fn = previous
         if stats["success"]:
             self.files_read.update(
                 (str(Path(file_path).absolute()), os.path.realpath(file_path))
             )
-        gate = current_gate()
-        if gate is not None:
-            read_in_part = stats["success"] and bool(stats.get("unread_image_pages"))
+        read_in_part = stats["success"] and bool(stats.get("unread_image_pages"))
+        for gate in gates_in_force():
             gate.images_unread = gate.images_unread or read_in_part
             gate.readers_failed = (
                 list(stats.get("image_readers_failed") or ())

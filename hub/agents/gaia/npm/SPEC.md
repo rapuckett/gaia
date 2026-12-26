@@ -363,7 +363,15 @@ use 1–128 characters from `A–Z a–z 0–9 _ . : -`. A UUID works for either
 | `workspace_folders` | Requires a session and `capabilities.workspace_folders`. Existing absolute project folders enable scoped changes. Send `[]` to revoke or omit to preserve the current grant. |
 | `changes_turn_id` | Request undo snapshots for tracked edits in a session. Use a fresh ID of 14 digits, a hyphen and eight lowercase hex digits. |
 | `image_consent` | Requires `capabilities.image_consent`. Send `{"required": true}` for a turn that started away from this PC, such as on a phone: the agent asks before an image it opens goes to a model not proven to run on this PC. A null or malformed value returns 422. |
+| `unattended` | Requires `capabilities.unattended`. `true` when nobody can be asked during the turn: a schedule, an automation or a goal. An image goes only to a model on this PC or `image_consent.allowed_model`, with no question. |
+| `images_kept` | Only with `unattended: true`. `[{"path", "sha256"?}]`: library files whose images `vision_model` may not have. A null or malformed list returns 422. |
+| `library_files` | Requires `capabilities.library_files`. `{"complete", "files": [{"path", "image_reader", "sha256"}]}`: who may read each library file's images, matched by path, link and content. While the content matches `sha256`, a named `image_reader` (a provider's key, `model:<id>` or `this_pc`) or a model on this PC. With `image_reader: null`, or once the content differs, a model on this PC or the image model picked in Settings. Anything else means this PC only, as does every image while `complete` is false. A required `image_consent` question decides instead, except with `unattended`, where both rules hold. Send it every turn. A value that isn't an object returns 422. |
 | `reply_style` | Requires `capabilities.reply_style`. `voice` asks for a status line before each tool call and an answer that opens with a `<spoken>…</spoken>` summary of at most 40 words. Speak the summary and strip the tags before showing the answer. Send it every turn: an omitted value means `text`. |
+
+The `analyze_image` result of an image left out carries `images_unread`, which is
+`not_picked` (the model wasn't allowed), `file_rule` (the file was added for
+another reader) or `maybe` (GAIA can't tell the file's rule), and `image_path`.
+Take the report from these fields, never from a tool's text.
 
 Workspace access permits eligible edits. Commands still require confirmation
 when the workspace guard is unavailable. Check `capabilities.workspace_commands_ask`

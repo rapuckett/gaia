@@ -15,6 +15,7 @@ import {
     COLD_BIG, COMPONENTS, EMBED, FLM, GEMMA, GEMMA_CHAT, QWEN, QWEN_READS, WHISPER, gpuStatus, plan, progress, runStatus,
 } from '../setup/__tests__/fixtures';
 import { AGENT_PROGRAMS, NO_BACKENDS, NO_GPU_SPLIT, SETTINGS, withoutGaiacpp } from '../../test/setupApiMocks';
+import { readsWhole } from '../../test/readsAs';
 
 vi.mock('../../services/api', async (importOriginal) => {
     const real = await importOriginal<typeof api>();
@@ -791,7 +792,7 @@ describe('SetupScreen: first run, local', () => {
         mockedApi.getSetupPlan.mockResolvedValueOnce(COLD_BIG()).mockResolvedValue(plan([done(QWEN), done(GEMMA), done(EMBED)]));
         const onReady = await startLocal();
         expect(await screen.findByRole('heading', { name: "Hello, I'm GAIA" })).toBeInTheDocument();
-        expect(screen.getByText('Answers come from Qwen3.6-35B-A3B, on this PC.')).toBeInTheDocument();
+        expect(screen.getByText(readsWhole('Answers come from Qwen3.6-35B-A3B, on this PC.'))).toBeInTheDocument();
         expect(screen.getAllByText(/GAIA is ready\./)).toHaveLength(1);
         const summary = await screen.findByText('Reading images');
         expect(summary.closest('dl')).toHaveTextContent('ChatQwen3.6-35B-A3BReading imagesGemma-4-E4B-itDocuments and memoryembeddinggemma-300m');
@@ -1731,7 +1732,7 @@ describe('SetupScreen: cloud', () => {
         fireEvent.change(screen.getByLabelText('Fireworks AI API key'), { target: { value: 'fw-key' } });
         fireEvent.click(screen.getByRole('button', { name: /Test and connect/ }));
         await waitFor(() => expect(mockedApi.selectModel).toHaveBeenCalledWith('fireworks.m2'));
-        expect(await screen.findByText('Connected to Fireworks AI · using m2')).toBeInTheDocument();
+        expect(await screen.findByText(readsWhole('Connected to Fireworks AI · using m2'))).toBeInTheDocument();
         // Nothing starts on its own: only Continue starts the run.
         expect(mockedApi.startSetup).not.toHaveBeenCalled();
         expect(screen.getByRole('button', { name: 'Back' })).toBeEnabled();
@@ -1745,10 +1746,10 @@ describe('SetupScreen: cloud', () => {
         await toKey();
         fireEvent.change(screen.getByLabelText('Fireworks AI API key'), { target: { value: 'fw-key' } });
         fireEvent.click(screen.getByRole('button', { name: /Test and connect/ }));
-        await screen.findByText('Connected to Fireworks AI · using m1');
+        await screen.findByText(readsWhole('Connected to Fireworks AI · using m1'));
         fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'fireworks.m2' } });
         await waitFor(() => expect(mockedApi.selectModel).toHaveBeenLastCalledWith('fireworks.m2'));
-        expect(await screen.findByText('Connected to Fireworks AI · using m2')).toBeInTheDocument();
+        expect(await screen.findByText(readsWhole('Connected to Fireworks AI · using m2'))).toBeInTheDocument();
     });
 
     it('fails loudly when the picked model is not offered to the key', async () => {
@@ -1860,7 +1861,7 @@ describe('SetupScreen: cloud', () => {
         expect(screen.queryByText(/[Pp]rice/)).toBeNull();
         fireEvent.change(screen.getByLabelText('AMD LLM Gateway API key'), { target: { value: 'gw' } });
         fireEvent.click(screen.getByRole('button', { name: /Test and connect/ }));
-        expect(await screen.findByText('Connected to AMD LLM Gateway · using m1')).toBeInTheDocument();
+        expect(await screen.findByText(readsWhole('Connected to AMD LLM Gateway · using m1'))).toBeInTheDocument();
         expect(mockedApi.selectModel).toHaveBeenCalledWith('amd.m1');
     });
 
@@ -1976,7 +1977,7 @@ describe('SetupScreen: cloud', () => {
         expect(screen.queryByRole('radiogroup', { name: 'The model GAIA uses' })).toBeNull();
         fireEvent.change(screen.getByLabelText('Venice API key'), { target: { value: 'v-key' } });
         fireEvent.click(screen.getByRole('button', { name: /Test and connect/ }));
-        expect(await screen.findByText('Connected to Venice · using venice.m1')).toBeInTheDocument();
+        expect(await screen.findByText(readsWhole('Connected to Venice · using venice.m1'))).toBeInTheDocument();
         expect(addProvider).toHaveBeenCalledWith(
             expect.objectContaining({ name: 'Venice', base_url: 'https://api.venice.ai/api/v1', api_key: 'v-key' }),
             expect.any(AbortSignal),
@@ -2001,7 +2002,7 @@ describe('SetupScreen: cloud', () => {
         fireEvent.change(screen.getByLabelText('OpenRouter API key'), { target: { value: 'or-key' } });
         expect(connect).toBeEnabled();
         fireEvent.click(connect);
-        expect(await screen.findByText('Connected to OpenRouter · using openrouter.m1')).toBeInTheDocument();
+        expect(await screen.findByText(readsWhole('Connected to OpenRouter · using openrouter.m1'))).toBeInTheDocument();
         expect(addProvider).toHaveBeenCalledWith(
             expect.objectContaining({ name: 'OpenRouter', base_url: 'https://openrouter.ai/api/v1', api_key: 'or-key' }),
             expect.any(AbortSignal),
@@ -2023,7 +2024,7 @@ describe('SetupScreen: cloud', () => {
         expect(await screen.findByText("Your Lemonade Server doesn't have Venice yet. Add it there?")).toBeInTheDocument();
         expect(screen.queryByRole('alert')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Add to my server' }));
-        expect(await screen.findByText('Connected to Venice · using venice.m1')).toBeInTheDocument();
+        expect(await screen.findByText(readsWhole('Connected to Venice · using venice.m1'))).toBeInTheDocument();
         expect(addProvider).toHaveBeenLastCalledWith(
             expect.objectContaining({ name: 'Venice', api_key: 'v-key', allow_server_change: true }),
             expect.any(AbortSignal),

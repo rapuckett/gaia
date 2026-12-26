@@ -290,23 +290,30 @@ def _relay_scheduled_prompt(
     ) or handler.cancelled.is_set():
         raise RuntimeError("Scheduled run was stopped before it started.")
 
-    answer = relay_one_prompt(
-        handler,
-        prompt,
-        agent_type=_SCHEDULED_AGENT,
-        model_id=_scheduled_model(db),
-        memory=_memory_mode({}, db),
-        max_steps=_SCHEDULED_MAX_STEPS,
-        library_files=_library_told(db),
-    )
-    if handler.cancelled.is_set():
-        raise RuntimeError("Scheduled run was stopped before it finished.")
-    if answer is None:
-        raise RuntimeError(
-            "The GAIA agent ended the scheduled run without an answer. Check "
-            "the agent log under ~/.gaia/logs/ and re-run the scheduled task."
+    unread = handler.unread_images
+    try:
+        answer = relay_one_prompt(
+            handler,
+            prompt,
+            agent_type=_SCHEDULED_AGENT,
+            model_id=_scheduled_model(db),
+            memory=_memory_mode({}, db),
+            max_steps=_SCHEDULED_MAX_STEPS,
+            library_files=_library_told(db),
         )
-    return answer
+        if handler.cancelled.is_set():
+            raise RuntimeError("Scheduled run was stopped before it finished.")
+        if answer is None:
+            raise RuntimeError(
+                "The GAIA agent ended the scheduled run without an answer. Check "
+                "the agent log under ~/.gaia/logs/ and re-run the scheduled task."
+            )
+    except Exception as e:
+        failed = unread.added_to_error(e)
+        if failed is e:
+            raise
+        raise failed from e
+    return unread.added_to(answer)
 
 
 class _ScheduledRuns:
@@ -334,6 +341,7 @@ class _ScheduledRuns:
             cancel = threading.Event()
             # Background mode: nobody can approve, so a gated step ends the run.
             console = SSEOutputHandler(background_mode=True)
+            unread_images = console.unread_images
             worker = run_in_own_thread(
                 lambda: _run_scheduled_prompt(
                     self._db, prompt, cancel_event=cancel, console=console
@@ -360,9 +368,11 @@ class _ScheduledRuns:
                 if self._timeout >= 120
                 else f"{self._timeout:g} seconds"
             )
-            raise asyncio.TimeoutError(
-                f"This scheduled task took longer than {limit} and was stopped. "
-                "Try a shorter or simpler task, or run it again."
+            raise unread_images.added_to_error(
+                asyncio.TimeoutError(
+                    f"This scheduled task took longer than {limit} and was stopped. "
+                    "Try a shorter or simpler task, or run it again."
+                )
             )
         finally:
             turn_queue.release()

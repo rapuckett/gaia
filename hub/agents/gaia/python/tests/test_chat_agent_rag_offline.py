@@ -443,6 +443,56 @@ def test_watched_documents_reindex_after_save(agent, workdir, extension):
     assert str(path) in agent.indexed_files
 
 
+@pytest.mark.parametrize("move", [False, True])
+def test_a_watched_file_keeps_the_rule_of_the_run_that_started_the_watch(
+    agent, workdir, monkeypatch, move
+):
+    """While it lasts; after that, the file's own rule or the Settings pick."""
+    from gaia.llm import image_gate as gates
+
+    cloud = "fireworks.qwen3-vl"
+    monkeypatch.setattr(gates, "_runs_here", lambda *_a: False)
+    monkeypatch.setattr(gates, "picked_in_settings", lambda _model: True)
+    handlers, seen = [], []
+
+    def start_observer(handler, *_args, **_kwargs):
+        handlers.append(handler)
+        return MagicMock()
+
+    monkeypatch.setattr("gaia.utils.file_watcher.start_observer", start_observer)
+    note = workdir / "note.txt"
+    note.write_text("Text.", encoding="utf-8")
+
+    def reindex(path):
+        with gates.reading_document(path):
+            seen.append(gates.images_withheld_from(cloud))
+            gates.image_left_unread()
+        return {"success": True}
+
+    monkeypatch.setattr(agent.rag, "reindex_document", reindex)
+    monkeypatch.setattr(agent, "_handle_file_move", lambda _src, dest: reindex(dest))
+    run, told = gates.ImageGate(asks=False), []
+    run.tell(told.append)
+    with gates.run_gate(run):
+        assert agent._watch_directory(str(workdir)) is True
+    [handler] = handlers
+
+    def change():
+        call = handler._on_moved if move else handler._on_modified
+        args = (str(note), str(note)) if move else (str(note),)
+        # As the watcher does: a thread that holds none of the run's rules.
+        worker = threading.Thread(target=call, args=args)
+        worker.start()
+        worker.join(30)
+
+    change()
+    assert [(u.kind, u.file) for u in told] == [(gates.NOT_PICKED, str(note))]
+    run.run_over()
+    change()
+    assert seen == ["Fireworks AI", None]
+    assert len(told) == 1
+
+
 def test_successful_reindex_clears_document_restore_failure(agent, workdir):
     path = workdir / "restored.txt"
     path.write_text("Recovered document contents.", encoding="utf-8")

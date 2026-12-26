@@ -20,7 +20,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 import gaia.ui._chat_helpers as chat_helpers_module
 from gaia.agents.base.agent import Agent
@@ -197,6 +197,9 @@ class TestRelayInbox:
         assert followups.last_outcome("s-early") == {"taken": ["fast"], "returned": []}
 
 
+FROM_PC = Request({"type": "http", "client": ("127.0.0.1", 50000), "headers": []})
+
+
 # ── POST /api/chat/followup for a relayed turn ─────────────────────────────
 
 
@@ -207,7 +210,8 @@ async def test_route_delivers_to_the_relayed_turn():
     try:
         with patch.object(chat_router.run_manager, "is_running", return_value=True):
             result = await chat_router.send_followup(
-                chat_router.FollowUpRequest(session_id="s-route", text=" more ")
+                chat_router.FollowUpRequest(session_id="s-route", text=" more "),
+                FROM_PC,
             )
     finally:
         followups.close_relay_inbox("s-route", inbox)
@@ -225,7 +229,8 @@ async def test_route_reports_the_sidecars_refusal_as_a_409():
         with patch.object(chat_router.run_manager, "is_running", return_value=True):
             with pytest.raises(HTTPException) as exc:
                 await chat_router.send_followup(
-                    chat_router.FollowUpRequest(session_id="s-route", text="more")
+                    chat_router.FollowUpRequest(session_id="s-route", text="more"),
+                    FROM_PC,
                 )
     finally:
         followups.close_relay_inbox("s-route", inbox)
@@ -390,6 +395,8 @@ def chat(monkeypatch, tmp_path):
 
 def _point_ui_at(monkeypatch, base_url, api_version):
     class _Handle:
+        program = None
+
         def __init__(self):
             self.api_version = api_version
 
@@ -481,6 +488,7 @@ def test_gaiacpp_enables_followups_like_python_flagship(monkeypatch):
 
     class _Handle:
         api_version = "2.27"
+        program = None
 
         def proxy(self):
             return _Proxy()
@@ -544,6 +552,7 @@ def test_dispatch_sidecar_query_returns_unread_followup_on_tracked_sidecar(monke
 
     class _Handle:
         api_version = "2.27"
+        program = None
 
         def proxy(self):
             return _Proxy()

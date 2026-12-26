@@ -28,7 +28,7 @@ async function mount(client: ReturnType<typeof createFakeClient>) {
             </GaiaClientProvider>
         </QueryClientProvider>
     );
-    await render(<MemoryScreen onBack={() => undefined} />, { wrapper: wrap });
+    await render(<MemoryScreen onOpenUnreadImages={() => undefined} onBack={() => undefined} />, { wrapper: wrap });
 }
 
 describe('MemoryScreen', () => {

@@ -78,6 +78,7 @@ _MESSAGE_JSON = (
     "page_elements",
     "rag_sources",
     "turn_summary",
+    "unread_images",
 )
 
 _DB_COMPANIONS = ("-wal", "-shm", "-journal")

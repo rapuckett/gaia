@@ -35,12 +35,14 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from gaia.llm.hybrid import is_hybrid_model
+from gaia.llm.image_gate import run_gate, unattended_gate
 from gaia.ui import spending
 from gaia.ui.agent_threads import run_in_own_thread, wait_until_off_the_model
 from gaia.ui.run_manager import run_manager
 from gaia.ui.session_environment import held_internet_off
 from gaia.ui.session_environment import load as load_environment
 from gaia.ui.turn_queue import turn_queue
+from gaia.ui.unread_images import UnreadImages, notice_of
 
 logger = logging.getLogger(__name__)
 
@@ -411,18 +413,24 @@ class AgentLoop:
         return session["id"]
 
     @staticmethod
-    def _fail_goals(goals: List[Any], error: str) -> None:
+    def _fail_goals(goals: List[Any], error: str, unread: UnreadImages) -> None:
         """Mark *goals* failed with *error*, so the Goals page says why."""
         if not goals:
             return
         from gaia.agents.base.goal_store import GoalStore
 
         store = GoalStore()
+        said = (unread.notice or {}).get("text", "")
         for goal in goals:
             note = f"The background run failed: {error}"
-            if goal.progress_notes:
-                note = f"{goal.progress_notes}\n{note}"
-            store.update_goal_status(goal.id, "failed", progress_notes=note)
+            # The notes may end with the same images from the run before.
+            before = (goal.progress_notes or "").removesuffix(said).rstrip()
+            if before:
+                note = f"{before}\n{note}"
+            note = unread.added_to(note)
+            store.update_goal_status(
+                goal.id, "failed", progress_notes=note, unread_images=notice_of(note)
+            )
 
     @staticmethod
     def _note_goals(goals: List[Any], note: str) -> None:
@@ -435,8 +443,12 @@ class AgentLoop:
                 store.update_goal_status(goal.id, goal.status, progress_notes=note)
 
     @staticmethod
-    def _settle_goal(goal: Any, directive: Dict[str, Any], result: Any) -> None:
+    def _settle_goal(
+        goal: Any, directive: Dict[str, Any], result: Any, unread: UnreadImages
+    ) -> None:
         """End *goal* as the run reported it, or count an unfinished run.
+
+        Its note ends with the images the run left out, if any.
 
         An unfinished goal waits longer after each run and fails after
         ``GOAL_MAX_TRIES``, so one that can't be done stops being paid for.
@@ -449,12 +461,14 @@ class AgentLoop:
             or str(answer or "").strip()
             or "The run ended without saying why."
         )[:_GOAL_NOTE_CHARS]
+        note = unread.added_to(note)
+        images = notice_of(note)
         outcome = directive.get("goal_outcome")
         store = GoalStore()
         if outcome == "done":
-            store.end_goal(goal.id, "completed", note)
+            store.end_goal(goal.id, "completed", note, unread_images=images)
         elif outcome == "failed":
-            store.end_goal(goal.id, "failed", note)
+            store.end_goal(goal.id, "failed", note, unread_images=images)
         elif directive.get("directive") == "scheduled":
             # Checking back later is progress, not a failed try, up to a point.
             store.defer_goal(
@@ -462,6 +476,7 @@ class AgentLoop:
                 int(directive.get("wake_in_seconds") or 0),
                 note,
                 max_check_backs=GOAL_MAX_CHECK_BACKS,
+                unread_images=images,
             )
         else:
             store.record_unfinished_run(
@@ -469,6 +484,7 @@ class AgentLoop:
                 note,
                 max_tries=GOAL_MAX_TRIES,
                 first_wait_s=GOAL_FIRST_RETRY_SECONDS,
+                unread_images=images,
             )
 
     def _get_actionable_goals(self) -> List[Any]:
@@ -539,6 +555,7 @@ class AgentLoop:
         )
 
         result_holder: Dict[str, Any] = {"error": None, "stats": {}}
+        unread = sse_handler.unread_images
         # Set on timeout so the agent loop stops at its next step boundary.
         cancel_event = threading.Event()
         stopped_for_foreground = threading.Event()
@@ -635,7 +652,16 @@ class AgentLoop:
             result_holder["model"] = model_id
             return True
 
-        worker = run_in_own_thread(_run_agent, name=f"gaia-tick-{session_id[:8]}")
+        def _run_unattended() -> None:
+            gate = unattended_gate(cancel_event.is_set)
+            unread.follow(gate)
+            with run_gate(gate):
+                try:
+                    _run_agent()
+                finally:
+                    gate.run_over()
+
+        worker = run_in_own_thread(_run_unattended, name=f"gaia-tick-{session_id[:8]}")
 
         def _clear_active_goals(_worker) -> None:
             with self._active_goal_ticks_lock:
@@ -679,7 +705,7 @@ class AgentLoop:
                     )
                     self._lingering_ticks[session_id] = worker
                     if not stopped_for_foreground.is_set():
-                        self._settle_goal(goals[0], {"reason": timed_out}, None)
+                        self._settle_goal(goals[0], {"reason": timed_out}, None, unread)
                     return LoopDirective("idle", reason=reason)
         except asyncio.CancelledError:
             cancel_event.set()
@@ -711,16 +737,16 @@ class AgentLoop:
             return LoopDirective("idle", reason="spending limit reached")
         if timed_out:
             # Stopped for running out of time, not failed: count it as a try.
-            self._settle_goal(goals[0], {"reason": timed_out}, None)
+            self._settle_goal(goals[0], {"reason": timed_out}, None, unread)
             return LoopDirective("idle", reason="tick timed out")
         if result_holder["error"]:
             # The goals are still actionable, so continuing would rerun the
             # failure at once until the hourly budget is gone.
-            self._fail_goals(goals[:3], result_holder["error"])
+            self._fail_goals(goals[:3], result_holder["error"], unread)
             return LoopDirective("idle", reason="tick failed")
 
         d = sse_handler.loop_state_directive or {}
-        self._settle_goal(goals[0], d, result_holder.get("result"))
+        self._settle_goal(goals[0], d, result_holder.get("result"), unread)
 
         # Read directive from SSE handler (set by set_loop_state tool)
         if d:

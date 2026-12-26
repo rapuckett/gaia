@@ -258,6 +258,14 @@ to run on this PC. To speak the reply, send `reply_style: "voice"` on
 every turn when `capabilities.reply_style` is true, speak the answer's
 `<spoken>…</spoken>` summary and strip the tags before showing it.
 
+For a turn nobody can be asked during, such as a schedule, send
+`unattended: true` when `capabilities.unattended` is true: images go only to a
+model on this PC or `image_consent.allowed_model`. When your app keeps a document
+library, send `library_files` on every turn if `capabilities.library_files` is
+true. Tell the user what was left out from `images_unread` (`not_picked`,
+`file_rule` or `maybe`) and `image_path` in the `analyze_image` result, never from
+a tool's text.
+
 ## 10. Skills
 
 Discover installed skills with authenticated `GET /v1/gaia/skills`.

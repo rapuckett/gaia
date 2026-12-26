@@ -15,16 +15,23 @@ sidecar reports ``tracks_taken`` on ``POST /followup``, the inbox waits for the
 sidecar's ``followup_taken`` stream event before recording a message and returns
 any unread ones when the turn closes. Older sidecars that do not report drain
 events keep the immediate-take fallback.
+
+A message from a phone joins a turn only when the turn can hold its images to
+what that phone agreed to as well (*may_join*).
 """
 
 import queue
 import threading
-from typing import Any, Callable
+from typing import Any, Callable, Collection
 
 from gaia.logger import get_logger
 from gaia.ui.utils import resolve_upload_links
 
 logger = get_logger(__name__)
+
+#: Whether a phone's message may join the turn, given the image providers that
+#: phone said yes to. A turn that needs no check has none.
+MayJoin = Callable[[Collection[str]], bool]
 
 
 class FollowUpInbox(queue.Queue):
@@ -35,9 +42,10 @@ class FollowUpInbox(queue.Queue):
     which is what the chat records and matches against its queue.
     """
 
-    def __init__(self, on_take: Callable[[str], None]):
+    def __init__(self, on_take: Callable[[str], None], may_join: MayJoin | None = None):
         super().__init__()
         self._on_take = on_take
+        self.may_join = may_join
         self.taken: list[str] = []
 
     def put(self, item: str, block: bool = True, timeout: float | None = None):
@@ -67,9 +75,15 @@ class RelayInbox:
     as taken after the turn's outcome was written.
     """
 
-    def __init__(self, send: Callable[[str], Any], on_take: Callable[[str], None]):
+    def __init__(
+        self,
+        send: Callable[[str], Any],
+        on_take: Callable[[str], None],
+        may_join: MayJoin | None = None,
+    ):
         self._send = send
         self._on_take = on_take
+        self.may_join = may_join
         self._lock = threading.RLock()
         self._closed = False
         self.taken: list[str] = []
@@ -120,10 +134,13 @@ _last_outcome: dict[str, dict[str, list[str]]] = {}
 
 
 def open_inbox(
-    session_id: str, agent: Any, on_take: Callable[[str], None]
+    session_id: str,
+    agent: Any,
+    on_take: Callable[[str], None],
+    may_join: MayJoin | None = None,
 ) -> FollowUpInbox:
     """Wire a fresh inbox into *agent* for the turn it is about to run."""
-    inbox = FollowUpInbox(on_take)
+    inbox = FollowUpInbox(on_take, may_join)
     with _lock:
         agent._followup_queue = inbox
         _inboxes[session_id] = (agent, inbox)
@@ -152,10 +169,13 @@ def close_inbox(session_id: str, agent: Any, inbox: FollowUpInbox) -> list[str]:
 
 
 def open_relay_inbox(
-    session_id: str, send: Callable[[str], Any], on_take: Callable[[str], None]
+    session_id: str,
+    send: Callable[[str], Any],
+    on_take: Callable[[str], None],
+    may_join: MayJoin | None = None,
 ) -> RelayInbox:
     """Route the session's follow-ups to the sidecar run it is relaying."""
-    inbox = RelayInbox(send, on_take)
+    inbox = RelayInbox(send, on_take, may_join)
     with _lock:
         _inboxes[session_id] = (None, inbox)
     return inbox
@@ -192,8 +212,21 @@ def forget(session_id: str) -> None:
         _last_outcome.pop(session_id, None)
 
 
-def deliver(session_id: str, text: str) -> bool:
+def _joins(inbox: Any, images_allowed: Collection[str] | None) -> bool:
+    return (
+        images_allowed is None
+        or inbox.may_join is None
+        or inbox.may_join(images_allowed)
+    )
+
+
+def deliver(
+    session_id: str, text: str, images_allowed: Collection[str] | None = None
+) -> bool:
     """Hand *text* to the session's running turn. False when none can take it.
+
+    *images_allowed* is for a message sent from a phone: the image providers it
+    said yes to, or an empty list. None is for one sent on the PC.
 
     A relayed turn's send is an HTTP call, so it raises the sidecar's refusal
     (``SidecarError``) and must not run on the event loop.
@@ -204,6 +237,7 @@ def deliver(session_id: str, text: str) -> bool:
             return False
         agent, inbox = entry
         if not isinstance(inbox, RelayInbox):
-            return bool(agent.queue_followup(text))
+            # Joined first, so the agent never reads it before images are held.
+            return _joins(inbox, images_allowed) and bool(agent.queue_followup(text))
     # Outside the global lock: one slow sidecar must not stall every chat.
-    return inbox.relay(text)
+    return _joins(inbox, images_allowed) and inbox.relay(text)

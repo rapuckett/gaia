@@ -1042,6 +1042,33 @@ class AutomationOrigin(BaseModel):
     late: bool
 
 
+class UnreadImagesItem(BaseModel):
+    """Images left out for one reason."""
+
+    # not_picked: *provider*'s model isn't the image model chosen in Settings;
+    # null is a model GAIA can't place. file_rule: the files were added for another
+    # model. update: the agent is too old to tell. maybe: GAIA can't name any.
+    # not_run: the run never started, as the agent is too old to leave images
+    # unread and they could have gone to *provider*'s model. not_run_files: the
+    # same, for library files added for another model.
+    # Another one is from a newer GAIA: show the notice's text.
+    kind: str
+    # At most three names, and how many images they leave out.
+    files: List[str]
+    more: int
+    provider: Optional[str]
+    # What lets a run that never started run: update, local_model.
+    fixes: Optional[List[str]] = None
+
+
+class UnreadImagesNotice(BaseModel):
+    """The images an unattended run left out, for the apps to word and draw."""
+
+    # The sentences the run's text ends with, for whatever shows plain text.
+    text: str
+    items: List[UnreadImagesItem]
+
+
 class MessageResponse(BaseModel):
     """A single message."""
 
@@ -1075,6 +1102,8 @@ class MessageResponse(BaseModel):
     retry_of: Optional[int] = None
     # This reply holds only the reason its question got no answer.
     no_answer: bool = False
+    # The images the unattended run behind this message left out.
+    unread_images: Optional[UnreadImagesNotice] = None
     # Set when an automation delivered this message rather than a turn.
     automation: Optional[AutomationOrigin] = None
 
@@ -1546,6 +1575,8 @@ class AwayRouteStatus(BaseModel):
 
     kind: AwayRouteKind
     on: bool
+    #: Turned on by the PC; with ``on`` false it waits for its network to start.
+    wanted: bool = False
     origin: Optional[str] = None
     error_code: Optional[str] = None
 

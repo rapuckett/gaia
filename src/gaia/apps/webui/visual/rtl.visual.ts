@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { ANSWER_SESSION, AUTOMATIONS, CHAT_CONTEXT_FIT, CHAT_PERFORMANCE, CONNECTORS, DEVICE_STATES, DISCORD_STATES, MESSAGES, MODEL_LIST, NOW, RESOURCES, SESSIONS, SETTINGS, SYSTEM_STATUS, TOOL_STATUS, VOICE_STATUS, USAGE_REPORT, holdOnToolStatus, mockApi, shownText, useLocale, useTheme, withAutomations, withConnectors, withCrashedBackend, withDesktopBridges, withDevicePrompt, withDevices, withDevicesOff, withDiscord, withMemory, withModelPage, runModes, withSettingsPanes, withoutFlagship, answersLike, withAgentPrograms, withResourceStrip, harness, withHarness, AUTO_LIGHT_16GB, AGENT_DOWNLOADING, AGENT_DOWNLOAD_FAILED, type AgentProgramsAnswers, type MemoryState } from './fixtures';
+import { ANSWER_SESSION, AUTOMATIONS, CHAT_CONTEXT_FIT, CHAT_PERFORMANCE, CONNECTORS, DEVICE_STATES, DISCORD_STATES, MESSAGES, MODEL_LIST, NOW, RESOURCES, SESSIONS, SETTINGS, SYSTEM_STATUS, TOOL_STATUS, VOICE_STATUS, USAGE_REPORT, holdOnToolStatus, mockApi, shownText, useLocale, useTheme, withAutomations, withConnectors, withCrashedBackend, withDesktopBridges, withDevicePrompt, withDevices, withDevicesOff, withDiscord, withMemory, withModelPage, withRunNotStarted, withUnreadImages, runModes, withSettingsPanes, withoutFlagship, answersLike, withAgentPrograms, withResourceStrip, harness, withHarness, AUTO_LIGHT_16GB, AGENT_DOWNLOADING, AGENT_DOWNLOAD_FAILED, type AgentProgramsAnswers, type MemoryState } from './fixtures';
 import { ARABIC_DOCUMENT_TEXT, DOCUMENT_PATH, DOCUMENT_TEXT, GROUP_DOCUMENTS, GROUP_ICONS, GROUP_MIXED, WRAPPED_DOCUMENT_TEXT, declineDraft, holdOnDraft, withDocument, withDocumentGroup } from './document-scenes';
 import { ENGINE_FAILED, NARROW_SCENES, PLAN_COLD, SETUP_SCENES, scene, withSetup } from './setup-scenes';
 import { CHAT_ICONS, type ChatIconName } from '../src/utils/chatIcons';
@@ -7569,6 +7569,60 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+// Settings › Advanced › Custom model ID: each example ID in the help line is one unit at phone width.
+for (const locale of ['ar', 'de', 'en'] as const) {
+    test(`custom model help line keeps each example ID whole at 390 (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, withSettingsPanes, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.getByRole('button', { name: translateBare(locale, 'sidebar.settings') }).first().click();
+        const dialog = page.getByRole('dialog');
+        await openSection(dialog, 'advanced');
+        const section = dialog.locator('details[data-settings-target="custom-model"]');
+        await section.locator('summary').first().scrollIntoViewIfNeeded();
+        if (!(await section.evaluate((el) => (el as HTMLDetailsElement).open))) await section.locator('summary').first().click();
+        const ids = section.locator('.model-status-hint .id-unit');
+        // Arabic also shows the English gloss, so each ID appears twice there.
+        await expect(ids).toHaveCount(locale === 'ar' ? 4 : 2);
+        for (let i = 0; i < await ids.count(); i++) {
+            const id = ids.nth(i);
+            await expect(id).toBeVisible();
+            const text = (await id.textContent()) ?? '';
+            expect(['Qwen3-4B-Instruct-2507-GGUF', 'unsloth/Qwen3-4B-GGUF']).toContain(text);
+            expect(await id.evaluate((el) => el.getClientRects().length), text).toBe(1);
+            expect(await id.evaluate((el) => el.getBoundingClientRect().height), text).toBeLessThan(30);
+        }
+        await ids.first().scrollIntoViewIfNeeded();
+        await shot(page, `custom-model-ids-${locale}`);
+    });
+}
+
+// Settings › Abilities: the chat model's name in the notes is one unit at phone width.
+for (const locale of ['ar', 'en'] as const) {
+    test(`ability notes keep the chat model ID whole at 390 (${locale})`, async ({ page }) => {
+        const model = 'Qwen3-4B-Instruct-2507-GGUF';
+        await page.setViewportSize({ width: 390, height: 844 });
+        const view = harness('balanced', {}, {
+            harness: 'gaiacpp', auto: true, auto_reason: 'model', chat_model: model, measured: false,
+            unreliable: { pictures: 'failed_tests', helpers: 'not_tested' }, model_off: ['pictures', 'helpers'],
+        });
+        await openFeatures(page, locale, view, undefined, 'dark');
+        const ids = page.locator('.features-pane .id-unit');
+        expect(await ids.count()).toBeGreaterThan(2);
+        for (let i = 0; i < await ids.count(); i++) {
+            const id = ids.nth(i);
+            await id.scrollIntoViewIfNeeded();
+            expect(await id.textContent()).toBe(model);
+            expect(await id.evaluate((el) => el.getClientRects().length), `unit ${i}`).toBe(1);
+            expect(await id.evaluate((el) => el.getBoundingClientRect().height), `unit ${i}`).toBeLessThan(30);
+        }
+        await page.locator('.features-mode[data-mode="auto"]').scrollIntoViewIfNeeded();
+        await shot(page, `ability-auto-ids-${locale}`);
+        await page.locator('.features-part[data-part="pictures"] .features-part-note').scrollIntoViewIfNeeded();
+        await shot(page, `ability-note-ids-${locale}`);
+    });
+}
+
 // Settings › Safety and privacy › Delete old chats: on, then saved with chats deleted.
 for (const locale of ['ar', 'en']) {
     test(`old-chat deletion (${locale})`, async ({ page }) => {
@@ -7640,8 +7694,8 @@ for (const locale of ['ar', 'en']) {
 }
 
 // Settings › Abilities: the mode cards, the part switches and their notes, in each state.
-async function openFeatures(page: Page, locale: string, view: Record<string, unknown>, put?: { status: number; json: unknown }): Promise<void> {
-    await open(page, '', locale, (p) => withHarness(p, view, put));
+async function openFeatures(page: Page, locale: string, view: Record<string, unknown>, put?: { status: number; json: unknown }, theme?: 'dark'): Promise<void> {
+    await open(page, '', locale, (p) => withHarness(p, view, put), theme);
     const sidebar = page.getByRole('button', { name: /Open sidebar/ });
     if (await sidebar.isVisible()) await sidebar.click();
     await page.getByRole('button', { name: /Settings/ }).first().click();
@@ -7954,11 +8008,14 @@ test.describe('arrivals ease in (en)', () => {
         await expect(page.locator(PAGE_TITLE)).toBeVisible();
     };
 
+    // On the live page only: the page left behind still fades out, and its sections unmount mid-sample.
+    const closedSection = (page: Page) => page.locator(`${LIVE_PAGE} [data-pane="skills"] details:not([open])`).first();
+
     // The section's height sampled every few ms for 300ms after its summary is
     // clicked. Wall-clock sampling, not rAF counting: a loaded runner drops
     // frames, and frame-counted samples then miss the heights in between
     // even though the section still grows instead of jumping.
-    const openFrames = (page: Page) => page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
+    const openFrames = (page: Page) => closedSection(page).evaluate((el) =>
         new Promise<number[]>((done) => {
             const heights: number[] = [];
             (el.querySelector('summary') as HTMLElement).click();
@@ -7974,7 +8031,7 @@ test.describe('arrivals ease in (en)', () => {
     test('a section grows open over several frames instead of jumping', async ({ page }) => {
         await openSkills(page, 'no-preference');
         // On the animation clock from the click: under load Chromium holds the ease for the compositor, then backdates it.
-        const { clicked, frames } = await page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
+        const { clicked, frames } = await closedSection(page).evaluate((el) =>
             new Promise<{ clicked: number; frames: { at: number; height: number }[] }>((done) => {
                 const seen: { at: number; height: number }[] = [];
                 const clicked = Number(document.timeline.currentTime);
@@ -8832,6 +8889,39 @@ for (const locale of ['en', 'de', 'ar']) {
             await expect(page.locator('#devices-enable-switch')).not.toBeChecked();
             await expect(page.locator('.devices-access')).toHaveCount(0);
             await shot(page, `devices-${locale}-enableFailed${size}`);
+            expect(await audit(page)).toEqual([]);
+        });
+    }
+}
+
+for (const locale of ['en', 'ar']) {
+    for (const width of [390, 1024]) {
+        test(`settings devices: Tailscale waiting shows on with its note (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.emulateMedia({ colorScheme: 'dark' });
+            await open(page, '', locale, (p) => withDevices(p, DEVICE_STATES.tailnetWaiting), 'dark');
+            const sidebar = page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ });
+            if (await sidebar.isVisible()) await sidebar.click();
+            await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+            await openSection(page.getByRole('dialog'), 'devices');
+            await expect(page.locator('.devices-pane')).toBeVisible();
+            const note = page.locator('.devices-pane .devices-route-waiting[role="status"]');
+            await expect(note).toBeVisible();
+            await expect(note).not.toContainText(locale === 'ar' ? 'مُفعّل' : 'On.');
+            await note.scrollIntoViewIfNeeded();
+            // The clock sits on the first line, at the start edge.
+            const icon = (await note.locator('.devices-route-waiting-icon').boundingBox())!;
+            const text = (await note.locator('span').boundingBox())!;
+            if (locale === 'ar') expect(icon.x).toBeGreaterThan(text.x + text.width - 1);
+            else expect(icon.x + icon.width).toBeLessThan(text.x + 1);
+            expect(icon.y).toBeLessThan(text.y + 20);
+            if (locale === 'ar') {
+                const [gloss, own] = await Promise.all([note.locator('.i18n-gloss').evaluate((el) => getComputedStyle(el).color), note.evaluate((el) => getComputedStyle(el).color)]);
+                expect(gloss).not.toBe(own);
+            }
+            await expect(page.locator('.devices-pane [role="switch"][aria-describedby="devices-tailnet-hint"]')).toBeChecked();
+            await expect(page.locator('.devices-pane .form-need')).toHaveCount(0);
+            await shot(page, `devices-${locale}-tailnetWaiting-${width}-dark`);
             expect(await audit(page)).toEqual([]);
         });
     }
@@ -20482,6 +20572,24 @@ for (const locale of ['en', 'ar']) {
         expect(new Set(parts.map((p) => p.top)).size, 'one row each').toBe(3);
     });
 
+    test(`390 px: the Advanced model-id field and its Save button stay inside the pane (${locale}, dark)`, async ({ page }) => {
+        await c390Settings(page, locale, 'advanced', withSettingsPanes);
+        const disclosure = page.locator('[data-settings-target="custom-model"]');
+        await disclosure.locator('summary').click();
+        const row = disclosure.locator('.model-input-row');
+        await row.scrollIntoViewIfNeeded();
+        const [pane, parts] = await Promise.all([
+            page.locator('.settings-scroll').boundingBox(),
+            row.locator('input, button').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right }; })),
+        ]);
+        expect(parts.length).toBeGreaterThanOrEqual(2);
+        for (const part of parts) {
+            expect.soft(part.left, 'inside the pane, start').toBeGreaterThanOrEqual(pane!.x - 1);
+            expect.soft(part.right, 'inside the pane, end').toBeLessThanOrEqual(pane!.x + pane!.width + 1);
+        }
+        await shot(page, `advanced-model-id-${locale}`);
+    });
+
     test(`390 px: Advanced lists both GPUs and the start hint without leaving the screen (${locale}, dark)`, async ({ page }) => {
         await c390Settings(page, locale, 'advanced', async (p) => {
             await withSettingsPanes(p);
@@ -24062,4 +24170,62 @@ for (const dir of ['ltr', 'rtl'] as const) {
         await page.setViewportSize({ width: 300, height: 215 });
         await expect.poll(async () => (await look()).cut, 'a pane made smaller places it again').toBe(false);
     });
+for (const locale of ['en', 'ar'] as const) {
+    test(`a run that never started says why in its history (${locale}, dark)`, async ({ page }, info) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, withRunNotStarted, 'dark');
+        await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+        const card = page.locator('.schedule-card').first();
+        await card.locator('.schedule-history-toggle').click();
+        await expect(card.locator('.schedule-result-error')).toContainText(locale === 'ar' ? 'لم تُنفَّذ هذه المهمة' : "This job didn't run: it could have");
+        // Amber: what to change, not a failure.
+        await expect(card.locator('.schedule-result-error')).toHaveClass(/is-fixable/);
+        await expect(card.locator('.unread-images-notice')).toHaveCount(0);
+        await shotAt(page, info, `run-not-started-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
+
+    for (const names of ['one', 'many', 'kept'] as const) {
+        test(`images a run left out show in an amber notice (${names}, ${locale}, dark)`, async ({ page }, info) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withUnreadImages(p, names), 'dark');
+            const notice = page.locator('.unread-images-notice');
+            await expect(notice).toContainText(names === 'many' ? 'team-photo.jpg' : 'chart.png');
+            await shotAt(page, info, `unread-images-${names}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+
+            await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+            const card = page.locator('.schedule-card').first();
+            await card.locator('.schedule-history-toggle').click();
+            await expect(card.locator('.unread-images-notice')).toBeVisible();
+            // The whole explanation shows without scrolling the past runs.
+            expect(await card.locator('.schedule-results-list').evaluate((list) => list.scrollHeight - list.clientHeight)).toBeLessThanOrEqual(0);
+            // A name that fits a line sits on one, left to right, whatever the app's direction.
+            for (const [name, lines] of await card.locator('.unread-images-notice .id-unit').evaluateAll((units) => units.map((unit) => {
+                const whole = document.createRange();
+                whole.selectNodeContents(unit);
+                const room = unit.closest('.unread-images-notice > span')!.getBoundingClientRect().width;
+                const oneLine = unit.cloneNode(true) as HTMLElement;
+                oneLine.style.cssText = 'position: absolute; white-space: nowrap; max-width: none;';
+                unit.parentElement!.append(oneLine);
+                const fits = oneLine.getBoundingClientRect().width <= room;
+                oneLine.remove();
+                return [unit.textContent, fits ? new Set([...whole.getClientRects()].map((r) => Math.round(r.top))).size : 1] as const;
+            }))) expect(lines, `${name} on one line`).toBe(1);
+            await expect(card.locator('.unread-images-notice bdi[dir="ltr"] > .id-unit').first()).toHaveText(names === 'many' ? 'harbor-sunrise.jpg' : 'chart.png');
+            await shotAt(page, info, `unread-images-run-${names}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+
+            const link = card.locator('.unread-images-notice .link-btn');
+            if (names === 'kept') {
+                // The setting doesn't decide about a file added for a different model.
+                await expect(link).toHaveCount(1);
+                await link.click();
+                await expect(page.locator('.schedule-card')).toHaveCount(0);
+                await expect(page.locator('.doc-modal')).toBeVisible();
+                return;
+            }
+            await link.click();
+            await expect(page.locator('.schedule-card')).toHaveCount(0);
+            await expect(page.locator('#vision-model')).toBeVisible();
+        });
+    }
 }

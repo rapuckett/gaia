@@ -3,6 +3,7 @@
 
 """Unit tests for GAIA Agent UI database layer."""
 
+import json
 import os
 import sqlite3
 import subprocess
@@ -14,6 +15,8 @@ from pathlib import Path
 import pytest
 
 from gaia.ui.database import ChatDatabase
+from gaia.ui.routers.schedules import ScheduleResponse
+from gaia.ui.utils import message_to_response
 
 
 @pytest.fixture
@@ -186,6 +189,107 @@ class TestMailProviderMigration:
             assert "mail_provider" in cols
             # The pre-existing row defaults to google, never NULL.
             assert database.get_session("s1")["mail_provider"] == "google"
+        finally:
+            database.close()
+
+
+class TestUnreadImagesMigration:
+    """Rows from before the ``unread_images`` columns read as having none."""
+
+    NOTICE = {"text": "Images GAIA didn't read: a.png.", "items": []}
+    COLUMNS = {
+        "messages": "unread_images",
+        "schedule_results": "unread_images",
+        "scheduled_tasks": "last_unread_images",
+    }
+
+    @pytest.fixture
+    def old(self, tmp_path):
+        path = str(tmp_path / "chat.db")
+        database = ChatDatabase(path)
+        chat = database.create_session(title="Work")["id"]
+        database.add_message(chat, "assistant", self.NOTICE["text"])
+        database.create_scheduled_task(
+            {
+                "id": "t1",
+                "name": "orders",
+                "interval_seconds": 3600,
+                "prompt": "Look",
+                "status": "active",
+                "created_at": "2026-11-01",
+                "next_run_at": None,
+                "run_count": 0,
+                "error_count": 0,
+                "session_id": None,
+                "schedule_config": None,
+            }
+        )
+        database.store_schedule_result("r1", "t1", "2026-11-01", "Done.", None)
+        database.close()
+        conn = sqlite3.connect(path)
+        for table, column in self.COLUMNS.items():
+            conn.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
+        conn.commit()
+        conn.close()
+        return path, chat
+
+    def test_old_rows_have_no_notice_whatever_their_text_says(self, old):
+        path, chat = old
+        database = ChatDatabase(path)
+        try:
+            [message] = database.get_messages(chat)
+            assert message["content"] == self.NOTICE["text"]
+            assert message["unread_images"] is None
+            assert database.get_schedule_results("t1")[0]["unread_images"] is None
+            assert database.list_scheduled_tasks()[0]["last_unread_images"] is None
+            database.add_message(chat, "assistant", "x", unread_images=self.NOTICE)
+            assert database.get_messages(chat)[1]["unread_images"] == self.NOTICE
+        finally:
+            database.close()
+
+    def test_a_damaged_notice_reads_as_none(self, old, caplog):
+        path, chat = old
+        ChatDatabase(path).close()
+        conn = sqlite3.connect(path)
+        conn.execute("UPDATE messages SET unread_images = '{'")
+        conn.commit()
+        conn.close()
+        database = ChatDatabase(path)
+        try:
+            assert database.get_messages(chat)[0]["unread_images"] is None
+        finally:
+            database.close()
+        assert "unreadable saved details" in caplog.text
+
+    @pytest.mark.parametrize(
+        "saved, kept",
+        [
+            ({"kind": "resting", "files": [], "more": 0, "provider": None}, True),
+            ({"kind": "resting"}, False),
+        ],
+    )
+    def test_a_newer_versions_notice_never_stops_a_chat_or_schedule_loading(
+        self, old, saved, kept
+    ):
+        path, chat = old
+        ChatDatabase(path).close()
+        notice = {"text": "Images are resting.", "items": [saved]}
+        conn = sqlite3.connect(path)
+        for table, column in self.COLUMNS.items():
+            conn.execute(f"UPDATE {table} SET {column} = ?", (json.dumps(notice),))
+        conn.commit()
+        conn.close()
+        database = ChatDatabase(path)
+        read = notice if kept else None
+        try:
+            [message] = database.get_messages(chat)
+            shown = message_to_response(message).unread_images
+            assert (shown and shown.model_dump()) == read
+            assert database.get_schedule_results("t1")[0]["unread_images"] == read
+            [task] = database.list_scheduled_tasks()
+            assert task["last_unread_images"] == read
+            daily = {"description": "Daily", "description_parts": {"kind": "daily"}}
+            ScheduleResponse(**{**task, **daily})
         finally:
             database.close()
 

@@ -461,6 +461,87 @@
         "title": "InternetResponse",
         "type": "object"
       },
+      "KeptImage": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "Absolute path of the file.",
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256": {
+            "default": "",
+            "description": "The content this holds for, wherever it is. Omit for whatever is at `path`.",
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "KeptImage",
+        "type": "object"
+      },
+      "LibraryFile": {
+        "additionalProperties": false,
+        "description": "One file of ``/query``'s ``library_files``.",
+        "properties": {
+          "image_reader": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who may read its images: the provider key stored when it was added, 'model:<id>' for a model without one, or 'this_pc'. Holds while the file's content is `sha256`. null means a model on this PC or the image model picked in Settings, as for a file whose content changed. Left out means this PC only.",
+            "title": "Image Reader"
+          },
+          "path": {
+            "description": "Absolute path of the file.",
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "SHA-256 of the content `image_reader` was stored for, 64 lowercase hex digits. Without it a named `image_reader` means this PC only.",
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "LibraryFile",
+        "type": "object"
+      },
+      "LibraryFiles": {
+        "additionalProperties": false,
+        "description": "``/query``'s ``library_files`` (``capabilities.library_files``).",
+        "properties": {
+          "complete": {
+            "description": "Whether `files` lists every library file. When false, every image stays on this PC.",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "files": {
+            "description": "The library's files.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryFile"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "complete",
+          "files"
+        ],
+        "title": "LibraryFiles",
+        "type": "object"
+      },
       "MemoryChange": {
         "additionalProperties": false,
         "properties": {
@@ -760,6 +841,14 @@
             "$ref": "#/components/schemas/ImageConsent",
             "description": "For a turn started away from the PC (contract >= 2.36). With required true, an image tool asks (needs_confirmation, action send_image_to_cloud) before it sends an image to a model not proven to run on this PC. Allow covers that model for the rest of the turn; a no holds for the turn. Only a person's answer counts. Images in documents are left unread instead, and the result says so. Never carried into the next turn; omit it to ask about nothing. Null or malformed is a 422."
           },
+          "images_kept": {
+            "description": "Library files whose images vision_model may not have. Needs unattended: true.",
+            "items": {
+              "$ref": "#/components/schemas/KeptImage"
+            },
+            "title": "Images Kept",
+            "type": "array"
+          },
           "internet_off": {
             "anyOf": [
               {
@@ -771,6 +860,10 @@
             ],
             "description": "Whether this turn may reach the internet (contract >= 2.23). True refuses web search, page fetches, the browser, connector, mailbox and third-party tools and commands that contact another host, with a plain message the model relays; false allows them. Send it every turn: a retained session keeps the last value. Omit it to leave the agent as it is.",
             "title": "Internet Off"
+          },
+          "library_files": {
+            "$ref": "#/components/schemas/LibraryFiles",
+            "description": "Who may read the images of each file in the user's document library, attached to this chat or not (capabilities.library_files). Applies whenever the agent opens one, unless this turn's `image_consent` is required: then that question decides. With `unattended` it holds beside that rule, and the stricter wins. An image that may go nowhere is left unread and the result says so. Send it on every turn. Omit it when the caller keeps no library."
           },
           "max_steps": {
             "anyOf": [
@@ -960,6 +1053,12 @@
             "default": false,
             "description": "`turns` is the whole chat, its first turn first, not a window of it (contract >= 2.34). With chat summaries on (the default), the agent then summarizes older turns that no longer fit instead of dropping them, and keeps that summary for later turns. Needs `turns` and `session_id`, else 422.",
             "title": "Turns Complete",
+            "type": "boolean"
+          },
+          "unattended": {
+            "default": false,
+            "description": "Nobody can be asked during this turn: a schedule, an automation or a goal (capabilities.unattended). An image goes only to a model on this PC or `image_consent.allowed_model`, without asking. What was left out is named in that tool_result's data: `images_unread` is 'not_picked' (the model wasn't allowed), 'file_rule' (the file was added for another reader) or 'maybe' (GAIA can't tell the file's rule), and `image_path` is the file. Other approvals work as without it. Send it on every such turn.",
+            "title": "Unattended",
             "type": "boolean"
           },
           "vision_model": {

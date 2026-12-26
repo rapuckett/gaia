@@ -31,8 +31,15 @@ from typing import Any, Dict, Optional
 
 from gaia.agents.tools.connect_card import AGENT_UI, agent_surface
 from gaia.agents.tools.path_access import image_file_error, read_access_error
-from gaia.llm.image_gate import current_gate
+from gaia.llm.image_gate import (
+    FILE_RULE,
+    MAYBE,
+    NOT_PICKED,
+    current_gate,
+    image_left_unread,
+)
 from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME
+from gaia.llm.library_files import gate_in_run
 from gaia.llm.vlm_client import VisionModelMissingError
 from gaia.logger import get_logger
 from gaia.tool_cancellation import tool_cancelled, waiting_for_user
@@ -63,6 +70,17 @@ VISION_MISSING_IN_APP_HINT = (
     "images, that the button downloads it, and to ask again afterwards. Do not "
     "name a model file, a size, a settings path or another app. Then stop."
 )
+
+
+#: Why a library file's picture was not sent, for the model.
+_LIBRARY_RULES = {
+    FILE_RULE: "This library file was added for another model to read",
+    NOT_PICKED: (
+        "The images of this library file go only to a model on this PC or the one "
+        "chosen in Settings › Models › Reading images"
+    ),
+    MAYBE: "GAIA can't tell which model may read this file's images",
+}
 
 
 def _abandoned(path: Path) -> Dict[str, Any]:
@@ -228,6 +246,22 @@ class VLMToolsMixin:
         gate = current_gate()
         if gate is None:
             return None
+        own = gate_in_run(self, str(path))
+        kept_from = own and own.withheld_from(reader.vlm_model, reader.base_url)
+        if kept_from:
+            kind = own.rule
+            if kind == MAYBE and gate.withheld_from(reader.vlm_model, reader.base_url):
+                kind = NOT_PICKED
+            image_left_unread(str(path), kept_from, kind)
+            return {
+                "status": "error",
+                "error": (
+                    f"{_LIBRARY_RULES[kind]}, so it was not sent to {kept_from}. "
+                    "Tell the user what you could not see. Don't try to read the "
+                    "image another way: no shell commands, OCR tools or guesses."
+                ),
+                "image_path": str(path),
+            }
         why = gate.ask(
             reader.vlm_model,
             lambda who: self._send_answer(who, path, question),
@@ -239,6 +273,10 @@ class VLMToolsMixin:
             why = "Stopped, so this image was not read."
         elif tool_cancelled():
             return _abandoned(path)
+        elif why is not None:
+            image_left_unread(
+                str(path), gate.withheld_from(reader.vlm_model, reader.base_url)
+            )
         if why is None:
             return None
         return {"status": "error", "error": why, "image_path": str(path)}

@@ -10,6 +10,7 @@ import * as api from '../../../services/api';
 import { syncModelAfterSettingChange, useModelStore } from '../../../stores/modelStore';
 import { harnessParts } from '../../../test/harnessModes';
 import type { ActiveModel, HarnessModeId, HarnessParts, HarnessView } from '../../../types';
+import { readsWhole } from '../../../test/readsAs';
 
 vi.mock('../../../services/api', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../services/api')>();
@@ -619,7 +620,7 @@ describe('FeatureSettings: Image reading and Document search', () => {
         expect(screen.queryByText(/Chat model is now/)).toBeNull();
         fireEvent.click(toggle('Image reading'));
         await waitFor(() => expect(mockedApi.updateHarness).toHaveBeenCalledExactlyOnceWith({ mode: 'full', overrides: { image_reading: false } }));
-        expect(await screen.findByText('Chat model is now Qwen3.5 4B Text.')).toBeInTheDocument();
+        expect(await screen.findByText(readsWhole('Chat model is now Qwen3.5 4B Text.'))).toBeInTheDocument();
         // The model chip and pickers re-read it, as after a switch in Settings › Models › Model provider.
         expect(syncModelAfterSettingChange).toHaveBeenCalledExactlyOnceWith('Qwen3.5-4B-GGUF');
     });

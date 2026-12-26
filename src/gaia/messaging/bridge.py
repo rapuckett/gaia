@@ -166,6 +166,19 @@ CONTROL_KEY = "gaia_control"
 #: Contract with gaiacpp's ``--stdio`` (``kQueryKey`` in ``stdio_server.cpp``).
 QUERY_KEY = "gaia_query"
 
+#: Beside ``QUERY_KEY`` when nobody can be asked during the query, and in the
+#: model ping of an agent that takes it and ``LIBRARY_FILES_KEY``. Contract with
+#: ``gaiapy.stdio.UNATTENDED_KEY``.
+UNATTENDED_KEY = "unattended"
+#: Who may read each library file's images, sent with every query. Contract with
+#: ``gaiapy.stdio.LIBRARY_FILES_KEY``.
+LIBRARY_FILES_KEY = "library_files"
+
+#: Ends a turn stopped while its agent was still starting.
+STOPPED_BEFORE_START = "This was stopped before it started, so it did not run."
+#: Ends a turn GAIA started when finding its rule for images failed.
+RULE_NOT_CHECKED = "GAIA couldn't check which images it may send, so this did not run."
+
 #: Control verb answering the confirmation currently pending.
 CONTROL_TOOL_DECISION = "tool_decision"
 
@@ -210,6 +223,10 @@ SHUTTING_DOWN = "GAIA is shutting down here and cannot take new messages."
 #: How long a stopped turn's child gets to acknowledge the stop before it is
 #: treated as wedged and shut down.
 DEFAULT_CANCEL_GRACE_SECONDS = 30.0
+
+#: How often a stop sent before the agent took up its turn is sent again, once per
+#: event: the agent may write a line or two before a stop can reach the turn.
+_MAX_STOP_REPEATS = 3
 
 #: How often the writer checks a running turn for progress.
 _IDLE_POLL_SECONDS = 0.5
@@ -379,6 +396,12 @@ class Turn:
     withdrawn: bool = False
     #: A control verb sent in this turn's place in the queue, with no question.
     control: str = ""
+    #: GAIA started it, so nobody is asked about images in it.
+    unattended: bool = False
+    #: Set by :meth:`AgentChannel.cancel`; its question is not sent any more.
+    stopped: bool = False
+    #: Something to say under its answer, set before the ``final`` is rendered.
+    note: str = ""
 
 
 @dataclass
@@ -394,6 +417,25 @@ class _TurnState:
     awaiting_decision: bool = False
     #: When the idle watchdog stopped this turn, if it did.
     stopped_at: Optional[float] = None
+    #: The agent has said something of this turn, so a stop reaches it.
+    heard: bool = False
+    #: How often a stop that came before that has been sent again.
+    stops_repeated: int = 0
+
+
+class _Greeting:
+    """What one agent child said of itself: its first model ping."""
+
+    def __init__(self) -> None:
+        self.arrived = threading.Event()
+        self.model: Optional[str] = None
+        self.takes_unattended = False
+
+    def read(self, event: Dict[str, Any]) -> None:
+        if event.get("type") == "status" and "model_id" in event:
+            self.model = event["model_id"]
+            self.takes_unattended = event.get(UNATTENDED_KEY) is True
+            self.arrived.set()
 
 
 class StreamThrottle:
@@ -562,15 +604,20 @@ class AgentChannel:
         self._turn_done = threading.Event()
         self._write_lock = threading.Lock()
         self._reader: Optional[threading.Thread] = None
+        self._greeting = _Greeting()
         self._writer: Optional[threading.Thread] = None
         self._closing = threading.Event()
         self._depth = 0
+        #: The turn taken from the queue, also while its agent is still starting.
+        self._current: Optional[Turn] = None
         #: Set once the channel has given up on its agent: why no turn can run.
         self._dead: Optional[str] = None
         #: Senders the current child has answered, and those whose conversation
         #: a restart wiped and who have not been told yet.
         self._senders: Set[str] = set()
         self._reset_unannounced: Set[str] = set()
+        #: Senders who heard that the agent is too old for the library's rules.
+        self._told_to_update: Set[str] = set()
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -724,7 +771,7 @@ class AgentChannel:
     def busy(self) -> bool:
         """A turn is running now."""
         with self._active_lock:
-            return self._active is not None
+            return self._current is not None
 
     def decide(self, decision: str, confirm_id: Optional[str] = None) -> None:
         """Answer the confirmation currently pending.
@@ -751,30 +798,53 @@ class AgentChannel:
         self._write_line(json.dumps(message))
 
     def cancel(self) -> None:
-        """Stop the running turn. The agent, its history and its grants survive."""
-        self._write_line(json.dumps({CONTROL_KEY: CONTROL_CANCEL}))
+        """Stop the running turn. The agent, its history and its grants survive.
+
+        One whose question has not been sent yet is never asked.
+        """
+        with self._active_lock:
+            turn = self._current
+            if turn is not None:
+                turn.stopped = True
+        self._write_stop(turn)
 
     # ------------------------------------------------------------------
     # Internals
     # ------------------------------------------------------------------
 
-    def _write_line(self, line: str) -> None:
+    def _write_line(self, line: str, turn: Optional[Turn] = None) -> bool:
+        """Write *line*; False, writing nothing, when it asks a stopped *turn*."""
         with self._write_lock:
-            proc = self._proc
-            if proc is None or proc.stdin is None:
-                raise AgentChannelError(
-                    "The agent is not running right now. Send a message and "
-                    "GAIA starts it again."
-                )
-            try:
-                proc.stdin.write(line + "\n")
-                proc.stdin.flush()
-            except (OSError, ValueError) as e:
-                log.warning("Could not write to the agent child: %s", e)
-                raise AgentChannelError(
-                    "The agent has stopped, so this did not reach it. Send your "
-                    "message again and GAIA starts it again."
-                ) from e
+            # Under the lock, so a stop either comes first or follows the question.
+            if turn is not None and turn.stopped:
+                return False
+            self._write_locked(line)
+            return True
+
+    def _write_stop(self, turn: Optional[Turn]) -> None:
+        """Write a stop for *turn*, unless another one has taken its place."""
+        with self._write_lock:
+            # The next question needs this lock too, so it can't be what is stopped.
+            if self._current is turn:
+                self._write_locked(json.dumps({CONTROL_KEY: CONTROL_CANCEL}))
+
+    def _write_locked(self, line: str) -> None:
+        """Write *line* to the child. The caller holds ``_write_lock``."""
+        proc = self._proc
+        if proc is None or proc.stdin is None:
+            raise AgentChannelError(
+                "The agent is not running right now. Send a message and "
+                "GAIA starts it again."
+            )
+        try:
+            proc.stdin.write(line + "\n")
+            proc.stdin.flush()
+        except (OSError, ValueError) as e:
+            log.warning("Could not write to the agent child: %s", e)
+            raise AgentChannelError(
+                "The agent has stopped, so this did not reach it. Send your "
+                "message again and GAIA starts it again."
+            ) from e
 
     def _write_loop(self) -> None:
         while not self._closing.is_set():
@@ -784,6 +854,7 @@ class AgentChannel:
             with self._active_lock:
                 skip = turn.withdrawn
                 turn.started = not skip
+                self._current = None if skip else turn
             if skip:
                 self._finish_turn()
                 continue
@@ -827,19 +898,28 @@ class AgentChannel:
         once more. Returns why nothing was sent, or None.
         """
         turn = state.turn
-        # Always wrapped: a bare line carrying a newline would be read as
-        # several unrelated questions, and the agent would answer only
-        # the first while insisting it had seen everything.
-        line = json.dumps({QUERY_KEY: turn.text})
         resent = False
         while True:
             with self._active_lock:
                 self._active = state
                 new_sender = turn.sender not in self._senders
                 self._senders.add(turn.sender)
+            # Always wrapped: a bare line carrying a newline would be read as
+            # several unrelated questions, and the agent would answer only
+            # the first while insisting it had seen everything.
+            query: Dict[str, Any] = {QUERY_KEY: turn.text}
             try:
-                self._write_line(line)
+                refusal = self._add_image_rule(state, query)
+            except Exception:  # noqa: BLE001 - the writer has to outlive any turn
+                log.exception("Could not find the rule for images in a turn")
+                return RULE_NOT_CHECKED
+            if refusal is not None:
+                return refusal
+            if state.saw_terminal or self._closing.is_set():
                 return None
+            try:
+                asked = self._write_line(json.dumps(query), turn)
+                return None if asked else STOPPED_BEFORE_START
             except AgentChannelError as e:
                 error = str(e)
             with self._active_lock:
@@ -855,6 +935,35 @@ class AgentChannel:
             if problem is not None:
                 return problem
             resent = True
+
+    def _add_image_rule(
+        self, state: _TurnState, query: Dict[str, Any]
+    ) -> Optional[str]:
+        """Add to *query* what holds images back; returns why it can't run, or None.
+
+        An agent that doesn't take the fields ignores them. A turn GAIA started
+        then may not run, so its agent's model ping is waited for: it says whether
+        this one does. A person's message is asked either way.
+        """
+        from gaia.messaging import unattended
+
+        if not state.turn.unattended:
+            query.update(unattended.library_field())
+            return None
+        greeting = self._greeting
+        while not greeting.arrived.wait(self._poll_seconds):
+            if state.saw_terminal or state.turn.stopped or self._closing.is_set():
+                return None
+            if self._clock() - state.last_progress >= self._idle_limit:
+                return (
+                    "The agent did not start within "
+                    f"{_format_duration(self._idle_limit)}, so this did not run."
+                )
+        state.last_progress = self._clock()
+        if greeting.takes_unattended:
+            query.update(unattended.query_fields())
+            return None
+        return unattended.why_not_run(greeting.model, self._argv or self._native_args)
 
     def _await_turn(self, state: _TurnState) -> None:
         """Wait for ``state``'s terminal event, stopping it if it goes idle."""
@@ -889,8 +998,12 @@ class AgentChannel:
                 log.warning("Could not send the stop to the agent: %s", e)
 
     def _start_reader(self, proc: Any) -> None:
+        self._greeting = _Greeting()
         self._reader = threading.Thread(
-            target=self._read_loop, args=(proc,), name="gaia-bridge-reader", daemon=True
+            target=self._read_loop,
+            args=(proc, self._greeting),
+            name="gaia-bridge-reader",
+            daemon=True,
         )
         self._reader.start()
 
@@ -1000,11 +1113,11 @@ class AgentChannel:
 
     def _finish_turn(self) -> None:
         with self._active_lock:
-            self._active = None
+            self._active = self._current = None
             if self._depth:
                 self._depth -= 1
 
-    def _read_loop(self, proc: Any) -> None:
+    def _read_loop(self, proc: Any, greeting: _Greeting) -> None:
         stdout = getattr(proc, "stdout", None)
         if stdout is None:
             return
@@ -1023,7 +1136,7 @@ class AgentChannel:
                     if proc is not self._proc or proc is self._retiring:
                         return
                     state = self._active
-                self._handle_line(line, state)
+                self._handle_line(line, state, greeting)
         except (OSError, ValueError) as e:
             log.debug("Agent stdout closed: %s", e)
         with self._active_lock:
@@ -1049,7 +1162,9 @@ class AgentChannel:
         )
         self._turn_done.set()
 
-    def _handle_line(self, line: str, state: Optional[_TurnState]) -> None:
+    def _handle_line(
+        self, line: str, state: Optional[_TurnState], greeting: _Greeting
+    ) -> None:
         try:
             event = json.loads(line)
         except ValueError:
@@ -1061,6 +1176,9 @@ class AgentChannel:
         if not isinstance(event, dict):
             log.warning("Ignored a non-object event from the agent: %.200s", line)
             return
+        #: What the agent says while starting is not about the turn.
+        of_the_turn = greeting.arrived.is_set() and "model_id" not in event
+        greeting.read(event)
 
         if state is None:
             # Events only flow between a query and its terminal event, so one
@@ -1073,6 +1191,8 @@ class AgentChannel:
             return
 
         etype = event.get("type")
+        if of_the_turn and etype not in TERMINAL_EVENTS:
+            self._repeat_early_stop(state)
         with self._active_lock:
             if state.saw_terminal:
                 # Already ended for the user; only the child's own end of the
@@ -1117,6 +1237,8 @@ class AgentChannel:
             if confirm_id:
                 state.pending_confirm_ids.append(str(confirm_id))
 
+        if event.get("type") == "final":
+            self._note_old_agent(state.turn, greeting)
         try:
             self._on_event(event, state.turn)
         except Exception:
@@ -1126,6 +1248,39 @@ class AgentChannel:
 
         if etype in TERMINAL_EVENTS:
             self._turn_done.set()
+
+    def _repeat_early_stop(self, state: _TurnState) -> None:
+        """Send a stop again that the agent read before it took up the turn."""
+        with self._active_lock:
+            if not state.turn.stopped:
+                state.heard = True
+                return
+            if state.heard or state.stops_repeated >= _MAX_STOP_REPEATS:
+                return
+            state.stops_repeated += 1
+        try:
+            self._write_stop(state.turn)
+        except AgentChannelError as e:
+            log.warning("Could not send the stop to the agent again: %s", e)
+
+    def _note_old_agent(self, turn: Turn, greeting: _Greeting) -> None:
+        """Say once per sender that the agent can't follow the library's rules."""
+        from gaia.messaging import unattended
+
+        if greeting.takes_unattended or turn.unattended or turn.stopped:
+            return
+        if turn.sender in self._told_to_update:
+            return
+        try:
+            note = unattended.why_update(
+                greeting.model, self._argv or self._native_args
+            )
+        except Exception:  # noqa: BLE001 - the answer is still shown
+            log.exception("Could not check whether the agent is too old")
+            return
+        if note:
+            self._told_to_update.add(turn.sender)
+            turn.note = note
 
     def _claim_terminal(self, state: _TurnState) -> bool:
         """Take the right to end ``state`` for the user. False if already ended."""

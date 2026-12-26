@@ -167,6 +167,96 @@ def test_an_alert_is_silent_unless_there_is_news_and_never_repeats_it():
     assert "Sat 14 + Sun 15" in _next_prompt(item)
 
 
+def _left_out(answer, *files, provider="Fireworks AI"):
+    from gaia.llm.image_gate import NOT_PICKED, UnreadImage
+    from gaia.ui.unread_images import UnreadImages
+
+    images = UnreadImages()
+    for file in files:
+        images.add(UnreadImage(NOT_PICKED, file, provider))
+    return images.added_to(answer)
+
+
+@pytest.fixture
+def door(monkeypatch):
+    """An alert's answer, *hours* after the first: what is posted of it."""
+    _add(name="Door camera", every="6h", alert=True, prompt="Who is there?")
+    start = time.time()
+
+    def answer(text, hours=0.0):
+        monkeypatch.setattr(runner.time, "time", lambda: start + hours * 3600)
+        return runner.alert_filter(store.load()[0])(text)
+
+    return answer
+
+
+def test_a_quiet_alert_says_which_images_it_left_out(door):
+    first = _left_out(runner.NOTHING, "a.png", "b.png")
+    said = door(first)
+    assert said == first.unread_images["text"]
+    assert said.unread_images == first.unread_images
+    assert store.load()[0].last_alert == "", "it is no news"
+
+    assert door(_left_out(runner.NOTHING, "b.png", "a.png"), 6) is None
+    assert door(_left_out(runner.NOTHING, "b.png", "a.png"), 48) is None
+
+
+def test_other_file_names_are_told_once_a_day(door):
+    told = [
+        hour
+        for hour in range(0, 72, 6)
+        if door(_left_out(runner.NOTHING, f"img{hour}.png"), hour)
+    ]
+    assert told == [0, 24, 48]
+
+
+def test_a_new_provider_is_told_at_once_and_only_then(door):
+    fireworks = _left_out(runner.NOTHING, "a.png")
+    other = _left_out(runner.NOTHING, "a.png", provider="AMD")
+    assert door(fireworks)
+    assert door(other, 1)
+    assert door(fireworks, 2) is None and door(other, 3) is None
+
+
+def test_the_same_images_are_told_again_after_a_run_that_read_them(door):
+    left_out = _left_out(runner.NOTHING, "a.png")
+    assert door(left_out)
+    assert door(runner.NOTHING, 1) is None
+    assert door(left_out, 2) is None, "the daily limit holds"
+    assert door(left_out, 30)
+    assert door(left_out, 60) is None
+
+
+def test_news_that_comes_back_is_posted_after_a_quiet_run_without_images(door):
+    assert door("Server down") == "Server down"
+    assert door(_left_out(runner.NOTHING, "x.png"), 1)
+    assert door("Server down", 2) == "Server down"
+
+
+def test_an_alerts_news_comes_with_the_images_it_left_out(door):
+    news = _left_out("A parcel is there.", "a.png")
+    assert door(news) == news and "a.png" in news
+    assert store.load()[0].last_alert == "A parcel is there."
+    assert door(news, 1) is None
+    assert door(_left_out(runner.NOTHING, "a.png"), 2) is None, "said with the news"
+    assert door(_left_out("Two parcels.", "b.png"), 3).startswith("Two parcels.")
+
+
+def test_a_damaged_note_of_the_images_is_started_over(door, caplog):
+    item = store.load()[0]
+    item.last_unread = "not json"
+    store.save([item])
+    assert door(_left_out(runner.NOTHING, "a.png"))
+    assert "can't read which images it named" in caplog.text
+
+
+def test_nothing_is_said_of_images_when_the_alert_is_gone():
+    _add(name="Door camera", every="6h", alert=True, prompt="Who is there?")
+    keep = runner.alert_filter(store.load()[0])
+    store.save([])
+    assert keep(_left_out(runner.NOTHING, "a.png")) is None
+
+
 def _next_prompt(item):
     sink = Sink()
     runner.run_one(item, sink)

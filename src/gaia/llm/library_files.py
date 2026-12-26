@@ -12,9 +12,17 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-from typing import Any, Callable, Dict, Iterable, Optional, Set, Tuple
+import threading
+import time
+from collections import OrderedDict
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
-from gaia.llm.image_gate import ImageGate, own_reading_gate
+from gaia.llm.image_gate import (
+    MAYBE,
+    ImageGate,
+    in_gated_run,
+    own_reading_gate,
+)
 from gaia.logger import get_logger
 
 log = get_logger(__name__)
@@ -23,6 +31,15 @@ log = get_logger(__name__)
 THIS_PC = "this_pc"
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+
+#: The SHA-256 of files read before, each with what its file looked like then.
+_known_content: "OrderedDict[str, Tuple[Any, str]]" = OrderedDict()
+_known_lock = threading.Lock()
+_KNOWN_FILES = 4096
+#: An edit on Windows can leave size and times as they were, creation time included.
+_TIMES_SHOW_EDITS = os.name != "nt"
+#: A file changed this recently may change again without its times showing it.
+_SETTLED_NS = 2_000_000_000
 
 
 def network_of(provider: str) -> Optional[str]:
@@ -77,6 +94,11 @@ def only_this_pc() -> ImageGate:
     return ImageGate(text_stays=True)
 
 
+def rule_unknown() -> ImageGate:
+    """:func:`only_this_pc` for a file whose rule can't be told."""
+    return ImageGate(text_stays=True, rule=MAYBE)
+
+
 def library_gate(kept: Optional[str], changed: bool) -> ImageGate:
     """The gate for a library file nobody is asked about now.
 
@@ -84,6 +106,45 @@ def library_gate(kept: Optional[str], changed: bool) -> ImageGate:
     longer the ones it was stored with.
     """
     return own_reading_gate() if kept is None or changed else only_reader(kept)
+
+
+def kept_from(told: Any, model: str) -> Optional[List[Dict[str, Any]]]:
+    """The files whose own rule keeps their images from *model*, a cloud reader the
+    run itself may use; None when *told* doesn't list the whole library.
+
+    For an agent that can't hold a file's own rule: the PC works it out for the
+    one reader of the run. *told* is what :class:`LibraryFiles` takes.
+    """
+    told = told if isinstance(told, dict) else {}
+    files = told.get("files")
+    if told.get("complete") is not True or not isinstance(files, list):
+        return None
+    reader = reader_name(model)
+    kept = []
+    for file in files:
+        if _path_of(file) is None:
+            return None
+        named = file.get("image_reader", "")
+        if named is None:
+            continue
+        sha256 = file.get("sha256")
+        known = isinstance(sha256, str) and _SHA256.fullmatch(sha256)
+        if named != reader or not known:
+            entry = {"path": file["path"]}
+            kept.append({**entry, "sha256": sha256} if known else entry)
+    return kept
+
+
+def gate_in_run(host: Any, path: str) -> Optional[ImageGate]:
+    """The library's own rule for a picture a tool opens in a run with a gate.
+
+    None outside one: there the person at the PC opens it.
+    """
+    library = getattr(host, "library_files", None)
+    if not in_gated_run() or not isinstance(library, LibraryFiles):
+        return None
+    attached = getattr(host, "attached_documents", None) or ()
+    return library.gate_for(path, first_read=path in attached)
 
 
 class LibraryFiles:
@@ -120,27 +181,27 @@ class LibraryFiles:
             entry = self._entry(path)
             if entry is None and self._by_content:
                 # The same bytes at another path; the library keeps one.
-                now = _sha256_of(path)
+                now = _content_of(path)
                 entry = self._by_content.get(now)
         except OSError as exc:
             log.warning("Can't tell whether the library has %s: %s", path, exc)
-            return only_this_pc()
+            return rule_unknown()
         if entry is None:
-            return None if self.complete or first_read else only_this_pc()
+            return None if self.complete or first_read else rule_unknown()
         if "image_reader" not in entry:
-            return only_this_pc()
+            return rule_unknown()
         kept, sha256 = entry["image_reader"], entry.get("sha256")
         if kept is None:
             return library_gate(None, False)
         if not (kept and isinstance(kept, str)):
-            return only_this_pc()
+            return rule_unknown()
         if not (isinstance(sha256, str) and _SHA256.fullmatch(sha256)):
-            return only_this_pc()
+            return rule_unknown()
         try:
-            now = now or _sha256_of(path)
+            now = now or _content_of(path)
         except OSError as exc:
             log.warning("Can't tell whether %s changed: %s", path, exc)
-            return only_this_pc()
+            return rule_unknown()
         return library_gate(kept, now != sha256)
 
     def _entry(self, path: str) -> Optional[Dict[str, Any]]:
@@ -191,6 +252,36 @@ def _stat_of(path: str) -> Optional[os.stat_result]:
 
 def _inode_of(stat: Optional[os.stat_result]) -> Optional[Tuple[int, int]]:
     return (stat.st_dev, stat.st_ino) if stat and stat.st_ino else None
+
+
+def _content_of(path: str) -> str:
+    """The SHA-256 of *path*, read again only once its size or times change.
+
+    Read every time on Windows, where they may not.
+    """
+    if not _TIMES_SHOW_EDITS:
+        return _sha256_of(path)
+    key = os.path.abspath(path)
+    look = _look_of(path)
+    with _known_lock:
+        known = _known_content.get(key)
+        if known is not None and known[0] == look:
+            _known_content.move_to_end(key)
+            return known[1]
+    digest = _sha256_of(path)
+    settled = time.time_ns() - max(look[-2:]) > _SETTLED_NS
+    if settled and _look_of(path) == look:
+        with _known_lock:
+            _known_content[key] = (look, digest)
+            _known_content.move_to_end(key)
+            while len(_known_content) > _KNOWN_FILES:
+                _known_content.popitem(last=False)
+    return digest
+
+
+def _look_of(path: str) -> Tuple[int, ...]:
+    now = os.stat(path)
+    return (now.st_dev, now.st_ino, now.st_size, now.st_mtime_ns, now.st_ctime_ns)
 
 
 def _sha256_of(path: str) -> str:

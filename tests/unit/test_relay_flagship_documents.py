@@ -296,6 +296,8 @@ def chat(monkeypatch, sidecar_flagship_registry, tmp_path):
 
 def _point_ui_at(monkeypatch, base_url, api_version):
     class _Handle:
+        program = None
+
         def __init__(self):
             self.api_version = api_version
 

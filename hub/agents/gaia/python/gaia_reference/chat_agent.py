@@ -171,6 +171,7 @@ from gaia.agents.tools.workspace_paths import (
     _workspace_target,
 )
 from gaia.env import child_env
+from gaia.llm.image_gate import gates_held, hold_gates
 from gaia.llm.lemonade_client import (
     CONVERSATION_SLOT,
     FULL_TOOLS_SLOT,
@@ -4711,12 +4712,23 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
         observer = None
         started = False
         try:
+            # Its own thread, so the rules of the reply or run starting it go along.
+            gates = gates_held()
+
+            def reindex(file_path: str) -> None:
+                with hold_gates(gates, while_running=True):
+                    self.reindex_file(file_path)
+
+            def move(src_path: str, dest_path: str) -> None:
+                with hold_gates(gates, while_running=True):
+                    self._handle_file_move(src_path, dest_path)
+
             # Use generic FileChangeHandler with callbacks
             event_handler = FileChangeHandler(
-                on_created=self.reindex_file,
-                on_modified=self.reindex_file,
+                on_created=reindex,
+                on_modified=reindex,
                 on_deleted=self._handle_file_deletion,
-                on_moved=self._handle_file_move,
+                on_moved=move,
                 filter_func=self._should_watch_file,
             )
             # A core without start_observer cannot rescan a folder whose file
@@ -4781,6 +4793,13 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
         if self._should_watch_file(dest_path):
             self.reindex_file(dest_path)
 
+    @staticmethod
+    def read_library() -> Dict[str, Any]:
+        """Who may read each library file's images now, as saved on this PC."""
+        from gaia.ui.library_reading import saved_library_files
+
+        return saved_library_files()
+
     def reindex_file(self, file_path: str) -> None:
         """Reindex a file that was modified or created.
 
@@ -4820,7 +4839,7 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
             return
         try:
             note_read_before(self, [real_file_path])
-            with own_reading(self, self.rag, real_file_path):
+            with own_reading(self, self.rag, real_file_path, watching=True):
                 result = self.rag.reindex_document(real_file_path)
         except Exception:
             # Runs on the file watcher's thread; nothing above it can report this.

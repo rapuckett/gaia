@@ -3,13 +3,14 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { GaiaClientProvider } from '@/data';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
 import { KeyedScene } from '@/features/dev/KeyedScene';
 import { SchedulesScreen } from '@/features/schedules';
 import { SCHEDULE_SCENES, schedulesSceneClient, type ScheduleSceneName } from '@/features/schedules/devScenes';
+import { useLocaleStore } from '@/state/locale';
 import { Screen, ScreenBannerProvider, Stack, Text, UIProvider } from '@/ui';
 
 const noop = () => undefined;
@@ -35,7 +36,7 @@ function SchedulesView({ state }: { state: string }) {
             <GaiaClientProvider client={client}>
                 <UIProvider>
                     <ScreenBannerProvider banner={null}>
-                        <SchedulesScreen onOpenChat={noop} onOpenAutomations={noop} dev={found.dev} />
+                        <SchedulesScreen onOpenChat={noop} onOpenUnreadImages={noop} onOpenAutomations={noop} dev={found.dev} />
                     </ScreenBannerProvider>
                 </UIProvider>
             </GaiaClientProvider>
@@ -43,9 +44,15 @@ function SchedulesView({ state }: { state: string }) {
     );
 }
 
-/** The Schedules screen on a fake PC; `?state=<name>` (see SCHEDULE_SCENES), `list` when no state is given. */
+/** The Schedules screen on a fake PC; `?state=<name>` (see SCHEDULE_SCENES), `list` when no state is given, `&lang=ar` for another language. */
 export default function SchedulesGalleryRoute() {
-    const { state = 'list' } = useLocalSearchParams<{ state?: string }>();
+    const { state = 'list', lang } = useLocalSearchParams<{ state?: string; lang?: string }>();
+    useEffect(() => {
+        if (!lang || !devGalleryEnabled()) return;
+        const before = useLocaleStore.getState().locale;
+        useLocaleStore.setState({ locale: lang });
+        return () => useLocaleStore.setState({ locale: before });
+    }, [lang]);
     if (!devGalleryEnabled()) return <Redirect href="/" />;
     return <KeyedScene sceneKey={state} scene={SchedulesView} props={{ state }} />;
 }

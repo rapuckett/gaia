@@ -48,7 +48,16 @@ import threading
 import time
 import weakref
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import (
+    Any,
+    Callable,
+    ContextManager,
+    Dict,
+    Iterable,
+    List,
+    Optional,
+    Tuple,
+)
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from gaia_reference.memory_dump import build_memory_dump
@@ -109,7 +118,14 @@ from gaia.agents.tools.rag_tools import (
 )
 from gaia.daemon.broker_client import interactive_turn, queue_status_event
 from gaia.listener_guard import keep_listening_after_client_resets
-from gaia.llm.image_gate import ImageGate, image_gate, reader_choice
+from gaia.llm.image_gate import (
+    MAYBE,
+    ImageGate,
+    UnreadImage,
+    image_gate,
+    reader_choice,
+    run_gate,
+)
 from gaia.llm.surface_hints import surface_wording
 from gaia.logger import get_logger
 from gaia.print_mode import (
@@ -225,7 +241,9 @@ class QueryRequest(QueryRequest):  # noqa: F811
 #: asks before an image goes to a model not proven to run on it.
 #: 2.37 added ``/query``'s ``library_files``: who may read the images of each
 #: file in the user's document library, attached to the chat or not.
-API_VERSION = "2.37"
+#: 2.38 added ``/query``'s ``unattended`` and the status event's
+#: ``images_unread``: a run nobody can be asked about, and what it left out.
+API_VERSION = "2.38"
 
 #: How long a model call still running at the time limit is waited for.
 _HARD_STOP_GRACE_S = HARD_STOP_GRACE_S
@@ -318,6 +336,8 @@ class _QueryRun:
         #: What images may leave this PC, for this turn and for indexing that an
         #: earlier one in the chat left in the background. A cancel ends them all.
         self.image_gates: Iterable[ImageGate] = ()
+        #: This turn's own, when nobody can be asked during it.
+        self.unattended_gate: Optional[ImageGate] = None
 
     def documents_left(self) -> Optional[int]:
         """Attached documents a cancel left unloaded, or None when there are none."""
@@ -908,11 +928,28 @@ def note_library_files(agent: Any, request: "QueryRequest") -> None:
 def _image_gate_for(request: "QueryRequest") -> Optional[ImageGate]:
     """The gate this turn's images pass; None when the caller asks for none."""
     consent = request.image_consent
-    if consent is None or not consent.required:
+    asked = consent is not None and consent.required
+    if not asked and not request.unattended:
         return None
     return ImageGate(
-        consent.allowed_model, ended=lambda: _registry.cancel_awaits(request.run_id)
+        consent.allowed_model if asked else None,
+        ended=lambda: _registry.cancel_awaits(request.run_id),
+        asks=not request.unattended,
     )
+
+
+def _hold_images(
+    request: "QueryRequest", gate: Optional[ImageGate]
+) -> ContextManager[None]:
+    """Hold *gate* over the turn; beside each library file's own rule when nobody
+    can be asked, else in its place."""
+    if gate is not None and request.unattended:
+        return run_gate(gate)
+    return image_gate(gate)
+
+
+def _unread_event(unread: UnreadImage) -> Dict[str, Any]:
+    return {"type": "status", "message": "", "images_unread": [unread._asdict()]}
 
 
 def _image_gates_of(agent: Any, gate: Optional[ImageGate]) -> "weakref.WeakSet":
@@ -1651,13 +1688,22 @@ async def _finish_changes(run: _QueryRun) -> List[Dict[str, Any]]:
     return []
 
 
+async def _before_the_end(run: _QueryRun) -> List[Dict[str, Any]]:
+    """What the stream sends ahead of its terminal event."""
+    events = await _finish_changes(run)
+    gate = run.unattended_gate
+    if gate is not None and gate.in_doubt():
+        events.append(_unread_event(UnreadImage(MAYBE)))
+    return events
+
+
 @router.post("/query", response_class=StreamingResponse, responses=_QUERY_SSE_RESPONSES)
 async def query(request: QueryRequest):
     """Run the flagship agent loop for one request, streaming canonical SSE."""
     gate = _image_gate_for(request)
     try:
         # Building the agent reads the chat's saved documents again.
-        with image_gate(gate):
+        with _hold_images(request, gate):
             return await _start_turn(request, gate)
     except BaseException:
         if gate is not None:
@@ -1686,6 +1732,8 @@ async def _start_turn(
         _require_authenticated_caller()
 
     handler = SSEOutputHandler()
+    if gate is not None and request.unattended:
+        gate.tell(lambda unread: handler._emit(_unread_event(unread)))
     # A chat's full access is set through /sessions/{id}/bypass (#3373); only a
     # one-shot run's own skip_permissions/full_access, applied below, lift it.
     handler.full_access = False
@@ -1920,6 +1968,7 @@ async def _start_turn(
         run = _QueryRun(request.run_id, agent, handler)
         run.withheld = withheld
         run.image_gates = _image_gates_of(agent, gate)
+        run.unattended_gate = gate if request.unattended else None
         precancelled = _registry.add(run)
         registered = True
         if session is not None:
@@ -2111,12 +2160,14 @@ async def _start_turn(
                 on_wait_event=lambda event: handler._emit(queue_status_event(event)),
                 cancel=run.cancel_event,
             ),
-            image_gate(gate),
+            _hold_images(request, gate),
         ):
             try:
                 _run_agent()
             finally:
                 if gate is not None:
+                    if request.unattended:
+                        gate.run_over()
                     gate.reply_over()
 
     thread = threading.Thread(target=_run_turn, daemon=True)
@@ -2197,7 +2248,7 @@ async def _start_turn(
                         break
                     if _past_hard_stop(run, thread):
                         # A model call already sent does not hear the stop.
-                        for warning in await _finish_changes(run):
+                        for warning in await _before_the_end(run):
                             yield _emit(warning)
                         handler.cancelled.set()
                         yield _emit(_abandoned_final(run))
@@ -2222,7 +2273,7 @@ async def _start_turn(
                         continue
                     if ctype in TERMINAL_TYPES:
                         replied = True
-                        for warning in await _finish_changes(run):
+                        for warning in await _before_the_end(run):
                             yield _emit(warning)
                         canonical = await _with_context(
                             await _with_turn_record(
@@ -2246,7 +2297,7 @@ async def _start_turn(
                         # Nobody can answer — refusing is the honest end, and
                         # far better than parking a run on a prompt no one will
                         # ever see.
-                        for warning in await _finish_changes(run):
+                        for warning in await _before_the_end(run):
                             yield _emit(warning)
                         handler.cancelled.set()
                         run.cancel_event.set()
@@ -2277,7 +2328,7 @@ async def _start_turn(
             # terminal event the contract mandates.
             for canonical in translator.flush():
                 if canonical.get("type") in TERMINAL_TYPES:
-                    for warning in await _finish_changes(run):
+                    for warning in await _before_the_end(run):
                         yield _emit(warning)
                     canonical = await _with_context(
                         await _with_turn_record(
@@ -2288,6 +2339,8 @@ async def _start_turn(
                 if canonical.get("type") in TERMINAL_TYPES:
                     terminated = True
             if not terminated:
+                for warning in await _before_the_end(run):
+                    yield _emit(warning)
                 yield _emit(
                     await _with_context(
                         await _with_turn_record(

@@ -88,14 +88,20 @@ your messages and GAIA's answers, your saved memories, and anything GAIA reads f
   goes ahead with, such as **Send anyway**.
   The **+** menu then names only the model, with no place.
 - If a cloud provider only reads the images and scanned pages, the phone asks about it too, even when the chat
-  runs on your PC. A yes for images covers that chat until the app restarts, or that one schedule or goal, and
-  never lets the provider answer your chats.
+  runs on your PC. A yes for images covers that chat until the app restarts, or lets that one schedule or
+  goal start, and never lets the provider answer your chats.
 - If your PC can't tell who reads images, the phone asks for each message that has an image, a PDF or a
   PowerPoint file. Other messages go straight out. If your PC takes longer than 5 seconds to answer, the phone goes by the
   cloud provider your PC last named, or else asks in the same way.
 
-Schedules and goals you start from the phone ask the same way, with **Use …?**. A reply already running, and work started on
-the PC, don't ask.
+Schedules and goals you start from the phone ask the same way, with **Use …?**. When another cloud provider only
+reads the images, the question is **Go ahead with this schedule?** (or **goal**, or **automation**) instead. Your yes
+only starts it. When GAIA works on its own, it sends images and scanned pages to a provider only if you chose a model
+from that provider in your PC's **Settings › Models › Reading images**. Otherwise it goes on without them, and the
+result names the images GAIA didn't read, with a button that opens that setting, or **Documents** for a file
+you added for a different model. If your PC runs an older version of GAIA or its agent, or can't tell what its agent
+can do, the question names the provider instead. A reply already running,
+and work started on the PC, don't ask.
 
 When you add files to **Documents** and a cloud provider reads images, the phone asks about those files only,
 each time you add some. Only the images and scanned pages in them go to the provider; your PC reads the rest
@@ -123,17 +129,20 @@ GAIA can also open an image itself, such as a screenshot, while it answers. In a
 phone, it asks before the image goes to a cloud model, or to a model it can't place. **Allow for this
 reply** covers images for that model until the reply ends. No setting or earlier approval answers for you, except a
 yes you already gave that provider. If you say no or don't answer, the image isn't sent and the reply goes on
-without it. GAIA doesn't ask yet in a reply that was started on the PC, even after you add a message to it from
-the phone.
+without it. When you add a message from the phone to a reply that was started on the PC, the same holds for the rest
+of that reply. Some replies can't start asking once they run; then your message is sent as the next one instead, and
+that reply asks. When two phones share a reply, a provider counts as allowed only if you allowed it on both;
+otherwise GAIA asks. **Allow for this reply** covers everyone in that reply.
 
 GAIA doesn't ask about pages held as images in a document. Without your **Allow for this reply** for that model, they
 stay unread. If you did allow it, one long document GAIA is still reading when the reply ends is finished in the
 background, the first it started; no other document's pages are sent. Pressing **Stop**, deleting the chat or
 changing the model ends that too. The pages left can be read later.
 
-A schedule or goal runs on the model your PC uses at that time, which may be a cloud model. If your PC can't
-say which model reads images, GAIA doesn't ask about images when you start a schedule or goal, and it may later
-open one with a cloud model.
+A schedule or goal runs on the model your PC uses at that time, which may be a cloud model. While it works on its
+own, it sends images and scanned pages only to a model on your PC or to the image model picked in the PC's
+**Settings**. Otherwise it goes on without them, and its result names the images GAIA didn't read, who they would
+have gone to, and the setting that changes it.
 
 To see or undo your answers, open **Settings › Safety and privacy** and find **Providers you allowed**. **Ask again**
 makes the phone ask before you send that provider anything more. Schedules you already made keep running.
@@ -198,7 +207,8 @@ In **Settings › Connectors › Phones and tablets**, **Remove** next to a pair
 use it again, pair it again. A phone you don't use for a while is removed automatically.
 
 If a phone is lost, or you're not sure who paired, choose **Reset pairing**. It removes every
-phone and tablet, gives the PC a new security certificate, and each device has to pair again.
+phone and tablet, gives the PC a new security certificate, turns the Tailscale switch off, and
+each device has to pair again.
 The same section lists failed pairing attempts, so you can see if someone tried.
 
 ## Turn phone access off

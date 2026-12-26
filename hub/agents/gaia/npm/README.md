@@ -236,6 +236,12 @@ with `failed: true` reports a failed turn even when HTTP returned 200. See
   reply, send `reply_style: "voice"` on every turn: the answer opens with a
   `<spoken>…</spoken>` summary to read aloud. `GET /version` lists both
   under `capabilities`.
+- **Who may read images** — Send `unattended: true` when nobody is there to
+  ask, such as in a scheduled run: images go only to a model on this PC or
+  the one `image_consent` allows. Send `library_files` on every turn when your
+  app keeps a document library with a choice per file. The `analyze_image`
+  result of an image left out says why in `images_unread`. See
+  [`SPEC.md`](./SPEC.md#query-request-body).
 
 Every failure throws a typed error (`IntegrityError`, `PlatformError`,
 `HealthTimeoutError`, `VersionMismatchError`, `BinaryNotFoundError`, `ConfigError`) with a message

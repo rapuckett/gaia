@@ -64,13 +64,17 @@ async function mount(asked: StreamEvent) {
 /** The card's words, without the marks that only place or wrap them. */
 const words = () => JSON.stringify(screen.toJSON()).replace(/[\u2060\u2066-\u2069\u200b\u200e\u200f]/g, '').replace(/\u00a0/g, ' ');
 
-beforeEach(() => resetCloudConsentForTest());
+beforeEach(() => {
+    jest.useFakeTimers();
+    resetCloudConsentForTest();
+});
 afterEach(async () => {
     await act(async () => {
         useAlwaysEverywhere.setState({ on: false });
         useLocaleStore.setState({ locale: 'en' } as never);
         useChatStreamStore.setState({ turns: {}, resolved: {} });
     });
+    jest.useRealTimers();
 });
 
 describeNative('the card for an image GAIA opened', () => {
@@ -149,7 +153,7 @@ describeNative('the card for an image GAIA opened', () => {
         expect(bodies()).toEqual([]);
         await fireEvent(screen.getByTestId('perm-preview-scroll'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 300 } } });
         await fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 342, 200);
-        await act(async () => { await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50)); });
+        await act(async () => { jest.advanceTimersByTime(APPROVAL_ARM_MS + 50); });
         await fireEvent.press(screen.getByTestId('perm-allow'));
         await waitFor(() => expect(bodies()).toEqual([{ session_id: CHAT, confirm_id: 'c1', approved: true, always: false }]));
         // For this reply only: the next message carries no yes from it.

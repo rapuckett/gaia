@@ -8,6 +8,8 @@ import { log } from '../../utils/logger';
 import { displayModelName, useModelNames } from '../../stores/modelStore';
 import { useChatStore } from '../../stores/chatStore';
 import { useT } from '../../i18n/useT';
+import { markLtr } from '../MarkedText';
+import { IdRuns } from '../IdRuns';
 import { isolate, type MessageKey } from '../../i18n/registry';
 import { InfoBubble } from '../InfoBubble';
 import type { MCPServerStatus, Settings } from '../../types';
@@ -180,7 +182,7 @@ export function DeveloperSettings() {
                         <div className="model-warning-content">
                             <p>
                                 {chatModel
-                                    ? t('settings.developer.blockedModel', { model: isolate(displayModelName(chatModel), 'ltr') })
+                                    ? <IdRuns text={t('settings.developer.blockedModel', { model: markLtr(displayModelName(chatModel)) })} />
                                     : t('settings.developer.blockedNoModel')}
                             </p>
                             <button type="button" className="btn-secondary" onClick={() => openSettings('model')}>

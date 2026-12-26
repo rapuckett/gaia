@@ -32,6 +32,14 @@ OPENAPI_DESCRIPTION = (
 )
 
 
+class KeptImage(models._Strict):
+    path: str = Field(min_length=1, description="Absolute path of the file.")
+    sha256: str = Field(
+        default="",
+        description="The content this holds for, wherever it is. Omit for whatever is at `path`.",
+    )
+
+
 class QueryRequest(models.QueryRequest):
     model: Optional[str] = Field(
         default=None, description="Model ID on the configured server for this turn."
@@ -46,6 +54,10 @@ class QueryRequest(models.QueryRequest):
         default=None,
         min_length=1,
         description="Reason image analysis is unavailable, in place of vision_model.",
+    )
+    images_kept: List[KeptImage] = Field(
+        default=None,
+        description="Library files whose images vision_model may not have. Needs unattended: true.",
     )
     reasoning_effort: Optional[str] = Field(
         default=None,

@@ -14,6 +14,8 @@ import { ModelsStep, ReadySummary } from './SetupSteps';
 import { StartCards } from './StartCards';
 import { useGatewayNetwork } from '../hooks/useGatewayNetwork';
 import { useT } from '../i18n/useT';
+import { markLtr } from './MarkedText';
+import { IdRuns } from './IdRuns';
 import type { MessageKey, Say } from '../i18n/registry';
 import { ConfirmSheet } from './setup/ConfirmSheet';
 import { DownloadContents } from './setup/DownloadContents';
@@ -1637,7 +1639,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                                 <div className="setup-done-head">
                                     {answering && (
                                         <p>
-                                            {t(choice === 'amd' ? 'setup.ready.answersGateway' : cloud ? 'setup.ready.answersCloud' : 'setup.ready.answersLocal', { model: cloud ? displayModelName(answering) : (names[answering] ?? finalPlan?.catalog?.find((e) => e.id === answering)?.name ?? displayModelName(answering)) })}
+                                            <IdRuns text={t(choice === 'amd' ? 'setup.ready.answersGateway' : cloud ? 'setup.ready.answersCloud' : 'setup.ready.answersLocal', { model: markLtr(cloud ? displayModelName(answering) : (names[answering] ?? finalPlan?.catalog?.find((e) => e.id === answering)?.name ?? displayModelName(answering))) })} />
                                         </p>
                                     )}
                                 </div>

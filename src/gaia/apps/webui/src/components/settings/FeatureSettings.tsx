@@ -8,6 +8,8 @@ import { RadioGroup } from '../RadioGroup';
 import { Presence } from '../motion';
 import { ref, type MessageKey } from '../../i18n/registry';
 import { useT, type Translate } from '../../i18n/useT';
+import { markLtr } from '../MarkedText';
+import { IdRuns } from '../IdRuns';
 import { requestErrorText } from '../../utils/requestErrors';
 import { harnessSaveErrorText } from '../../utils/harnessErrors';
 import { syncModelAfterSettingChange, useModelStore } from '../../stores/modelStore';
@@ -50,9 +52,10 @@ const Size = ({ text }: { text: string }) => <bdi dir="ltr" className="features-
 type Pending = { mode: HarnessUpdate['mode'] } | { part: HarnessPartId; on: boolean };
 
 /** Why a part is off when the user didn't turn it off, or that it is on but not reliable on the chat model. */
-function modelNote(view: HarnessView, part: HarnessPartId, t: Translate): string | null {
+function modelNote(view: HarnessView, part: HarnessPartId, t: Translate): ReactNode {
     const reasons = partReasons(view, part);
-    return reasons.length ? reasons.map((r) => t(r.key, r.params)).join(' ') : null;
+    const mark = (params?: Record<string, string>) => (params?.model ? { ...params, model: markLtr(params.model) } : params);
+    return reasons.length ? <IdRuns text={reasons.map((r) => t(r.key, mark(r.params))).join(' ')} /> : null;
 }
 
 function Saving({ prefix, mb }: { prefix: string; mb: number }) {
@@ -68,7 +71,7 @@ function autoText(view: HarnessView, t: Translate): ReactNode {
     if (key === 'features.auto.why.ram' && view.ram_gb != null) {
         return withSlot(t.bare(key, { mode, ram: SLOT }), <Size text={`${Math.round(view.ram_gb)} GB`} />);
     }
-    return t(key, { mode, model: view.chat_model ?? '' });
+    return <IdRuns text={t(key, { mode, model: markLtr(view.chat_model ?? '') })} />;
 }
 
 /** The Recommended tag: the mode GAIA suggests for this PC's memory or chat model. */
@@ -77,7 +80,7 @@ function recommendedText(view: HarnessView, t: Translate): ReactNode {
         return withSlot(t.bare('features.tag.recommendedRam', { ram: SLOT }), <Size text={`${Math.round(view.ram_gb)} GB`} />);
     }
     if (view.recommended_reason === 'model' && view.chat_model) {
-        return t('features.tag.recommendedModel', { model: view.chat_model });
+        return <IdRuns text={t('features.tag.recommendedModel', { model: markLtr(view.chat_model) })} />;
     }
     if (view.recommended_reason === 'cloud') return t('features.tag.recommendedCloud');
     return t('features.tag.recommended');
@@ -210,7 +213,7 @@ export function FeatureSettings() {
                     </span>
                     <span className="features-mode-what">
                         {autoText(view, t)}
-                        {view.auto && !view.measured && view.chat_model && <> {t('features.notMeasured', { model: view.chat_model })}</>}
+                        {view.auto && !view.measured && view.chat_model && <> <IdRuns text={t('features.notMeasured', { model: markLtr(view.chat_model) })} /></>}
                     </span>
                 </button>
                 {MODES.map((mode) => {
@@ -322,7 +325,7 @@ export function FeatureSettings() {
             <div className="features-status" role="status">
                 {saving && spinner}
                 {view.chat_model_changed && (
-                    <span className="features-model-changed">{t('features.chatModelNow', { model: view.chat_model_changed.to })}</span>
+                    <span className="features-model-changed"><IdRuns text={t('features.chatModelNow', { model: markLtr(view.chat_model_changed.to) })} /></span>
                 )}
                 {view.saved_mb > 0 && <Saving prefix={t.bare('features.savedVsFull')} mb={view.saved_mb} />}
                 <span>{t('features.appliesNextMessage')}</span>

@@ -54,6 +54,7 @@ from gaia.messaging.bridge import (
     written_file_path,
 )
 from gaia.security import SENSITIVE_EXTENSIONS, SENSITIVE_FILE_NAMES, is_scratch_path
+from gaia.ui.unread_images import UnreadImages
 
 log = get_logger(__name__)
 
@@ -221,6 +222,16 @@ class ReplyTarget:
     #: result arrives.
     pending_upload: str = ""
     last_tool: str = ""
+    #: The library files whose images were left out.
+    unread_images: UnreadImages = field(
+        default_factory=lambda: UnreadImages(person=True)
+    )
+
+
+def name_as_text(name: str) -> str:
+    """A file or provider name in a code span, where no formatting in it counts."""
+    safe = name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return f"`{safe.replace('`', 'ˋ')}`"
 
 
 def _truncate(text: str) -> str:
@@ -741,6 +752,8 @@ class SlackAdapter:
         if etype == "token":
             if target.throttle is not None:
                 target.throttle.add(str(event.get("delta") or ""))
+        elif etype == "status" and event.get("images_unread") is not None:
+            target.unread_images.reported(event["images_unread"])
         elif etype == "status":
             # Only shown while nothing has streamed yet; once tokens arrive,
             # replacing the answer with a status line is a regression.
@@ -764,7 +777,7 @@ class SlackAdapter:
             # Only sent to a client that asks for it; Slack posts the answer, not the thinking.
             pass
         elif etype == "final":
-            self._finish(target, str(event.get("answer") or ""))
+            self._finish(target, str(event.get("answer") or ""), note=turn.note)
         elif etype == "error":
             self._finish(
                 target,
@@ -933,7 +946,7 @@ class SlackAdapter:
         )
         log.info("Uploaded %s to Slack channel %s", path.name, target.channel)
 
-    def _finish(self, target: ReplyTarget, answer: str) -> None:
+    def _finish(self, target: ReplyTarget, answer: str, note: str = "") -> None:
         """Write the final answer, replacing whatever was streaming."""
         if target.throttle is not None and answer:
             # The final answer is authoritative — the streamed text can be a
@@ -954,6 +967,12 @@ class SlackAdapter:
                 FINAL_DELIVERY_WARNING,
                 thread_ts=target.thread_ts,
             )
+        # A message of its own, so a long answer never cuts it off.
+        unread = target.unread_images.added_to("", name_as_text)
+        if unread:
+            self._post(target.channel, unread, thread_ts=target.thread_ts)
+        if note:
+            self._post(target.channel, note, thread_ts=target.thread_ts)
         trail = ", ".join(f"`{t}`" for t in target.tools)
         if trail:
             self._post(

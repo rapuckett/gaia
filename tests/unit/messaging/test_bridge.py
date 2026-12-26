@@ -118,7 +118,7 @@ def test_query_is_wrapped_so_a_multiline_question_stays_one_turn(channel):
     ch, proc, _ = channel
     ch.submit(Turn(text="line one\nline two"))
     assert _wait_for(lambda: proc.stdin.lines)
-    assert json.loads(proc.stdin.lines[0]) == {QUERY_KEY: "line one\nline two"}
+    assert json.loads(proc.stdin.lines[0])[QUERY_KEY] == "line one\nline two"
 
 
 def test_decision_names_the_confirmation_it_answers(channel):

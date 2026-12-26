@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import shutil
+import threading
 import time
 from types import SimpleNamespace
 
@@ -27,13 +28,16 @@ import gaia.llm.lemonade_client as lemonade_client
 import gaia.ui.server as server
 from gaia.agents.registry import machine_embedding_model
 from gaia.agents.tools import rag_tools
-from gaia.llm import library_files
+from gaia.llm import image_gate, library_files
+from gaia.llm.image_gate import images_withheld_from, run_gate, unattended_gate
 from gaia.llm.library_files import LibraryFiles
 from gaia.rag.sdk import RAGSDK, RAGConfig
 from gaia.ui import _chat_helpers as helpers
+from gaia.ui import library_reading
 from gaia.ui.document_monitor import DocumentMonitor
 from gaia.ui.library_reading import ReaderNow, held_for_response
 from gaia.ui.sse_handler import SSEOutputHandler
+from gaia.ui.unread_images import UnreadImages
 
 from .library_readers import (
     CLOUD_A,
@@ -770,6 +774,94 @@ def test_a_folder_watched_on_request_sends_no_images(sent, tmp_path, monkeypatch
     assert sent.to_cloud() == []
 
 
+def test_a_watched_folder_stops_being_read_when_the_run_is_stopped(tmp_path):
+    from gaia.agents.base import tools
+    from gaia.agents.tools.file_monitor_tools import FileToolsMixin
+    from gaia.tool_cancellation import ToolCancelled, set_tool_cancel_event
+
+    folder = tmp_path / "watched"
+    folder.mkdir()
+    for name in ("a.pdf", "b.pdf", "c.pdf"):
+        (folder / name).write_bytes(b"%PDF-")
+    stop, read, saved = threading.Event(), [], []
+
+    def index_document(path):
+        read.append(path)
+        stop.set()
+        return {"success": True}
+
+    agent = FileToolsMixin()
+    agent.rag = SimpleNamespace(index_document=index_document)
+    agent.indexed_files = set()
+    agent.watch_directories = []
+    agent.path_validator = SimpleNamespace(
+        validate_read=lambda _p: (True, ""), is_path_allowed=lambda *_a, **_k: True
+    )
+    agent._watch_directory = lambda _d: True
+    agent._auto_save_session = lambda: saved.append(set(agent.indexed_files))
+    before = dict(tools._TOOL_REGISTRY)
+    set_tool_cancel_event(stop)
+    try:
+        agent.register_file_tools()
+        watch = tools._TOOL_REGISTRY["add_watch_directory"]["function"]
+        with pytest.raises(ToolCancelled):
+            watch(str(folder))
+    finally:
+        set_tool_cancel_event(None)
+        tools._TOOL_REGISTRY.clear()
+        tools._TOOL_REGISTRY.update(before)
+
+    assert len(read) == 1
+    assert saved == [set(read)]
+
+
+def test_a_watched_file_follows_the_rule_saved_since(tmp_path, monkeypatch):
+    path = tmp_path / "notes.pdf"
+    path.write_bytes(b"notes")
+    monkeypatch.setattr(image_gate, "picked_in_settings", lambda _model: True)
+
+    def told(reader):
+        sha256 = hashlib.sha256(b"notes").hexdigest()
+        entry = {"path": str(path), "image_reader": reader, "sha256": sha256}
+        return {"complete": True, "files": [entry]}
+
+    saved = {"now": told("fireworks")}
+    host = SimpleNamespace(read_library=lambda: saved["now"])
+
+    def withheld(**kwargs):
+        with rag_tools.own_reading(host, None, str(path), **kwargs):
+            return images_withheld_from(CLOUD_A)
+
+    rag_tools.note_library(host, told("fireworks"))
+    assert withheld(watching=True) is None
+    saved["now"] = told("this_pc")
+    assert withheld(watching=True)
+    assert withheld() is None, "a chat's own reading goes by what it was told"
+    saved["now"] = {"complete": False, "files": []}
+    assert withheld(watching=True)
+    rag_tools.note_library(host, told("this_pc"))
+    saved["now"] = {"complete": True, "files": []}
+    assert withheld(watching=True), "the list it was told still holds"
+
+
+def test_the_agents_watch_reads_the_saved_library(agent, sent, monkeypatch):
+    path = pdf(agent.work / "notes.pdf", text="Fresh")
+    asked = []
+
+    def saved():
+        asked.append(True)
+        return {"complete": False, "files": []}
+
+    monkeypatch.setattr(library_reading, "saved_library_files", saved)
+    rag_tools.note_library(agent, {"complete": True, "files": []})
+
+    agent.reindex_file(str(path))
+
+    assert asked
+    assert any("Fresh" in chunk for chunk in agent.rag.chunks)
+    assert sent.to_cloud() == []
+
+
 def test_a_library_scan_attached_to_a_chat_is_not_sent(sent, tmp_path):
     path = str(pdf(tmp_path / "scan.pdf", text=""))
     index = rag(tmp_path)
@@ -822,6 +914,24 @@ def test_a_search_names_the_files_whose_images_went_unread(sent, tmp_path):
     assert result["images_not_read"][0]["file"] == "notes.pdf"
     assert "Fireworks AI" in result["instruction"]
     assert "never present these files as complete" in result["instruction"]
+
+
+def test_a_runs_result_hears_of_every_file_not_only_the_named(sent, tmp_path):
+    index = rag(tmp_path)
+    paths = [str(tmp_path / f"{n}.pdf") for n in range(7)]
+    held = {"unread_image_pages": 1, "images_withheld_from": "Fireworks AI"}
+    index.file_metadata.update({path: held for path in paths})
+    gate, run = unattended_gate(), UnreadImages()
+    run.follow(gate)
+    result = {"instruction": "Answer."}
+
+    with run_gate(gate):
+        rag_tools._note_unread_images(index, result, paths, SimpleNamespace())
+
+    assert len(result["images_not_read"]) == 5
+    assert "; and 2 more" in result["instruction"]
+    [item] = run.notice["items"]
+    assert item["files"] == [f"{n}.pdf" for n in range(7)]
 
 
 def test_a_changed_file_never_has_its_text_split_by_a_cloud(sent, tmp_path):
@@ -1230,6 +1340,68 @@ def test_a_file_is_hashed_once_per_lookup(tmp_path, monkeypatch):
     assert hashed == [str(copy)]
 
 
+needs_change_times = pytest.mark.skipif(
+    os.name == "nt", reason="files are read every time on Windows"
+)
+
+
+def test_a_file_is_read_every_time_where_times_hide_an_edit(tmp_path, monkeypatch):
+    library = told_library(tmp_path, 1)
+    path = str(tmp_path / "listed-0.txt")
+    monkeypatch.setattr(library_files, "_SETTLED_NS", -1)
+    monkeypatch.setattr(library_files, "_TIMES_SHOW_EDITS", False)
+    hashed = counted(monkeypatch, library_files, "_sha256_of")
+
+    library.gate_for(path)
+    library.gate_for(path)
+
+    assert hashed == [path, path]
+
+
+@needs_change_times
+def test_a_file_that_did_not_change_is_read_once(tmp_path, monkeypatch):
+    library = told_library(tmp_path, 1)
+    path = tmp_path / "listed-0.txt"
+    monkeypatch.setattr(library_files, "_SETTLED_NS", -1)
+    hashed = counted(monkeypatch, library_files, "_sha256_of")
+
+    for _ in range(3):
+        kept = library.gate_for(str(path))
+    assert hashed == [str(path)]
+    assert kept.withheld_from(CLOUD_B)
+
+    # As long as before, with the old time put back.
+    before = os.stat(path)
+    while os.stat(path).st_ctime_ns == before.st_ctime_ns:
+        path.write_text("LISTED 0")
+        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    library.gate_for(str(path))
+    assert hashed == [str(path)] * 2
+
+
+def test_a_file_changed_a_moment_ago_is_read_again(tmp_path, monkeypatch):
+    library = told_library(tmp_path, 1)
+    path = str(tmp_path / "listed-0.txt")
+    monkeypatch.setattr(library_files, "_SETTLED_NS", 10**18)
+    hashed = counted(monkeypatch, library_files, "_sha256_of")
+
+    library.gate_for(path)
+    library.gate_for(path)
+
+    assert hashed == [path, path]
+
+
+@needs_change_times
+def test_the_files_remembered_stay_few(tmp_path, monkeypatch):
+    library = told_library(tmp_path, 4)
+    monkeypatch.setattr(library_files, "_SETTLED_NS", -1)
+    monkeypatch.setattr(library_files, "_KNOWN_FILES", 2)
+    for number in range(4):
+        library.gate_for(str(tmp_path / f"listed-{number}.txt"))
+
+    assert len(library_files._known_content) == 2
+
+
 def test_a_file_looked_up_before_it_was_saved_into_the_library_is_found(tmp_path):
     library = told_library(tmp_path, 1)
     new, other = tmp_path / "new.txt", tmp_path / "other.txt"
@@ -1286,8 +1458,6 @@ def test_a_file_outside_the_library_is_read_as_before(client, agent, sent, monke
 
 
 def test_a_long_library_is_cut_and_says_so(client, sent, tmp_path, monkeypatch):
-    from gaia.ui import library_reading
-
     rows = [
         add_from_library(client, pdf(tmp_path / f"{n}.pdf", text=n), image_reader="amd")
         for n in ("one", "two", "three")
@@ -1327,6 +1497,35 @@ def test_the_agent_is_told_what_the_library_would_allow(client, sent, tmp_path):
     assert edited["image_reader"] is None and "sha256" in edited
     # Its content was never read, so no answer holds for it.
     assert files[str(late)] == {"path": str(late), "image_reader": "fireworks"}
+
+
+def test_the_saved_library_is_read_without_the_app(monkeypatch, tmp_path):
+    from gaia.ui.database import ChatDatabase, default_db_path
+
+    monkeypatch.setenv("GAIA_HOME", str(tmp_path / "home"))
+    assert library_reading.saved_library_files() == {"complete": True, "files": []}
+
+    default_db_path().parent.mkdir(parents=True)
+    db = ChatDatabase(str(default_db_path()))
+    try:
+        path = pdf(tmp_path / "a.pdf")
+        doc = db.add_document("a.pdf", str(path), "a" * 64, chunk_count=1)
+        db.set_document_images(doc["id"], image_reader="fireworks")
+        told = library_reading.saved_library_files()
+        assert told == library_reading.library_files(db)
+        assert told["files"][0]["image_reader"] == "fireworks"
+    finally:
+        db.close()
+
+
+def test_a_saved_library_that_cannot_be_read_is_not_complete(monkeypatch, tmp_path):
+    from gaia.ui.database import default_db_path
+
+    monkeypatch.setenv("GAIA_HOME", str(tmp_path / "home"))
+    default_db_path().parent.mkdir(parents=True)
+    default_db_path().write_bytes(b"not a database" * 100)
+
+    assert library_reading.saved_library_files() == {"complete": False, "files": []}
 
 
 def test_a_file_just_dropped_into_the_chat_is_left_out(client, sent, tmp_path):
@@ -1475,6 +1674,23 @@ def test_only_an_agent_that_takes_the_field_is_sent_it(
     assert body["documents"] == [path]
     assert body.get("library_files") == (library if told else None)
     assert ("library_files" in body) is told
+
+
+@pytest.mark.parametrize("takes", [True, False])
+def test_an_agent_that_lists_the_field_is_sent_it_at_any_version(
+    sent, monkeypatch, tmp_path, takes
+):
+    from .test_image_consent import _turn
+
+    library = {"complete": False, "files": []}
+    [body], errors = _turn(
+        monkeypatch,
+        {"library_files": takes},
+        contract="2.27",
+        library_files=library,
+    )
+    assert errors == []
+    assert body.get("library_files") == (library if takes else None)
 
 
 # ── Pages the reader could not read ────────────────────────────────────────

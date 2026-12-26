@@ -94,6 +94,7 @@ from gaia.ui.event_narration import (
 from gaia.ui.generated_media import is_remote_or_device_path
 from gaia.ui.sidecar.native_tools import changes_label
 from gaia.ui.turn_summary import TurnLedger, search_hits
+from gaia.ui.unread_images import UnreadImages
 from gaia.upload_names import display_file_name, upload_original_name
 from gaia.utils.json_string import (
     JsonStringStreamDecoder,
@@ -938,6 +939,8 @@ class SSEOutputHandler(OutputHandler):
         # False on a transport with no route back for an answer (the stdio
         # agent): a question there would hang the turn, so none is asked.
         self.answers_questions: bool = True
+        #: What an unattended run left out; readable at any time, stopped or not.
+        self.unread_images = UnreadImages()
         # Directive written by set_loop_state tool; read by AgentLoop after the run.
         self.loop_state_directive: Optional[Dict[str, Any]] = None
         # User input request queue (ordered, multi-slot keyed by request_id).

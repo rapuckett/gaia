@@ -3,12 +3,15 @@
 
 import { useState } from 'react';
 
+import { splitUnreadImages } from '@webui/utils/unreadImages.core';
+
 import type { Goal } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
 import { Badge, Button, Divider, Icon, Pressable, Row, StatusDot, Stack, Surface, Text, FirstLine } from '@/ui';
 import { ChevronDown, ChevronRight, ListChecks, Trash2 } from '@/ui/icons';
 
 import { PRIORITY_KEYS, PRIORITY_TONES, SOURCE_KEYS, STATUS_KEYS, statusTone } from './goalText';
+import { UnreadImagesNotice, type UnreadImagesPlace } from '@/features/states/UnreadImagesNotice';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 interface GoalCardProps {
@@ -17,14 +20,17 @@ interface GoalCardProps {
     onCancel: (goal: Goal) => void;
     onRetry: (goal: Goal) => void;
     onDelete: (goal: Goal) => void;
+    onOpenUnreadImages: (place: UnreadImagesPlace) => void;
 }
 
 /** One goal: status, priority, source and task count in the header; its notes, tasks, Cancel and Delete open under it. */
-export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardProps) {
+export function GoalCard({ goal, busy, onCancel, onRetry, onDelete, onOpenUnreadImages }: GoalCardProps) {
     const pc = useNeedsPc();
     const t = useT();
     const [open, setOpen] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
+    const unread = splitUnreadImages(t, goal.progress_notes ?? '', goal.unread_images);
+    const notes = unread ? unread.body : (goal.progress_notes ?? '');
     const done = goal.tasks.filter((task) => task.status === 'completed').length;
 
     return (
@@ -82,11 +88,12 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
                                 {goal.description}
                             </Text>
                         ) : null}
-                        {goal.progress_notes ? (
+                        {notes ? (
                             <Text role="caption" tone="muted" dir="auto">
-                                {goal.progress_notes}
+                                {notes}
                             </Text>
                         ) : null}
+                        {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} onOpen={onOpenUnreadImages} /> : null}
                         {goal.tasks.length > 0 ? (
                             <Stack gap="sm">
                                 {goal.tasks.map((task) => (
