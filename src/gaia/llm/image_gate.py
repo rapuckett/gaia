@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: MIT
 """Whether an image may go to a model outside this PC.
 
-A gate is held over a turn started on a phone or joined from one, over a run nobody is asked about,
-over a library file being indexed, and over a file GAIA reads again by itself.
-With none open, nothing here refuses or asks. The check sits in ``VLMClient``, where an image is about to be sent, so
-every reader passes it; only the image tools ask, through :meth:`ImageGate.ask`.
+A gate is held over a turn started on a phone or joined from one, over a run
+nobody is asked about, over a library file being indexed, and over a file GAIA
+reads again by itself. A run's gate and a file's own can hold at once: an image
+then has to pass both. With none open, nothing here refuses or asks. The check
+sits in ``VLMClient``, where an image is about to be sent, so every reader passes
+it; only the image tools ask, through :meth:`ImageGate.ask`.
 """
 
 from __future__ import annotations
@@ -13,8 +15,8 @@ from __future__ import annotations
 import contextvars
 import threading
 from collections.abc import Hashable
-from contextlib import contextmanager
-from typing import Callable, Dict, Iterator, List, Optional, Set, Tuple
+from contextlib import ExitStack, contextmanager
+from typing import Callable, Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 from gaia.logger import get_logger
 
@@ -22,6 +24,33 @@ log = get_logger(__name__)
 
 #: What a reader GAIA can't place is called mid-sentence.
 UNPLACED_READER = "a model GAIA can't place"
+
+#: Why a run left an image unread: its reader isn't the one picked in Settings,
+NOT_PICKED = "not_picked"
+#: the file itself may only go to another reader,
+FILE_RULE = "file_rule"
+#: or a document's images may have been left out and GAIA can't name them.
+MAYBE = "maybe"
+
+
+class UnreadImage(NamedTuple):
+    """One picture or document a run left out."""
+
+    kind: str
+    #: Its path; None with ``MAYBE``.
+    file: Optional[str] = None
+    #: Who would have got it, as it reads mid-sentence; None when GAIA can't tell.
+    provider: Optional[str] = None
+
+
+class _Document:
+    """The document whose pages a context is reading."""
+
+    def __init__(self, path: Optional[str] = None):
+        self.path = path
+        #: Which rule holds its images back now, and from whom.
+        self.held: Optional[Tuple[str, str]] = None
+        self.noted = False
 
 
 def _provider_of(model: str) -> Optional[str]:
@@ -115,7 +144,7 @@ class ImageGate:
         self._ended = ended
         self._over = threading.Event()
         #: The documents being indexed, in the order they started.
-        self._reading: List[object] = []
+        self._reading: List[_Document] = []
         self._replied = False
         #: The one document that may finish once the reply is over.
         self._may_finish: Optional[object] = None
@@ -134,11 +163,56 @@ class ImageGate:
         self._here: Set[Tuple[str, Optional[str]]] = set()
         # Held while asking, so two images at once are one question.
         self._lock = threading.RLock()
+        #: The run this gate was held over is done; its rule stays as it was.
+        self._run_over = threading.Event()
+        self._unread: List[UnreadImage] = []
+        self._listener: Optional[Callable[[UnreadImage], None]] = None
+        self._unread_lock = threading.Lock()
 
     @property
     def in_force(self) -> bool:
         """Whether this gate decides about images now."""
         return True
+
+    @property
+    def over(self) -> bool:
+        """Whether the turn or run this gate was held over is done."""
+        return (
+            self._over.is_set()
+            or self._run_over.is_set()
+            or self._replied
+            or self._ended()
+        )
+
+    def run_over(self) -> None:
+        """The run is done: work it left behind keeps this rule, and what it starts
+        from here on is no longer the run's."""
+        if self.in_doubt():
+            self.note(UnreadImage(MAYBE))
+        self._run_over.set()
+
+    def in_doubt(self) -> bool:
+        """Whether a document still being read may have images held back."""
+        with self._yes_lock:
+            return any(d.held and not d.noted for d in self._reading)
+
+    def note(self, unread: UnreadImage) -> None:
+        """Keep an image the run left out, and tell whoever writes its result."""
+        with self._unread_lock:
+            if unread in self._unread:
+                return
+            self._unread.append(unread)
+            listener = self._listener
+        if listener is not None:
+            listener(unread)
+
+    def tell(self, listener: Callable[[UnreadImage], None]) -> None:
+        """Pass *listener* every image left out, those already noted first."""
+        with self._unread_lock:
+            self._listener = listener
+            noted = list(self._unread)
+        for unread in noted:
+            listener(unread)
 
     def follow(self, choice: Callable[[], Hashable], ended: Callable[[], bool]) -> None:
         """Take *choice* and *ended* from the agent, once the turn has set it up."""
@@ -161,16 +235,13 @@ class ImageGate:
                 self._may_finish = self._reading[0] if self._reading else None
 
     @contextmanager
-    def reading_document(self) -> Iterator[None]:
-        """Mark what this context sends as pages of one document."""
-        document = object()
+    def reading(self, document: _Document) -> Iterator[None]:
+        """Count *document* among those being read under this gate."""
         with self._yes_lock:
             self._reading.append(document)
-        token = _DOCUMENT.set(document)
         try:
             yield
         finally:
-            _DOCUMENT.reset(token)
             with self._yes_lock:
                 self._reading.remove(document)
 
@@ -299,13 +370,13 @@ class JoinableGate(ImageGate):
 
 
 #: The document whose pages this context is reading, if any.
-_DOCUMENT: contextvars.ContextVar[Optional[object]] = contextvars.ContextVar(
+_DOCUMENT: contextvars.ContextVar[Optional[_Document]] = contextvars.ContextVar(
     "gaia_image_gate_document", default=None
 )
 _GATE: contextvars.ContextVar[Optional[ImageGate]] = contextvars.ContextVar(
     "gaia_image_gate", default=None
 )
-#: The gate over a whole run, which decides about images past any file's own.
+#: The gate over a whole run, held beside any file's own.
 _RUN_GATE: contextvars.ContextVar[Optional[ImageGate]] = contextvars.ContextVar(
     "gaia_run_image_gate", default=None
 )
@@ -323,10 +394,7 @@ def image_gate(gate: Optional[ImageGate]) -> Iterator[None]:
 
 @contextmanager
 def run_gate(gate: ImageGate) -> Iterator[None]:
-    """Hold *gate* over a whole run: it decides about every image in it.
-
-    A file's own gate inside the run still keeps that file's text on this PC.
-    """
+    """Hold *gate* over a whole run. A file's own gate inside it holds as well."""
     token = _RUN_GATE.set(gate)
     try:
         yield
@@ -335,13 +403,56 @@ def run_gate(gate: ImageGate) -> Iterator[None]:
 
 
 def current_gate() -> Optional[ImageGate]:
+    """The gate that asks about an image: the run's where there is one."""
     run = _RUN_GATE.get()
     return run if run is not None and run.in_force else _GATE.get()
+
+
+def gates_in_force() -> List[ImageGate]:
+    """Every gate an image has to pass now."""
+    return [gate for _kind, gate in _rules_in_force()]
+
+
+def _rules_in_force() -> List[Tuple[str, ImageGate]]:
+    run, own = _RUN_GATE.get(), _GATE.get()
+    rules = [(NOT_PICKED, run)] if run is not None and run.in_force else []
+    return rules + ([(FILE_RULE, own)] if own is not None else [])
+
+
+def in_gated_run() -> bool:
+    """Whether a run's gate decides here, beside any file's own."""
+    run = _RUN_GATE.get()
+    return run is not None and run.in_force
 
 
 def file_gate_open() -> bool:
     """Whether a gate narrower than the run's already covers this context."""
     return _GATE.get() is not None
+
+
+#: The run's gate and the file's own, as one context holds them.
+Gates = Tuple[Optional[ImageGate], Optional[ImageGate]]
+
+
+def gates_held() -> Gates:
+    """What :func:`hold_gates` needs to go on under these gates on another thread."""
+    return _RUN_GATE.get(), _GATE.get()
+
+
+@contextmanager
+def hold_gates(gates: Gates, *, while_running: bool = False) -> Iterator[None]:
+    """Hold *gates* here too. *while_running* leaves out those whose run is over."""
+    run, own = (
+        None if gate is None or (while_running and gate.over) else gate
+        for gate in gates
+    )
+    run_token = _RUN_GATE.set(run)
+    token = _GATE.set(own)
+    try:
+        yield
+    finally:
+        _GATE.reset(token)
+        _RUN_GATE.reset(run_token)
 
 
 def unattended_gate(ended: Callable[[], bool] = lambda: False) -> ImageGate:
@@ -365,9 +476,43 @@ def own_reading_gate() -> ImageGate:
 def images_withheld_from(
     model: Optional[str], base_url: Optional[str] = None
 ) -> Optional[str]:
-    """Who this turn may not send an image to through *model*, or None if it may."""
-    gate = current_gate()
-    return gate.withheld_from(model, base_url) if gate is not None else None
+    """Who this turn may not send an image to through *model*, or None if it may.
+
+    The strictest gate decides: the run's and the file's own both have to let it go.
+    """
+    document = _DOCUMENT.get()
+    for kind, gate in _rules_in_force():
+        who = gate.withheld_from(model, base_url)
+        if who:
+            if document is not None:
+                document.held = (kind, who)
+            return who
+    if document is not None:
+        document.held = None
+    return None
+
+
+def image_left_unread(
+    path: Optional[str] = None,
+    who: Optional[str] = None,
+    kind: str = NOT_PICKED,
+) -> None:
+    """Tell the run's result that an image was left out; nothing outside a gated run.
+
+    With no *path*, it is one of the document being read, which is named once.
+    """
+    run = _RUN_GATE.get()
+    if run is None or not run.in_force or run.over:
+        return
+    document = _DOCUMENT.get()
+    if path is None and document is not None:
+        if document.held is None or document.noted:
+            return
+        kind, who = document.held
+        path = document.path
+        document.noted = True
+    provider = None if who == UNPLACED_READER else who
+    run.note(UnreadImage(kind, path, provider) if path else UnreadImage(MAYBE))
 
 
 def text_withheld_from(
@@ -382,11 +527,18 @@ def text_withheld_from(
 
 
 @contextmanager
-def reading_document() -> Iterator[None]:
-    """Hold this over indexing one document, so its pages are told from another's."""
-    gate = current_gate()
-    if gate is None:
-        yield
-        return
-    with gate.reading_document():
-        yield
+def reading_document(path: Optional[str] = None) -> Iterator[None]:
+    """Hold this over indexing one document, so its pages are told from another's.
+
+    *path* names it where a run says which images it left out.
+    """
+    document = _Document(path)
+    token = _DOCUMENT.set(document)
+    try:
+        with ExitStack() as gates:
+            for gate in gates_held():
+                if gate is not None:
+                    gates.enter_context(gate.reading(document))
+            yield
+    finally:
+        _DOCUMENT.reset(token)

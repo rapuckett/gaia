@@ -20,12 +20,20 @@ import gaia.llm.lemonade_client as lemonade_client
 from gaia.agents.base.call_risk import IMAGE_READER_ARG, NEEDS_PERSON_ARG
 from gaia.config import GaiaConfig
 from gaia.llm.image_gate import (
+    FILE_RULE,
+    MAYBE,
+    NOT_PICKED,
     ImageGate,
     JoinableGate,
+    UnreadImage,
     current_gate,
+    gates_held,
+    hold_gates,
     image_gate,
+    image_left_unread,
     images_withheld_from,
     own_reading_gate,
+    reading_document,
     run_gate,
     text_withheld_from,
     unattended_gate,
@@ -508,3 +516,138 @@ def test_a_yes_that_lapsed_does_not_come_back_when_a_phone_joins():
     choice[0] = "b"
     gate.join(lambda model: model == CLOUD)
     assert gate.withheld_from(CLOUD) == "Fireworks AI"
+
+
+# ── A file's own rule inside a run ─────────────────────────────────────────
+
+
+def _only_here():
+    return ImageGate(standing=lambda _model: False)
+
+
+def test_a_file_kept_on_this_pc_stays_there_in_a_run_that_may_send():
+    _pick(CLOUD)
+    with run_gate(unattended_gate()):
+        assert images_withheld_from(CLOUD) is None
+        with image_gate(_only_here()):
+            assert images_withheld_from(CLOUD) == "Fireworks AI"
+            assert images_withheld_from(DEFAULT_MODEL_NAME) is None
+        assert images_withheld_from(CLOUD) is None
+
+
+def test_a_phone_joining_never_opens_a_files_own_rule():
+    gate = JoinableGate(ended=lambda: False)
+    with run_gate(gate), image_gate(_only_here()):
+        assert images_withheld_from(CLOUD) == "Fireworks AI"
+        gate.join(lambda _model: True)
+        assert images_withheld_from(CLOUD) == "Fireworks AI"
+
+
+def test_a_yes_to_a_question_lifts_the_runs_rule_only():
+    gate = JoinableGate(ended=lambda: False)
+    gate.join(lambda _model: False)
+    with run_gate(gate):
+        assert gate.ask(CLOUD, lambda _who: True) is None
+        assert images_withheld_from(CLOUD) is None
+        with image_gate(_only_here()):
+            assert images_withheld_from(CLOUD) == "Fireworks AI"
+
+
+def _on_a_thread(gates, **how):
+    out = []
+
+    def work():
+        assert images_withheld_from(CLOUD) is None
+        with hold_gates(gates, **how):
+            out.append(images_withheld_from(CLOUD))
+
+    worker = threading.Thread(target=work)
+    worker.start()
+    worker.join(30)
+    return out[0]
+
+
+def test_both_rules_go_along_to_another_thread():
+    _pick(CLOUD)
+    with run_gate(unattended_gate()):
+        assert _on_a_thread(gates_held()) is None
+        with image_gate(_only_here()):
+            assert _on_a_thread(gates_held()) == "Fireworks AI"
+
+
+def test_work_that_outlives_the_run_can_leave_its_rule_behind():
+    gate = unattended_gate()
+    with run_gate(gate):
+        gates = gates_held()
+    assert _on_a_thread(gates, while_running=True) == "Fireworks AI"
+    gate.run_over()
+    assert _on_a_thread(gates, while_running=True) is None
+    assert _on_a_thread(gates) == "Fireworks AI"
+
+
+# ── What a run left out ────────────────────────────────────────────────────
+
+
+def _told(gate):
+    out = []
+    gate.tell(out.append)
+    return out
+
+
+def test_a_document_is_noted_once_with_the_rule_that_held_it():
+    _pick(CLOUD)
+    gate = unattended_gate()
+    told = _told(gate)
+    with run_gate(gate), image_gate(_only_here()), reading_document("r.pdf"):
+        assert not gate.in_doubt()
+        for _page in range(3):
+            assert images_withheld_from(CLOUD)
+        assert gate.in_doubt()
+        image_left_unread()
+        image_left_unread()
+        assert not gate.in_doubt()
+    assert told == [UnreadImage(FILE_RULE, "r.pdf", "Fireworks AI")]
+
+
+def test_a_document_that_lost_nothing_is_not_noted():
+    gate = unattended_gate()
+    told = _told(gate)
+    with run_gate(gate), reading_document("r.pdf"):
+        assert images_withheld_from(DEFAULT_MODEL_NAME) is None
+        image_left_unread()
+    assert told == []
+
+
+def test_a_picture_is_noted_with_who_would_have_got_it():
+    gate = unattended_gate()
+    told = _told(gate)
+    with run_gate(gate):
+        image_left_unread("a.png", "Fireworks AI")
+        image_left_unread("b.png", gate_mod.UNPLACED_READER)
+    assert told == [
+        UnreadImage(NOT_PICKED, "a.png", "Fireworks AI"),
+        UnreadImage(NOT_PICKED, "b.png", None),
+    ]
+
+
+def test_a_run_that_ends_mid_document_says_images_may_be_missing():
+    gate = unattended_gate()
+    told = _told(gate)
+    with run_gate(gate), reading_document("r.pdf"):
+        assert images_withheld_from(CLOUD)
+        gate.run_over()
+        # Read on in the background: no longer this run's to report.
+        image_left_unread()
+    assert told == [UnreadImage(MAYBE)]
+
+
+def test_nothing_is_noted_outside_a_gated_run():
+    with image_gate(_only_here()), reading_document("r.pdf"):
+        assert images_withheld_from(CLOUD)
+        image_left_unread()
+    gate = JoinableGate(ended=lambda: False)
+    told = _told(gate)
+    with run_gate(gate), image_gate(_only_here()), reading_document("r.pdf"):
+        assert images_withheld_from(CLOUD)
+        image_left_unread()
+    assert told == []

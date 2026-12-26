@@ -83,6 +83,7 @@ from ..security import (
     require_pc_or_allowed_device,
     require_ui_header,
 )
+from ..unattended_support import agent_holds_images
 from .spending import PriceCard
 
 if TYPE_CHECKING:
@@ -1190,7 +1191,7 @@ def _active_view(db: ChatDatabase) -> Dict[str, Any]:
         **new_chat,
         **_place_fields("images", images),
         "takes_images_allowed": True,
-        "unattended_images_picked_only": True,
+        **({"unattended_images_picked_only": True} if agent_holds_images() else {}),
         "image_reader": reader,
     }
 
@@ -1724,8 +1725,9 @@ class ProviderActiveView(WireModel):
     images_provider_network: Optional[ProviderNetworkPlace] = None
     #: ``POST /api/chat/send`` takes ``images_allowed``; absent from an older PC.
     takes_images_allowed: Optional[bool] = None
-    #: A schedule, automation or goal sends images off this PC only to the model
-    #: picked in Settings (``vision_model``); absent from an older PC.
+    #: A schedule, automation or goal goes on without its images unless the model
+    #: picked in Settings (``vision_model``) reads them. Absent from an older PC,
+    #: and while the agent on this one can't leave images out or hasn't answered.
     unattended_images_picked_only: Optional[bool] = None
     #: Who reads a library file's images now, as ``image_reader`` takes it when
     #: one is added or read again; absent from an older PC.

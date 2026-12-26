@@ -15,6 +15,7 @@ import re
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import requests
@@ -865,9 +866,44 @@ def test_the_active_model_says_a_chat_takes_image_yeses(client):
     assert "images_allowed" in ChatRequest.model_fields
 
 
-def test_the_active_model_says_unattended_runs_use_the_picked_image_model(client):
+@pytest.mark.parametrize("holds", [True, False])
+def test_the_active_model_promises_unattended_runs_only_what_the_agent_can_do(
+    client, monkeypatch, holds
+):
+    monkeypatch.setattr(
+        "gaia.ui.routers.providers.agent_holds_images", lambda: holds
+    )
     body = client.get("/api/providers/active").json()
-    assert body["unattended_images_picked_only"] is True
+    assert body.get("unattended_images_picked_only") is (True if holds else None)
+
+
+@pytest.mark.parametrize(
+    "contract, capabilities, holds",
+    [
+        ("2.36", {}, True),
+        ("2.35", {}, False),
+        ("2.27", {"vision_model": True}, True),
+        ("2.27", {"image_consent": True}, True),
+        ("2.27", {}, False),
+        (None, {}, False),
+    ],
+)
+def test_an_agent_holds_images_back_only_if_it_says_so(
+    monkeypatch, contract, capabilities, holds
+):
+    from gaia.ui import _chat_helpers, unattended_support
+    from gaia.ui.sidecar import daemon_client
+
+    proxy = SimpleNamespace(capabilities=lambda: capabilities)
+    handle = contract and SimpleNamespace(api_version=contract, proxy=lambda: proxy)
+    monkeypatch.setattr(_chat_helpers, "_should_relay_to_sidecar", lambda *_a: True)
+    monkeypatch.setattr(_chat_helpers, "get_agent_registry", lambda: None)
+    monkeypatch.setattr(daemon_client, "running_handle", lambda _id: handle)
+    unattended_support.forget()
+    try:
+        assert unattended_support.agent_holds_images() is holds
+    finally:
+        unattended_support.forget()
 
 
 def _cloud_models():

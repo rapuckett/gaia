@@ -29,6 +29,7 @@ import time as _time
 import unicodedata
 import uuid
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Collection, ContextManager, Dict, Optional, Tuple
 
@@ -55,8 +56,11 @@ from gaia.llm.hybrid import (
     reading_models,
 )
 from gaia.llm.image_gate import (
+    FILE_RULE,
+    NOT_PICKED,
     JoinableGate,
-    current_gate,
+    gates_held,
+    hold_gates,
     image_gate,
     picked_in_settings,
     run_gate,
@@ -141,7 +145,7 @@ from .session_environment import with_folder_note, withheld_refusal
 from .sse_handler import _clean_answer_json, clean_reply_text
 from .turn_insights import with_timed_speeds
 from .turn_summary import upload_display_names
-from .unread_images import UnreadImages, not_picked
+from .unread_images import UPDATE, ToldAgent, library_rule_unheld, not_picked
 from .utils import (
     UPLOAD_LINK_RE,
     attached_upload_paths,
@@ -3730,7 +3734,6 @@ def relay_one_prompt(
     hold_internet_off: Callable[[], ContextManager[bool]] | None = None,
     library_files: dict | None = None,
     unattended: bool = True,
-    unread: UnreadImages | None = None,
 ) -> str | None:
     """One prompt through *agent_type*'s installed binary, with no chat history.
 
@@ -3746,8 +3749,8 @@ def relay_one_prompt(
     the agent may do with the user's library (``library_reading.library_files``).
 
     *unattended* sends images only to a reader on this PC or the image model
-    picked in Settings; *unread* receives the images that kept from being read,
-    failed runs included. False is for a prompt that opens no file.
+    picked in Settings; ``handler.unread_images`` has what that left out, failed
+    runs included. False is for a prompt that opens no file.
     """
     _dispatch_sidecar_query(
         handler,
@@ -3767,10 +3770,7 @@ def relay_one_prompt(
     )
     answer = None
     failure = None
-    events = finished_events(handler)
-    if unread is not None:
-        unread.collect(events)
-    for event in events:
+    for event in finished_events(handler):
         if event.get("type") == "agent_error":
             failure = str(event.get("content") or "The GAIA agent reported an error.")
         elif event.get("type") == "answer":
@@ -3847,11 +3847,40 @@ def _image_readers(
     return readers, vision_model, None
 
 
+def _unknown_reader_errors() -> tuple[type[Exception], ...]:
+    """What reading the settings, the model list or the agent can fail with."""
+    import requests
+
+    from gaia.config import GaiaConfigError
+    from gaia.daemon.sidecars.errors import SidecarError
+    from gaia.llm.lemonade_client import LemonadeClientError
+
+    return (
+        GaiaConfigError,
+        HybridConfigError,
+        LemonadeClientError,
+        SidecarError,
+        requests.exceptions.RequestException,
+    )
+
+
+def _readers_in_use(
+    proxy, program: str | None, model_id: str | None, vision_model: str | None
+) -> list[str | None] | None:
+    """The models a relayed reply reads images with as the settings are now; empty
+    when it reads none, None when GAIA can't tell."""
+    try:
+        takes_reader = proxy.capabilities().get("vision_model") is True
+        readers, _, off = _image_readers(program, takes_reader, model_id, vision_model)
+    except _unknown_reader_errors() as exc:
+        logger.warning("Can't tell who reads images in the running reply: %s", exc)
+        return None
+    return [] if off else readers
+
+
 def _phone_may_join(
-    proxy,
-    program: str | None,
-    model_id: str | None,
-    vision_model: str | None,
+    started_with: list[str | None] | None,
+    readers_now: Callable[[], list[str | None] | None],
     vision_unavailable: str | None,
     images_allowed: Collection[str],
     consent: ImageConsent | None = None,
@@ -3859,36 +3888,26 @@ def _phone_may_join(
     """Whether a phone's message may join a relayed turn.
 
     What the running agent was told can't change any more, so every reader it
-    uses without asking has to run on this PC or be one this phone agreed to.
+    uses without asking has to run on this PC or be one this phone agreed to:
+    the one its turn *started_with*, and the one the settings name now.
     *consent* is what an agent that asks was told: it asks about every reader but
     the one allowed there. Otherwise the message waits and starts a turn of its own.
     """
-    import requests
-
-    from gaia.config import GaiaConfigError
-    from gaia.llm.lemonade_client import LemonadeClientError
-
     if vision_unavailable:
         return True
+    if consent is not None:
+        readers = [consent.allowed_model] if consent.allowed_model else []
+    else:
+        now = readers_now() if started_with is not None else None
+        if started_with is None or now is None:
+            return False
+        readers = [*started_with, *now]
     try:
-        off = None
-        if consent is not None:
-            readers = [consent.allowed_model] if consent.allowed_model else []
-        else:
-            takes_reader = proxy.capabilities().get("vision_model") is True
-            readers, _, off = _image_readers(
-                program, takes_reader, model_id, vision_model
-            )
-        return bool(off) or all(
+        return all(
             is_agreed(model_place(reader), images_allowed) or listed_as_local(reader)
-            for reader in readers
+            for reader in dict.fromkeys(readers)
         )
-    except (
-        GaiaConfigError,
-        HybridConfigError,
-        LemonadeClientError,
-        requests.exceptions.RequestException,
-    ) as exc:
+    except _unknown_reader_errors() as exc:
         logger.warning("Can't tell who reads images in the running reply: %s", exc)
         return False
 
@@ -3902,11 +3921,8 @@ def _relayed_image_consent(
     *,
     can_ask: bool = False,
     program: str | None = None,
-    unattended: bool = False,
 ) -> tuple[ImageConsent | None, str | None, str | None]:
-    """How the agent treats images in a turn started away from the PC, or in one
-    nobody is asked about (*unattended*), where the image model picked in
-    Settings counts as agreed to and *images_allowed* doesn't.
+    """How the agent treats images in a turn started away from the PC.
 
     Returns ``(consent, vision_model, vision_unavailable)``. *can_ask* says the
     agent's contract takes the consent; gaiacpp lists it as a capability instead.
@@ -3941,16 +3957,8 @@ def _relayed_image_consent(
         return ImageConsent() if can_ask else None, None, off
 
     def agreed(reader: str | None) -> bool:
-        if unattended:
-            return bool(reader) and picked_in_settings(reader)
         return is_agreed(model_place(reader), images_allowed)
 
-    if unattended and takes_reader:
-        # Told at once: nobody is there to answer this program's question.
-        for reader in readers:
-            if not agreed(reader) and not listed_as_local(reader):
-                consent = ImageConsent() if can_ask else None
-                return consent, None, not_picked(provider_name(model_place(reader)))
     if can_ask:
         reader = readers[0] if readers else None
         consent = ImageConsent(
@@ -3965,6 +3973,109 @@ def _relayed_image_consent(
     if not takes_reader:
         raise _CannotAskAboutImagesError(why)
     return None, None, why
+
+
+@dataclass
+class _UnattendedImages:
+    """What the agent is told of images in a run nobody is asked about."""
+
+    consent: ImageConsent | None = None
+    vision_model: str | None = None
+    vision_unavailable: str | None = None
+    #: For the run's result.
+    told: ToldAgent | None = None
+    #: The agent takes ``unattended``, and holds a library file's own rule too.
+    takes_unattended: bool = False
+    #: For gaiacpp: the library files whose images may not go to *vision_model*.
+    images_kept: list[dict] | None = None
+
+
+def _unattended_images(
+    proxy,
+    profile,
+    api_version: str | None,
+    program: str | None,
+    model_id: str | None,
+    vision_model: str | None,
+    vision_unavailable: str | None,
+    library_files: dict | None,
+) -> _UnattendedImages:
+    """How the agent treats images in a run nobody is asked about.
+
+    They go to a reader on this PC or the image model picked in Settings, and a
+    library file's images only where its own rule lets them go too. An agent too
+    old to hold both gets no reader off this PC while a file has a stricter one.
+
+    Raises:
+        _CannotAskAboutImagesError: an agent that can neither ask nor be told to
+            leave images alone, whose reader may not have them all.
+    """
+    from gaia.daemon.sidecars import fetch
+    from gaia.llm.library_files import kept_from
+    from gaia.ui.sidecar.profiles import image_consent_supported, unattended_supported
+
+    python = image_consent_supported(profile, api_version)
+    capabilities = {} if python else proxy.capabilities()
+    if python:
+        program = fetch.PYTHON_FLAGSHIP
+    elif capabilities:
+        program = fetch.NATIVE_FLAGSHIP  # the Python agent lists none
+    can_ask = python or capabilities.get("image_consent") is True
+    takes_reader = capabilities.get("vision_model") is True
+    takes_unattended = (
+        unattended_supported(profile, api_version)
+        if python
+        else capabilities.get("unattended") is True
+    )
+    no_reader = ImageConsent() if can_ask else None
+    images = _UnattendedImages(
+        no_reader, None, vision_unavailable, takes_unattended=takes_unattended
+    )
+    if vision_unavailable:
+        return images
+    readers, vision_model, off = _image_readers(
+        program, takes_reader, model_id, vision_model
+    )
+    if off:
+        images.vision_unavailable = off
+        return images
+
+    away = [reader for reader in readers if not reader or not listed_as_local(reader)]
+    reader = away[0] if away else (readers[0] if readers else None)
+    name = provider_name(model_place(reader))
+    kind, why = NOT_PICKED, not_picked(name)
+    allowed = all(reader and picked_in_settings(reader) for reader in away)
+    kept: list[dict] | None = []
+    if away and allowed and library_files is not None:
+        kept = kept_from(library_files, reader)
+        if kept != [] and not takes_unattended:
+            allowed, kind = False, UPDATE
+            why = library_rule_unheld(name)
+        elif kept is None and not python:
+            allowed, kind = False, FILE_RULE
+            why = library_rule_unheld(name)
+    images.told = ToldAgent(
+        kind,
+        name,
+        reports=takes_unattended,
+        unnamed_documents=python and not takes_unattended and not allowed,
+        withholds=python and (not allowed or kept != []),
+    )
+    if not allowed and takes_reader:
+        # Told at once: nobody is there to answer this program's question.
+        images.vision_unavailable = why
+        return images
+    if not allowed and not can_ask:
+        cannot = next(filter(None, map(_why_not_read_by, away)), None)
+        raise _CannotAskAboutImagesError(cannot or why)
+    images.vision_model = vision_model
+    if can_ask:
+        images.consent = ImageConsent(
+            allowed_model=reader if away and allowed else None, provider_name=name
+        )
+    if takes_unattended and not python and kept:
+        images.images_kept = kept
+    return images
 
 
 def _why_not_read_by(reader: str | None) -> str | None:
@@ -4445,7 +4556,23 @@ def _dispatch_sidecar_query(
             proxy, agent_type, model_id
         )
         image_consent = None
-        if away or unattended:
+        unasked = None
+        if unattended:
+            unasked = _unattended_images(
+                proxy,
+                profile,
+                handle.api_version,
+                handle.program,
+                model_id,
+                vision_model,
+                vision_unavailable,
+                library_files,
+            )
+            image_consent = unasked.consent
+            vision_model = unasked.vision_model
+            vision_unavailable = unasked.vision_unavailable
+            sse_handler.unread_images.agent_told(unasked.told)
+        elif away:
             image_consent, vision_model, vision_unavailable = _relayed_image_consent(
                 proxy,
                 model_id,
@@ -4454,7 +4581,6 @@ def _dispatch_sidecar_query(
                 request.images_allowed,
                 can_ask=image_consent_supported(profile, handle.api_version),
                 program=handle.program,
-                unattended=unattended,
             )
     except _CannotAskAboutImagesError as exc:
         sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
@@ -4535,15 +4661,21 @@ def _dispatch_sidecar_query(
             }
         )
 
-    def _phone_joins(images_allowed: Collection[str]) -> bool:
+    def _readers_now() -> list[str | None] | None:
         from gaia.daemon.sidecars.fetch import PYTHON_FLAGSHIP
 
         python = image_consent_supported(profile, handle.api_version)
-        return _phone_may_join(
+        return _readers_in_use(
             proxy,
             PYTHON_FLAGSHIP if python else handle.program,
             model_id,
             vision_model,
+        )
+
+    def _phone_joins(images_allowed: Collection[str]) -> bool:
+        return _phone_may_join(
+            started_with,
+            _readers_now,
             vision_unavailable,
             images_allowed,
             image_consent,
@@ -4551,11 +4683,15 @@ def _dispatch_sidecar_query(
 
     run_id = str(uuid.uuid4())
     inbox = None
+    started_with: list[str | None] | None = None
     if (
         session_id
         and record_followup is not None
         and followups_supported(profile, handle.api_version)
     ):
+        if image_consent is None and not vision_unavailable:
+            # The agent keeps this reader for the whole turn.
+            started_with = _readers_now()
 
         def _followup_taken(text: str) -> None:
             record_followup(text)
@@ -4635,6 +4771,8 @@ def _dispatch_sidecar_query(
             vision_model=vision_model,
             vision_unavailable=vision_unavailable,
             image_consent=image_consent.body() if image_consent else None,
+            unattended=unasked is not None and unasked.takes_unattended,
+            images_kept=unasked.images_kept if unasked is not None else None,
             reasoning_effort=thinking_level,
             ctx_size=ctx_size,
             max_steps=max_steps,
@@ -8953,11 +9091,11 @@ async def _index_document(
         small = False
     pool = _INDEX_SMALL_EXECUTOR if small else _INDEX_EXECUTOR
 
-    # A pool thread starts without this context, so the gate goes along by hand.
-    gate = current_gate()
+    # A pool thread starts without this context, so the gates go along by hand.
+    gates = gates_held()
 
     def _do_index_responsively():
-        with image_gate(gate), fast_thread_switching():
+        with hold_gates(gates), fast_thread_switching():
             return _do_index()
 
     future = asyncio.get_running_loop().run_in_executor(pool, _do_index_responsively)

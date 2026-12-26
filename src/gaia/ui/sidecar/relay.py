@@ -703,11 +703,19 @@ def _dispatch_one(
             handler._emit(request)
             return False
 
+    unread_images = getattr(handler, "unread_images", None)
     if etype == "status" and isinstance(event.get("plan"), dict):
         plan_event = _plan_event(event["plan"])
         if plan_event:
             handler._emit(plan_event)
         # A plan's status line is empty: the checklist is the whole update.
+        if not str(event.get("message") or "").strip():
+            return False
+
+    if etype == "status" and event.get("images_unread") is not None:
+        # The agent's own report for the run's result, not a line to show.
+        if unread_images is not None:
+            unread_images.reported(event["images_unread"])
         if not str(event.get("message") or "").strip():
             return False
 
@@ -809,6 +817,8 @@ def _dispatch_one(
         # The turn summary and the heartbeat read this state, not the events.
         handler.record_tool_started(tool)
         args_dict = args if isinstance(args, dict) else {}
+        if unread_images is not None:
+            unread_images.tool_called(tool, args_dict)
         sensitive_memory = is_private_memory_write(tool, args_dict)
         handler.relay_sensitive_memory = sensitive_memory
         safe_args = (
@@ -887,6 +897,8 @@ def _dispatch_one(
         handler.relay_sensitive_memory = False
         if was_sensitive:
             data = sanitize_memory_result(tool, data)
+        if unread_images is not None:
+            unread_images.tool_returned(tool, data)
         success = _derive_success(data)
         latency_ms = handler.record_tool_result(data, success)
         out: Dict[str, Any] = {
@@ -1234,6 +1246,8 @@ def relay_query(
     vision_model: Optional[str] = None,
     vision_unavailable: Optional[str] = None,
     image_consent: Optional[Dict[str, Any]] = None,
+    unattended: bool = False,
+    images_kept: Optional[List[Dict[str, Any]]] = None,
     reasoning_effort: Optional[str] = None,
     ctx_size: Optional[int] = None,
     on_followup_taken: Optional[Callable[[str], None]] = None,
@@ -1282,6 +1296,12 @@ def relay_query(
     *image_consent* — set for a turn started away from the PC: the agent asks
     before an image goes to a model not proven to run here. For a sidecar that
     lists ``capabilities.image_consent`` (gaiacpp).
+    *unattended* — nobody can be asked during this run, for a sidecar that takes
+    it (``profiles.unattended_supported``, or ``capabilities.unattended`` for
+    gaiacpp): it asks nothing, holds a library file's own rule beside the run's,
+    and reports the images it left out.
+    *images_kept* — for gaiacpp: the library files (``path``, ``sha256``) whose
+    images *vision_model* may not have.
     *reasoning_effort* — how hard the model thinks this turn, for a sidecar
     that lists ``capabilities.reasoning_effort`` (gaiacpp).
 
@@ -1412,6 +1432,10 @@ def relay_query(
         body["vision_unavailable"] = vision_unavailable
     if image_consent is not None:
         body["image_consent"] = image_consent
+    if unattended:
+        body["unattended"] = True
+    if images_kept:
+        body["images_kept"] = images_kept
     if reasoning_effort is not None:
         body["reasoning_effort"] = reasoning_effort
     if ctx_size is not None:

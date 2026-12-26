@@ -12,9 +12,9 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-from typing import Any, Callable, Dict, Iterable, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
-from gaia.llm.image_gate import ImageGate, own_reading_gate
+from gaia.llm.image_gate import ImageGate, in_gated_run, own_reading_gate
 from gaia.logger import get_logger
 
 log = get_logger(__name__)
@@ -84,6 +84,45 @@ def library_gate(kept: Optional[str], changed: bool) -> ImageGate:
     longer the ones it was stored with.
     """
     return own_reading_gate() if kept is None or changed else only_reader(kept)
+
+
+def kept_from(told: Any, model: str) -> Optional[List[Dict[str, Any]]]:
+    """The files whose own rule keeps their images from *model*, a cloud reader the
+    run itself may use; None when *told* doesn't list the whole library.
+
+    For an agent that can't hold a file's own rule: the PC works it out for the
+    one reader of the run. *told* is what :class:`LibraryFiles` takes.
+    """
+    told = told if isinstance(told, dict) else {}
+    files = told.get("files")
+    if told.get("complete") is not True or not isinstance(files, list):
+        return None
+    reader = reader_name(model)
+    kept = []
+    for file in files:
+        if _path_of(file) is None:
+            return None
+        named = file.get("image_reader", "")
+        if named is None:
+            continue
+        sha256 = file.get("sha256")
+        known = isinstance(sha256, str) and _SHA256.fullmatch(sha256)
+        if named != reader or not known:
+            entry = {"path": file["path"]}
+            kept.append({**entry, "sha256": sha256} if known else entry)
+    return kept
+
+
+def gate_in_run(host: Any, path: str) -> Optional[ImageGate]:
+    """The library's own rule for a picture a tool opens in a run with a gate.
+
+    None outside one: there the person at the PC opens it.
+    """
+    library = getattr(host, "library_files", None)
+    if not in_gated_run() or not isinstance(library, LibraryFiles):
+        return None
+    attached = getattr(host, "attached_documents", None) or ()
+    return library.gate_for(path, first_read=path in attached)
 
 
 class LibraryFiles:

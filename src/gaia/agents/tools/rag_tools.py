@@ -44,7 +44,9 @@ from gaia.llm.image_gate import (
     current_gate,
     file_gate_open,
     image_gate,
+    image_left_unread,
     own_reading_gate,
+    reading_document,
 )
 from gaia.llm.lemonade_client import no_thinking_kwargs
 from gaia.llm.library_files import LibraryFiles
@@ -377,8 +379,9 @@ def _index_within_budget(
 def own_reading(host: Any, rag: Any, path: str) -> ContextManager[None]:
     """Hold this over indexing *path*: who gets its images with nobody asked.
 
-    A turn's own question decides where there is one, then what the PC app said
-    of the user's library (:class:`LibraryFiles`). A file GAIA read before is its
+    A question the person who started the turn gets decides where there is one,
+    then what the PC app said of the user's library (:class:`LibraryFiles`),
+    beside the rule of a run nobody is asked about. A file GAIA read before is its
     own re-read: images go to a reader on this PC or the image model picked in
     Settings. A file read for the first time is one the person asked for.
     """
@@ -543,8 +546,10 @@ def _note_unread_images(
             )
             continue
         # Asked now: the reader may be another one than when they were held back.
-        with own_reading(host, rag, path):
+        with own_reading(host, rag, path), reading_document(path):
             who = rag.images_would_go_to()
+            if who:
+                image_left_unread()
         reason = (
             f"its images and scanned pages would go to {who}, and nobody has "
             "agreed to that"

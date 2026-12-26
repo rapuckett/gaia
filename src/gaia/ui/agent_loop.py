@@ -43,7 +43,7 @@ from gaia.ui.run_manager import run_manager
 from gaia.ui.session_environment import apply_environment, held_internet_off
 from gaia.ui.session_environment import load as load_environment
 from gaia.ui.turn_queue import turn_queue
-from gaia.ui.unread_images import UnreadImages
+from gaia.ui.unread_images import UnreadImages, notice_of
 
 logger = logging.getLogger(__name__)
 
@@ -414,18 +414,24 @@ class AgentLoop:
         return session["id"]
 
     @staticmethod
-    def _fail_goals(goals: List[Any], error: str) -> None:
+    def _fail_goals(goals: List[Any], error: str, unread: UnreadImages) -> None:
         """Mark *goals* failed with *error*, so the Goals page says why."""
         if not goals:
             return
         from gaia.agents.base.goal_store import GoalStore
 
         store = GoalStore()
+        said = (unread.notice or {}).get("text", "")
         for goal in goals:
             note = f"The background run failed: {error}"
-            if goal.progress_notes:
-                note = f"{goal.progress_notes}\n{note}"
-            store.update_goal_status(goal.id, "failed", progress_notes=note)
+            # The notes may end with the same images from the run before.
+            before = (goal.progress_notes or "").removesuffix(said).rstrip()
+            if before:
+                note = f"{before}\n{note}"
+            note = unread.added_to(note)
+            store.update_goal_status(
+                goal.id, "failed", progress_notes=note, unread_images=notice_of(note)
+            )
 
     @staticmethod
     def _note_goals(goals: List[Any], note: str) -> None:
@@ -457,12 +463,13 @@ class AgentLoop:
             or "The run ended without saying why."
         )[:_GOAL_NOTE_CHARS]
         note = unread.added_to(note)
+        images = notice_of(note)
         outcome = directive.get("goal_outcome")
         store = GoalStore()
         if outcome == "done":
-            store.end_goal(goal.id, "completed", note)
+            store.end_goal(goal.id, "completed", note, unread_images=images)
         elif outcome == "failed":
-            store.end_goal(goal.id, "failed", note)
+            store.end_goal(goal.id, "failed", note, unread_images=images)
         elif directive.get("directive") == "scheduled":
             # Checking back later is progress, not a failed try, up to a point.
             store.defer_goal(
@@ -470,6 +477,7 @@ class AgentLoop:
                 int(directive.get("wake_in_seconds") or 0),
                 note,
                 max_check_backs=GOAL_MAX_CHECK_BACKS,
+                unread_images=images,
             )
         else:
             store.record_unfinished_run(
@@ -477,6 +485,7 @@ class AgentLoop:
                 note,
                 max_tries=GOAL_MAX_TRIES,
                 first_wait_s=GOAL_FIRST_RETRY_SECONDS,
+                unread_images=images,
             )
 
     def _get_actionable_goals(self) -> List[Any]:
@@ -547,7 +556,7 @@ class AgentLoop:
         )
 
         result_holder: Dict[str, Any] = {"error": None, "stats": {}}
-        unread = UnreadImages()
+        unread = sse_handler.unread_images
         # Set on timeout so the agent loop stops at its next step boundary.
         cancel_event = threading.Event()
         stopped_for_foreground = threading.Event()
@@ -609,7 +618,6 @@ class AgentLoop:
                             library_files=_helpers._library_told(
                                 db, session.get("document_ids", [])
                             ),
-                            unread=unread,
                         )
                     finally:
                         result_holder["route"] = getattr(
@@ -698,7 +706,6 @@ class AgentLoop:
                 agent._cancel_event = cancel_event
                 result_holder["agent"] = agent
                 result = agent.process_query(tick_prompt)
-                unread.collect(_helpers.finished_events(sse_handler))
                 result_holder["result"] = result
                 result_holder["route"] = _helpers._turn_route(result)
                 if isinstance(result, dict):
@@ -710,8 +717,7 @@ class AgentLoop:
 
             except Exception as exc:
                 logger.error("AgentLoop tick execution failed: %s", exc, exc_info=True)
-                unread.collect(_helpers.finished_events(sse_handler))
-                result_holder["error"] = unread.added_to(str(exc))
+                result_holder["error"] = str(exc)
             finally:
                 try:
                     # Here, not after the wait: a run that outlives its timeout
@@ -762,8 +768,13 @@ class AgentLoop:
             return True
 
         def _run_unattended() -> None:
-            with run_gate(unattended_gate(cancel_event.is_set)):
-                _run_agent()
+            gate = unattended_gate(cancel_event.is_set)
+            unread.follow(gate)
+            with run_gate(gate):
+                try:
+                    _run_agent()
+                finally:
+                    gate.run_over()
 
         worker = run_in_own_thread(_run_unattended, name=f"gaia-tick-{session_id[:8]}")
 
@@ -846,7 +857,7 @@ class AgentLoop:
         if result_holder["error"]:
             # The goals are still actionable, so continuing would rerun the
             # failure at once until the hourly budget is gone.
-            self._fail_goals(goals[:3], result_holder["error"])
+            self._fail_goals(goals[:3], result_holder["error"], unread)
             return LoopDirective("idle", reason="tick failed")
 
         d = sse_handler.loop_state_directive or {}
