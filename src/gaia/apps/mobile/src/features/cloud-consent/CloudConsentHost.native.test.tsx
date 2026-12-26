@@ -61,22 +61,72 @@ describeNative('the cloud question', () => {
 
     const NOBODY = { where: 'cloud', provider: null, name: null, model: null, network: null } as const;
     const LONG_NAME = 'The Northern Regional Shared Inference Gateway for Partners';
+    const NAMED = FIREWORKS.place;
+    const LONG = { ...NOBODY, provider: 'north', name: LONG_NAME } as const;
+    const UNKNOWN = { where: 'unknown' } as const;
+    const chatAsk = { about: 'chat' } as const;
+    const imagesAsk = { about: 'chat', forImages: { answeredHere: true } } as const;
+    const chatFiles = { about: 'chat', forImages: { answeredHere: true, onlyFiles: true } } as const;
+    const addFile = { about: 'file', adding: 'file', byPath: true } as const;
+    const addFolder = { about: 'file', adding: 'folder', byPath: true } as const;
+    const readAgain = { ...addFile, again: true } as const;
+    const job = { about: 'job' } as const;
+    const jobImages = { about: 'job', forImages: { answeredHere: true } } as const;
+    const SEND = 'Send to Fireworks\u00A0AI';
+    const USE = 'Use Fireworks\u00A0AI';
     it.each([
-        ['names the provider', FIREWORKS.place, true, 'Send to Fireworks\u00A0AI', 'Send to Fireworks AI'],
-        ['cuts a long name at its end, and speaks it whole', { ...NOBODY, provider: 'north', name: LONG_NAME }, true, 'Send to The Northern Regional Shared Inference…', `Send to ${LONG_NAME}`],
-        ['says a cloud provider when it has no name', NOBODY, true, 'Send to a cloud provider', undefined],
-        ['only reads again when nobody can say who reads images', { where: 'unknown' } as const, true, 'Read again', undefined],
-        ['stays Continue for a file being added', FIREWORKS.place, false, 'Continue', undefined],
-    ])('the yes to reading a document again %s', async (_what, place, again, label, spoken) => {
+        ['a chat message', chatAsk, NAMED, 'Send to Fireworks AI?', SEND, 'Send to Fireworks AI'],
+        ['images in a chat', imagesAsk, NAMED, 'Send to Fireworks AI?', SEND, 'Send to Fireworks AI'],
+        ['adding a file', addFile, NAMED, 'Send to Fireworks AI?', SEND, 'Send to Fireworks AI'],
+        ['adding a folder', addFolder, NAMED, 'Send to Fireworks AI?', SEND, 'Send to Fireworks AI'],
+        ['a document read again', readAgain, NAMED, 'Send to Fireworks AI?', SEND, 'Send to Fireworks AI'],
+        ['a schedule or goal', job, NAMED, 'Use Fireworks AI?', USE, 'Use Fireworks AI'],
+        ['the images of a schedule or goal', jobImages, NAMED, 'Use Fireworks AI?', USE, 'Use Fireworks AI'],
+        ['a long name, cut at its end and spoken whole', chatAsk, LONG, `Send to ${LONG_NAME}?`, 'Send to The Northern Regional Shared Inference…', `Send to ${LONG_NAME}`],
+        ['a long name for a schedule', job, LONG, `Use ${LONG_NAME}?`, 'Use The Northern Regional Shared Inference…', `Use ${LONG_NAME}`],
+        ['a chat with a provider with no name', chatAsk, NOBODY, 'Send to a cloud provider?', 'Send to a cloud provider', undefined],
+        ['a schedule with a provider with no name', job, NOBODY, 'Use a cloud provider?', 'Use a cloud provider', undefined],
+        ['a chat the PC cannot place', chatAsk, UNKNOWN, 'Send this chat anyway?', 'Send anyway', undefined],
+        ['images the PC cannot place', imagesAsk, UNKNOWN, 'Send these images anyway?', 'Send anyway', undefined],
+        ['files in a chat the PC cannot place', chatFiles, UNKNOWN, 'Send these files anyway?', 'Send anyway', undefined],
+        ['a file added, the PC cannot tell', addFile, UNKNOWN, 'Add this file anyway?', 'Add anyway', undefined],
+        ['a folder added, the PC cannot tell', addFolder, UNKNOWN, 'Add this folder anyway?', 'Add anyway', undefined],
+        ['a document read again, the PC cannot tell', readAgain, UNKNOWN, 'Read this document again anyway?', 'Read again anyway', undefined],
+        ['a schedule or goal, the PC cannot tell', job, UNKNOWN, 'Go ahead anyway?', 'Go ahead anyway', undefined],
+    ] as const)('the yes says what it does: %s', async (_what, what, place, title, label, spoken) => {
         await mount();
         let go: boolean | undefined;
-        await act(async () => void askConsent({ key: 'yes', about: 'file', adding: 'file', byPath: true, again, place } as ConsentAsk).then((v) => (go = v)));
+        await act(async () => void askConsent({ key: 'yes', ...what, place } as ConsentAsk).then((v) => (go = v)));
         const button = screen.getByTestId('cloud-consent-continue', HIDDEN);
+        expect(all().split('\n')).toContain(title);
         expect(all().split('\n')).toContain(label);
         expect(bare(button.props.accessibilityLabel)).toBe(spoken ?? label);
         await armed();
         await fireEvent.press(button);
         expect(go).toBe(true);
+    });
+
+    it('never offers to remember a yes to reading a document again', async () => {
+        await mount();
+        for (const [key, place] of [['named', NAMED], ['unnamed', NOBODY], ['unknown', UNKNOWN]] as const) {
+            await act(async () => void askConsent({ key, ...readAgain, place }));
+            expect(all()).not.toContain("won't ask again");
+            await act(async () => cancelConsentAsks());
+        }
+    });
+
+    it.each([
+        ['en', "GAIA won't ask again for Fireworks AI on this PC after this. You can change that in Settings › Safety and privacy."],
+        ['de', 'Das kannst du unter Einstellungen › Sicherheit und Datenschutz ändern.'],
+        ['es-419', 'Puedes cambiarlo en Configuración › Seguridad y privacidad.'],
+        ['pt-BR', 'Você pode mudar isso em Configurações › Segurança e privacidade.'],
+        ['ar', 'يمكنك تغيير ذلك من الإعدادات › الأمان والخصوصية.'],
+    ] as const)('points at the settings page by its own names: %s', async (locale, path) => {
+        useLocaleStore.getState().setLocale(locale);
+        await mount();
+        await act(async () => void askConsent(FIREWORKS));
+        expect(all()).toContain(path);
+        await act(async () => useLocaleStore.getState().setLocale(null));
     });
 
     it.each([
@@ -95,7 +145,7 @@ describeNative('the cloud question', () => {
         useLocaleStore.getState().setLocale(null);
     });
 
-    it('names the provider and model, links the policy, and Continue answers yes', async () => {
+    it('names the provider and model, links the policy, and the yes answers', async () => {
         await mount();
         let go: boolean | undefined;
         await act(async () => void askConsent(FIREWORKS).then((v) => (go = v)));
@@ -198,7 +248,7 @@ describeNative('the cloud question', () => {
             for (const forImages of [undefined, { answeredHere: true }, { answeredHere: false }]) {
                 await act(async () => void askConsent({ key: `${about}${forImages?.answeredHere}`, about, forImages, place: UNNAMED }));
                 const english = all().split('\n').filter((line) => /[a-z]{2}/.test(line));
-                expect(english).toContain('Send to a cloud provider?');
+                expect(english).toContain(about === 'job' ? 'Use a cloud provider?' : 'Send to a cloud provider?');
                 expect(english.filter((line) => line.includes('a cloud provider')).length).toBeGreaterThan(1);
                 expect(english.filter((line) => /[\u0600-\u06ff]/.test(line))).toEqual([]);
                 await act(async () => cancelConsentAsks());
