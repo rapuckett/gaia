@@ -27,7 +27,7 @@ import { cleanupAbandonedDraft } from '../utils/sessionCleanup';
 import { APP_NAME, MAX_SESSION_TITLE_CHARS, MOBILE_MAX_PX } from '../utils/constants';
 import { requestErrorParam, requestErrorText } from '../utils/requestErrors';
 import { isPlaceholderTitle, shownTitle as shownChatTitle } from '../utils/sessionTitle';
-import { CLAIMS_ESCAPE } from '../hooks/useEscapeToClose';
+import { CLAIMS_ESCAPE, useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useDrawerFloor } from '../hooks/useDrawerFloor';
 import { useToday } from '../hooks/useToday';
@@ -412,6 +412,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
         if (copyNoticeTimer.current) clearTimeout(copyNoticeTimer.current);
     }, []);
     const phone = useMediaQuery(`(max-width: ${MOBILE_MAX_PX}px)`);
+    useEscapeToClose(phone && sidebarOpen, () => setSidebarOpen(false));
     const searchRef = useRef<HTMLInputElement>(null);
     // What had focus before search took it, so Esc can give it back.
     const beforeSearch = useRef<HTMLElement | null>(null);

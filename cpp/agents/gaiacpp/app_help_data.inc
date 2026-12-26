@@ -2407,7 +2407,7 @@ constexpr SectionEntry kSections[] = {
          "|----------|--------|\n"
          "| `Enter` | Send message |\n"
          "| `Shift+Enter` | New line |\n"
-         "| `Escape` | Stop agent response |\n"
+         "| `Escape` | Stop agent response. In a small window with the chat list open, close the list first |\n"
          "| `\342\206\221` (empty message box) | Edit your last message, or the last one queued |\n"
          "| `Escape` (editing a message) | Put the message back as it was |\n"
          "| `Ctrl+K` | Search chats |\n"
@@ -3163,7 +3163,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 Answering from the keyboard \342\200\272 Keyboard details",
-     "When GAIA asks permission, the prompt takes focus and `Enter` does nothing, so a message you were typing can't approve it. `Escape` denies (it takes priority over stopping the reply); `Tab` to **Allow once** or **Always allow** and press `Enter` or `Space` to approve. On a card that lists files, `Tab` also reaches each file name, **Show all** and **More choices**, and `Enter` or `Space` opens them. The prompt counts down the time the agent will wait in its top corner (for example \"9:40 left\"), and GAIA denies when it runs out.",
+     "When GAIA asks permission, the prompt takes focus and `Enter` does nothing, so a message you were typing can't approve it. `Escape` denies (it takes priority over stopping the reply). When something you can close lies over the request, such as the chat list in a small window, `Escape` closes that first and the next press denies; while the request is covered by something `Escape` can't close, the press answers nothing and the card says to close what's covering it. Holding `Escape` down counts as one press. `Tab` to **Allow once** or **Always allow** and press `Enter` or `Space` to approve. On a card that lists files, `Tab` also reaches each file name, **Show all** and **More choices**, and `Enter` or `Space` opens them. The prompt counts down the time the agent will wait in its top corner (for example \"9:40 left\"), and GAIA denies when it runs out.",
      "",
      ""},
     {"agent_ui",

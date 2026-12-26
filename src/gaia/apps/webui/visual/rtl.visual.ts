@@ -23660,3 +23660,27 @@ for (const motion of ['no-preference', 'reduce'] as const) {
         await expect(page.locator('[data-waiting]')).toHaveCount(0);
     });
 }
+
+for (const locale of ['en', 'ar']) {
+    test(`Escape closes the chat list over a request first, and the next one denies (480x420, ${locale}, dark)`, async ({ page }, info) => {
+        const { ask } = await cardAndRestore(page, locale, 480, 420, false, SHORT_CARD);
+        const sent = await answersSent(page);
+        await ask();
+        await page.locator('.sidebar-toggle').click();
+        await expect(page.locator('.sb.is-open')).toBeVisible();
+        await page.waitForTimeout(400);
+        await shotAt(page, info, `drawer-over-request-${locale}`);
+        await page.keyboard.down('Escape');
+        await expect(page.locator('.sb.is-open')).toHaveCount(0);
+        await page.waitForTimeout(400);
+        // Still held: a repeat of the same press.
+        await page.keyboard.down('Escape');
+        await page.keyboard.down('Escape');
+        await page.keyboard.up('Escape');
+        await page.waitForTimeout(100);
+        expect(sent).toEqual([]);
+        await expect(page.locator('.perm-card')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect.poll(() => sent.length).toBe(1);
+    });
+}
