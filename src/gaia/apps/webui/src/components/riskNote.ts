@@ -25,11 +25,18 @@ const FIXED_NOTES: readonly MessageKey[] = [
     'prompt.note.outsideExisting',
 ];
 
+/** The same notes where the card offers no Allow to name. */
+const DENY_ONLY: Partial<Record<MessageKey, MessageKey>> = {
+    'prompt.note.outsideNew': 'prompt.note.outsideNew.denyOnly',
+    'prompt.note.outsideExisting': 'prompt.note.outsideExisting.denyOnly',
+};
+
 let fixedNotes: Map<string, MessageKey> | null = null;
 
-function fixedNote(note: string): MessageKey | undefined {
+function fixedNote(note: string, denyOnly: boolean): MessageKey | undefined {
     fixedNotes ??= new Map(FIXED_NOTES.map((key) => [tEn(key), key]));
-    return fixedNotes.get(note.trim());
+    const key = fixedNotes.get(note.trim());
+    return (denyOnly && key && DENY_ONLY[key]) || key;
 }
 
 /** Fast and light's note on a shell command it can't check (cpp `shellApprovalNote`). */
@@ -67,11 +74,12 @@ function reason(text: string): Param | null {
  * whole, and Fast and light's note on an unchecked command, with a reason the UI
  * doesn't know left out outside English. Any other note is shown as the agent wrote it. `mark` wraps the addresses of a
  * forwarding note, which the card then shows as marked text (`isForwardedNote`).
+ * `denyOnly` words a note for a card without Allow.
  */
-export function riskNoteText(note: string, t: Translate, mark: (s: string) => string = (s) => s): string {
+export function riskNoteText(note: string, t: Translate, mark: (s: string) => string = (s) => s, denyOnly = false): string {
     const forwarded = FORWARDED.exec(note.trim());
     if (forwarded) return t('prompt.forwarded', { address: mark(forwarded[1]), site: mark(forwarded[2]) });
-    const fixed = fixedNote(note);
+    const fixed = fixedNote(note, denyOnly);
     if (fixed) return t(fixed);
     const match = UNCHECKED.exec(note.trim());
     if (!match) return note;
@@ -83,8 +91,8 @@ export function riskNoteText(note: string, t: Translate, mark: (s: string) => st
 }
 
 /** A tool's summary, with the fixed note GAIA ends it with taken off and put in the UI's language. */
-export function splitSummaryNote(summary: string, t: Translate): { text: string; note: string } {
+export function splitSummaryNote(summary: string, t: Translate, denyOnly = false): { text: string; note: string } {
     const at = summary.lastIndexOf('\n');
-    const fixed = at > 0 ? fixedNote(summary.slice(at + 1)) : undefined;
+    const fixed = at > 0 ? fixedNote(summary.slice(at + 1), denyOnly) : undefined;
     return fixed ? { text: summary.slice(0, at), note: t(fixed) } : { text: summary, note: '' };
 }

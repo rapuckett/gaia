@@ -261,7 +261,10 @@ function edges(card: HTMLElement): { more: boolean; allowSeen: boolean } {
     const caption = card.querySelector<HTMLElement>('.perm-card-slot');
     const spare = caption ? caption.offsetHeight + px(getComputedStyle(card).rowGap) : 0;
     const box = view.getBoundingClientRect();
-    let more = view.scrollHeight - view.clientHeight - spare - view.scrollTop > 1;
+    const over = view.scrollHeight - view.clientHeight - spare;
+    let more = over - view.scrollTop > 1;
+    // Scrolled to its end, a card has nothing left to point to.
+    const ended = over > 1 && !more;
     let unread = false;
     let counted = false;
     for (const el of card.querySelectorAll<HTMLElement>('.perm-card-head, .perm-files, pre, .perm-card-diff')) {
@@ -278,7 +281,7 @@ function edges(card: HTMLElement): { more: boolean; allowSeen: boolean } {
     }
     // A count in view is the one caption; one out of view leaves the card to say there is more.
     counted = [...card.querySelectorAll('.perm-card-below')].some((count) => shows(count, box, box.bottom + spare));
-    more = unread || (more && !counted);
+    more = !ended && (unread || (more && !counted));
     card.toggleAttribute('data-page-hint', more);
     const allow = card.querySelector(`${scrolls ? '' : '.perm-card-head '}.perm-btn.is-primary`);
     return { more, allowSeen: !allow || answerInView(card, allow) };

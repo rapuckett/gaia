@@ -247,7 +247,7 @@ const CARD_PERMISSIONS: Partial<Record<ChatGalleryState, StreamEvent>> = {
     'ask-image': askImage('a13', 'Send this image to Fireworks AI?', 'Fireworks AI gets this image and what GAIA asks about it.'),
     'ask-image-unknown': askImage('a14', 'Send this image to a model outside GAIA?', "GAIA can't tell which company's model reads this image. That model gets the image and what GAIA asks about it."),
     'ask-encoded': ask('a15', { tool: 'run_shell_command', args: { command: 'powershell -NoProfile -EncodedCommand RwBlAHQALQBDAGgAaQBsAGQASQB0AGUAbQAgAC0AUABhAHQAaAAgAEMAOgBcAFUAcwBlAHIAcwBcAFAAdQBiAGwAaQBjAFwAUgBlAHAAbwByAHQAcwAgAC0ARgBpAGwAdABlAHIAIAAqAC4AdABtAHAAIAB8ACAAUgBlAG0AbwB2AGUALQBJAHQAZQBtAA==', working_directory: '/Users/Shared/gaia-demo' } }),
-    'ask-tool': ask('a16', { tool: 'share_report', args: { title: 'Quarterly summary', to: ['ada@example.com', 'grace@example.com'], link: 'https://example.com/reports/2026/q3', folder: '/Users/Shared/gaia-demo/Documents' } }),
+    'ask-tool': ask('a16', { tool: 'share_report', args: { title: 'Quarterly summary', to: ['ada@example.com', 'grace@example.com'], link: 'https://example.com/reports/2026/q3', working_directory: '/Users/Shared/gaia-demo/Documents' } }),
     'ask-tool-names': ask('a17', { tool: 'sync_harbour_ledger', args: { From: 'Whitby harbour office', Tool: 'gauge', in: 'metres', note: 'Tuesday, before the tide turns at the northern berth' }, always_scope: 'sync_harbour_ledger' }),
     'ask-tool-bare': ask('a18', { tool: 'sync_harbour_ledger', args: {} }),
     'ask-connector': ask('a19', { tool: 'mcp_tides_tide_height', mcp_server: 'tides', mcp_server_label: 'Tide Tables', mcp_tool: 'tide_height', args: { From: 'Whitby', harbour: 'Whitby', note: 'Spring tide,\nhigh water' } }),

@@ -905,6 +905,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
               : '';
     // Only a tool GAIA knows has a main argument; any other's are all listed by name.
     const allListed = takesAnyArgs(prompt) && !exactText;
+    // A request that isn't all here can only be denied.
+    const cut = cutShort(prompt);
     const field = AUTOMATION_WRITE_TOOLS.has(tool) || asked || allListed ? { key: '', text: '' } : summarizeField(prompt);
     const detail = field.text;
     // A file list says where the files go itself, so the outside-the-folders note doesn't repeat it.
@@ -914,11 +916,11 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const forwarded = isForwardedNote(riskNote);
     const markedNote = shownNote(riskNote);
     const heldNote = heldWords(markedNote);
-    const riskShown = !riskNote ? '' : forwarded ? riskNoteText(riskNote, t, markName) : riskNoteText(heldNote, t);
+    const riskShown = !riskNote ? '' : forwarded ? riskNoteText(riskNote, t, markName) : riskNoteText(heldNote, t, undefined, cut);
     const outsidePath = outsideFolderPath(riskNote);
     const imageNote = imageNoteText(imageReader(prompt), t, markName);
-    // A web read runs in no folder, so its card names none.
-    const folder = tool !== 'fetch_page' && typeof args.working_directory === 'string' ? args.working_directory : '';
+    // A web read runs in no folder, so its card names none. A tool GAIA doesn't know has its folder listed with what it is sent.
+    const folder = tool !== 'fetch_page' && !allListed && typeof args.working_directory === 'string' ? args.working_directory : '';
     // A file is approved on its content too: the path alone does not say what runs.
     const script = shownScript(tool, args);
     const code = callCode(prompt) || (script?.text?.trim() ? script.text : '');
@@ -941,8 +943,6 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const cmdRuns = windowsPc && runs.includes('^') ? cmdReading(runs) : '';
     const reading = cmdRuns === runs ? '' : cmdRuns;
     const change = fileChange(tool, args);
-    // A request that isn't all here can only be denied.
-    const cut = cutShort(prompt);
     const cutNote = cutNoteKey(prompt);
     const lasting = cut ? undefined : lastingScope(prompt, forwarded);
     const grants = [...new Set([lasting, lasting && prompt.changesScope].map((scope) => grantFolder(prompt, scope)))].filter((place): place is string => !!place && place !== asked?.folder);
@@ -1229,7 +1229,7 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
             {eachSeen ? <SeenRows rows={rest} /> : rest.length ? listed(rest, 'perm-other-args') : null}
         </ArgsBox>
     );
-    const summaryParts = facts.summaryListed ? { text: visibleBlankRuns(summaryAlone), note: '' } : splitSummaryNote(summaryAlone, t);
+    const summaryParts = facts.summaryListed ? { text: visibleBlankRuns(summaryAlone), note: '' } : splitSummaryNote(summaryAlone, t, facts.cut);
     const summaryLine = !summaryAlone ? null : exactCaption(shownExact(summaryParts.text));
     const summaryText = !summaryParts.note ? summaryLine : (
         <Stack gap="xs">

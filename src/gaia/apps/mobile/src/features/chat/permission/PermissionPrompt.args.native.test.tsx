@@ -55,6 +55,21 @@ describeNative('the box of what a call sends', () => {
         }
     });
 
+    it.each<[string, string, Partial<GaiaNotification>]>([
+        ['a tool GAIA has no entry for', 'frob_widget', {}],
+        ["a connector's tool", 'mcp_tides_tide_height', connector],
+    ])('holds the folder %s is given, with no folder line above', async (_, tool, more) => {
+        await show(prompt(tool, { working_directory: '/srv/tides', note: 'Tuesday' }, more));
+        expect(textOf(box())).toContain('working_directory: /srv/tides');
+        expect(screen.queryByTestId('perm-lead-folder')).toBeNull();
+    });
+
+    it("leaves the folder of GAIA's own command above the box", async () => {
+        await show(prompt('run_shell_command', { command: 'make', working_directory: '/srv/tides', zz: '1' }));
+        expect(textOf(screen.getByTestId('perm-lead-folder'))).toContain('/srv/tides');
+        expect(textOf(box())).not.toContain('tides');
+    });
+
     it('names a single argument too', async () => {
         await show(prompt('frob_widget', { path: 'notes.txt' }));
         expect(textOf(box())).toContain('path: notes.txt');
@@ -110,6 +125,7 @@ describeNative('Allow waits for the first lines of every argument in the box', (
         it.each<[string, GaiaNotification, RegExp[]]>([
             ['a tool GAIA has no entry for', prompt('frob_widget', args), [/harbor 1$/, /gauge 1$/, /metre 1$/, /vessel 1$/]],
             ["a connector's tool", prompt('mcp_tides_tide_height', args, connector), [/harbor 1$/, /gauge 1$/, /metre 1$/, /vessel 1$/]],
+            ['a folder after long arguments', prompt('frob_widget', { From: lines('harbor'), Tool: lines('gauge'), berth: lines('vessel'), working_directory: '/srv/tides' }), [/working_directory: .*tides/]],
             ['what goes with a long command', prompt('run_shell_command', { command: lines('make'), code: 'ship()', path: '/srv/a.sh' }), [/make 1$/, /ship\(\)/, /a\.sh/]],
         ])('%s', async (_name, p, needed) => {
             const { drawn, shown } = await shownWhenAllowed(p, phone);

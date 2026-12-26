@@ -52,6 +52,19 @@ describe('riskNoteText', () => {
         }
     });
 
+    it("names the card's own button, except where the card has none", () => {
+        const notes = ["This is outside this chat's folders. Allowing it once covers only what is shown here, and reading it back.", "This file is already there, outside this chat's folders. Allowing it once covers only this change."];
+        for (const locale of ['de', 'ar'] as const) {
+            const t = translator(locale);
+            const button = t.bare('prompt.allowOnce');
+            for (const note of notes) {
+                expect(stripIsolates(riskNoteText(note, t))).toContain(locale === 'de' ? `„${button}“` : `«${button}»`);
+                expect(stripIsolates(riskNoteText(note, t, undefined, true))).not.toMatch(/[„«]/);
+                expect(splitSummaryNote(`Save?\n${note}`, t, true).note).toBe(riskNoteText(note, t, undefined, true));
+            }
+        }
+    });
+
     it('takes a fixed note off the end of a summary, and nothing else', () => {
         const note = 'Captures everything on your screens, on every monitor.';
         expect(splitSummaryNote(`Take a screenshot?\n${note}`, ar)).toEqual({ text: 'Take a screenshot?', note: riskNoteText(note, ar) });

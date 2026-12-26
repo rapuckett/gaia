@@ -20560,7 +20560,7 @@ test.describe('short windows by touch', () => {
 });
 
 for (const [width, height] of [[320, 568], [390, 844], [1440, 900]]) {
-    test(`a long script always shows that lines are unread (${width}, dark)`, async ({ page }, info) => {
+    test(`a long script shows that lines are unread until the card's end (${width}, dark)`, async ({ page }, info) => {
         const rest = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`berth_${i}`, `Vessel ${i} from the northern harbour office`]));
         const script = Array.from({ length: 200 }, (_, i) => `step ${i}`).join('\n');
         const card = await openSmallCard(page, { tool: 'deploy_site', args: { script, ...rest } }, 'en', width, height);
@@ -20585,11 +20585,22 @@ for (const [width, height] of [[320, 568], [390, 844], [1440, 900]]) {
             await scroll();
             await page.waitForTimeout(700);
             const seen = await look();
-            expect.soft(seen.unread && !seen.count && !seen.own, `nothing says lines are unread ${where}`).toBe(false);
+            if (where === 'at the end') expect.soft(seen.own, 'the hint stays at the end of the card').toBe(false);
+            else expect.soft(seen.unread && !seen.count && !seen.own, `nothing says lines are unread ${where}`).toBe(false);
             expect.soft(seen.count && seen.own, `two captions ${where}`).toBe(false);
         }
         const shots = process.env.GAIA_VISUAL_SHOTS;
         await page.screenshot({ path: shots ? `${shots}/long-script-end-${width}.png` : info.outputPath('long-script-end.png') });
+    });
+}
+
+for (const [width, height] of [[390, 844], [1440, 900]]) {
+    test(`a tool GAIA has no entry for lists its folder in the box (${width}, en, dark)`, async ({ page }, info) => {
+        const card = await openSmallCard(page, { tool: 'sync_harbour_ledger', args: { working_directory: '/Users/ada/projects/tides', note: 'Tuesday' } }, 'en', width, height);
+        const shots = process.env.GAIA_VISUAL_SHOTS;
+        await page.screenshot({ path: shots ? `${shots}/tool-folder-en-${width}.png` : info.outputPath('tool-folder.png') });
+        await expect(card.getByTestId('perm-args-box')).toContainText('working_directory');
+        await expect(card.locator('.perm-card-place')).toHaveCount(0);
     });
 }
 
@@ -21038,6 +21049,32 @@ for (const locale of ['en', 'de']) {
         await pressScrolledAway(page, card, answered, card.locator('.perm-btn.is-primary'), 'Enter');
         await page.screenshot({ path: shots ? `${shots}/smallest-400x250-${locale}-end.png` : info.outputPath('smallest-end.png') });
     });
+}
+
+for (const locale of ['en', 'ar']) {
+    for (const [width, height] of [[400, 250], [533, 270], [320, 370], [320, 400], [900, 300], [320, 568], [390, 640], [1000, 640]]) {
+        test(`the scroll hint is gone at the end of the card, and no button moves (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, LONG_COMMAND_CARD, locale, 1000, 800);
+            await page.setViewportSize({ width, height });
+            await page.waitForTimeout(900);
+            const look = () => card.evaluate((c) => {
+                const hint = c.querySelector<HTMLElement>('[data-testid="perm-scroll-down"].is-shown, [data-testid="perm-more-below"]');
+                const deny = c.querySelector('.perm-card-actions .perm-btn:last-child')!.getBoundingClientRect();
+                return { hint: hint && !hint.closest('.is-exiting') && getComputedStyle(hint).opacity !== '0' ? hint.textContent : null, deny: Math.round(deny.top) };
+            });
+            const end = () => card.evaluate((c) => { for (const el of [c, c.querySelector('.perm-card-head')!]) el.scrollTop = el.scrollHeight; });
+            const scrolls = await card.evaluate((c) => [c, c.querySelector('.perm-card-head')!].some((el) => getComputedStyle(el).overflowY !== 'visible' && el.scrollHeight - el.clientHeight > 1));
+            test.skip(!scrolls, 'the whole card fits');
+            await end();
+            const fading = await look();
+            await page.waitForTimeout(700);
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            await page.screenshot({ path: shots ? `${shots}/hint-end-${width}x${height}-${locale}.png` : info.outputPath('hint-end.png') });
+            const after = await look();
+            expect.soft(after.hint, 'the hint at the end').toBeNull();
+            expect.soft(after.deny, 'Deny stays where it is').toBe(fading.deny);
+        });
+    }
 }
 
 for (const [width, height, locale] of [[533, 270, 'en'], [533, 270, 'ar'], [320, 370, 'ar']] as const) {

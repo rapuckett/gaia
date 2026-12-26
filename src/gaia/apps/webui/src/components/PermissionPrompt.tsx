@@ -570,8 +570,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const reader = imageReader(notification);
     const imageNote = riskNote ? imageNoteText(reader, t, (s) => markLtr(visibleStrict(s))) : null;
     const imageQuestion = reader && typeof args.question === 'string' && args.question.trim() ? args.question : '';
-    // A web read runs in no folder, so its card names none.
-    const folder = notification.tool !== 'fetch_page' && typeof args.working_directory === 'string' ? args.working_directory : '';
+    // A web read runs in no folder, so its card names none. A tool GAIA doesn't know has its folder listed with what it is sent.
+    const folder = notification.tool !== 'fetch_page' && !(anyArgs && !exactText) && typeof args.working_directory === 'string' ? args.working_directory : '';
     // Code is approved as written, so all of it is one click away, never only a summary.
     // A file is approved on its content too: the path alone does not say what runs.
     const script = shownScript(notification.tool, args);
@@ -642,7 +642,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const summaryOnly = !(anyArgs && hasArgs) && !detail && !asked && !paths.length && !code && !exactText && !calendar && !showAutomationFacts && !!summaryText && !relayed;
     // A connector's relayed summary is its arguments in one line.
     const summaryBoxed = summaryOnly && summaryIsArgs(notification);
-    const summaryParts = splitSummaryNote(summaryText, t);
+    const summaryParts = splitSummaryNote(summaryText, t, cut);
     const oddBlanks = (text: string) => visibleBlankRuns(text) !== text;
     const hidden = detailCoded || automationHidden || runOnly.some(([, value]) => unseenCommand(value) || oddBlanks(value)) || [command, decoded].some(unseenCommand)
         || [code, relayed?.extras, rerunQuestion, !forwarded && rawNote, summaryOnly && summaryText].some(unseenCode)
@@ -1052,11 +1052,15 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     // Beside the pinned Deny: how to get to an Allow that is out of view. An early tap's caption takes its place.
     const downKey = !allowSeen && !cut ? 'mobileApp.approval.scrollDown' : more ? 'prompt.scrollFirst' : null;
+    const downText = waitShown ? t('prompt.armingWait') : downKey ? t(downKey) : '';
+    // Its words stay while it fades.
+    const lastDown = useRef('');
+    useEffect(() => { if (downText) lastDown.current = downText; }, [downText]);
     const downHint = squeezed && !expired && (
-        <p className={`perm-card-down${waitShown || downKey ? ' is-shown' : ''}`} data-testid="perm-scroll-down" role="status" aria-live="polite">
+        <p className={`perm-card-down${downText ? ' is-shown' : ''}`} data-testid="perm-scroll-down" role="status" aria-live="polite">
             {/* Sized by an unseen copy of the longer hint, so a change of words never moves Deny. */}
             <span className="perm-card-down-size" aria-hidden="true">{t('mobileApp.approval.scrollDown')}</span>
-            <span>{waitShown ? t('prompt.armingWait') : downKey ? t(downKey) : ''}</span>
+            <span>{downText || lastDown.current}</span>
         </p>
     );
     return (

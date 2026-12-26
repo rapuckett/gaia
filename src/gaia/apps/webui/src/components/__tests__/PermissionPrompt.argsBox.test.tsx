@@ -50,6 +50,24 @@ describe('the box of what a call sends', () => {
         expect(screen.getAllByTestId('perm-args-box')).toHaveLength(1);
     });
 
+    it.each<[string, string, Partial<GaiaNotification>]>([
+        ['a tool GAIA has no entry for', 'frob_widget', {}],
+        ["a connector's tool", 'mcp_tides_tide_height', connector],
+    ])('holds the folder %s is given, with no folder line above', (_, tool, more) => {
+        show(tool, { working_directory: '/srv/tides', note: 'Tuesday' }, more);
+        expect(names(box())).toEqual(['working_directory', 'note']);
+        expect(box()).toHaveTextContent('/srv/tides');
+        expect(document.querySelector('.perm-card-place')).toBeNull();
+    });
+
+    it("leaves the folder of GAIA's own command above the box", () => {
+        show('run_shell_command', { command: 'make', working_directory: '/srv/tides', zz: '1' });
+        expect(names(box())).toEqual(['zz']);
+        const place = document.querySelector('.perm-card-place')!;
+        expect(place).toHaveTextContent('in /srv/tides');
+        expect(box()).not.toContainElement(place as HTMLElement);
+    });
+
     it('names a single argument too', () => {
         show('frob_widget', { path: 'notes.txt' });
         expect(names(box())).toEqual(['path']);

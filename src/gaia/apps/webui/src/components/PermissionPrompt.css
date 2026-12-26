@@ -624,7 +624,7 @@
     line-height: 1.2;
     visibility: hidden;
     opacity: 0;
-    transition: opacity var(--duration) var(--ease), visibility var(--duration);
+    transition: opacity var(--duration-fast) var(--ease), visibility var(--duration-fast);
     display: grid;
 }
 
