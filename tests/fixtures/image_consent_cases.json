@@ -51,6 +51,20 @@
       "key": "venice@unplaced"
     },
     {
+      "name": "a provider the user called This PC, on the internet",
+      "remote": true,
+      "provider": "this_pc",
+      "network": "internet",
+      "key": "this_pc@internet"
+    },
+    {
+      "name": "a provider the user called This PC, whose place isn't known",
+      "remote": true,
+      "provider": "this_pc",
+      "network": null,
+      "key": "this_pc@unplaced"
+    },
+    {
       "name": "an unnamed provider",
       "remote": true,
       "provider": null,

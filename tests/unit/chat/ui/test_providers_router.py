@@ -2558,6 +2558,7 @@ def bound_gateway(lemonade, monkeypatch, tmp_path):
     )
     monkeypatch.setattr(lemonade_choice, "is_users_server", lambda *a: False)
     monkeypatch.setattr(providers, "_gateway_check_applies", lambda: False)
+    monkeypatch.setattr("gaia.ui.library_reading.proven_here", lambda model: True)
     monkeypatch.setattr(
         providers.socket,
         "getaddrinfo",

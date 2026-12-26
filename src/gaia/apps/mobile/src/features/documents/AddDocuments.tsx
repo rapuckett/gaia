@@ -21,6 +21,7 @@ import { describeFolderResult, failureHint, folderNamesCause } from '@webui/util
 import { cleanPastedPath } from '@webui/utils/pastedPath';
 import { examplePath } from '@webui/utils/platform';
 import { isStandInFailure, serverNotAddedText } from '@webui/utils/documentFailure';
+import { heldImagesOf, heldImagesText } from '@webui/utils/heldImages';
 import { describeUploadError, unsupportedTypeMessage, type UploadErrorInput, type UploadErrorView } from '@webui/utils/uploadErrors.core';
 
 import { fileRefusalText, isFileRefusal, isKnownRefusalCode } from '../files/fileRefusal';
@@ -159,6 +160,8 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
 
     function indexedLine(document: DocumentResponse, filename: string, attachError: Error | null): AddLine {
         const name = isolateUnit(document.filename || filename);
+        const held = heldImagesOf(document);
+        if (document.indexing_status === 'failed' && held) return { kind: 'unreadable', message: heldImagesText(held, t) };
         if (document.indexing_status === 'failed') return { kind: 'unreadable', message: serverNotAddedText(document.error_kind, name, t) ?? t('docs.notAdded', { name }) };
         if (attachError) return attachFailed(filename, attachError);
         if (!chatId) holdForNextChat([document.id]);

@@ -45,8 +45,11 @@ RESERVED_IDS = frozenset(
         "hybrid",
         "gaia",
         "flm",
+        "this_pc",
     }
 )
+#: Reserved for new providers only: a config that already has one still loads.
+_LOADABLE_IDS = frozenset({"this_pc"})
 
 #: Lemonade's provider-name rule without '-', so ``LEMONADE_<ID>_API_KEY`` is a
 #: valid environment variable; capped so it fits a tab.
@@ -85,7 +88,7 @@ def _entry_problem(entry: Any) -> Optional[str]:
     pid = entry.get("id")
     if not isinstance(pid, str) or not _ID_RE.fullmatch(pid):
         return f"id {pid!r} must be 1-32 lowercase letters, digits or '_'"
-    if pid in RESERVED_IDS:
+    if pid in RESERVED_IDS - _LOADABLE_IDS:
         return f"id {pid!r} is reserved"
     for key in ("name", "base_url", "auth_header_name"):
         if not isinstance(entry.get(key), str) or not entry[key].strip():

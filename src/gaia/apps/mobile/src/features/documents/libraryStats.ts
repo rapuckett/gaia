@@ -4,6 +4,7 @@
 import { needsRetry, waitsForServerReturn } from '@webui/utils/documentFailure';
 import { countText } from '@webui/utils/documentLibrary.core';
 import { formatSize } from '@webui/utils/format';
+import { heldImagesOf } from '@webui/utils/heldImages';
 
 import type { DocumentListResponse } from '@/api/client.types';
 import type { Translate } from '@/i18n/useT';
@@ -21,7 +22,8 @@ export interface LibraryStats {
 // The count, the unreadable count and the total size; null when the library is empty.
 export function libraryStats(documents: readonly LibraryDoc[], t: Translate): LibraryStats | null {
     if (documents.length === 0) return null;
-    const failed = documents.filter((d) => d.indexing_status === 'failed');
+    // A file waiting for a yes to its images says so in its row; it isn't damaged.
+    const failed = documents.filter((d) => d.indexing_status === 'failed' && !heldImagesOf(d));
     const serverWaiting = failed.filter((d) => waitsForServerReturn(d.error_kind)).length;
     const retry = failed.filter((d) => needsRetry(d.error_kind)).length;
     const unreadable = failed.length - serverWaiting - retry;

@@ -1087,6 +1087,35 @@ class MessageListResponse(BaseModel):
 # ── Documents ───────────────────────────────────────────────────────────────
 
 
+#: The ``image_reader`` field of every request that indexes a library file.
+IMAGE_READER_DESCRIPTION = (
+    "Who the person agreed may read this file's images and scanned pages: the "
+    "provider key the app keeps the answer under, or 'this_pc' when nobody had "
+    "to be asked because images are read on this PC. Images go to that reader "
+    "only; if another one is in use they are left unread, the text is still "
+    "read, and the document's images_held says so. Leave it out and images go "
+    "to whichever reader is set now, as in the desktop app."
+)
+
+
+class ImagesHeld(BaseModel):
+    """Images and scanned pages of a document GAIA didn't send to a cloud."""
+
+    #: "added" / "added_unread": a file just added, with its text read or
+    #: nothing read at all. "changed" / "changed_unread": the same for a file
+    #: that changed on the PC.
+    state: Literal["added", "added_unread", "changed", "changed_unread"]
+    #: Who would read them now. Send it as image_reader to read the document
+    #: again; "this_pc" when a model on this PC reads images now.
+    reader: str
+    #: Who runs the reader, for display; None for this PC, and when GAIA can't
+    #: name it.
+    provider: Optional[str] = None
+    #: GAIA reads them on this PC by itself within a minute. Said by the
+    #: library's list only; once such a try failed it is False.
+    reads_soon: bool = False
+
+
 class DocumentResponse(BaseModel):
     """A document in the library."""
 
@@ -1108,7 +1137,10 @@ class DocumentResponse(BaseModel):
     # or "workbook_too_large" (past the .xlsx size, row or cell caps).
     # "model_server_down" / "model_server_busy" / "model_server_failed": the
     # file is fine; retry later. "disk_full": free some space, then retry.
+    # "images_withheld": it holds only images, and images_held says who they
+    # would go to.
     error_kind: Optional[str] = None
+    images_held: Optional[ImagesHeld] = None
 
 
 class DocumentListResponse(BaseModel):
@@ -1124,6 +1156,32 @@ class DocumentUploadRequest(BaseModel):
     """Request to index a document by path."""
 
     filepath: str
+    # Not Optional: a null is a 422, never read as "nobody said".
+    image_reader: str = Field(
+        default=None,
+        min_length=1,
+        max_length=512,
+        description=IMAGE_READER_DESCRIPTION,
+    )
+
+
+class ReindexDocumentRequest(BaseModel):
+    """How to read a library document again."""
+
+    # Not Optional: a null is a 422, never read as "nobody said".
+    image_reader: str = Field(
+        default=None,
+        min_length=1,
+        max_length=512,
+        description=(
+            "Who the person agreed may read its images and scanned pages now: "
+            "the reader in the document's images_held. If another reader is in "
+            "use by then, nothing is sent to it and images_held names the new "
+            "one. Leave it out and the document keeps the reader it was added "
+            "with; a file changed since then sends its images only to a reader "
+            "on this PC or the image model picked in Settings."
+        ),
+    )
 
 
 class AttachDocumentRequest(BaseModel):
@@ -1187,6 +1245,13 @@ class IndexFolderRequest(BaseModel):
 
     folder_path: str
     recursive: bool = True
+    # Not Optional: a null is a 422, never read as "nobody said".
+    image_reader: str = Field(
+        default=None,
+        min_length=1,
+        max_length=512,
+        description=IMAGE_READER_DESCRIPTION,
+    )
 
 
 SkippedReason = Literal["unsupported_type", "credential_file"]

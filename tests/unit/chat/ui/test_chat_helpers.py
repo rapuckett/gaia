@@ -1007,6 +1007,7 @@ class TestSessionAgentKwargsShape:
             "memory_incognito",
             "surface",
             "step_list",
+            "library_files",
         }
 
     def test_memory_off_reaches_the_agent_at_construction(self):
