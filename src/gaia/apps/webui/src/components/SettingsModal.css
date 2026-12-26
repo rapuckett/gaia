@@ -352,3 +352,15 @@
         inset: -14px -7px;
     }
 }
+
+/* Address, key and button cannot share a phone's width: each takes its own row, so no placeholder is cut. */
+@media (max-width: 600px) {
+    .model-input-row.is-wrapping {
+        flex-wrap: wrap;
+    }
+
+    .model-input-row.is-wrapping > :is(.model-input, .model-btn-group) {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+}

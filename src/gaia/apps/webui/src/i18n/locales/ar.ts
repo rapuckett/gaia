@@ -4989,7 +4989,7 @@ const messages: Messages = {
     'settings.advanced.customTitle': 'معرّف نموذج مخصص',
     'settings.advanced.customHint': 'شغّل أي نموذج يعرفه الخادم المحلي بمعرّفه.',
     'settings.advanced.customDesc': 'اتركه فارغًا لاستخدام النموذج المختار في قسم النموذج.',
-    'settings.advanced.customPlaceholder': 'استخدام النموذج المختار في قسم النموذج',
+    'settings.advanced.customPlaceholder': '\u2067كما في «النموذج»\u2069',
     'settings.advanced.customAria': 'تجاوز النموذج المخصص',
     'settings.advanced.customSave': 'حفظ النموذج المخصص',
     'settings.advanced.customNotListed': 'تم الحفظ، لكن خادم النماذج لا يُدرج «{id}». تحقق من المعرّف: ستفشل الرسائل إذا لم يكن النموذج موجودًا.',
