@@ -9,18 +9,24 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useT } from '../i18n/useT';
 import type { TurnFileChange } from '../types/changes';
 import { baseName } from '../utils/undoneText';
-import { undoGroups, undoListHead } from '../utils/undoGroups.core';
+import { sharedNameFolders, undoGroups, undoListHead } from '../utils/undoGroups.core';
 import { SplitName } from './SplitName';
 
-/** File names, middle-cut with the extension kept; the full path is the tooltip and the accessible name. */
-export function UndoFileList({ paths, onMore }: { paths: readonly string[]; onMore: () => void }) {
+/** File names, middle-cut with the extension kept; the full path is the tooltip and the accessible name. A name two of `among` share is followed by the folder that tells them apart. */
+export function UndoFileList({ paths, among = paths, onMore }: { paths: readonly string[]; among?: readonly string[]; onMore: () => void }) {
     const t = useT();
     const { shown, more } = undoListHead(paths);
+    const folders = sharedNameFolders(among);
     return (
         <ul className="undo-confirm-list">
             {shown.map((path) => (
                 <li key={path}>
                     <SplitName className="undo-confirm-name" name={baseName(path)} title={path} aria-label={path} />
+                    {folders.has(path) && (
+                        <span className="undo-confirm-folder" title={path}>
+                            <span aria-hidden="true">·</span> <bdi dir="ltr">{folders.get(path)}</bdi>
+                        </span>
+                    )}
                 </li>
             ))}
             {more > 0 && (
@@ -50,6 +56,7 @@ export function UndoConfirmDialog({ files, conflicts, onConfirm, onCancel, onRev
     useFocusTrap(dialogRef, true);
     useDialogFocus(dialogRef, true, () => cancelRef.current);
     const conflict = conflicts !== null;
+    const among = files.map((f) => f.path);
     return (
         <div className="modal-overlay" onClick={onCancel}>
             <div
@@ -66,7 +73,7 @@ export function UndoConfirmDialog({ files, conflicts, onConfirm, onCancel, onRev
                             <p className="undo-confirm-conflict" role="alert">
                                 <AlertTriangle size={14} aria-hidden="true" /> <span>{t('turnUndo.conflict')}</span>
                             </p>
-                            <UndoFileList paths={conflicts} onMore={onReview} />
+                            <UndoFileList paths={conflicts} among={[...among, ...conflicts]} onMore={onReview} />
                         </>
                     ) : (
                         <>
@@ -74,7 +81,7 @@ export function UndoConfirmDialog({ files, conflicts, onConfirm, onCancel, onRev
                             {undoGroups(files).map(({ change, heading, paths }) => (
                                 <section key={change} className="undo-confirm-group">
                                     <h4 className="undo-confirm-heading">{t(heading)}</h4>
-                                    <UndoFileList paths={paths} onMore={onReview} />
+                                    <UndoFileList paths={paths} among={among} onMore={onReview} />
                                 </section>
                             ))}
                         </>

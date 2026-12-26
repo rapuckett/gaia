@@ -186,7 +186,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                     <span>{message.text}</span>
                     {message.reason && <span>{message.reason}</span>}
                     {message.notChanged && message.notChanged.length > 0 && (
-                        <UndoFileList paths={message.notChanged} onMore={() => setReviewing(true)} />
+                        <UndoFileList paths={message.notChanged} among={turn.files.map((f) => f.path)} onMore={() => setReviewing(true)} />
                     )}
                     {message.detail && (
                         <details className="turn-changes-details">

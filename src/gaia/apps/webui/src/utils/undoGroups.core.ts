@@ -29,3 +29,19 @@ export function undoListHead(paths: readonly string[]) {
     const shown = paths.slice(0, UNDO_LIST_MAX);
     return { shown, more: paths.length - shown.length };
 }
+
+/** For each path whose file name another path shares, the shortest run of parent folders that tells it apart. */
+export function sharedNameFolders(paths: readonly string[]): Map<string, string> {
+    const split = [...new Set(paths)].map((path) => ({ path, parts: path.split(/[\\/]/).filter(Boolean) }));
+    const folders = new Map<string, string>();
+    for (const { path, parts } of split) {
+        const others = split.filter((o) => o.path !== path && o.parts[o.parts.length - 1] === parts[parts.length - 1]);
+        if (!others.length) continue;
+        let depth = 2;
+        const tail = (p: string[]) => p.slice(-depth).join('/');
+        while (depth < parts.length && others.some((o) => tail(o.parts) === tail(parts))) depth++;
+        const folder = parts.slice(-depth, -1).join('/');
+        if (folder) folders.set(path, folder);
+    }
+    return folders;
+}

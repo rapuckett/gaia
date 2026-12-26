@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Platform, StyleSheet } from 'react-native';
 import { isolate } from '@webui/i18n/registry';
-import { middleTruncate } from '@webui/utils/format';
 
 import type { TurnChanges as Turn } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
@@ -109,7 +108,6 @@ async function undoAgainst(error: GaiaApiError) {
         await fireEvent.press(screen.getByTestId('turn-changes-details-toggle'));
         const list = within(await screen.findByTestId('turn-changes-details-text'));
         list.getByText(isolate('a.txt', 'ltr'));
-        list.getByText(isolate(middleTruncate(long), 'ltr'));
         list.getByLabelText(long);
         expect(screen.queryByText(sentenceFromPc)).toBeNull();
         expect(client.undone).toEqual([{ sessionId: 's1', turnId: 't1' }]);
@@ -244,9 +242,18 @@ async function undo(client: ReturnType<typeof createFakeClient>) {
 
     it('stops file names and their folders growing where titles do, so ordinary names stay whole', async () => {
         await ask([file('/w/2025/q3.md', 'edited'), file('/w/2026/q3.md', 'created')]);
-        for (const text of [...screen.getAllByText(isolate('q3.md', 'ltr')), screen.getByText('2025')]) {
+        for (const text of [...screen.getAllByText(isolate('q3.md', 'ltr')), screen.getByText(isolate('2025', 'ltr'))]) {
             expect(text.props.maxFontSizeMultiplier).toBe(TITLE_MAX_FONT_SCALE);
         }
+    });
+
+    it('keeps a long name on one line with its end whole, read in full', async () => {
+        const long = 'a-very-long-quarterly-report-name-edited-by-hand.txt';
+        await ask([file(`/w/${long}`, 'edited')]);
+        screen.getByLabelText(long);
+        const tail = screen.getByText(long.slice(-8));
+        const head = screen.getByText(long.slice(0, -8));
+        for (const part of [head, tail]) expect(part.props.numberOfLines).toBe(1);
     });
 
     it.each([

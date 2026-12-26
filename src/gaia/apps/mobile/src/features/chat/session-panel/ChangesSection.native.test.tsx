@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Platform, StyleSheet } from 'react-native';
 import { isolate } from '@webui/i18n/registry';
-import { middleTruncate } from '@webui/utils/format';
 
 import type { SessionChanges } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
@@ -117,7 +116,6 @@ async function undoAllAgainst(error: GaiaApiError) {
         await fireEvent.press(screen.getByTestId('changes-undo-details-toggle'));
         const list = within(await screen.findByTestId('changes-undo-details-text'));
         list.getByText(isolate('a.txt', 'ltr'));
-        list.getByText(isolate(middleTruncate(long), 'ltr'));
         list.getByLabelText(long);
         expect(screen.queryByText(sentenceFromPc)).toBeNull();
         expect(client.undone).toEqual([{ sessionId: 's1', turnId: '*' }]);

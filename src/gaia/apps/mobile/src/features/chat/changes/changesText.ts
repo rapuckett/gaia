@@ -74,22 +74,6 @@ export function partialUndo(err: unknown): PartialUndo | null {
     return notChanged.length ? { putBack, total, notChanged } : null;
 }
 
-/** For each path whose file name another path shares, the shortest run of parent folders that tells it apart. */
-export function sharedNameFolders(paths: readonly string[]): Map<string, string> {
-    const split = [...new Set(paths)].map((path) => ({ path, parts: path.split(/[\\/]/).filter(Boolean) }));
-    const folders = new Map<string, string>();
-    for (const { path, parts } of split) {
-        const others = split.filter((o) => o.path !== path && o.parts.at(-1) === parts.at(-1));
-        if (!others.length) continue;
-        let depth = 2;
-        const tail = (p: string[]) => p.slice(-depth).join('/');
-        while (depth < parts.length && others.some((o) => tail(o.parts) === tail(parts))) depth++;
-        const folder = parts.slice(-depth, -1).join('/');
-        if (folder) folders.set(path, folder);
-    }
-    return folders;
-}
-
 /** "4 files" in one language half, agreeing with the count. */
 function filesPart(say: Say, code: string, n: number): string {
     return say(countedKey('mobileApp.changes.chat.files', n, code), { n });

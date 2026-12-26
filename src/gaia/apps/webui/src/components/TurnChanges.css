@@ -258,7 +258,24 @@
 }
 
 .undo-confirm-list li {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
     min-width: 0;
+}
+
+.undo-confirm-list li > .undo-confirm-name {
+    flex: 0 1 auto;
+}
+
+/* Gives up width before the name does. */
+.undo-confirm-folder {
+    flex: 0 1000 auto;
+    min-width: 4em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-muted);
 }
 
 .undo-confirm-name:not(.split-name) {
