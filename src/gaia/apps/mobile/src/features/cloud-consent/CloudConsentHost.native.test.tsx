@@ -203,26 +203,42 @@ describeNative('the cloud question', () => {
         expect(all()).not.toContain('Send these images anyway?');
     });
 
-    const adds = (place: ConsentAsk['place']): ConsentAsk => ({ key: 'files', about: 'file', place });
-    const NOT_SENT = /messages|answers|memories|email|web pages|switch this chat|won't ask again|not on your PC/;
+    const adds = (place: ConsentAsk['place'], more: Partial<ConsentAsk> = {}): ConsentAsk => ({ key: 'files', about: 'file', place, ...more });
+    const NOT_SENT = /messages|answers|memories|email|web pages|switch this chat|won't ask again|not on your PC|The files you're adding/;
+    const UNNAMED_PLACE = { where: 'cloud', provider: null, name: null, model: null, network: null } as const;
+    const CHANGED = 'If a file changes on your PC, GAIA sends its images and scanned pages again without asking, to whichever provider reads images at that time.';
+    const sentence = (what: string, who: string) => `Images and scanned pages in ${what} go to ${who} to be read. Your PC reads the rest itself.`;
 
-    it('names only the files for a named provider, and asks again each time', async () => {
-        await mount();
-        await act(async () => void askConsent(adds(FIREWORKS.place)));
-        expect(all()).toContain('Send to Fireworks AI?');
-        expect(all()).toContain("The files you're adding, with any scanned pages in them, go to Fireworks AI to be read.");
-        expect(all()).toContain('GAIA asks again each time you add files.');
-        expect(all()).toMatch(/privacy policy/);
-        expect(all()).not.toMatch(NOT_SENT);
+    it.each([
+        ['picked files', { adding: 'files' }, "the files you're adding"],
+        ['one file on the PC', { adding: 'file', byPath: true }, "the files you're adding"],
+        ['a folder', { adding: 'folder', byPath: true }, 'this folder'],
+        ['a folder and its subfolders', { adding: 'folder', byPath: true, subfolders: true }, 'this folder and its subfolders'],
+        ['a path that may be either', { byPath: true, subfolders: true }, "what you're adding"],
+    ] as const)('names only the images and scanned pages of %s', async (_what, more, what) => {
+        for (const [place, who] of [[FIREWORKS.place, 'Fireworks AI'], [UNNAMED_PLACE, 'a cloud provider']] as const) {
+            await mount();
+            await act(async () => void askConsent(adds(place, more)));
+            expect(all()).toContain(`Send to ${who}?`);
+            expect(all()).toContain(sentence(what, who));
+            expect(all()).toContain('GAIA asks again each time you add files.');
+            expect(all()).not.toMatch(NOT_SENT);
+            await act(async () => cancelConsentAsks());
+            await screen.unmount();
+            sheetStore.reset();
+        }
     });
 
-    it('names only the files for a provider with no name', async () => {
+    it('says that a changed file is read again, only for files added by their path', async () => {
         await mount();
-        await act(async () => void askConsent(adds({ where: 'cloud', provider: null, name: null, model: null, network: null })));
-        expect(all()).toContain('Send to a cloud provider?');
-        expect(all()).toContain("The files you're adding, with any scanned pages in them, go to a cloud provider to be read.");
-        expect(all()).toContain('GAIA asks again each time you add files.');
-        expect(all()).not.toMatch(NOT_SENT);
+        await act(async () => void askConsent(adds(FIREWORKS.place, { adding: 'files' })));
+        expect(all()).not.toContain(CHANGED);
+        await act(async () => cancelConsentAsks());
+        for (const place of [FIREWORKS.place, { where: 'unknown' } as const]) {
+            await act(async () => void askConsent(adds(place, { key: place.where, adding: 'folder', byPath: true })));
+            expect(all()).toContain(CHANGED);
+            await act(async () => cancelConsentAsks());
+        }
     });
 
     it.each([
@@ -232,7 +248,7 @@ describeNative('the cloud question', () => {
     ] as const)("says where the person's own server is when it reads added files: %s", async (network, line) => {
         await mount();
         await act(async () => void askConsent(adds({ where: 'cloud', provider: 'studio', name: 'Studio server', model: null, network })));
-        expect(all()).toContain("go to Studio server to be read.");
+        expect(all()).toContain('go to Studio server to be read.');
         expect(all()).toContain(line);
         expect(all()).not.toMatch(NOT_SENT);
     });

@@ -587,8 +587,8 @@ export interface VoiceModelDownloaded {
 }
 
 export interface AddFileOptions extends RequestOptions {
-    /** Calls carrying the same object are one add: where the PC can't say who reads the files, one answer covers them all. `files` is how many the person picked, left out for a typed path, which may be a folder. */
-    batch?: { files?: number };
+    /** Calls carrying the same object are one add: where the PC can't say who reads the files, one answer covers them all. `files` is how many the person picked, left out for a typed path, which may be a folder; `subfolders` says that such a folder's subfolders were chosen too. */
+    batch?: { files?: number; subfolders?: boolean };
     /** The chat the files are for; left out when they only go to the library. */
     forChat?: string;
 }

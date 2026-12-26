@@ -64,8 +64,13 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
         if (about === 'job') return t(`mobileApp.cloudConsent.images.${answeredHere ? 'jobHere' : 'jobElsewhere'}`, { provider });
         return t(`mobileApp.cloudConsent.images.${answeredHere ? 'here' : 'elsewhere'}`, { provider });
     };
+    /** What of an add leaves the PC. A typed path the phone can't tell about is neither "files" nor "this folder". */
+    const addedSent = () => {
+        const what = ask.adding === 'folder' ? (ask.subfolders ? 'folderAndSubfolders' : 'folder') : !ask.adding && ask.byPath ? 'adding' : 'files';
+        return t(`mobileApp.cloudConsent.${what}.${cloud?.name ? 'sent' : 'sentUnnamed'}`, { provider });
+    };
     const answersLead = () => cloud && about === 'file'
-        ? cloud.name ? t('mobileApp.cloudConsent.files.sent', { provider }) : t('mobileApp.cloudConsent.files.sentUnnamed')
+        ? addedSent()
         : cloud
         ? t(`mobileApp.cloudConsent.${cloud.network === 'this_pc' ? 'leadThisPc' : cloud.network === 'local_network' ? 'leadNetwork' : isUnplacedServer(cloud) ? 'leadAdded' : cloud.name ? 'lead' : 'leadUnnamed'}`, { model, provider })
         : t(about === 'file' ? `mobileApp.cloudConsent.${added === 'file' ? 'file' : 'adding'}.unknownBody` : `mobileApp.cloudConsent.${about}.unknownLead`);
@@ -108,6 +113,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
                 ) : null}
                 <Text role="body">{forImages ? imagesLead(forImages.answeredHere) : answersLead()}</Text>
                 {where ? <Text role="body">{where}</Text> : null}
+                {ask.byPath ? <Text role="body">{t('mobileApp.cloudConsent.readAgain')}</Text> : null}
                 {!forImages && about !== 'file' ? (
                     <Stack gap="xs">
                         {GETS.map((what) => (

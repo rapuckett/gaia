@@ -1048,6 +1048,51 @@ describe('adding files', () => {
             expect(out).toEqual(['uploadDocument']);
         });
 
+        it('two adds started together are two questions', async () => {
+            const { client, out } = pc(FIREWORKS, ACTIVE.cloud);
+            const both = Promise.all([client.uploadDocument({} as never, { batch: { files: 1 } }), client.uploadDocument({} as never, { batch: { files: 1 } })]);
+            await settle();
+            expect(asks()).toHaveLength(1);
+            await answer(true);
+            expect(out).toHaveLength(1);
+            expect(asks()).toHaveLength(1);
+            await answer(true);
+            await both;
+            expect(out).toHaveLength(2);
+        });
+
+        it('one add asks again when another provider reads its next file', async () => {
+            const { client, out, state } = pc(FIREWORKS, ACTIVE.cloud);
+            const batch = { files: 2 };
+            const first = client.uploadDocument({} as never, { batch });
+            await settle();
+            await answer(true);
+            await first;
+            state.active = { ...ACTIVE.cloud, provider: 'claude', model: 'claude-x', provider_name: 'Anthropic Claude' } as never;
+            await asksFor(() => client.uploadDocument({} as never, { batch }), { place: { provider: 'claude' } });
+            expect(out).toEqual(['uploadDocument']);
+        });
+
+        it.each([
+            ['a folder the PC lists', async () => ({ entries: [] }), 'folder'],
+            ['a path that is no folder', async () => Promise.reject(new GaiaApiError(404, 'Directory not found')), 'file'],
+            ['a path the PC could not look at', async () => Promise.reject(new GaiaApiError(403, 'Access denied')), undefined],
+        ] as const)('the question about a typed path says what it is: %s', async (_case, browseFiles, adding) => {
+            const { client } = pc(FIREWORKS, ACTIVE.cloud, 'pc-1', { browseFiles } as never);
+            await asksFor(() => client.uploadDocumentByPath('/a', 'c', { batch: { subfolders: true } }), { adding, byPath: true, subfolders: true });
+        });
+
+        it('a folder indexed with its subfolders says so, and picked files are on no path', async () => {
+            const { client } = pc(FIREWORKS, ACTIVE.cloud);
+            await asksFor(() => client.indexFolder('/a', true, 'c'), { adding: 'folder', byPath: true, subfolders: true });
+            const picked = client.uploadDocument({} as never, { batch: { files: 2 } });
+            await settle();
+            expect(asks()[0]!.adding).toBe('files');
+            expect(asks()[0]!.byPath).toBeUndefined();
+            await answer(true);
+            await picked;
+        });
+
         it('a provider already allowed for chats is not asked about for files', async () => {
             await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
             const { client, out } = pc(FIREWORKS, ACTIVE.cloud);
