@@ -40,6 +40,8 @@ import type { CommandsAskReason, ContextUsage, LocalModelStatus, PermissionMode,
 import type { ScopeEntry, ScopeSource, SessionGit } from '../../types/sessionPanel';
 import type { MessageKey } from '../../i18n/registry';
 import { useT } from '../../i18n/useT';
+import { markLtr } from '../MarkedText';
+import { IdRuns } from '../IdRuns';
 import { visibleName } from '../CalendarApproval';
 
 const MODEL_STATE: Record<Exclude<LocalModelStatus['state'], 'loaded'>, MessageKey> = {
@@ -331,7 +333,7 @@ function RunsOn({ sessionId, busy, usage }: { sessionId: string; busy: boolean; 
                     : status?.error && <span className="sp-error"><LocalStatusError status={status} /></span>}
             />
             {other && (
-                <Row icon={<Cpu size={ICON} />} label={<span className="sp-quiet">{t('env.notLoaded', { model: displayModelName(chatModel!) })}</span>} />
+                <Row icon={<Cpu size={ICON} />} label={<span className="sp-quiet"><IdRuns text={t('env.notLoaded', { model: markLtr(displayModelName(chatModel!)) })} /></span>} />
             )}
             {!other && status && modelName && (
                 <Row

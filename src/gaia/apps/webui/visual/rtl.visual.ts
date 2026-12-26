@@ -7455,6 +7455,32 @@ for (const locale of ['ar', 'de', 'en'] as const) {
     });
 }
 
+// Settings › Abilities: the chat model's name in the notes is one unit at phone width.
+for (const locale of ['ar', 'en'] as const) {
+    test(`ability notes keep the chat model ID whole at 390 (${locale})`, async ({ page }) => {
+        const model = 'Qwen3-4B-Instruct-2507-GGUF';
+        await page.setViewportSize({ width: 390, height: 844 });
+        const view = harness('balanced', {}, {
+            harness: 'gaiacpp', auto: true, auto_reason: 'model', chat_model: model, measured: false,
+            unreliable: { pictures: 'failed_tests', helpers: 'not_tested' }, model_off: ['pictures', 'helpers'],
+        });
+        await openFeatures(page, locale, view, undefined, 'dark');
+        const ids = page.locator('.features-pane .id-unit');
+        expect(await ids.count()).toBeGreaterThan(2);
+        for (let i = 0; i < await ids.count(); i++) {
+            const id = ids.nth(i);
+            await id.scrollIntoViewIfNeeded();
+            expect(await id.textContent()).toBe(model);
+            expect(await id.evaluate((el) => el.getClientRects().length), `unit ${i}`).toBe(1);
+            expect(await id.evaluate((el) => el.getBoundingClientRect().height), `unit ${i}`).toBeLessThan(30);
+        }
+        await page.locator('.features-mode[data-mode="auto"]').scrollIntoViewIfNeeded();
+        await shot(page, `ability-auto-ids-${locale}`);
+        await page.locator('.features-part[data-part="pictures"] .features-part-note').scrollIntoViewIfNeeded();
+        await shot(page, `ability-note-ids-${locale}`);
+    });
+}
+
 // Settings › Safety and privacy › Delete old chats: on, then saved with chats deleted.
 for (const locale of ['ar', 'en']) {
     test(`old-chat deletion (${locale})`, async ({ page }) => {
@@ -7526,8 +7552,8 @@ for (const locale of ['ar', 'en']) {
 }
 
 // Settings › Abilities: the mode cards, the part switches and their notes, in each state.
-async function openFeatures(page: Page, locale: string, view: Record<string, unknown>, put?: { status: number; json: unknown }): Promise<void> {
-    await open(page, '', locale, (p) => withHarness(p, view, put));
+async function openFeatures(page: Page, locale: string, view: Record<string, unknown>, put?: { status: number; json: unknown }, theme?: 'dark'): Promise<void> {
+    await open(page, '', locale, (p) => withHarness(p, view, put), theme);
     const sidebar = page.getByRole('button', { name: /Open sidebar/ });
     if (await sidebar.isVisible()) await sidebar.click();
     await page.getByRole('button', { name: /Settings/ }).first().click();

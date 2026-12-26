@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as api from '../../services/api';
 import { useT } from '../../i18n/useT';
+import { markLtr } from '../MarkedText';
+import { IdRuns } from '../IdRuns';
 import type { SetupCatalogEntry, SetupPlan } from '../../types';
 
 /** A model GAIA has tested for reading images. */
@@ -69,7 +71,7 @@ export function VisionSetting() {
             </select>
             <span className="settings-hint">
                 {!value && chat && !chatReads && chat.vision_label
-                    ? t('setup.job.visionUntested', { name: chat.name })
+                    ? <IdRuns text={t('setup.job.visionUntested', { name: markLtr(chat.name) })} />
                     : t('settings.vision.note')}
             </span>
             {error && <p className="settings-error" role="alert">{error}</p>}
