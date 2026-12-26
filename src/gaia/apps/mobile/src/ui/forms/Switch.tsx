@@ -41,14 +41,14 @@ const TRAVEL = TRACK_W - KNOB - INSET * 2;
 /** The width of `LockMark`, a small icon. */
 const LOCK_MARK = 16;
 
-/** Unseen, one word to a line, so its width is the label's longest word. */
-function WordRuler({ label, onWidth }: { label: string; onWidth: (width: number) => void }) {
-    const parts = glossParts(label) ?? [{ text: label, gloss: false }];
+/** Unseen, one word to a line, so its width is the text's longest word. */
+function WordRuler({ text, role, onWidth, testID }: { text: string; role: 'ui' | 'caption'; onWidth: (width: number) => void; testID: string }) {
+    const parts = glossParts(text) ?? [{ text, gloss: false }];
     return (
         <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: 'absolute', start: 0, end: 0, opacity: 0, alignItems: 'flex-start' }}>
-            <View testID="switch-word-ruler" onLayout={(e) => onWidth(e.nativeEvent.layout.width)}>
+            <View testID={testID} onLayout={(e) => onWidth(e.nativeEvent.layout.width)}>
                 {parts.map((part, i) => (
-                    <Text key={i} role={part.gloss ? 'caption' : 'ui'} weight={part.gloss ? undefined : 'medium'}>
+                    <Text key={i} role={part.gloss ? 'caption' : role} weight={role === 'ui' && !part.gloss ? 'medium' : undefined}>
                         {stripIsolates(part.text).trim().split(/\s+/).join('\n')}
                     </Text>
                 ))}
@@ -56,7 +56,6 @@ function WordRuler({ label, onWidth }: { label: string; onWidth: (width: number)
         </View>
     );
 }
-
 // The whole row is the touch target; the knob slides toward the end edge when on.
 export function Switch({ value, onValueChange, label, description, disabled, descriptionBelow, accessibilityHint, dimSwitchOnly, locked, testID }: SwitchProps) {
     const lock = useLockable(locked);
@@ -65,11 +64,14 @@ export function Switch({ value, onValueChange, label, description, disabled, des
     const restSide = physicalAlign(rtl);
     const reduced = useReducedMotion();
     const largeText = useLargeText();
-    // At large text the switch goes under a label with a word too long to share the line with it.
+    // At large text the switch goes under a label with a word too long to share the line with it; the description then follows the switch, and moves there on its own for such a word of its own.
     const [rowWidth, setRowWidth] = useState(0);
     const [wordWidth, setWordWidth] = useState(0);
     const trailing = TRACK_W + space.md + (lock.mark ? LOCK_MARK + space.md : 0);
-    const under = largeText && rowWidth > 0 && wordWidth > rowWidth - trailing + 0.5;
+    const [describedWidth, setDescribedWidth] = useState(0);
+    const tooWide = (width: number) => largeText && rowWidth > 0 && width > rowWidth - trailing + 0.5;
+    const under = tooWide(wordWidth);
+    const below = !!descriptionBelow || under || tooWide(describedWidth);
     const progress = useSharedValue(value ? 1 : 0);
 
     useEffect(() => {
@@ -101,7 +103,7 @@ export function Switch({ value, onValueChange, label, description, disabled, des
                         <Text role="ui" weight="medium" tone={lock.away ? 'muted' : undefined}>
                             {label}
                         </Text>
-                        {description && !descriptionBelow ? (
+                        {description && !below ? (
                             <Text role="caption" tone="muted">
                                 {description}
                             </Text>
@@ -140,8 +142,9 @@ export function Switch({ value, onValueChange, label, description, disabled, des
                     </LockBox>
                 </Row>
             </View>
-            {largeText ? <WordRuler label={label} onWidth={setWordWidth} /> : null}
-            {description && descriptionBelow ? (
+            {largeText ? <WordRuler text={label} role="ui" onWidth={setWordWidth} testID="switch-word-ruler" /> : null}
+            {largeText && description && !descriptionBelow ? <WordRuler text={description} role="caption" onWidth={setDescribedWidth} testID="switch-description-ruler" /> : null}
+            {description && below ? (
                 <Text role="caption" tone="muted">
                     {description}
                 </Text>

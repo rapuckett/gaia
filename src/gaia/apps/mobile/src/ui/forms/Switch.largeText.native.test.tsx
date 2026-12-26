@@ -61,10 +61,25 @@ describeNative('a switch at large text', () => {
         expect(await screen.findByText('Set by your PC')).toBeTruthy();
     });
 
-    it.each([false, true])('takes its description along (descriptionBelow=%s)', async (descriptionBelow) => {
+    /** Whether the text sits in the label's column, beside or above the switch. */
+    const besideSwitch = (text: string) => {
+        for (let node = screen.getByText(text) as unknown as Node | null; node; node = node.parent) {
+            if (styleOf(node)?.flex === 1 || styleOf(node)?.width === '100%') return true;
+        }
+        return false;
+    };
+
+    it.each([false, true])('puts the switch right under its label, the description after it (descriptionBelow=%s)', async (descriptionBelow) => {
         await show(3.1, 250, { description: 'Folders inside the one you pick.', descriptionBelow });
         expect(layout().column.width).toBe('100%');
-        expect(screen.getByText('Folders inside the one you pick.')).toBeTruthy();
+        expect(besideSwitch('Folders inside the one you pick.')).toBe(false);
+    });
+
+    it('gives a description with a word too long its own full line, the switch staying beside its label', async () => {
+        await show(3.1, 150, { description: 'CPU, temperature and power.' });
+        await act(async () => fireEvent(screen.getByTestId('switch-description-ruler', { includeHiddenElements: true }), 'layout', sized(250)));
+        expect(layout().row.flexWrap).toBeUndefined();
+        expect(besideSwitch('CPU, temperature and power.')).toBe(false);
     });
 
     it('measures each word of a label and of its English, one to a line', async () => {
