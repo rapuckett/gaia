@@ -23,6 +23,8 @@ import { NotificationsEntry } from '@/features/notifications';
 import { PhoneChatRow } from '@/features/offline/PhoneChatRow';
 import { OFFLINE_RESUME } from '@/features/offline/placeSwitch';
 import { GaiaApiError } from '@/api/errors';
+import { WidthProbe } from '@/features/nav/WidthProbe';
+import { useCoveredFrames } from '@/platform/windowControls';
 import { describeErrorWith, describeHttpFailure, ltr, useT } from '@/i18n/useT';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 import {
@@ -35,6 +37,7 @@ import {
     FirstLine,
     HeaderRow,
     HeaderTag,
+    useHeaderTag,
     ListSkeleton,
     Notice,
     Presence,
@@ -499,14 +502,6 @@ function DownloadChipRow({ onPress }: { onPress: () => void }) {
 function Header({ onClose, onPcs }: { onClose?: () => void; onPcs?: () => void }) {
     const t = useT();
     const largeText = useLargeText();
-    const brand = (
-        <>
-            <Image source={gaiaRobot} accessible={false} style={{ width: 22, height: 22 }} />
-            <Stack flex={1}>
-                <Text role="title" weight="semibold">{APP_NAME}</Text>
-            </Stack>
-        </>
-    );
     const buttons = (
         <>
             {onPcs ? <IconButton icon={Monitor} label={t('mobileApp.pairing.pcs.title')} onPress={onPcs} testID="pcs-drawer-button" /> : null}
@@ -522,18 +517,79 @@ function Header({ onClose, onPcs }: { onClose?: () => void; onPcs?: () => void }
                     <Spacer />
                     {buttons}
                 </HeaderRow>
-                <Row gap="sm">{brand}</Row>
+                <Row gap="sm">
+                    <BrandMark />
+                    <Stack flex={1}>
+                        <BrandName />
+                    </Stack>
+                </Row>
             </Stack>
         );
     }
     return (
         <Stack paddingX="lg" paddingY="sm">
             <HeaderRow>
-                <HeaderTag />
-                {brand}
+                <TaggedBrand />
                 {buttons}
             </HeaderRow>
         </Stack>
+    );
+}
+
+const BRAND_MARK_SIZE = 22;
+
+function BrandMark() {
+    return <Image source={gaiaRobot} accessible={false} style={{ width: BRAND_MARK_SIZE, height: BRAND_MARK_SIZE }} />;
+}
+
+function BrandName() {
+    return (
+        <Text role="title" weight="semibold">
+            {APP_NAME}
+        </Text>
+    );
+}
+
+/** The tag beside the mark and name, or under the name where one line can't hold both, so the name never breaks. */
+function TaggedBrand() {
+    const { space } = useTheme();
+    const tag = useHeaderTag();
+    const covered = useCoveredFrames();
+    const [room, setRoom] = useState<number | null>(null);
+    const [tagWidth, setTagWidth] = useState<number | null>(null);
+    const [nameWidth, setNameWidth] = useState<number | null>(null);
+    const measured = room !== null && tagWidth !== null && nameWidth !== null;
+    const under = !!tag && measured && tagWidth + BRAND_MARK_SIZE + nameWidth + 2 * space.sm > room;
+    // Only window controls make the header this narrow; held unseen there until measured, so the tag never jumps.
+    const unmeasured = !!tag && covered.length > 0 && !measured;
+    return (
+        <View
+            testID="drawer-brand"
+            onLayout={(e) => setRoom(e.nativeEvent.layout.width)}
+            // One tree for both, so the tag keeps its open sheet when it moves.
+            style={{ flex: 1, flexDirection: under ? 'column-reverse' : 'row', alignItems: under ? 'stretch' : 'center', gap: under ? space.xs : space.sm, opacity: unmeasured ? 0 : 1 }}
+        >
+            {tag ? (
+                <View
+                    testID="drawer-brand-tag"
+                    onLayout={(e) => setTagWidth(e.nativeEvent.layout.width)}
+                    style={{ flexShrink: 0, alignSelf: under ? 'flex-start' : 'center', marginStart: under ? BRAND_MARK_SIZE + space.sm : 0 }}
+                >
+                    <HeaderTag />
+                </View>
+            ) : null}
+            {tag ? (
+                <WidthProbe onWidth={setNameWidth} testID="drawer-brand-probe">
+                    <BrandName />
+                </WidthProbe>
+            ) : null}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexGrow: under ? 0 : 1 }}>
+                <BrandMark />
+                <View style={{ flexGrow: 1, flexShrink: 0 }}>
+                    <BrandName />
+                </View>
+            </View>
+        </View>
     );
 }
 

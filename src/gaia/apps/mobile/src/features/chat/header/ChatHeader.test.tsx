@@ -285,6 +285,83 @@ describe('ChatHeader on a narrow window', () => {
     });
 });
 
+describe('ChatHeader with little room for the title', () => {
+    const t = translator('en');
+    let saved: ReturnType<typeof Dimensions.get>;
+    beforeAll(() => {
+        saved = Dimensions.get('window');
+    });
+    afterEach(() => {
+        Dimensions.set({ window: saved });
+        useAppearance.getState().reset();
+        useUnreachableSignStore.setState({ shown: false });
+    });
+
+    const layOut = async (testID: string, width: number) =>
+        fireEvent(screen.getByTestId(testID, { includeHiddenElements: true }), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 44 } } });
+
+    const mountIn = async (room: number, onPanel: () => void = () => undefined) => {
+        Dimensions.set({ window: { ...saved, width: 377, height: 800 } });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={createFakeClient({ sessions: [{ ...SESSION, title: 'Garden cleanup plan' }] })}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 377, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <UIProvider>
+                                <SheetScope>
+                                    <ChatHeader sessionId="chat-1" onOpenSessionPanel={onPanel} />
+                                </SheetScope>
+                            </UIProvider>
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await screen.findByRole('button', { name: 'Rename Garden cleanup plan' });
+        await layOut('chat-header-room', room);
+        await layOut('chat-title-sample', 70);
+    };
+
+    it('keeps an 8 pt gap before the first button', async () => {
+        await mountIn(300);
+        expect(StyleSheet.flatten(screen.getByTestId('chat-header-room').props.style).gap).toBe(8);
+        expect(screen.getByTestId('resources-toggle')).toBeTruthy();
+    });
+
+    it('moves activity into More, where it does the same, and keeps the whole title for screen readers', async () => {
+        await mountIn(180);
+        expect(screen.queryByTestId('resources-toggle')).toBeNull();
+        expect(screen.getByTestId('session-panel-toggle')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Rename Garden cleanup plan' })).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('header-more'));
+        await fireEvent.press(await screen.findByRole('button', { name: t('resources.show') }));
+        expect(useAppearance.getState().showResources).toBe(true);
+    });
+
+    it('moves the session panel next', async () => {
+        const onPanel = jest.fn();
+        await mountIn(150, onPanel);
+        expect(screen.queryByTestId('session-panel-toggle')).toBeNull();
+        await fireEvent.press(screen.getByTestId('header-more'));
+        await fireEvent.press(await screen.findByTestId('session-panel-toggle'));
+        expect(onPanel).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the drawn title only when even More alone leaves no room, and still says it', async () => {
+        await mountIn(90);
+        expect(screen.queryByTestId('chat-title')).toBeNull();
+        expect(screen.getByTestId('chat-title-unseen').props.accessibilityLabel).toBe('Garden cleanup plan');
+    });
+
+    it('leaves the unreachable sign in the header while the rest moves', async () => {
+        useUnreachableSignStore.setState({ shown: true });
+        await mountIn(150);
+        expect(screen.getByTestId('unreachable-sign')).toBeTruthy();
+        expect(screen.queryByTestId('resources-toggle')).toBeNull();
+    });
+});
+
 (Platform.OS === 'web' ? describe.skip : describe)('ChatHeader title at the largest text', () => {
     const saved = Dimensions.get('window');
     beforeAll(() => Dimensions.set({ window: { ...saved, width: 320, height: 568, fontScale: 3 } }));
