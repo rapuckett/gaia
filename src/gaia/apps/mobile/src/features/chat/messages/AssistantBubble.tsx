@@ -217,6 +217,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                     {readable && speechAvailable ? <ReadAloudButton control={readAloud} /> : null}
                     <IconButton
                         icon={actions.copied ? Check : Copy}
+                        scaled
                         label={actions.copied ? t('msg.copiedAria') : t('msg.copy')}
                         size="sm"
                         onPress={actions.copy}

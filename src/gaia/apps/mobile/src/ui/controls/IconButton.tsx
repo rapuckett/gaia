@@ -22,6 +22,8 @@ export interface IconButtonProps {
     disabled?: boolean;
     /** Put a `LockGroup` around it: the reason has no room under an icon. */
     locked?: Locked;
+    /** The icon grows with the person's text size, up to 1.5x. */
+    scaled?: boolean;
     testID?: string;
 }
 
@@ -35,6 +37,7 @@ export function IconButton({
     busy,
     disabled,
     locked,
+    scaled,
     testID,
 }: IconButtonProps) {
     const lock = useLockable(locked);
@@ -76,7 +79,7 @@ export function IconButton({
                             justifyContent: 'center',
                         }}
                     >
-                        {busy ? <Spinner size="sm" tone={v.tone} /> : <Icon icon={icon} tone={v.tone} />}
+                        {busy ? <Spinner size="sm" tone={v.tone} /> : <Icon icon={icon} tone={v.tone} scaled={scaled} />}
                     </View>
                 </Pressable>
             </LockBox>

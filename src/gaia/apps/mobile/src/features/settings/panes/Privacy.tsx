@@ -180,7 +180,7 @@ function DataFolder({ path }: { path: string }) {
                 </Text>
                 <Row gap="xs" justify="end" flex={1}>
                     <Ltr chip>{path}</Ltr>
-                    <IconButton icon={copied === 'done' ? Check : Copy} label={t('mobileApp.settings.privacy.copyPath')} size="sm" onPress={copy} />
+                    <IconButton icon={copied === 'done' ? Check : Copy} scaled label={t('mobileApp.settings.privacy.copyPath')} size="sm" onPress={copy} />
                 </Row>
             </Row>
             {copied ? (

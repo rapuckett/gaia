@@ -63,7 +63,7 @@ export function CheckFound({ plan, hardware, onChangeMemory }: {
                     <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.found.title')}</Text>
                     <Row gap="sm" align="center">
                         {copied ? <Text role="caption" tone="secondary">{t(copied === 'done' ? 'setup.found.copied' : 'setup.found.copyFailed')}</Text> : null}
-                        <IconButton icon={copied === 'done' ? Check : Copy} label={t('setup.found.copy')} onPress={copy} />
+                        <IconButton icon={copied === 'done' ? Check : Copy} scaled label={t('setup.found.copy')} onPress={copy} />
                     </Row>
                 </Row>
 

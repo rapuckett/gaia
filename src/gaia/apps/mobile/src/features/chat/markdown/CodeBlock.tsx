@@ -66,7 +66,7 @@ export function CodeBlock({ lang, code, streaming }: { lang: string; code: strin
                     >
                         <Stack paddingX="md">
                             <Row gap="xs" dir="ltr">
-                                <Icon icon={copied ? Check : Copy} size="sm" tone="secondary" />
+                                <Icon icon={copied ? Check : Copy} scaled size="sm" tone="secondary" />
                                 <Text role="caption" tone="secondary">
                                     {copyFailed ? t('msg.copyFailed') : copied ? t('code.copied') : t('code.copy')}
                                 </Text>
