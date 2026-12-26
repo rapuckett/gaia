@@ -118,7 +118,9 @@ def install(monkeypatch) -> Requests:
 
     monkeypatch.setattr(lemonade_client, "LemonadeClient", _Server)
     monkeypatch.setattr(
-        lemonade_client, "_CLOUD_MODELS", {m["id"]: m for m in catalog()[1:]}
+        lemonade_client,
+        "_CLOUD_MODELS",
+        {m["id"]: m for m in catalog() if m["recipe"] == "cloud"},
     )
     monkeypatch.setattr(
         "gaia.daemon.broker_client.model_lease", lambda *_a, **_k: nullcontext()
