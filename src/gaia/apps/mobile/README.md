@@ -243,7 +243,8 @@ the native fingerprint needs a new build.
 - **`APP_ENV` is required** by every Expo command (`start`, `export`, `prebuild`, `install`,
   `expo-doctor`). `@expo/fingerprint` doesn't fail without it: it silently hashes without the
   config, so set it there too. `development` builds `ai.amd.gaia.mobile.dev` and `production`
-  builds `ai.amd.gaia.mobile`; the URL scheme is the same id and stays fixed. To build for your own
+  builds `ai.amd.gaia.mobile`; the URL scheme is the same id and stays fixed. Only
+  development builds also register the Expo dev client's link, `exp+gaia-mobile`. To build for your own
   Apple team, set `GAIA_IOS_BUNDLE_ID` (production) and `GAIA_IOS_BUNDLE_ID_DEV` (development) to
   your App IDs; they change the iOS bundle id only, and fastlane checks the generated project
   against them.

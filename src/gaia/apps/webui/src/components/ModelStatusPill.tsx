@@ -12,6 +12,7 @@ import { useModelStore, useInferencePlace, displayModelName, sameModelId } from 
 import { MODE_ICONS, ctxLabel } from './modelMeta';
 import { LocalStatusError } from './LocalStatusError';
 import { lostModelShort, lostModelText } from '../utils/lostModel';
+import { LostModelText } from './LostModelText';
 import { useT, type Translate } from '../i18n/useT';
 import { ref, type MessageKey } from '../i18n/registry';
 import './ModelPicker.css';
@@ -154,7 +155,7 @@ export function ModelStatusPill() {
                                     {s.state === 'loaded' && s.busy_reason === 'request' ? t('modelStatus.state.loadedAnswering') : t(STATE_TEXT[s.state])}
                                 </span>
                             </div>
-                            {lost && <span className="settings-error" role="alert">{lostModelText(t, lost)}</span>}
+                            {lost && <span className="settings-error" role="alert"><LostModelText lost={lost} /></span>}
                             {!lost && s.active_remote && (
                                 <span className="settings-hint">
                                     {t('modelStatus.cloudLine', { name: s.active_display_name ?? s.active_model ?? '—' })}
