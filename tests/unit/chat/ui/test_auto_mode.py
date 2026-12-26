@@ -621,6 +621,15 @@ class TestMode:
         _write_config({"auto_mode": True, "full_access": True})
         assert permissions.default_mode() == permissions.MODE_FULL_ACCESS
 
+    @pytest.mark.parametrize(
+        "saved", [{"ask_mode": False}, {"ask_mode": True, "auto_mode": False}]
+    )
+    def test_a_config_from_amds_0_28_2_loads_and_starts_in_ask(self, saved):
+        # AMD's 0.28.2 saves ask_mode, where false means Auto; this fork keeps Ask.
+        _write_config({**saved, "default_model": "M"})
+        assert config_mod.GaiaConfig.load().default_model == "M"
+        assert permissions.default_mode() == permissions.MODE_ASK
+
     def test_seed_new_session_in_auto(self):
         perms = permissions.seed_new_session("s1", permissions.MODE_AUTO)
         assert perms.mode == permissions.MODE_AUTO

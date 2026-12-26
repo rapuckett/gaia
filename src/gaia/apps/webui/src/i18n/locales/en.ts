@@ -391,6 +391,7 @@ export const enMessages = {
     'folderChip.gaiaFolder': "GAIA's folder",
     'folderChip.ownFixedHint': 'Attach a file or start GAIA from a project folder to work there.',
     'folderChip.picked': 'This chat can read and write {path}.',
+    'folderChip.show': "Folder {name}. Show this chat's folders",
     'folderChip.remove': "Don't give this chat {name}",
     'folderChip.workingFolder': "Working folder {name}, show the chat's folders",
     'newChat.setupFailed.title': 'GAIA’s first-run setup didn’t finish, so a chat on this PC’s model will fail.',
