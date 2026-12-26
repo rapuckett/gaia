@@ -397,9 +397,6 @@ export function ChatGallery({ state, model }: { state: ChatGalleryState; model?:
             };
             return base;
         }
-        base.confirmTool = async () => {
-            throw new GaiaApiError(500, 'Database is locked');
-        };
         if (state === 'approval') return base;
         if (state === 'question-answer-failed') {
             base.sendUserInput = async () => {
