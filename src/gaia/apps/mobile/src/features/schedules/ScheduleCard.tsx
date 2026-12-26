@@ -10,6 +10,7 @@ import type { Schedule } from '@/api/client.types';
 import { useScheduleResults } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { ActionSheet, Button, Disclosure, Icon, IconButton, Notice, Pressable, Row, Stack, Surface, Text, useTheme, type SheetAction, FirstLine, LockGroup } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { Clock, Ellipsis, Pause, Pencil, Play, Trash2, Zap } from '@/ui/icons';
 
 import { dateLocale, translator } from '@webui/i18n/translator';
@@ -99,7 +100,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                     <Stack gap="sm">
                         <Row gap="sm" justify="between">
                             <Stack flex={1}>
-                                <Text role="ui" weight="semibold" numberOfLines={1}>
+                                <Text role="ui" weight="semibold" numberOfLines={1} maxScale={TITLE_MAX_FONT_SCALE}>
                                     {schedule.name}
                                 </Text>
                             </Stack>

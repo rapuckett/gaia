@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import { useT } from '@/i18n/useT';
 import { Button, Icon, IconButton, Row, Text, useTheme, FirstLine } from '@/ui';
 import { TriangleAlert, X } from '@/ui/icons';
-import { useLargeText } from '@/ui/theme/a11y';
+import { useLargeText, TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
 import type { Banner } from './pickBanner';
 
@@ -39,11 +39,11 @@ export function ServerDownCard({
             style={{ backgroundColor: colors.accentYellowDim, borderColor: colors.accentYellow, borderWidth: 1, borderRadius: radius.md, padding: space.md }}
         >
             <Row gap="md" align="start">
-                <FirstLine role="ui">
+                <FirstLine role="ui" maxScale={TITLE_MAX_FONT_SCALE}>
                     <Icon icon={TriangleAlert} size="md" tone="warning" />
                 </FirstLine>
                 <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
-                    <Text role="ui" weight="semibold">{banner.title}</Text>
+                    <Text role="ui" weight="semibold" maxScale={TITLE_MAX_FONT_SCALE}>{banner.title}</Text>
                     {banner.message ? <Text role="label" tone="secondary">{banner.message}</Text> : null}
                     {asCode ? <Text role="caption" code dir="ltr" align="ltr">{banner.command}</Text> : null}
                     {detail ? <Text role="caption" tone="muted" dir="ltr">{detail}</Text> : null}

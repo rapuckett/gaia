@@ -249,7 +249,9 @@ export function Text({
     }, [fitKey, fitted]);
 
     // Web never scales text itself; a dev build's ?fontScale= stands in for the phone's text size, up to this text's cap.
-    const cap = maxScale ?? maxScaleFor(role, compact);
+    // A card's title stops growing where a screen's does; a heading inside written content keeps the content's scale.
+    const cardTitle = accessibilityRole === 'header' && weight === 'semibold' && !selectable && (role === undefined || role === 'body' || role === 'ui');
+    const cap = maxScale ?? maxScaleFor(role, compact) ?? (cardTitle ? TITLE_MAX_FONT_SCALE : undefined);
     const webScale = Platform.OS === 'web' ? Math.min(fontScale, cap ?? fontScale) : 1;
 
     // A nested Text is a span: it inherits everything it isn't given.
