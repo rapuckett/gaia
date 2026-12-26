@@ -48,7 +48,7 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `moved-model`: a model GAIA moved. `restore-failed`: the same with a restore that failed, which shows alone. `lost-model`: the longest of them, a chosen cloud model that is gone.
  * `?model=none`: the PC reports no model, so the + menu's Runs on row says Not known yet. Otherwise it says your PC · Local.
  */
-export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'queue-starting', 'queue-starting-one', 'queue-starting-three', 'not-sent', 'not-sent-voice', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'ask-command', 'ask-command-short', 'ask-write', 'ask-save', 'ask-folder', 'ask-blanks', 'ask-cleared', 'ask-cut', 'ask-huge', 'ask-longest', 'ask-longest-wrapped', 'ask-event', 'ask-files', 'ask-image', 'ask-image-unknown', 'ask-encoded', 'ask-tool', 'ask-tool-names', 'ask-tool-bare', 'ask-connector', 'ask-rtl', 'ask-command-keyboard', 'ask-write-keyboard', 'panel-from-meter', 'long-title', 'long-chat', 'moved-model', 'restore-failed', 'lost-model'] as const;
+export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'queue-starting', 'queue-starting-one', 'queue-starting-three', 'not-sent', 'not-sent-voice', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'ask-command', 'ask-command-short', 'ask-write', 'ask-save', 'ask-folder', 'ask-blanks', 'ask-cleared', 'ask-cut', 'ask-huge', 'ask-longest', 'ask-longest-wrapped', 'ask-event', 'ask-files', 'ask-email', 'ask-image', 'ask-image-unknown', 'ask-encoded', 'ask-tool', 'ask-tool-names', 'ask-tool-bare', 'ask-connector', 'ask-rtl', 'ask-command-keyboard', 'ask-write-keyboard', 'panel-from-meter', 'long-title', 'long-chat', 'moved-model', 'restore-failed', 'lost-model'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
 
 /** The web has no soft keyboard, so its scene shrinks the screen by an iPhone's: 336 pt, 260 on one with a home button, 200 in landscape. */
@@ -208,6 +208,10 @@ const ASK_FILES = ask('a11', {
         files: ['q1.md', 'q2.md', 'q3.md', 'q4.md', 'summary of the whole year for the garden club members.md', 'budget.csv', 'members.csv', 'plants.csv', 'minutes.md', 'events.md', 'photos.md', 'readme.md'].map((name) => ({ path: `${DEEP_FOLDER}/${name}`, content: `# ${name}\n` })),
     },
 });
+const ASK_EMAIL = ask('a20', {
+    tool: 'send_email',
+    args: { _exact_text: `From: alex@example.com\nTo: ada@example.com, grace@example.com\nCc: devon@example.com\nSubject: Harbor walk on Saturday\n\nHi both,\n\n${Array.from({ length: 10 }, (_, i) => `Stop ${i + 1} is at the northern berth, ten minutes after the one before.`).join('\n')}\n\nAlex` },
+});
 const ASK_EVENT = ask('a9', {
     tool: 'calendar/create_calendar_event',
     tool_label: 'changing your calendar',
@@ -244,6 +248,7 @@ const CARD_PERMISSIONS: Partial<Record<ChatGalleryState, StreamEvent>> = {
     'ask-huge': ask('a8', { tool: 'run_shell_command', args: { command: Array.from({ length: 6000 }, (_, i) => `echo ${i + 1}`).join('\n') } }),
     'ask-event': ASK_EVENT,
     'ask-files': ASK_FILES,
+    'ask-email': ASK_EMAIL,
     'ask-image': askImage('a13', 'Send this image to Fireworks AI?', 'Fireworks AI gets this image and what GAIA asks about it.'),
     'ask-image-unknown': askImage('a14', 'Send this image to a model outside GAIA?', "GAIA can't tell which company's model reads this image. That model gets the image and what GAIA asks about it."),
     'ask-encoded': ask('a15', { tool: 'run_shell_command', args: { command: 'powershell -NoProfile -EncodedCommand RwBlAHQALQBDAGgAaQBsAGQASQB0AGUAbQAgAC0AUABhAHQAaAAgAEMAOgBcAFUAcwBlAHIAcwBcAFAAdQBiAGwAaQBjAFwAUgBlAHAAbwByAHQAcwAgAC0ARgBpAGwAdABlAHIAIAAqAC4AdABtAHAAIAB8ACAAUgBlAG0AbwB2AGUALQBJAHQAZQBtAA==', working_directory: '/Users/Shared/gaia-demo' } }),
