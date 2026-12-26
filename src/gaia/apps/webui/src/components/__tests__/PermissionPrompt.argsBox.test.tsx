@@ -74,6 +74,17 @@ describe('the box of what a call sends', () => {
         expect(screen.queryByTestId('perm-args-box')).toBeNull();
     });
 
+    it('lists who it goes to, then the short ones, then what is long, with the code last', () => {
+        const long = Array.from({ length: 30 }, (_, i) => `echo berth ${i}`).join('\n');
+        show('deploy', { code: long, script: long, story: long, environment: 'production', command: 'make ship', to: ['ada@example.com'], wipe_first: 'yes' });
+        expect(names(box())).toEqual(['to', 'command', 'environment', 'wipe_first', 'story', 'script', 'code']);
+    });
+
+    it('puts the code last even when it is short', () => {
+        show('deploy', { code: 'ship()', note: 'Tuesday' });
+        expect(names(box())).toEqual(['note', 'code']);
+    });
+
     it('names a single argument too', () => {
         show('frob_widget', { path: 'notes.txt' });
         expect(names(box())).toEqual(['path']);

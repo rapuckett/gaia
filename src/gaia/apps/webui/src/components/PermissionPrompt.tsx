@@ -393,6 +393,9 @@ export function RunnableText({ text, testId, className = '', cut = false }: {
 /** The PC's note where it cut a value short (``bounded_prompt_args`` in sse_translation.py). */
 const CUT_MARK = /…\s?\[\+[\d,]+ more characters not shown\]$/;
 
+/** Whether a value is short enough to stand among the names, ahead of the long ones. */
+const isShortValue = (text: string) => !text.includes('\n') && text.length <= LONG_VALUE_CHARS;
+
 /** Arguments that run something but have no place of their own on the card. */
 const RUN_ONLY_ARGS = ['command', 'cmd', 'argv', 'script', 'check'] as const;
 
@@ -910,15 +913,16 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             )}
         </>
     );
-    const runBlock = [
-        ...runOnly.map(([key, value]) => ({ key, text: visibleCommand(value), testId: `perm-run-${key}`, className: '' })),
-        ...(anyArgs && code ? [{ key: 'code', text: visibleCode(code, true), testId: 'perm-code', className: 'perm-card-code' }] : []),
-    ].map(({ key, text, testId, className }) => (
+    const runRow = (key: string, text: string, testId: string, className = '') => (
         <Fragment key={key}>
             <p className="perm-card-detail perm-card-argname"><LtrValue text={key} /></p>
             <RunnableText text={visibleBlankRuns(text)} testId={testId} className={className} cut={cut} />
         </Fragment>
-    ));
+    );
+    const runRows = (short: boolean) => runOnly
+        .filter(([, value]) => isShortValue(value) === short)
+        .map(([key, value]) => runRow(key, visibleCommand(value), `perm-run-${key}`));
+    const boxCode = anyArgs && code;
     const recipientList = (
         <>
             {recipients.length > 0 && (
@@ -933,11 +937,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             )}
         </>
     );
-    const argsBox = (recipients.length > 0 || runBlock.length > 0 || otherRows.length > 0 || summaryBoxed) && (
+    const argsBox = (recipients.length > 0 || runOnly.length > 0 || !!boxCode || otherRows.length > 0 || summaryBoxed) && (
         <ArgsBox>
             {recipientList}
-            {runBlock}
-            <ArgRows rows={otherRows} cut={cut} />
+            {/* Short ones first, so a long text never pushes them out of view. */}
+            {runRows(true)}
+            <ArgRows rows={[...otherRows.filter(({ text }) => isShortValue(text)), ...otherRows.filter(({ text }) => !isShortValue(text))]} cut={cut} />
+            {runRows(false)}
+            {boxCode && runRow('code', visibleCode(boxCode, true), 'perm-code', 'perm-card-code')}
             {summaryBoxed && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleBlankRuns(visibleCode(summaryText, true))} /></bdi></p>}
         </ArgsBox>
     );

@@ -7,11 +7,12 @@ import { answerInView } from '../utils/approvalCover';
 /** What is being approved, the most telling first: the block that holds it, and the part of it read first. */
 const SUBJECTS: Array<[string, string]> = [
     ['[data-testid="perm-image-question"]', ':scope [data-testid="perm-image-asked"]'],
-    ['.perm-card-run', ':scope .perm-card-run'],
+    // A box of arguments is read from its top, whatever runs further down in it.
+    [':scope > .perm-card-run', ':scope > .perm-card-run'],
     // A saved file's path says where it goes, so it is read before the text.
     ['.perm-card-change', ':scope > .perm-card-detail'],
     ['.perm-files', ':scope .perm-files li'],
-    ['[data-testid="perm-other-args"]', ':scope [data-testid="perm-other-args"] dd'],
+    ['.perm-card-box :is(dd, .perm-card-run)', ':scope .perm-card-box :is(dd, .perm-card-run)'],
     ['.perm-card-facts', ':scope .perm-card-facts dd'],
     ['.perm-card-exact', ':scope .perm-card-exact'],
     ['.perm-card-command', ':scope .perm-card-command'],
@@ -290,10 +291,8 @@ function edges(card: HTMLElement): { more: boolean; allowSeen: boolean } {
         if (!count) uncounted = true;
         else if (!shows(count, box, box.bottom + spare)) countAway = true;
     }
-    // A count in view is the one caption; one out of view leaves the card to say there is more.
-    const counted = [...card.querySelectorAll('.perm-card-below')].some((count) => shows(count, box, box.bottom + spare));
-    // At the card's end only a box without a count still has something to point to.
-    const more = uncounted || (!ended && (countAway || (below && !counted)));
+    // A count speaks for its own box only: whatever lies under the view needs the card's hint too.
+    const more = uncounted || below || (!ended && countAway);
     card.toggleAttribute('data-page-hint', more);
     const allow = card.querySelector(`${scrolls ? '' : '.perm-card-head '}.perm-btn.is-primary`);
     return { more, allowSeen: !allow || answerInView(card, allow) };
