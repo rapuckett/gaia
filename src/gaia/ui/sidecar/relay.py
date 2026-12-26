@@ -86,6 +86,7 @@ from gaia.ui.sse_handler import (
     _format_tool_args,
     _strip_balanced_json_blobs,
     _summarize_tool_result,
+    catalog_connector_name,
     tool_result_failed,
 )
 from gaia.ui.sse_translation import MCP_TOOL_FIELDS, SUMMARY_VIEW_KEYS
@@ -454,6 +455,15 @@ def _still_parked(handler: Any, event: Dict[str, Any], waiting_id: str) -> bool:
     return waiting_id in pending and not _ends_wait(event, waiting_id)
 
 
+def _with_connector_label(event: Dict[str, Any]) -> Dict[str, Any]:
+    """Name the connector on an approval card from the native agent, if the catalog knows it."""
+    server = event.get("mcp_server")
+    if not server or event.get("mcp_server_label"):
+        return event
+    label = catalog_connector_name(str(server))
+    return {**event, "mcp_server_label": label} if label else event
+
+
 def _dispatch_one(
     handler: Any,
     event: Dict[str, Any],
@@ -486,6 +496,8 @@ def _dispatch_one(
 
         session_environment.forget_approved_before(session_id, approved_before or [])
     etype = event.get("type")
+    if etype == "needs_confirmation":
+        event = _with_connector_label(event)
     if answers_confirmations:
         older = getattr(handler, "_relay_confirm_id", None)
         if older and _ends_wait(event, older):

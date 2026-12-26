@@ -765,3 +765,24 @@ def test_the_model_stays_with_other_chats_while_a_card_is_up(monkeypatch):
     )
     assert moves == ["away", "status seen", "back"]
     assert answered == [True]
+
+
+class TestConnectorLabelOnNativeApproval:
+    def _request(self, **extra):
+        handler = _relaying_handler(_RecordingProxy())
+        event = {**_CONFIRM, "action": "mcp_x_t", "mcp_tool": "t", **extra}
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True)
+        [request] = _drain(handler)
+        return request
+
+    def test_a_catalog_connector_gets_its_display_name(self):
+        assert self._request(mcp_server="mcp-github")["mcp_server_label"] == "GitHub"
+
+    def test_an_unknown_connector_gets_no_label(self):
+        request = self._request(mcp_server="tide_tables")
+        assert request["mcp_server"] == "tide_tables"
+        assert "mcp_server_label" not in request
+
+    def test_a_label_the_agent_sent_is_kept(self):
+        request = self._request(mcp_server="mcp-github", mcp_server_label="Mine")
+        assert request["mcp_server_label"] == "Mine"
