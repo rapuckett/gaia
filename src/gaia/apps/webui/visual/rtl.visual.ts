@@ -22600,6 +22600,35 @@ test('undo partial: never says Nothing changed and lists the files left (en, 390
     expect(await auditAt(page)).toEqual([]);
 });
 
+test('undo all partial: never says Nothing changed and lists the files left (en, 390, dark)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await withPanelOpen(page);
+    const detail = { status: 'undo_partial', message: 'Undo failed.', put_back: 1, total: 3, not_changed: [UNDO_FILES[1].path, UNDO_FILES[2].path] };
+    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => {
+        await withCodingPanel(p);
+        await p.route(`**/api/sessions/${ANSWER_SESSION}/changes/undo`, (route) => route.fulfill({ status: 409, json: { detail } }));
+    }, 'dark');
+    if (await page.locator('.session-panel').count() === 0) await page.locator('.sp-toggle').first().click();
+    const section = page.locator('.session-panel [data-section="changes"]');
+    await section.locator('.sp-action', { hasText: /undo all/i }).first().click();
+    await section.locator('.sp-confirm .is-danger').click();
+    const message = section.locator('.sp-error');
+    await expect(message).toContainText("GAIA put back 1 of 3 files. These weren't changed:");
+    await expect(message).not.toContainText('Nothing changed');
+    await expect(message.locator('.undo-confirm-name')).toHaveCount(2);
+    const bounds = (await message.boundingBox())!;
+    expect(await message.locator('[data-cut="name"]').count(), 'names are cut by the middle-cut rule').toBeGreaterThan(0);
+    for (const name of await message.locator('.undo-confirm-name').all()) {
+        const full = (await name.getAttribute('aria-label'))!;
+        await expect(name).toHaveAttribute('title', full);
+        const r = (await name.boundingBox())!;
+        expect(r.x + r.width, 'a name stays inside the message').toBeLessThanOrEqual(bounds.x + bounds.width + 0.5);
+    }
+    expect(await message.evaluate((el) => el.scrollWidth > el.clientWidth + 1), 'the message does not scroll sideways').toBe(false);
+    await shot(page, 'undo-all-partial-en-390');
+    expect(await auditAt(page)).toEqual([]);
+});
+
 /** A chip, a composer and a picker for a model that is gone; its name is long. */
 const LOST_LONG_NAME = 'deepseek-v4-1-flash-instruct-preview-1214-extended-context';
 async function withLostModel(page: Page, reason: 'provider_gone' | 'not_found'): Promise<void> {
