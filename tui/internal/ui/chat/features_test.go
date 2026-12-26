@@ -497,7 +497,7 @@ func TestAModelSwitchSaysWhatItChangedInTheFeatures(t *testing.T) {
 		{"64", "Gemma-4-E4B-it-GGUF", "Qwen4-35B-A3B-GGUF",
 			"Features: Full for this PC (64 GB of memory); now on: picture creation, helper agents. See /features.", false},
 		{"16", "Gemma-4-E4B-it-GGUF", "fireworks.glm-5",
-			"Features: Full because the chat model runs in the cloud; now on: memory, document search, image reading, skills, picture creation, helper agents, full-size model server. See /features.", true},
+			"Features: Full because the chat model runs in the cloud; now on: memory, document search, image reading, skills, picture creation, sound creation, helper agents, full-size model server. See /features.", true},
 		{"64", "Gemma-4-E4B-it-GGUF", "Qwen3.5-4B-GGUF", "", false},
 	} {
 		path := featuresConfig(t, fmt.Sprintf(`{"last_model":%q}`, c.from))
