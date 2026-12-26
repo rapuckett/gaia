@@ -10,6 +10,7 @@ import { LockBox, LockMark, LockReason, useLockable, type Locked } from '../cont
 import { Pressable } from '../controls/Pressable';
 import { Row } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
+import { useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 import { motion } from '../tokens/generated';
@@ -22,6 +23,8 @@ export interface SwitchProps {
     disabled?: boolean;
     /** Put the description under the title-and-switch row, full width. */
     descriptionBelow?: boolean;
+    /** At large text the switch goes under a label that needs the whole width, so no word is split beside it. */
+    wrapAtLargeText?: boolean;
     /** Read by screen readers after the label; for a switch that can't be changed here, why. */
     accessibilityHint?: string;
     /** With `disabled`: dims only the switch, so its title and description stay readable. */
@@ -38,12 +41,14 @@ const INSET = (TRACK_H - KNOB) / 2;
 const TRAVEL = TRACK_W - KNOB - INSET * 2;
 
 // The whole row is the touch target; the knob slides toward the end edge when on.
-export function Switch({ value, onValueChange, label, description, disabled, descriptionBelow, accessibilityHint, dimSwitchOnly, locked, testID }: SwitchProps) {
+export function Switch({ value, onValueChange, label, description, disabled, descriptionBelow, accessibilityHint, dimSwitchOnly, locked, wrapAtLargeText, testID }: SwitchProps) {
     const lock = useLockable(locked);
     const { colors, radius, space } = useTheme();
     const rtl = useDirection() === 'rtl';
     const restSide = physicalAlign(rtl);
     const reduced = useReducedMotion();
+    const largeText = useLargeText();
+    const wraps = !!wrapAtLargeText && largeText;
     const progress = useSharedValue(value ? 1 : 0);
 
     useEffect(() => {
@@ -69,8 +74,8 @@ export function Switch({ value, onValueChange, label, description, disabled, des
             aria-checked={value}
             testID={testID}
         >
-            <Row gap="md" align="start">
-                <View style={{ flex: 1, minWidth: 0, paddingVertical: space.sm }}>
+            <Row gap="md" align="start" wrap={wraps}>
+                <View style={{ ...(wraps ? { flexGrow: 1, flexShrink: 1 } : { flex: 1 }), minWidth: 0, paddingVertical: space.sm }}>
                     <Text role="ui" weight="medium" tone={lock.away ? 'muted' : undefined}>
                         {label}
                     </Text>

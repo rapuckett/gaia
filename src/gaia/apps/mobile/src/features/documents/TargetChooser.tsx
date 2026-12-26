@@ -7,6 +7,7 @@ import { isolateUnit } from '@webui/i18n/registry';
 
 import { useT } from '@/i18n/useT';
 import { ActionSheet, Pressable, Row, Stack, Text } from '@/ui';
+import { useLargeText } from '@/ui/theme/a11y';
 
 export type LibraryTarget = 'chat' | 'next';
 
@@ -17,10 +18,12 @@ interface TargetChooserProps {
     onChange: (target: LibraryTarget) => void;
 }
 
-// Where documents added here go, on one line: the open chat or the next new chat, with a Change link inside a chat.
+// Where documents added here go: the open chat or the next new chat, with a Change link inside a chat.
+// One line, until large text: then the title wraps whole and Change goes underneath when both don't fit.
 export function TargetChooser({ chatTitle, target, onChange }: TargetChooserProps) {
     const t = useT();
     const [open, setOpen] = useState(false);
+    const largeText = useLargeText();
     if (chatTitle === null) {
         return (
             <Text tone="secondary" testID="docs-target">
@@ -29,13 +32,14 @@ export function TargetChooser({ chatTitle, target, onChange }: TargetChooserProp
         );
     }
     const quoted = `“${chatTitle}”`;
+    const value = (
+        <Text weight="semibold" numberOfLines={1} testID="docs-target-value">
+            {target === 'chat' ? t('mobileApp.docs.addsTo', { title: isolateUnit(chatTitle) }) : t('mobileApp.docs.addsToNext')}
+        </Text>
+    );
     return (
-        <Row gap="sm" align="center" testID="docs-target">
-            <Stack flex={1}>
-                <Text weight="semibold" numberOfLines={1} testID="docs-target-value">
-                    {target === 'chat' ? t('mobileApp.docs.addsTo', { title: isolateUnit(chatTitle) }) : t('mobileApp.docs.addsToNext')}
-                </Text>
-            </Stack>
+        <Row gap="sm" align="center" wrap={largeText} justify={largeText ? 'between' : undefined} testID="docs-target">
+            {largeText ? value : <Stack flex={1}>{value}</Stack>}
             <Pressable accessibilityLabel={t('mobileApp.docs.targetChangeAria')} testID="docs-target-change" onPress={() => setOpen(true)}>
                 <Text tone="accent">{t('mobileApp.docs.targetChange')}</Text>
             </Pressable>
