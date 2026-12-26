@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -104,21 +104,30 @@ describeNative('FileBrowserScreen taps that cannot act', () => {
 describeNative('FileBrowserScreen at large text', () => {
     afterEach(() => jest.restoreAllMocks());
 
-    it('pins no hint or buttons over the list, and still adds a picked file', async () => {
+    const footer = () => within(screen.getByTestId('screen-footer'));
+
+    it('pins the two buttons only while something is selected, and shows them once', async () => {
         atFontScale(3.1);
         const onAsk = jest.fn(() => true);
         await mount(onAsk);
-        fireEvent.press(await screen.findByLabelText(t('fileBrowser.selectAria', { name: 'q3-board.pdf' })));
-        expect(screen.queryByTestId('screen-footer')).toBeNull();
-        await waitFor(() => expect(screen.getByLabelText(t('fileBrowser.askGaia'))).toBeEnabled());
-        fireEvent.press(screen.getByLabelText(t('fileBrowser.askGaia')));
-        await waitFor(() => expect(onAsk).toHaveBeenCalled());
+        const row = await screen.findByLabelText(t('fileBrowser.selectAria', { name: 'q3-board.pdf' }));
+        expect(screen.getByLabelText(t('fileBrowser.askGaia'))).toBeDisabled();
+        expect(footer().queryByLabelText(t('fileBrowser.askGaia'))).toBeNull();
+
+        fireEvent.press(row);
+        await waitFor(() => expect(footer().getByLabelText(t('fileBrowser.askGaia'))).toBeEnabled());
+        expect(footer().getByLabelText(t('fileBrowser.addToLibrary'))).toBeEnabled();
+        await waitFor(() => expect(screen.getAllByLabelText(t('fileBrowser.askGaia'))).toHaveLength(1));
+
+        fireEvent.press(screen.getByLabelText(t('fileBrowser.selectAria', { name: 'q3-board.pdf' })));
+        await waitFor(() => expect(footer().queryByLabelText(t('fileBrowser.askGaia'))).toBeNull());
+        expect(screen.getByLabelText(t('fileBrowser.askGaia'))).toBeDisabled();
     });
 
     it('keeps the answer to a tap in view under the list', async () => {
         atFontScale(3.1);
         await mount(() => true);
         fireEvent.press(await screen.findByText('holiday.mov'));
-        expect(await screen.findByTestId('screen-footer')).toBeTruthy();
+        expect(await footer().findByText(t('mobileApp.files.cantAdd', { name: isolate('holiday.mov', 'ltr') }))).toBeTruthy();
     });
 });

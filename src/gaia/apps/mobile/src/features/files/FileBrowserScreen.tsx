@@ -20,6 +20,7 @@ import {
     Badge,
     Button,
     Chip,
+    Collapse,
     EmptyState,
     Icon,
     IconButton,
@@ -391,9 +392,16 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
                 </Stack>
             }
             footer={
-                // At large text the hint and the buttons would cover the list, so they scroll with it; a result stays in view.
+                // At large text the hint scrolls with the list, and the buttons are pinned only while they have something to act on.
                 largeText ? (
-                    notice ?? undefined
+                    <>
+                        {notice ? <Stack paddingX="lg" paddingY="sm">{notice}</Stack> : null}
+                        <Collapse show={chosen.length > 0}>
+                            <Stack gap="sm" paddingX="lg" paddingY="sm" testID="files-pinned-actions">
+                                {actions}
+                            </Stack>
+                        </Collapse>
+                    </>
                 ) : (
                     <Stack gap="sm">
                         {notice}
@@ -402,6 +410,7 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
                     </Stack>
                 )
             }
+            footerBleed={largeText}
         >
             {largeText ? (
                 // One list in every state, so the search field keeps its focus as results come and go.
@@ -415,10 +424,13 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
                             {states}
                         </>
                     }
+                    // The two sets close and open together, so the list keeps its place.
                     ListFooterComponent={
-                        <Stack gap="sm" paddingX="lg" paddingY="sm">
-                            {actions}
-                        </Stack>
+                        <Collapse show={chosen.length === 0}>
+                            <Stack gap="sm" paddingX="lg" paddingY="sm">
+                                {actions}
+                            </Stack>
+                        </Collapse>
                     }
                 />
             ) : (
