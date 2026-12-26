@@ -88,7 +88,7 @@ def saved(monkeypatch, tmp_path):
     "surface", ["cli", "session", "run", "draft", "stdio", "http", "exec", "api"]
 )
 def test_every_launch_uses_saved_settings_and_a_private_key(
-    surface, monkeypatch, tmp_path
+    surface, monkeypatch, tmp_path, restore_gaia_logging
 ):
     from gaia.gaiacpp_client import oneshot, session
 
