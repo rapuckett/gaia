@@ -41,7 +41,7 @@ export function LtrValue({ text }: { text: string }) {
 export function PathRuns({ text }: { text: string }) {
     return (
         <>
-            {text.split(/(?<=[^\\/][\\/]+)(?=[^\\/])/).map((part, i) => (
+            {(text.match(/^[\\/]*[^\\/]*[\\/]*|[^\\/]+[\\/]*/g) ?? []).map((part, i) => (
                 <Fragment key={i}>{i > 0 && <wbr />}<span className="path-part"><IsolatedRuns text={part} /></span></Fragment>
             ))}
         </>
