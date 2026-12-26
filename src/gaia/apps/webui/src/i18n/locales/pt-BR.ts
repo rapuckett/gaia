@@ -1964,6 +1964,7 @@ const messages: Messages = {
     'docs.held.someCloud': "um provedor de nuvem",
     'docs.held.readAgain': "Ler novamente",
     'docs.held.sendTo': "Enviar para {provider}",
+    'docs.held.openSetting': "Abrir “{setting}” em Configurações",
     'docs.held.reading': "Lendo…",
     'docs.held.aria': "{action}: {name}",
     'docs.serverDown': 'O servidor de modelos do GAIA não está respondendo, então este arquivo ainda não pôde ser adicionado. O GAIA o adiciona quando o servidor voltar.',

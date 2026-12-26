@@ -2193,6 +2193,7 @@ const messages: Messages = {
     'docs.held.someCloud': "مزوّد سحابي",
     'docs.held.readAgain': "إعادة القراءة",
     'docs.held.sendTo': "إرسال إلى {provider}",
+    'docs.held.openSetting': "افتح «{setting}» في الإعدادات",
     'docs.held.reading': "جارٍ القراءة…",
     'docs.held.aria': "{action}: {name}",
     'docs.serverDown': 'خادم النماذج في GAIA لا يستجيب، لذا تعذّرت إضافة هذا الملف حتى الآن. ستضيفه GAIA عندما يعود الخادم.',

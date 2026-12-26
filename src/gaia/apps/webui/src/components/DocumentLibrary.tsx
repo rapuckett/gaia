@@ -5,7 +5,7 @@ import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 import { ensureSearchModel } from '../utils/ensureSearchModel';
 import { useEffect, useState, useCallback, useId, useRef } from 'react';
 import { useCutNamePull } from '../hooks/useCutNamePull';
-import { X, Upload, Trash2, FileText, FolderOpen, Search, StopCircle, CheckCircle, AlertCircle, MessageSquarePlus, RefreshCcw, Undo2, Loader2 } from 'lucide-react';
+import { X, Upload, Trash2, FileText, FolderOpen, Search, StopCircle, CheckCircle, AlertCircle, MessageSquarePlus, RefreshCcw, Send, Undo2, Loader2 } from 'lucide-react';
 import { useChatStore } from '../stores/chatStore';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useFocusTrap } from '../hooks/useFocusTrap';
@@ -32,7 +32,7 @@ import { folderJobFailure } from './folderIndexResult';
 import { FolderIndexProgress, folderFileState, folderJobFileAt, folderJobFiles, folderNameOf } from './FolderIndexProgress';
 import { localizeDiskFull } from '../utils/diskFull.core';
 import { needsRetry, serverFailureText, serverNotAddedText, waitsForServerReturn } from '../utils/documentFailure';
-import { heldImagesAction, heldImagesText } from '../utils/heldImages';
+import { heldImagesAction, heldImagesText, openVisionSettingText, sendsAdded } from '../utils/heldImages';
 import { setVisibleInterval } from '../utils/visibleInterval';
 import './DocumentLibrary.css';
 import { visibleName } from './CalendarApproval';
@@ -114,7 +114,7 @@ export function resetFolderJobWatchers(): void {
 
 export function DocumentLibrary() {
     const t = useT();
-    const { documents, setDocuments, setShowDocLibrary, openFileBrowserFromLibrary, openSettings,
+    const { documents, setDocuments, setShowDocLibrary, openFileBrowserFromLibrary, openSettings, jumpToSetting,
             currentSessionId, sessions, updateSessionInList,
             draftDocumentIds, addDraftDocuments, removeDraftDocument } = useChatStore();
     // Document search off under Settings › Abilities: the server refuses adds, so don't offer them.
@@ -799,18 +799,31 @@ export function DocumentLibrary() {
     const renderHeldImages = (doc: Document, held: NonNullable<Document['images_held']>) => {
         const action = heldImagesAction(held, t);
         const reading = reindexingIds.has(doc.id);
+        const ActionIcon = sendsAdded(held) ? Send : RefreshCcw;
         return (
             <div className="doc-held">
                 <p className="doc-held-text">{heldImagesText(held, t)}</p>
-                <button
-                    className="btn-retry doc-held-action"
-                    onClick={(e) => { e.stopPropagation(); void handleReindex(doc.id, held.reader); }}
-                    aria-label={t('docs.held.aria', { action, name: visibleName(doc.filename) })}
-                    disabled={reading || docsOff}
-                >
-                    <RefreshCcw size={14} />
-                    <span>{reading ? t('docs.held.reading') : action}</span>
-                </button>
+                {action ? (
+                    <button
+                        type="button"
+                        className="btn-secondary doc-held-action"
+                        onClick={(e) => { e.stopPropagation(); void handleReindex(doc.id, held.reader); }}
+                        title={action.full}
+                        aria-label={t('docs.held.aria', { action: action.full, name: visibleName(doc.filename) })}
+                        disabled={reading || docsOff}
+                    >
+                        <ActionIcon size={14} aria-hidden="true" />
+                        <span>{reading ? t('docs.held.reading') : action.label}</span>
+                    </button>
+                ) : (
+                    <button
+                        type="button"
+                        className="link-btn doc-held-setting"
+                        onClick={(e) => { e.stopPropagation(); setShowDocLibrary(false); jumpToSetting({ section: 'images', target: '#vision-model' }); }}
+                    >
+                        {openVisionSettingText(t)}
+                    </button>
+                )}
             </div>
         );
     };

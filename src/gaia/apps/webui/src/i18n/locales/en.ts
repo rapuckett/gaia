@@ -2195,6 +2195,7 @@ export const enMessages = {
     'docs.held.someCloud': "a cloud provider",
     'docs.held.readAgain': "Read again",
     'docs.held.sendTo': "Send to {provider}",
+    'docs.held.openSetting': "Open “{setting}” in Settings",
     'docs.held.reading': "Reading…",
     'docs.held.aria': "{action}: {name}",
     'docs.serverDown': 'GAIA\'s model server isn\'t answering, so this file couldn\'t be added yet. GAIA adds it when the server is back.',

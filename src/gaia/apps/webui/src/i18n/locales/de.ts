@@ -1982,6 +1982,7 @@ const messages: Messages = {
     'docs.held.someCloud': "einen Cloud-Anbieter",
     'docs.held.readAgain': "Erneut lesen",
     'docs.held.sendTo': "An {provider} senden",
+    'docs.held.openSetting': "„{setting}“ in den Einstellungen öffnen",
     'docs.held.reading': "Wird gelesen…",
     'docs.held.aria': "{action}: {name}",
     'docs.serverDown': 'Der Modellserver von GAIA antwortet nicht, daher konnte diese Datei noch nicht hinzugefügt werden. GAIA fügt sie hinzu, sobald der Server wieder da ist.',

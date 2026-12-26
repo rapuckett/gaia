@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { translator } from '../../i18n/translator';
 import { stripIsolates } from '../../i18n/registry';
@@ -9,7 +9,7 @@ import { DocumentLibrary } from '../DocumentLibrary';
 import { useChatStore } from '../../stores/chatStore';
 import * as api from '../../services/api';
 import type { Document, ImagesHeld } from '../../types';
-import { heldImagesAction, heldImagesText } from '../../utils/heldImages';
+import { heldImagesText, openVisionSettingText } from '../../utils/heldImages';
 
 vi.mock('../../services/api');
 vi.mock('../../stores/modelNeededStore', () => ({ ensureModel: vi.fn(async () => true) }));
@@ -35,7 +35,7 @@ const library = (d: Document) => ({ documents: [d], total: 1, total_size_bytes: 
 
 beforeEach(() => {
     vi.clearAllMocks();
-    useChatStore.setState({ currentSessionId: null, sessions: [], showDocLibrary: true, draftDocumentIds: [], documents: [] });
+    useChatStore.setState({ currentSessionId: null, sessions: [], showDocLibrary: true, draftDocumentIds: [], documents: [], settingsSection: null, settingsJump: null });
 });
 
 const SENTENCES: [ImagesHeld['state'], string, string][] = [
@@ -76,6 +76,33 @@ describe('a document whose images wait', () => {
         expect(screen.getByRole('button', { name: 'Send to AMD AI Developer Program: contract.pdf' })).toBeEnabled();
         expect(screen.queryByText(/Fireworks/)).toBeNull();
     });
+
+    it.each(SENTENCES.map(([state]) => state))('%s: opens the image setting instead of sending when the provider has no name', async (state) => {
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state, reader: 'model:x', provider: null })));
+        const { container } = render(<DocumentLibrary />);
+
+        const link = await screen.findByRole('button', { name: 'Open “Reading images” in Settings' });
+        const row = container.querySelector('.doc-held')!;
+        expect(within(row as HTMLElement).getAllByRole('button')).toEqual([link]);
+        fireEvent.click(link);
+
+        expect(mockedApi.reindexDocument).not.toHaveBeenCalled();
+        const store = useChatStore.getState();
+        expect(store.showDocLibrary).toBe(false);
+        expect(store.settingsSection).toBe('images');
+        expect(store.settingsJump).toEqual({ section: 'images', target: '#vision-model' });
+    });
+
+    it('cuts a long provider name in the button only', async () => {
+        const provider = 'The Northern Regional Shared Inference Gateway for Partners';
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'added', reader: 'north', provider })));
+        render(<DocumentLibrary />);
+
+        const button = await screen.findByRole('button', { name: `Send to ${provider}: contract.pdf` });
+        expect(button).toHaveTextContent(/^Send to The Northern Regional Shared Inference…$/);
+        expect(button).toHaveAttribute('title', `Send to ${provider}`);
+        expect(screen.getByText(new RegExp(`They would go to ${provider},`))).toBeInTheDocument();
+    });
 });
 
 describe('the wording', () => {
@@ -90,7 +117,14 @@ describe('the wording', () => {
                 expect(text).not.toContain('{');
             }
         }
-        expect(heldImagesAction({ state: 'added', reader: 'unknown', provider: null }, translator('de'))).toContain('An einen Cloud-Anbieter senden');
+    });
+
+    it('names the setting by its own label in every language', () => {
+        const links = {
+            en: 'Open “Reading images” in Settings', de: '„Bilder lesen“ in den Einstellungen öffnen', 'es-419': 'Abrir “Leer imágenes” en Configuración',
+            'pt-BR': 'Abrir “Leitura de imagens” em Configurações', ar: 'افتح «قراءة الصور» في الإعدادات',
+        };
+        for (const [locale, link] of Object.entries(links)) expect(stripIsolates(openVisionSettingText(translator(locale)))).toContain(link);
     });
 
     it('isolates the provider name in Arabic', () => {
