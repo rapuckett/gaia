@@ -21350,6 +21350,11 @@
         "title": "Turn Ids",
         "type": "array"
       },
+      "unchanged": {
+        "default": 0,
+        "title": "Unchanged",
+        "type": "integer"
+      },
       "untracked": {
         "items": {
           "$ref": "#/components/schemas/UntrackedWork"
@@ -21421,6 +21426,11 @@
       "turn_id": {
         "title": "Turn Id",
         "type": "string"
+      },
+      "unchanged": {
+        "default": 0,
+        "title": "Unchanged",
+        "type": "integer"
       },
       "untracked": {
         "items": {

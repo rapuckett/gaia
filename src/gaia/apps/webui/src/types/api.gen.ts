@@ -5112,6 +5112,7 @@ export interface UndoAllResult {
   removed: string[];
   restored: string[];
   turn_ids: string[];
+  unchanged?: number;
   untracked: UntrackedWork[];
   [k: string]: unknown | undefined;
 }
@@ -5131,6 +5132,7 @@ export interface UndoResult {
   removed: string[];
   restored: string[];
   turn_id: string;
+  unchanged?: number;
   untracked: UntrackedWork[];
   [k: string]: unknown | undefined;
 }
