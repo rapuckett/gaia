@@ -22275,8 +22275,8 @@ const placeholderFit = (page: Page): Promise<string[]> => page.evaluate(() => {
         if (!box.width || !box.height || getComputedStyle(field).visibility === 'hidden') continue;
         const hint = field.placeholder;
         const s = getComputedStyle(field);
-        const frame = field.closest('[role="dialog"]')?.getBoundingClientRect();
-        if (frame && (box.right > frame.right + 1 || box.left < frame.left - 1)) out.push(`${field.tagName.toLowerCase()}${field.className ? `.${String(field.className).split(' ')[0]}` : ''} runs past its dialog: "${hint}"`);
+        const scroller = field.closest('.settings-scroll');
+        if (scroller && scroller.scrollWidth > scroller.clientWidth + 1) out.push(`${field.tagName.toLowerCase()}${field.className ? `.${String(field.className).split(' ')[0]}` : ''} sits in a pane that scrolls sideways: "${hint}"`);
         const ph = getComputedStyle(field, '::placeholder');
         paint.font = `${ph.fontStyle} ${ph.fontWeight} ${ph.fontSize} ${ph.fontFamily}`;
         const room = field.offsetWidth - ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'].reduce((n, side) => n + parseFloat(s[side as 'paddingLeft']), 0);
