@@ -12,6 +12,10 @@ const LIFTED = 'is-lifted';
 const MESSAGES = '.toast, .undo-bar, .mem-toast';
 /** The dock follows a card that moves in steps up to this; a longer way it fades across. */
 const STEP_PX = 24;
+/** The style sheet's breakpoint below which the dock spans the window. */
+const PHONE_DOCK_PX = 480;
+/** One line of a message with its padding. */
+const MIN_MESSAGE_PX = 44;
 export const TOAST_DOCK_EVENT = 'gaia:toast-dock';
 
 /**
@@ -39,13 +43,39 @@ let arrivals = 0;
 const came = new WeakMap<HTMLElement, number>();
 let at = { bottom: 0, left: 0 };
 
-/** Just above the card, or at the very top of the window where that is too little room. */
+/** Where a message `wide` px wide may start: under the title bar strip if it would touch the window's own buttons. */
+function ceilingFor(el: HTMLElement, over: DOMRect): number {
+    const style = getComputedStyle(el);
+    // The style sheet puts the buttons' widths here, where they compute to px.
+    const fromLeft = parseFloat(style.scrollMarginLeft) || 0;
+    const fromRight = parseFloat(style.scrollMarginRight) || 0;
+    const wide = Math.max(0, ...messagesIn(el).map((message) => message.offsetWidth));
+    const centre = window.innerWidth <= PHONE_DOCK_PX ? window.innerWidth / 2 : over.left + over.width / 2;
+    const touches = (fromLeft > 0 && centre - wide / 2 < fromLeft) || (fromRight > 0 && centre + wide / 2 > window.innerWidth - fromRight);
+    return touches ? parseFloat(style.getPropertyValue('--titlebar-h')) || 0 : 0;
+}
+
+/** The top of the first answer in view: no message reaches past it. */
+function answersTop(over: HTMLElement): number {
+    const own = over.getBoundingClientRect();
+    const tops = [...over.querySelectorAll('.perm-card-actions .perm-btn, .perm-card-head .perm-btn.is-primary')]
+        .map((button) => button.getBoundingClientRect())
+        .filter((box) => box.height > 0 && box.top >= own.top && box.top < own.bottom)
+        .map((box) => box.top);
+    return Math.min(window.innerHeight, ...tops);
+}
+
+/** Just above the card, or at the top of the window where that is too little room, its height limited to end above the answers. */
 function spot(el: HTMLElement, over: HTMLElement) {
-    const { top, left, width } = over.getBoundingClientRect();
+    const box = over.getBoundingClientRect();
+    const ceiling = ceilingFor(el, box);
+    const room = Math.max(MIN_MESSAGE_PX, Math.floor(answersTop(over) - GAP - ceiling));
+    const height = Math.min(Math.ceil(el.getBoundingClientRect().height), room);
     return {
-        bottom: Math.floor(Math.min(window.innerHeight - top + GAP, window.innerHeight - Math.ceil(el.getBoundingClientRect().height))),
-        left: Math.round(left),
-        width: Math.round(width),
+        bottom: Math.floor(Math.min(window.innerHeight - box.top + GAP, window.innerHeight - ceiling - height)),
+        left: Math.round(box.left),
+        width: Math.round(box.width),
+        room,
     };
 }
 
@@ -55,7 +85,9 @@ const messagesIn = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(MES
 function turns(all: HTMLElement[]): HTMLElement[] {
     if (!card || all.length < 2) return all;
     const height = all.reduce((sum, message) => sum + message.offsetHeight + GAP, -GAP);
-    if (height <= card.getBoundingClientRect().top) return all;
+    const over = card.getBoundingClientRect();
+    const dockEl = document.getElementById('toast-dock');
+    if (height <= over.top - (dockEl ? ceilingFor(dockEl, over) : 0)) return all;
     // Undo has seconds to be used, so it never waits; nor does a message someone is on.
     const first = all.find((message) => message.matches('.undo-bar'))
         ?? all.find((message) => !isWaiting(message) && message.matches(':hover, :focus-within'))
@@ -89,7 +121,8 @@ function place(el: HTMLElement): void {
     el.style.removeProperty('--toast-floor');
     el.classList.toggle(LIFTED, !!card);
     if (!card) return;
-    const { bottom, left, width } = spot(el, card);
+    const { bottom, left, width, room } = spot(el, card);
+    el.style.setProperty('--toast-room', `${room}px`);
     at = { bottom, left };
     el.style.setProperty('--toast-lift', `${bottom}px`);
     el.style.setProperty('--toast-lift-left', `${left}px`);

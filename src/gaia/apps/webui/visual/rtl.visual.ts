@@ -23885,3 +23885,73 @@ for (const locale of ['ar', 'en']) {
         await box.locator('input').click();
     });
 }
+
+// In the smallest window a long message ends above the answers and starts under the window's own buttons.
+for (const frame of ['mac', 'overlay']) {
+    for (const locale of ['en', 'ar']) {
+        for (const closable of [false, true]) {
+            test(`a long message stays clear of the window's buttons (${frame}, ${closable ? 'with a close button' : 'passing'}, 480x373, ${locale}, dark)`, async ({ page }, info) => {
+                const { ask } = await cardAndRestore(page, locale, 480, 373, false, SHORT_CARD);
+                const sent = await answersSent(page);
+                await page.evaluate(([kind, w]) => {
+                    document.documentElement.dataset.titlebar = kind;
+                    if (kind === 'overlay') document.documentElement.style.setProperty('--titlebar-controls-w', `${w}px`);
+                }, [frame, String(WINDOW_CONTROLS_W)]);
+                await ask();
+                await page.waitForTimeout(1200);
+                await page.evaluate((withClose) => {
+                    const add = (name: string, words: string) => {
+                        const toast = document.createElement('div');
+                        toast.className = `toast probe ${name}${withClose ? ' toast-dismissible' : ''}`;
+                        toast.style.setProperty('--toast-hold', '60s');
+                        const text = document.createElement('span');
+                        text.textContent = words;
+                        toast.append(text);
+                        if (withClose) {
+                            const close = document.createElement('button');
+                            close.className = 'toast-dismiss';
+                            close.textContent = '✕';
+                            close.onclick = () => toast.remove();
+                            toast.append(close);
+                        }
+                        document.getElementById('toast-dock')!.append(toast);
+                    };
+                    add('long', Array.from({ length: 9 }, () => "Couldn't save the probe: this is a made-up error message.").join(' '));
+                }, closable);
+                const long = page.locator('.toast.probe.long');
+                await page.waitForTimeout(700);
+                await shotAt(page, info, `long-message-${frame}-${closable ? 'close' : 'passing'}-${locale}`);
+                const box = (await long.boundingBox())!;
+                expect(box.y, 'under the title bar').toBeGreaterThanOrEqual(48);
+                for (const answer of await page.locator('.perm-card-actions .perm-btn').all()) {
+                    const b = (await answer.boundingBox())!;
+                    expect(box.y + box.height, 'above the answers').toBeLessThanOrEqual(b.y);
+                }
+                if (closable) {
+                    expect(await long.locator('span').evaluate((el) => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === 'auto'), 'its text scrolls').toBe(true);
+                    await long.locator('button').click({ trial: true });
+                } else {
+                    expect(await long.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
+                }
+                // A second one waits.
+                await page.evaluate(() => {
+                    const toast = document.createElement('div');
+                    toast.className = 'toast probe second';
+                    toast.style.setProperty('--toast-hold', '60s');
+                    toast.textContent = 'Saved.';
+                    document.getElementById('toast-dock')!.append(toast);
+                });
+                await page.waitForTimeout(700);
+                await expect(page.locator('.toast.probe[data-waiting]')).toHaveCount(1);
+                // Allow waits while one lies over the request.
+                const allow = page.locator('.perm-card .perm-btn.is-primary');
+                if (await allow.isVisible() && Math.max(...await Promise.all((await page.locator('.toast.probe:not([data-waiting])').all()).map(heightUnder))) > 8) {
+                    await allow.focus();
+                    await page.keyboard.press('Enter');
+                    await page.waitForTimeout(200);
+                    expect(sent).toEqual([]);
+                }
+            });
+        }
+    }
+}

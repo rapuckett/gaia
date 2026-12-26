@@ -948,6 +948,27 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 /* At the top of the window they lie on the strip that drags it. */
 .toast-dock.is-lifted :is(.toast, .undo-bar) { -webkit-app-region: no-drag; }
 
+/* Messages stay clear of the window's buttons: ToastDock.tsx reads how far in they reach from here. */
+:root[data-titlebar="mac"] .toast-dock { scroll-margin-left: 84px; }
+:root[data-titlebar="overlay"] .toast-dock { scroll-margin-right: var(--titlebar-controls-w); }
+/* A long one ends below the title bar and scrolls; its close button stays in view. */
+:root[data-titlebar] .toast {
+    max-height: calc(100vh - var(--titlebar-h) - 8px - var(--toast-floor));
+    overflow-y: auto;
+}
+.toast-dock.is-lifted .toast,
+.toast-dock.is-lifted .mem-toast {
+    max-height: var(--toast-room, none);
+    overflow-y: auto;
+}
+:is(:root[data-titlebar], .toast-dock.is-lifted) .toast-dismissible { overflow: hidden; }
+:is(:root[data-titlebar], .toast-dock.is-lifted) .toast-dismissible > span {
+    align-self: stretch;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+}
+
 /* ── Animations ──────────────────────────────────────────────────── */
 
 @keyframes toastIn { from { opacity: 0; transform: translateX(var(--toast-x)) translateY(8px); } to { opacity: 1; transform: translateX(var(--toast-x)) translateY(0); } }
