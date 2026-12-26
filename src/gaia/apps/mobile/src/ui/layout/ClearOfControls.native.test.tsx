@@ -5,7 +5,7 @@ import { act, render, screen } from '@testing-library/react-native';
 import { Dimensions, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { followWindowControls, setCoveredFrames, type CoveredFrame, type WindowControlsNative } from '@/platform/windowControls';
+import { followWindowControls, setCoveredFrames, type CoveredFrame, type WindowControlsNative, type WindowReport } from '@/platform/windowControls';
 import { useLocaleStore } from '@/state/locale';
 import { HeaderRow, HeaderTagProvider, Screen, Stack, Text, ThemeProvider, WindowPane } from '@/ui';
 
@@ -116,10 +116,10 @@ describe('followWindowControls', () => {
     afterEach(() => followWindowControls(null));
 
     it('takes what was already reported, then each change', async () => {
-        let report: (event: { frames: CoveredFrame[] }) => void = () => undefined;
+        let report: (event: WindowReport) => void = () => undefined;
         const remove = jest.fn();
         const source: WindowControlsNative = {
-            frames: () => [DOTS],
+            report: () => ({ frames: [DOTS], corners: null }),
             addListener: (_event, listener) => {
                 report = listener;
                 return { remove };
@@ -129,8 +129,10 @@ describe('followWindowControls', () => {
         if (Platform.OS !== 'web') {
             await render(ui());
             expect(16 + added().start).toBe(PAST_THE_DOTS);
-            await act(async () => report({ frames: [] }));
+            await act(async () => report({ frames: [], corners: null }));
             expect(added()).toEqual({ start: 0, end: 0 });
+            await act(async () => report({ frames: null, corners: { top: 32, left: 0, right: 0, below: 32, windowWidth: 378 } }));
+            expect(16 + added().start).toBe(PAST_THE_DOTS);
         }
         followWindowControls(null);
         expect(remove).toHaveBeenCalledTimes(1);
