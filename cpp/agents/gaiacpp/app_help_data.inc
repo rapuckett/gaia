@@ -1710,9 +1710,11 @@ constexpr SectionEntry kSections[] = {
          "a document on the PC, that model reads them.\n"
          "\n"
          "When a document changes later and GAIA reads it again on its own, its images go\n"
-         "only to a model on your PC or to the image model you picked in Settings.\n"
-         "Otherwise GAIA reads the new text and the document's row in the library names\n"
-         "the provider the images would go to:\n"
+         "only to a model on your PC or to the image model you picked in Settings. That\n"
+         "also holds for a document you added from your phone for another provider: once\n"
+         "you edit it, its images may go to the model picked in Settings. Otherwise GAIA\n"
+         "reads the new text and the document's row in the library names the provider the\n"
+         "images would go to:\n"
          "\n"
          "- **Read again** under a changed document sends its images to the provider that\n"
          "  line names, and to no other.\n"
@@ -1724,11 +1726,23 @@ constexpr SectionEntry kSections[] = {
          "the button show the new name, and you decide again. A changed picture or a scan\n"
          "without any typed text stays as it was until you press the button.\n"
          "\n"
-         "In a chat, GAIA says which files have images it didn't read. The same goes for\n"
-         "folders a chat watches. A changed scan nobody has read again is left out of\n"
-         "answers rather than quoted from its old version. An agent program older than\n"
-         "this version of the app can't tell a changed library document from a new one, so\n"
-         "in its chats the images are read as if you had just added it.",
+         "If you choose a model under **Settings \342\200\272 Models \342\200\272 Reading images**, GAIA uses it\n"
+         "to read the waiting images of documents that changed on your PC, without asking\n"
+         "again. Waiting images of a document you just added are read on their own only by\n"
+         "a model on your PC; for a cloud model, press **Send to**.",
+     "",
+     "settings.agent"},
+    {"agent_ui",
+     "Documents, files and history \342\200\272 Ask about a document \342\200\272 Images and scanned pages, and who reads them",
+     "Chats follow the same rules for every document in the library, attached to the\n"
+         "chat or not: an unchanged document's images go only to the provider it was added\n"
+         "for, or to a model on your PC. GAIA says which files have images it didn't read.\n"
+         "The same goes for folders a chat watches. A changed scan nobody has read again is\n"
+         "left out of answers rather than quoted from its old version.\n"
+         "\n"
+         "An agent program older than this version of the app doesn't know these rules. In\n"
+         "its chats, attaching or opening a document sends its images to the model that\n"
+         "reads images, even when they are waiting for your answer in the library.",
      "",
      ""},
     {"agent_ui",
