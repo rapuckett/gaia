@@ -80,11 +80,11 @@ function subjectOf(body: HTMLElement): Element | null {
     return (found && text?.querySelector(found[1])) ?? null;
 }
 
-/** The bottom of the first line of what is approved, or of what leads it, from the top of the body's content. */
+/** The bottom of the first line of what is approved, or of what leads it, from the top of the body's content. Of a card that names neither, its heading. */
 function firstRead(body: HTMLElement): number {
     const text = body.querySelector('.perm-card-text');
     const subject = subjectOf(body);
-    if (!subject) return 0;
+    if (!subject) return body.querySelector<HTMLElement>('.perm-card-title')?.offsetHeight ?? 0;
     const first = [subject, ...LEADS.map((selector) => text!.querySelector(selector))];
     return Math.max(...first.map((el) => (el ? firstLineBottom(el, body) : 0)));
 }

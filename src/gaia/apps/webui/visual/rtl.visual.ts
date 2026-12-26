@@ -23286,14 +23286,16 @@ test('a press on Allow that closes a menu over the card is not an answer (dark)'
 
 const DEEP_FOLDER = `/Users/ada/${Array.from({ length: 110 }, (_, i) => `quarterly-reports-berth-${i + 1}`).join('/')}`;
 const MARKED_FOLDER = `/Users/ada/${Array.from({ length: 12 }, (_, i) => `berth\u200B${'\u200B\u200C'.repeat(15)}${i + 1}`).join('/')}`;
-for (const [name, folder] of [['long', DEEP_FOLDER], ['marked', MARKED_FOLDER]]) {
+for (const [name, folder, bare] of [['long', DEEP_FOLDER], ['marked', MARKED_FOLDER], ['no file named', DEEP_FOLDER, true]] as Array<[string, string, boolean?]>) {
     for (const locale of ['en', 'ar']) {
         for (const [width, height] of [[1280, 800], [500, 800], [320, 700], [1280, 1400]]) {
             test(`the answers stay in the window however long the folder is, ${name} (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
-                const card = await openSmallCard(page, { tool: 'write_file', tool_label: 'writing file', args: { file_path: `${folder}/a.md`, content: 'High water 06:12' }, always_scope: `changes to files in ${folder}` }, locale, width, height);
+                const card = await openSmallCard(page, bare
+                    ? { tool: 'write_file', tool_label: 'writing file', args: {}, always_scope: `changes to files in ${folder}` }
+                    : { tool: 'write_file', tool_label: 'writing file', args: { file_path: `${folder}/a.md`, content: 'High water 06:12' }, always_scope: `changes to files in ${folder}` }, locale, width, height);
                 const sent = await answersSent(page);
                 await page.waitForTimeout(1200);
-                await shotAt(page, info, `deep-${name}-${locale}-${width}x${height}`);
+                await shotAt(page, info, `deep-${bare ? 'bare' : name}-${locale}-${width}x${height}`);
                 for (const answer of await card.locator('.perm-card-actions .perm-btn').all()) {
                     const seen = await answer.evaluate((b) => {
                         const r = b.getBoundingClientRect();
@@ -23305,7 +23307,7 @@ for (const [name, folder] of [['long', DEEP_FOLDER], ['marked', MARKED_FOLDER]])
                     });
                     expect(seen).toEqual({ whole: true, hit: true });
                 }
-                expect(await card.evaluate((c) => c.querySelector('.perm-card-head')!.clientHeight), 'room for the request').toBeGreaterThan(90);
+                expect(await card.evaluate((c) => c.querySelector('.perm-card-head')!.clientHeight), 'room for the request').toBeGreaterThan(bare ? 20 : 90);
                 await page.mouse.click(...await middleOf(card.locator('.perm-card-actions .perm-btn').last()));
                 await expect.poll(() => sent.length).toBe(1);
                 expect(sent[0]).toContain('"approved":false');
