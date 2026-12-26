@@ -14,6 +14,7 @@ import { OfflineEngineCard, OfflineEvalRow, offlineEngineAvailable } from '@/fea
 import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { describeError, useT } from '@/i18n/useT';
 import { Badge, Card, Ltr, Notice, Row, Stack, Switch, Text, SmallButton, Sheet, Presence } from '@/ui';
+import { useLargeText } from '@/ui/theme/a11y';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { openSettings } from '../openSettings';
@@ -135,11 +136,13 @@ function ModeCard({ settings }: { settings: Settings }) {
 }
 
 function ValueRow({ label, children }: { label: string; children: ReactNode }) {
+    // At large text the value goes under its label instead of over it.
+    const side = useLargeText() ? 'start' : 'end';
     return (
-        <Row gap="md" align="start">
+        <Row gap="md" align="start" stack>
             <Text role="label">{label}</Text>
-            <Stack flex={1} align="end">
-                <Text role="label" weight="semibold" align="end">{children}</Text>
+            <Stack flex={1} align={side}>
+                <Text role="label" weight="semibold" align={side}>{children}</Text>
             </Stack>
         </Row>
     );
