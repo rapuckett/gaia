@@ -161,6 +161,8 @@ class UndoResult(WireModel):
     removed: List[str]
     #: The files in ``restored`` that the turn had deleted.
     brought_back: List[str]
+    #: How many files were already as they were before, so nothing was written.
+    unchanged: int = 0
     kept_folders: List[str]
     untracked: List[UntrackedWork]
     incomplete: bool
@@ -174,6 +176,8 @@ class UndoAllResult(WireModel):
     removed: List[str]
     #: The files in ``restored`` that the turn had deleted.
     brought_back: List[str]
+    #: How many files were already as they were before, so nothing was written.
+    unchanged: int = 0
     kept_folders: List[str]
     untracked: List[UntrackedWork]
     incomplete: bool

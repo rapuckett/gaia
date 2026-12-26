@@ -22606,6 +22606,13 @@ test('undo all partial: never says Nothing changed and lists the files left (en,
     const detail = { status: 'undo_partial', message: 'Undo failed.', put_back: 1, total: 3, not_changed: [UNDO_FILES[1].path, UNDO_FILES[2].path] };
     await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => {
         await withCodingPanel(p);
+        const changed = [UNDO_FILES[0], UNDO_FILES[1], UNDO_FILES[2]].map((f) => ({
+            path: f.path, change: f.change, unified: '', binary: false, too_large: false, truncated: false,
+            additions: 3, deletions: 1, before_size: 900, after_size: 1100, message_ids: [2], changed_since: null,
+        }));
+        await p.route(`**/api/sessions/${ANSWER_SESSION}/changes/total`, (route) => route.fulfill({ json: {
+            files: changed, totals: { files: 3, additions: 9, deletions: 3, uncounted: 0 }, turns: 1, pending: false, untracked: [], incomplete: false,
+        } }));
         await p.route(`**/api/sessions/${ANSWER_SESSION}/changes/undo`, (route) => route.fulfill({ status: 409, json: { detail } }));
     }, 'dark');
     if (await page.locator('.session-panel').count() === 0) await page.locator('.sp-toggle').first().click();

@@ -422,3 +422,22 @@ def test_a_phone_sees_change_paths_without_pc_folders(
     assert total["files"][0]["path"] == "[docs]/plan.txt"
     pc = client.get(f"/api/sessions/{session_id}/changes").json()
     assert pc["turns"][0]["files"][0]["path"] == str(target)
+
+
+def test_undo_reports_how_many_files_already_matched(client, session_id, tmp_path):
+    same, edited = tmp_path / "same.txt", tmp_path / "edited.txt"
+    same.write_bytes(b"old")
+    edited.write_bytes(b"old")
+    with fs.recording_turn(session_id) as rec:
+        fs.before_change(same, "edit_file")
+        same.write_bytes(b"old")
+        fs.before_change(edited, "edit_file")
+        edited.write_bytes(b"new")
+    rec.link_message(7)
+    resp = client.post(
+        f"/api/sessions/{session_id}/changes/{rec.turn_id}/undo", json={}
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["unchanged"] == 1
+    assert body["restored"] == [str(edited)]

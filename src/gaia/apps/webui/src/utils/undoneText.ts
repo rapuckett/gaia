@@ -9,8 +9,8 @@ export interface UndoOutcome {
     restored: readonly string[];
     removed: readonly string[];
     brought_back?: readonly string[];
-    /** Files already as they were before the turn: counted, but not touched. */
-    unchanged?: readonly string[];
+    /** How many files were already as they were before the turn: counted, but not touched. */
+    unchanged?: number;
     kept_folders: readonly unknown[];
 }
 
@@ -19,7 +19,7 @@ export function undoCounts(result: UndoOutcome) {
     const c = result.brought_back?.length ?? 0;
     const a = result.restored.length - c;
     const b = result.removed.length;
-    const s = result.unchanged?.length ?? 0;
+    const s = result.unchanged ?? 0;
     return { a, b, c, s, n: a + b + c + s };
 }
 
