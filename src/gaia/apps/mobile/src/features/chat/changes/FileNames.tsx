@@ -12,9 +12,9 @@ import { Stack, Text, useTheme } from '@/ui';
 import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
 /** One line of a name or folder that stops growing with titles. */
-function Line({ children, muted, cut }: { children: string; muted?: boolean; cut?: 'tail' | 'middle' }) {
+function Line({ children, muted, cut, align = 'ltr' }: { children: string; muted?: boolean; cut?: 'tail' | 'middle'; align?: 'start' | 'ltr' }) {
     return (
-        <Text role="caption" tone={muted ? 'muted' : undefined} dir="ltr" align="ltr" maxScale={TITLE_MAX_FONT_SCALE} numberOfLines={1} largeLines={1} ellipsize={cut ?? 'tail'}>
+        <Text role="caption" tone={muted ? 'muted' : undefined} dir="ltr" align={align} maxScale={TITLE_MAX_FONT_SCALE} numberOfLines={1} largeLines={1} ellipsize={cut ?? 'tail'}>
             {children}
         </Text>
     );
@@ -46,10 +46,10 @@ function Folder({ folder }: { folder: string }) {
             <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
                 {/* Sizes the space the folder asks for: the part that tells the files apart. The whole folder is drawn over it. */}
                 <View style={{ opacity: 0, alignSelf: 'flex-start', maxWidth: '100%' }} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                    <Line muted>{rest.length ? `${first}/\u2026` : folder}</Line>
+                    <Line muted align="start">{rest.length ? `${first}/\u2026` : folder}</Line>
                 </View>
                 <View style={{ position: 'absolute', top: 0, left: 0, right: 0, direction: 'ltr' }}>
-                    <Line muted>{isolate(folder, 'ltr')}</Line>
+                    <Line muted align="start">{isolate(folder, 'ltr')}</Line>
                 </View>
             </View>
         </View>
