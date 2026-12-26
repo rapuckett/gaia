@@ -22872,3 +22872,38 @@ for (const locale of ['en', 'de', 'ar']) {
         expect(await audit(page)).toEqual([]);
     });
 }
+
+/** Presses on Allow, Deny and the lasting choice that reached the PC. */
+async function answersSent(page: Page): Promise<string[]> {
+    const sent: string[] = [];
+    await page.route('**/api/chat/confirm-tool', (route) => { sent.push(route.request().postData() ?? ''); return route.fulfill({ json: {} }); });
+    return sent;
+}
+const shotAt = async (page: Page, info: { outputPath: (name: string) => string }, name: string) => {
+    const shots = process.env.GAIA_VISUAL_SHOTS;
+    await page.screenshot({ path: shots ? `${shots}/${name}.png` : info.outputPath(`${name}.png`) });
+};
+const middleOf = async (target: Locator) => {
+    const box = (await target.boundingBox())!;
+    return [box.x + box.width / 2, box.y + box.height / 2] as const;
+};
+
+for (const [name, request] of Object.entries({ command: LONG_COMMAND_CARD, file: FILE_CARDS.new, connector: LEAD_CARDS['connector-sends'] })) {
+    for (const locale of ['en', 'ar']) {
+        for (const [width, height] of [[1280, 800], [500, 800], [320, 568]]) {
+            test(`Show details, the lasting choice, then the answers, ${name} (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+                const card = await openSmallCard(page, request, locale, width, height);
+                await shotAt(page, info, `order-${name}-${locale}-${width}`);
+                await toCardEnd(card);
+                await page.waitForTimeout(700);
+                await shotAt(page, info, `order-${name}-${locale}-${width}-end`);
+                const tops = await card.evaluate((c) => ['.perm-card-args button', '.perm-card-more > button', '[data-testid="perm-always"]', '.perm-card-actions .perm-btn']
+                    .map((part) => c.querySelector(part)).filter((el) => !!el).map((el) => Math.round(el!.getBoundingClientRect().top)));
+                expect(tops.length).toBe(name === 'file' ? 4 : 3);
+                expect(tops, 'from the top down').toEqual([...tops].sort((a, b) => a - b));
+                expect(new Set(tops).size).toBe(tops.length);
+            });
+        }
+    }
+}
+

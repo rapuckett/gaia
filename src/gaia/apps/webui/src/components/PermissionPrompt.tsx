@@ -178,17 +178,17 @@ function MailFacts({ header }: { header: MailHeader }) {
 type Part =
     | 'cutLine' | 'rerunLine' | 'autoLine' | 'commandBlock' | 'imageBlock' | 'realLine'
     | 'placeLines' | 'riskLine' | 'codeBlock' | 'codeRisk' | 'bodyBlock' | 'hiddenLine' | 'relayedLines' | 'relayedRisk' | 'factBlock'
-    | 'consentLine' | 'fileBlock' | 'argsBox' | 'existsNote' | 'fromRow' | 'lastingPair' | 'readsAs';
+    | 'consentLine' | 'fileBlock' | 'argsBox' | 'existsNote' | 'fromRow' | 'readsAs';
 
 /** GAIA's From row, warnings, then what is approved, then the rest. */
-function partOrder(listed: boolean): Part[] {
+const PART_ORDER: readonly Part[] = [
+    'fromRow',
     // GAIA's own notes before the text a call or Auto supplies, which can be long.
-    const warnings: Part[] = ['cutLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'existsNote', 'rerunLine', 'autoLine'];
-    const approved: Part[] = ['readsAs', 'imageBlock', 'commandBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBox'];
-    const rest: Part[] = ['relayedLines', 'consentLine'];
-    // The lasting choice and its reach stay together: right under a list, else after what else the call says.
-    return ['fromRow', ...warnings, 'placeLines', ...approved, ...(listed ? ['lastingPair' as const, ...rest] : [...rest, 'lastingPair' as const])];
-}
+    'cutLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'existsNote', 'rerunLine', 'autoLine',
+    'placeLines',
+    'readsAs', 'imageBlock', 'commandBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBox',
+    'relayedLines', 'consentLine',
+];
 
 /** A marked line as a screen reader says it: in the UI's language, with no mark or isolate. */
 const spokenText = (text: string) => stripIsolates(bracketParts(text)[0]).replace(/[\ue000\ue001]/g, '').trim();
@@ -1054,13 +1054,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             {offerEverywhere && !chatOnlyAnswer && everywhereBox}
         </div>
     );
-    const listed = otherRows.length > 0 || paths.length > 0 || (asked?.files.length ?? 0) > 1;
     const existsNote = asked && <FilesExists asked={asked} />;
     const fromRow = small && connector && <ConnectorRows call={connector} part="from" />;
     const parts = {
         cutLine, rerunLine, autoLine, commandBlock, imageBlock, realLine, placeLines,
         riskLine, codeBlock, codeRisk, bodyBlock, hiddenLine, relayedLines, relayedRisk, factBlock, consentLine, fileBlock,
-        argsBox, readsAs, existsNote, fromRow, lastingPair: small && !expired && lastingPair,
+        argsBox, readsAs, existsNote, fromRow,
     };
     const allowButton = !cut && !expired && (
         <button
@@ -1119,7 +1118,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         {connector && <ConnectorRows call={connector} part={small ? 'tool' : undefined} />}
                         {unlisted && <UnknownToolRow name={unlisted} />}
                         {/* Keyed, so a layout switch moves a part without forgetting what was opened in it. */}
-                        {partOrder(listed).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
+                        {PART_ORDER.map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
                         <div className="perm-card-rest">
                         {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(chatOnly.folder) : undefined} />}
                         {hasArgs && !exactText && (
@@ -1161,6 +1160,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             </div>
                         </Presence>
                         </div>
+                        {small && !expired && lastingPair}
                         {short && allowButton}
                     </div>
                     <Presence show={headTimer} as="span">
