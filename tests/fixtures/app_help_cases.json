@@ -1362,9 +1362,9 @@
           },
           {
             "app": "GAIA desktop app",
-            "title": "Documents, files and history › The document pane › When an answer makes three or more files",
+            "title": "The desktop app › Text size and zoom › How far it zooms, and what it leaves alone",
             "where": [],
-            "text_bytes": 828
+            "text_bytes": 614
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."

@@ -319,6 +319,11 @@
     opacity: 1;
 }
 
+/* What to do to answer: guidance in the warning tone. */
+.perm-card .is-refused {
+    color: var(--accent-yellow);
+}
+
 /* With no countdown line, the early-tap caption sits in the bottom padding, just under the buttons.
    The padding is as tall as the caption at the card's width (--perm-caption-h, measured on resize). */
 .perm-card.has-caption-room {

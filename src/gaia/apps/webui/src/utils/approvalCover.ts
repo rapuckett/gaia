@@ -96,22 +96,34 @@ function squeezed(card: Element): boolean {
     return shown + 1 < Math.min(title.getBoundingClientRect().height + line, body.scrollHeight);
 }
 
-/** True when the card is hidden, squeezed, off screen, or something (a dialog, Settings, a drawer, a sheet) sits over it. */
-export function approvalCardCovered(card: Element): boolean {
-    if (!card.isConnected || hiddenByAncestor(card) || squeezed(card)) return true;
+/**
+ * Why the card can't be seen: something (a dialog, Settings, a drawer, a sheet) hides it or sits over it, or the
+ * window has no room for it. Null while it can.
+ */
+export function approvalCardHidden(card: Element): 'covered' | 'small' | null {
+    if (!card.isConnected || hiddenByAncestor(card)) return 'covered';
     for (const cover of document.querySelectorAll(MODAL_COVERS)) {
         if (cover === card || cover.contains(card) || hiddenByAncestor(cover)) continue;
-        return true;
+        return 'covered';
     }
-    if (window.matchMedia?.(`(max-width: ${MOBILE_MAX_PX}px)`)?.matches && document.querySelector('.sb.is-open')) return true;
-    if (typeof document.elementFromPoint !== 'function') return false;
+    if (window.matchMedia?.(`(max-width: ${MOBILE_MAX_PX}px)`)?.matches && document.querySelector('.sb.is-open')) return 'covered';
+    if (squeezed(card)) return 'small';
+    if (typeof document.elementFromPoint !== 'function') return null;
+    const own = card.getBoundingClientRect();
+    let small = false;
     for (const [x, y] of samplePoints(card)) {
-        if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return true;
         const top = document.elementFromPoint(x, y);
-        if (top && !card.contains(top)) return true;
+        const offScreen = x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight;
+        if (!offScreen && (!top || card.contains(top))) continue;
+        // Out of the window, or cut off by the card's own edge: no room for it, rather than something over it.
+        if (!offScreen && x >= own.left && x <= own.right && y >= own.top && y <= own.bottom) return 'covered';
+        small = true;
     }
-    return false;
+    return small ? 'small' : null;
 }
+
+/** True when the card is hidden, squeezed, off screen, or something sits over it. */
+export const approvalCardCovered = (card: Element): boolean => approvalCardHidden(card) !== null;
 
 /** The approval card for `promptId` that is on screen and uncovered, else null. */
 export function uncoveredApprovalCard(promptId: string): HTMLElement | null {

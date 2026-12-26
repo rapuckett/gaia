@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { approvalCardCovered, spokenAllowCounts, uncoveredApprovalCard } from '../approvalCover';
+import { approvalCardCovered, approvalCardHidden, spokenAllowCounts, uncoveredApprovalCard } from '../approvalCover';
 
 function card(id: string, { armed = true, allow = true, into = document.body }: { armed?: boolean; allow?: boolean; into?: Element } = {}): HTMLElement {
     const section = document.createElement('section');
@@ -128,6 +128,24 @@ describe('the cover check looks at the corners, not only the middles', () => {
         const section = laidOut({ left: 40, top: 40, right: 200, bottom: 120 });
         coverAt((x, y) => x > 190 && x < 200 && y > 110 && y < 120, section);
         expect(approvalCardCovered(section)).toBe(true);
+    });
+
+    it('tells a card the window has no room for from one something sits over', () => {
+        const section = laidOut(null);
+        const cardIs = (height: number) => { section.getBoundingClientRect = () => ({ left: 0, top: 0, right: 320, bottom: height, width: 320, height }) as DOMRect; };
+        cardIs(260);
+        coverAt((_, y) => y > 240, section);
+        expect(approvalCardHidden(section)).toBe('covered');
+        // The same corner, cut off by the card's own edge.
+        cardIs(230);
+        expect(approvalCardHidden(section)).toBe('small');
+        vi.stubGlobal('innerHeight', 230);
+        coverAt(() => false, section);
+        expect(approvalCardHidden(section)).toBe('small');
+        const modal = document.createElement('div');
+        modal.setAttribute('aria-modal', 'true');
+        document.body.appendChild(modal);
+        expect(approvalCardHidden(section)).toBe('covered');
     });
 
     it('samples a command box only where it shows inside the body', () => {

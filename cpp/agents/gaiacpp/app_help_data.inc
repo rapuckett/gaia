@@ -2789,7 +2789,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "e a request is open. **Allow** waits while Settings, a dialog or the sidebar covers the card. An email with nobody in To or Cc shows *None* there, and one that reaches people by Bcc alone shows the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file.\n"
+     "e a request is open. **Allow** waits while Settings, a dialog or the sidebar covers the card. In a window too small to show the request, a press on **Allow** says \"Make the window larger to answer.\" and nothing is approved. An email with nobody in To or Cc shows *None* there, and one that reaches people by Bcc alone shows the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file.\n"
          "\n"
          "The answers:\n"
          "\n"

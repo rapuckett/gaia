@@ -21194,6 +21194,41 @@ for (const locale of ['en', 'de']) {
     });
 }
 
+const LONG_TITLE_CARD = { tool: 'mcp_tide_tide_height', mcp_server: 'tide', mcp_server_label: 'Harbour Authority Tide Tables And Marine Forecasts For The Northern Approaches, The Outer Berths And The Whole Of The River Up To The Second Lock', mcp_tool: 'tide_height', always_scope: 'tide_height', args: { harbour: 'Whitby' } };
+for (const locale of ['en', 'de', 'es-419', 'pt-BR', 'ar']) {
+    for (const [width, height] of [[320, 180], [400, 170]]) {
+        test(`a window with no room for the card says to make it larger, until it is (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+            const answered: string[] = [];
+            const card = await openSmallCard(page, LONG_TITLE_CARD, locale, 1000, 800);
+            await page.route('**/api/chat/confirm-tool', (route) => { answered.push(route.request().postData() ?? ''); return route.fulfill({ json: {} }); });
+            await page.setViewportSize({ width, height });
+            await page.waitForTimeout(900);
+            await card.locator('.perm-btn.is-primary').evaluate((b: HTMLElement) => b.click());
+            await page.waitForTimeout(500);
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            await page.screenshot({ path: shots ? `${shots}/no-room-${width}x${height}-${locale}.png` : info.outputPath('no-room.png') });
+            expect(answered, 'Allow does not count').toEqual([]);
+            const said = card.locator('.is-refused');
+            await expect(said).toContainText(stripIsolates(translateBare(locale, 'prompt.windowTooSmall')));
+            await expect(card).not.toContainText(stripIsolates(translateBare(locale, 'prompt.coveredFirst')));
+            const colors = await said.evaluate((el) => {
+                const probe = document.createElement('i');
+                probe.style.color = 'var(--accent-yellow)';
+                el.append(probe);
+                const amber = getComputedStyle(probe).color;
+                probe.remove();
+                return [getComputedStyle(el).color, amber];
+            });
+            expect(colors[0]).toBe(colors[1]);
+            await page.setViewportSize({ width: 1000, height: 800 });
+            await expect(said).toHaveCount(0);
+            await expect(card).toHaveAttribute('data-armed', 'true');
+            await card.locator('.perm-btn.is-primary').click();
+            await expect.poll(() => answered.length).toBe(1);
+        });
+    }
+}
+
 const CARD_WINDOWS: Array<[number, number]> = [[400, 250], [533, 270], [320, 370], [320, 400], [900, 300], [320, 568], [390, 640], [1000, 640]];
 
 /** Each box of a card that has more in it, whether a count is drawn right under it, and the card's own hint. */
