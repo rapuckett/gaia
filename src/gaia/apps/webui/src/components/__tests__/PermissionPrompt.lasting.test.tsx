@@ -54,6 +54,25 @@ describe('one order at every size', () => {
     });
 });
 
+describe('a folder on the lasting button', () => {
+    it.each([
+        ['short', '/Users/x/אב/גד'],
+        ['long', '/Users/ada/Documents/quarterly/אב/גד'],
+    ])('holds each right-to-left name in its place, %s', (_, folder) => {
+        raise({ ...SAVES, alwaysScope: `new files in ${folder}`, changesScope: `changes to files in ${folder}` });
+        fireEvent.click(screen.getByRole('button', { name: 'More choices' }));
+        for (const id of ['perm-always', 'perm-always-changes', 'perm-files-covers']) {
+            const held = [...screen.getByTestId(id).querySelectorAll('bdi[data-run="rtl"]')].map((el) => el.textContent);
+            expect(held.slice(0, 2), id).toEqual(['אב', 'גד']);
+        }
+    });
+
+    it('holds them on a command too', () => {
+        raise({ toolArgs: { command: 'cat אב/גד' }, alwaysScope: 'bash_execute:exact:cat אב/גד' });
+        expect([...screen.getByTestId('perm-always').querySelectorAll('bdi[data-run="rtl"]')].map((el) => el.textContent).slice(0, 2)).toEqual(['אב', 'גד']);
+    });
+});
+
 describe('"Keep for every chat"', () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());

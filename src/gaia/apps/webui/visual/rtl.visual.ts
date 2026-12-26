@@ -22990,3 +22990,34 @@ for (const locale of ['es-419', 'pt-BR', 'ar', 'en']) {
     }
 }
 
+for (const locale of ['en', 'ar']) {
+    for (const [name, folder] of [['short', '/Users/x/אב/גד'], ['long', '/Users/ada/Documents/tides/אב/גד']]) {
+        test(`right-to-left folder names are drawn in the order of the path, ${name} (${locale}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, { ...FILE_CARDS.new, args: { file_path: `${folder}/a.md`, content: '# Tides\n', _risk_note: OUTSIDE_NEW }, always_scope: `new files in ${folder}`, changes_scope: `changes to files in ${folder}` }, locale, 1280, 900);
+            await card.locator('.perm-card-more > button').click();
+            await page.waitForTimeout(700);
+            await shotAt(page, info, `names-${name}-${locale}`);
+            for (const part of ['perm-always', 'perm-always-changes', 'perm-files-covers', 'perm-files-folder']) {
+                const at = await card.getByTestId(part).evaluate((el) => {
+                    const found: Record<string, DOMRect> = {};
+                    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                        if (node.parentElement!.closest('.perm-steady-room')) continue;
+                        for (const word of ['אב', 'גד']) {
+                            const i = node.textContent!.indexOf(word);
+                            if (i < 0 || found[word]) continue;
+                            const range = document.createRange();
+                            range.setStart(node, i);
+                            range.setEnd(node, i + 2);
+                            found[word] = range.getBoundingClientRect();
+                        }
+                    }
+                    const [first, second] = [found['אב'], found['גד']];
+                    return second.top >= first.bottom - 2 || (Math.abs(second.top - first.top) < 4 && first.right <= second.left + 1);
+                });
+                expect.soft(at, part).toBe(true);
+            }
+        });
+    }
+}
+

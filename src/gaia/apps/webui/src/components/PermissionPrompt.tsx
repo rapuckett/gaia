@@ -889,7 +889,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         </label>
     );
     // A short name stays whole; a longer folder wraps after its separators.
-    const grantPiece = (p: string) => (p.length <= BUTTON_NAME_CHARS ? <span className="perm-btn-unit">{p}</span> : wholeFolder ? <PathRuns text={p} /> : p);
+    const grantPiece = (p: string) => (p.length <= BUTTON_NAME_CHARS
+        ? <span className="perm-btn-unit"><IsolatedRuns text={p} /></span>
+        : wholeFolder ? <PathRuns text={p} /> : <IsolatedRuns text={p} />);
     const changesIn = (every: boolean) => t(every ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: changesFolder || '' });
     const changesText = changesIn(everywhere);
     const lastingIn = (every: boolean) => (chatOnly
