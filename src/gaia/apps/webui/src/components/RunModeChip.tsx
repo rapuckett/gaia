@@ -26,6 +26,7 @@ import { LOCAL_PROVIDER, providerName, providerNotice, runModeOfModelId, runMode
 import { LOST_NAME_CHIP, lostModelName, lostModelShort, lostModelText } from '../utils/lostModel';
 import { setVisibleInterval } from '../utils/visibleInterval';
 import { MarkedText, markLtr } from './MarkedText';
+import { IdRuns } from './IdRuns';
 import { log } from '../utils/logger';
 import { stripSoftHyphens } from '../utils/softHyphen';
 import type { ProviderInfo, ProviderModel, RunModeId, RunModesView } from '../types';
@@ -731,14 +732,14 @@ export function RunModeChip() {
                 {turnRunning && (
                     <div className="popover-message" role="status">
                         {chipModel
-                            ? t('modelMenu.keepsModel', { model: displayModelName(chipModel) })
+                            ? <IdRuns text={t('modelMenu.keepsModel', { model: markLtr(displayModelName(chipModel)) })} />
                             : t('modelMenu.keepsItsModel')}
                     </div>
                 )}
                 {autoSwitchError && <div className="popover-message is-error" role="alert">{autoSwitchError}</div>}
                 {queueError && (
                     <div className="popover-message is-error" role="alert">
-                        {t('modelMenu.queueSwitchFailed', { model: keepTogether(displayModelName(queueError.model)) })}
+                        <IdRuns text={t('modelMenu.queueSwitchFailed', { model: markLtr(displayModelName(queueError.model)) })} />
                         <div dir="ltr">{queueError.reason}</div>
                     </div>
                 )}
