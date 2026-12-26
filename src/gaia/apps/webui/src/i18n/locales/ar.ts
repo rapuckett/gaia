@@ -4,7 +4,8 @@
 import type { Locale, Messages } from '../types';
 
 // Counts are phrased "<noun>: {n}" because Arabic agreement with a number
-// (dual, 3-10, 11+) can't be expressed with a one/other pair.
+// (dual, 3-10, 11+) can't be expressed with a one/other pair. Where a text has
+// every form (.one, .two, .few, .many, .other), the noun follows the number.
 const messages: Messages = {
     // Sidebar
     'mobileApp.agentNotice.failed': 'تعذّر تثبيت وكيل GAIA.',
@@ -857,7 +858,15 @@ const messages: Messages = {
     'msg.showAll': 'عرض الكل',
     'msg.showLess': 'عرض أقل',
     'msg.moreLines.one': '… سطر آخر',
-    'msg.moreLines.other': '… أسطر أخرى: {n}',
+    'msg.moreLines.two': '… سطران آخران',
+    'msg.moreLines.few': '… {n} أسطر أخرى',
+    'msg.moreLines.many': '… {n} سطرًا آخر',
+    'msg.moreLines.other': '… {n} سطر آخر',
+    'msg.moreFiles.one': '… ملف آخر',
+    'msg.moreFiles.two': '… ملفان آخران',
+    'msg.moreFiles.few': '… {n} ملفات أخرى',
+    'msg.moreFiles.many': '… {n} ملفًا آخر',
+    'msg.moreFiles.other': '… {n} ملف آخر',
     'msg.stopped': 'تم الإيقاف',
     'msg.stoppedUnconfirmed': 'تم الإيقاف. لم يؤكد GAIA الإيقاف، لذا قد تنقص بعض الخطوات هنا. أعد تحميل المحادثة لترى ما حفظه.',
     'msg.stoppedError': 'تم الإيقاف. أبلغ GAIA عن خطأ أثناء الإيقاف: {error}',
@@ -2736,6 +2745,7 @@ const messages: Messages = {
     'prompt.cutShort': 'جزء من هذا الطلب أطول من أن يُعرض، لذا لا يمكن السماح به. ارفضه واطلب من GAIA تنفيذه على خطوات أصغر.',
     'prompt.scriptCantRead': 'لا يمكن قراءة هذا البرنامج النصي، لذا لا يمكن السماح به. ارفضه واطلب من GAIA التحقق من الملف.',
     'prompt.coveredFirst': 'يعمل السماح فقط عندما يكون هذا الطلب ظاهرًا على الشاشة. أغلق أولًا ما يغطيه.',
+    'prompt.windowTooSmall': 'كبّر النافذة لتتمكن من الرد.',
     'prompt.linesBelow.one': 'يوجد سطر آخر في الأسفل. مرّر لقراءته.',
     'prompt.linesBelow.other': 'عدد الأسطر الأخرى في الأسفل: {n}. مرّر لقراءتها.',
     'prompt.scrollFirst': 'مرّر لترى ما سيحدث.',
@@ -2793,9 +2803,9 @@ const messages: Messages = {
     'prompt.note.unreadElement': 'يتعامل هذا مع عنصر لم يكن موجودًا في آخر قراءة أجراها GAIA للصفحة، لذا لا يستطيع GAIA معرفة ما يفعله.',
     'prompt.note.hiddenSaved': 'يحتوي هذا النص على أحرف لا تظهر. تظهر كـ [U+XXXX]، وتبقى علامات أشكال الرموز الصينية كما كُتبت. وتُحفظ كلها كما كُتبت.',
     'prompt.note.outsideNew': 'هذا خارج مجلدات هذه المحادثة. «السماح مرة واحدة» يشمل ما هو معروض هنا فقط، وقراءته لاحقًا.',
-    'prompt.note.outsideNew.denyOnly': 'هذا خارج مجلدات هذه المحادثة. السماح به مرة واحدة يشمل ما هو معروض هنا فقط، وقراءته لاحقًا.',
+    'prompt.note.outsideNew.denyOnly': 'هذا خارج مجلدات هذه المحادثة.',
     'prompt.note.outsideExisting': 'هذا الملف موجود بالفعل خارج مجلدات هذه المحادثة. «السماح مرة واحدة» يشمل هذا التغيير فقط.',
-    'prompt.note.outsideExisting.denyOnly': 'هذا الملف موجود بالفعل خارج مجلدات هذه المحادثة. السماح به مرة واحدة يشمل هذا التغيير فقط.',
+    'prompt.note.outsideExisting.denyOnly': 'هذا الملف موجود بالفعل خارج مجلدات هذه المحادثة.',
     'prompt.timer': 'يُرفض تلقائيًا عند انتهاء الوقت',
     'prompt.timeLeft': 'يتبقى {time}',
     'prompt.expired': 'انتهت المهلة دون إجابة. لم يُنفَّذ شيء.',

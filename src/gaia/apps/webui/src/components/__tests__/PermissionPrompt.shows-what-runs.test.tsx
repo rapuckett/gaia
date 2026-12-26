@@ -75,6 +75,7 @@ describe('a permission card shows what will run', () => {
         show({ toolArgs: { command: `powershell -NoProfile -EncodedCommand ${payload}` } });
         expect(screen.getByTestId('perm-decoded')).toHaveTextContent('Remove-Item C:\\w\\plain.txt');
         expect(screen.getByRole('alertdialog')).toHaveTextContent(payload);
+        expect(screen.getByTestId('perm-decoded').compareDocumentPosition(screen.getByTestId('perm-command')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it.each(['-e', '-ec', '-enc', '-EncodedCommand'])('decodes the %s spelling', (flag) => {
@@ -183,9 +184,9 @@ describe('a permission card shows what will run', () => {
         const card = show({
             toolArgs: { command: 'dir', working_directory: 'C:\\w\\a\u200Bb', _risk_note: 'Not checked.' },
         });
-        fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-        expect(card).toHaveTextContent('C:\\w\\a[U+200B]b');
-        expect(card.textContent).not.toContain('\u200B');
+        fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+        for (const at of [card, screen.getByTestId('perm-details')]) expect(at).toHaveTextContent('a[U+200B]b');
+        expect(document.body.textContent).not.toContain('\u200B');
     });
 
     it('says when a web read sends another address to a site, and names no folder', () => {
