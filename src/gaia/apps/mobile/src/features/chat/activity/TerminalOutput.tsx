@@ -60,7 +60,7 @@ export function TerminalOutput({ output }: { output: CommandOutput }) {
                         <Pressable onPress={copy} accessibilityLabel={copyFailed ? t('msg.copyFailed') : copied ? t('msg.copiedAria') : t('activity.copyOutputAria')}>
                             <Stack paddingX="md">
                                 <Row gap="xs" dir="ltr">
-                                    <Icon icon={copied ? Check : Copy} size="sm" tone="secondary" />
+                                    <Icon icon={copied ? Check : Copy} scaled size="sm" tone="secondary" />
                                     <Text role="caption" tone="secondary">
                                         {copyFailed ? t('msg.copyFailed') : copied ? t('msg.copied') : t('activity.copyOutput')}
                                     </Text>

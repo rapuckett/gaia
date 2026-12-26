@@ -2161,16 +2161,35 @@ constexpr SectionEntry kSections[] = {
     {"agent_ui",
      "Documents, files and history \342\200\272 Undo a turn \342\200\272 What Undo does, and when it refuses",
      "- **Review changes** shows what the turn did to each file, as a diff.\n"
-         "- **Undo this turn** puts the files GAIA edited back as they were before the\n"
-         "  turn, after you confirm: edited and deleted files get their old contents,\n"
-         "  new files are removed. It works after GAIA restarts too.\n"
+         "- **Undo this turn** opens a box that lists the files in three groups, in\n"
+         "  this order: **Restore earlier version** (edited files), **Delete files GAIA\n"
+         "  created** and **Bring back deleted files**. Each group shows up to five\n"
+         "  names, with long names cut in the middle so the extension stays visible, and\n"
+         "  **+N more** opens **Review changes**. **Cancel** is selected, so Enter and Esc\n"
+         "  leave everything as it was; press **Put back N files** to go ahead. It works\n"
+         "  after GAIA restarts too.\n"
+         "- The line after an undo counts every file in the turn, for example \"Put back\n"
+         "  4 files: 2 restored, 1 deleted, 1 brought back.\" A turn with one file names\n"
+         "  it (\"Put back notes.txt.\").\n"
          "\n"
          "Undo is all or nothing. If you, or a later turn, changed one of those files\n"
-         "since, GAIA names it and changes nothing; you can then undo anyway and lose\n"
-         "that later change. Undo the later turn first to keep it. To undo every turn at once, use\n"
-         "**Undo all** in the session panel's Changes section.\n"
+         "since, the box lists just those files under \"These files changed after this\n"
+         "turn\" and changes nothing yet; **Put back anyway** puts them back and loses that\n"
+         "later change, and **Cancel** stays selected. Undo the later turn first to keep\n"
+         "it. To undo every turn at once, use **Undo all** in the session panel's Changes\n"
+         "section.\n"
          "\n"
-         "Undo works with both agents, Fast and light and Full-featured.\n"
+         "When an undo fails, the answer says \"GAIA couldn't undo this turn. Nothing\n"
+         "changed.\" with the reason when it is known, such as a file open in another app.\n"
+         "**Details** (closed until you open it) shows the full error and paths, with a\n"
+         "**Copy** button. If an undo stopped part-way, the line says \"GAIA put back 1 of\n"
+         "3 files\" and lists the files that were not changed; it never says nothing\n"
+         "changed.",
+     "",
+     ""},
+    {"agent_ui",
+     "Documents, files and history \342\200\272 Undo a turn \342\200\272 What Undo does, and when it refuses",
+     "Undo works with both agents, Fast and light and Full-featured.\n"
          "\n"
          "An undo also writes the files it replaced to the turn's `undone` folder in the\n"
          "undo history, so content changed after the turn can still be found there until\n"
@@ -2183,12 +2202,9 @@ constexpr SectionEntry kSections[] = {
          "\n"
          "On Fast and light, **Context & performance** says that the agent doesn't report\n"
          "what fills its context, unless its requests were counted, by Lemonade for a\n"
-         "local model or by the provider for an online one: then it shows that count.",
-     "",
-     ""},
-    {"agent_ui",
-     "Documents, files and history \342\200\272 Undo a turn \342\200\272 What Undo does, and when it refuses",
-     "On macOS, undoing a change in Documents, Desktop or Downloads can need its own\n"
+         "local model or by the provider for an online one: then it shows that count.\n"
+         "\n"
+         "On macOS, undoing a change in Documents, Desktop or Downloads can need its own\n"
          "permission, separate from the one the agent got for making the change. If macOS\n"
          "is asking, Undo says so: answer the dialog, then undo again. If access was\n"
          "denied, allow GAIA in **System Settings \342\200\272 Privacy & Security \342\200\272 Files and\n"

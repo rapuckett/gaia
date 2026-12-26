@@ -15,6 +15,7 @@ import { View } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 import { AnimatedRow, AnimatedRows, Disclosure, Icon, Notice, Row, ScrollBox, Stack, Swap, Text, FirstLine, useTheme } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { Ban, Check, CircleAlert, FolderLock, ShieldAlert, ShieldHalf } from '@/ui/icons';
 
 import { LiveEyes, SettledGlyph } from '../eyes/Eyes';
@@ -240,6 +241,8 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
                                     open={open}
                                     onToggle={() => setOpenGroups((prev) => new Map(prev).set(item.id, !open))}
                                     testID="steps-summary"
+                                    // A long step name at the largest sizes is otherwise split across lines.
+                                    maxScale={TITLE_MAX_FONT_SCALE}
                                 />
                             )}
                         </Swap>

@@ -557,14 +557,30 @@ Before GAIA changes a file, it saves a copy. When a turn changed files, its answ
 <Accordion title="What Undo does, and when it refuses">
 
 - **Review changes** shows what the turn did to each file, as a diff.
-- **Undo this turn** puts the files GAIA edited back as they were before the
-  turn, after you confirm: edited and deleted files get their old contents,
-  new files are removed. It works after GAIA restarts too.
+- **Undo this turn** opens a box that lists the files in three groups, in
+  this order: **Restore earlier version** (edited files), **Delete files GAIA
+  created** and **Bring back deleted files**. Each group shows up to five
+  names, with long names cut in the middle so the extension stays visible, and
+  **+N more** opens **Review changes**. **Cancel** is selected, so Enter and Esc
+  leave everything as it was; press **Put back N files** to go ahead. It works
+  after GAIA restarts too.
+- The line after an undo counts every file in the turn, for example "Put back
+  4 files: 2 restored, 1 deleted, 1 brought back." A turn with one file names
+  it ("Put back notes.txt.").
 
 Undo is all or nothing. If you, or a later turn, changed one of those files
-since, GAIA names it and changes nothing; you can then undo anyway and lose
-that later change. Undo the later turn first to keep it. To undo every turn at once, use
-**Undo all** in the session panel's Changes section.
+since, the box lists just those files under "These files changed after this
+turn" and changes nothing yet; **Put back anyway** puts them back and loses that
+later change, and **Cancel** stays selected. Undo the later turn first to keep
+it. To undo every turn at once, use **Undo all** in the session panel's Changes
+section.
+
+When an undo fails, the answer says "GAIA couldn't undo this turn. Nothing
+changed." with the reason when it is known, such as a file open in another app.
+**Details** (closed until you open it) shows the full error and paths, with a
+**Copy** button. If an undo stopped part-way, the line says "GAIA put back 1 of
+3 files" and lists the files that were not changed; it never says nothing
+changed.
 
 Undo works with both agents, Fast and light and Full-featured.
 

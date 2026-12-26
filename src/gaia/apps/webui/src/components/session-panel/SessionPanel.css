@@ -315,6 +315,7 @@
 
 .sp-error { color: var(--danger); }
 .sp-error.is-fixable { color: var(--accent-yellow); }
+.sp-error > .undo-confirm-list { margin-block-start: var(--sp-space-1); min-width: 0; max-width: 100%; }
 .sp-ok { color: var(--accent-green); }
 
 .sp-warn-text {

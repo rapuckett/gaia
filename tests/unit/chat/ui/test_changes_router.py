@@ -92,6 +92,47 @@ def test_an_unsafe_record_is_409_with_its_own_status(
     assert target.read_bytes() == b"new"
 
 
+def test_a_partial_undo_is_409_with_its_own_status(
+    client, session_id, tmp_path, monkeypatch
+):
+    target = tmp_path / "doc.txt"
+    turn = _edit_turn(session_id, target, b"old", b"new")
+    other = str(tmp_path / "other.txt")
+
+    def partial(*args, **kwargs):
+        raise fs.PartialUndo(
+            "Undo failed; some files stayed put back.", [str(target)], [other]
+        )
+
+    monkeypatch.setattr(fs, "restore_turn", partial)
+    resp = client.post(f"/api/sessions/{session_id}/changes/{turn}/undo", json={})
+    assert resp.status_code == 409
+    detail = resp.json()["detail"]
+    assert detail["status"] == "undo_partial"
+    assert (detail["put_back"], detail["total"]) == (1, 2)
+    assert detail["not_changed"] == [other]
+
+
+def test_undo_names_the_deleted_files_it_brought_back(client, session_id, tmp_path):
+    kept, gone = tmp_path / "kept.txt", tmp_path / "gone.txt"
+    kept.write_bytes(b"old")
+    gone.write_bytes(b"deleted")
+    with fs.recording_turn(session_id) as rec:
+        fs.before_change(kept, "edit_file")
+        kept.write_bytes(b"new")
+        fs.before_change(gone, "delete_file")
+        gone.unlink()
+    rec.link_message(7)
+    resp = client.post(
+        f"/api/sessions/{session_id}/changes/{rec.turn_id}/undo", json={}
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["brought_back"] == [str(gone)]
+    assert set(body["restored"]) == {str(kept), str(gone)}
+    assert gone.read_bytes() == b"deleted"
+
+
 def test_unknown_session_and_turn(client, session_id):
     assert client.get("/api/sessions/missing/changes").status_code == 404
     resp = client.get(f"/api/sessions/{session_id}/changes/nope/diff")

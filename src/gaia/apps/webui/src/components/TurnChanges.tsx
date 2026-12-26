@@ -13,12 +13,32 @@ import { isUndoFixable, requestErrorText, undoRefusalRef } from '../utils/reques
 import { groupUntracked, untrackedChip, untrackedWarning } from '../utils/untrackedWork';
 import { ChangesReview } from './ChangesReview';
 import { QuietNote } from './QuietNote';
+import { UndoConfirmDialog, UndoFileList } from './UndoConfirmDialog';
 import './TurnChanges.css';
 
-/** Raw text with a line-break point after each path separator. */
-const breakAtSeparators = (text: string) => text.split(/(?<=[\\/])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>);
+/** Raw text that may break after a path separator or at a space, and nowhere else (not at a hyphen). */
+export const breakAtSeparators = (text: string) => text.split(/(?<=[\\/])/).map((part, i) => (
+    <Fragment key={i}>
+        {i > 0 && <wbr />}
+        {part.split(/(\s+)/).map((word, j) => (/^\s*$/.test(word) ? word : <span key={j} className="turn-changes-nobreak">{word}</span>))}
+    </Fragment>
+));
 
 type Phase = 'idle' | 'confirm' | 'working' | 'conflict' | 'done';
+
+interface UndoMessage {
+    text: string;
+    detail?: string;
+    fixable?: boolean;
+    /** Why nothing changed, when known. */
+    reason?: string;
+    /** Files an undo left as they were. */
+    notChanged?: string[];
+}
+
+const FILE_IN_USE = /being used by another process|WinError 3[23]|Errno 16\b|text file busy|resource busy/i;
+
+const stringList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
 
 interface TurnChangesProps {
     sessionId: string;
@@ -32,7 +52,8 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
     // A turn that changed no files has no record.
     const unrecorded = !turn || (turn.files.length === 0 && !turn.incomplete);
     const [phase, setPhase] = useState<Phase>('idle');
-    const [message, setMessage] = useState<{ text: string; detail?: string; fixable?: boolean } | null>(null);
+    const [message, setMessage] = useState<UndoMessage | null>(null);
+    const [conflicts, setConflicts] = useState<string[]>([]);
     const [reviewing, setReviewing] = useState(false);
 
     const undo = useCallback(async (force: boolean) => {
@@ -41,6 +62,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
         setMessage(null);
         try {
             const result = await api.undoTurn(sessionId, turn.turn_id, force);
+            setConflicts([]);
             setMessage({ text: undoneText(result, t) });
             setPhase('done');
             announceUndo(sessionId);
@@ -52,12 +74,31 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                 setPhase('idle');
                 return;
             }
-            const conflict = err instanceof api.ApiError && err.reason === 'conflict';
+            if (err instanceof api.ApiError && err.reason === 'conflict') {
+                setConflicts(stringList((err.body?.conflicts as Array<{ path?: unknown }> | undefined)?.map((c) => c.path)));
+                setMessage(null);
+                setPhase('conflict');
+                return;
+            }
+            if (err instanceof api.ApiError && err.reason === 'undo_partial') {
+                const notChanged = stringList(err.body?.not_changed);
+                const putBack = Number(err.body?.put_back ?? 0);
+                setMessage({
+                    text: t('turnUndo.partial', { a: putBack, n: Number(err.body?.total ?? putBack + notChanged.length) }),
+                    notChanged,
+                    detail: err.detail,
+                });
+                setPhase('idle');
+                return;
+            }
+            const nothingChanged = err instanceof api.ApiError && err.httpStatus === 409;
+            const detail = err instanceof api.ApiError ? err.detail : String(err);
             setMessage({
-                text: t(conflict ? 'mobileApp.changes.undoTurnConflict' : 'turnChanges.undoFailed'),
-                detail: err instanceof api.ApiError ? err.detail : String(err),
+                text: t(nothingChanged ? 'turnUndo.failed' : 'turnChanges.undoFailed'),
+                reason: nothingChanged && FILE_IN_USE.test(detail) ? t('turnUndo.failed.locked') : undefined,
+                detail,
             });
-            setPhase(conflict ? 'conflict' : 'idle');
+            setPhase('idle');
         }
     }, [refresh, sessionId, t, turn]);
 
@@ -88,22 +129,16 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                             <button type="button" className="turn-changes-btn" onClick={() => setReviewing(true)}>
                                 <FileDiffIcon size={12} aria-hidden="true" /> {t('chg.review')}
                             </button>
-                            {!undone && phase !== 'confirm' && phase !== 'conflict' && (
+                            {!undone && phase !== 'done' && (
                                 <button
                                     type="button"
                                     className="turn-changes-btn"
                                     onClick={() => setPhase('confirm')}
                                     disabled={phase === 'working'}
+                                    aria-haspopup="dialog"
                                 >
                                     <Undo2 size={12} aria-hidden="true" /> {phase === 'working' ? t('chg.undoing') : t('mobileApp.changes.undo')}
                                 </button>
-                            )}
-                            {phase === 'confirm' && (
-                                <span className="turn-changes-confirm" role="group" aria-label={t('turnChanges.confirmLabel')}>
-                                    {t.plural('mobileApp.changes.confirm', count)}
-                                    <button type="button" className="turn-changes-btn is-primary" onClick={() => void undo(false)}>{t('mobileApp.changes.confirmYes')}</button>
-                                    <button type="button" className="turn-changes-btn" onClick={() => setPhase('idle')}>{t('mobileApp.changes.cancel')}</button>
-                                </span>
                             )}
                         </>
                     )}
@@ -147,23 +182,29 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                 </div>
             )}
             {message && (
-                <div className={`turn-changes-message${phase === 'done' ? ' is-ok' : phase === 'conflict' || message.fixable ? ' is-warning' : ' is-error'}`} role={phase === 'done' ? 'status' : 'alert'}>
-                    {message.text}
-                    {phase === 'conflict' && (
-                        <span className="turn-changes-confirm">
-                            <button type="button" className="turn-changes-btn is-danger" onClick={() => void undo(true)}>
-                                {t('chg.undoAnyway')}
-                            </button>
-                            <button type="button" className="turn-changes-btn" onClick={() => { setPhase('idle'); setMessage(null); }}>{t('chg.keep')}</button>
-                        </span>
+                <div className={`turn-changes-message${phase === 'done' ? ' is-ok' : message.fixable ? ' is-warning' : ' is-error'}`} role={phase === 'done' ? 'status' : 'alert'}>
+                    <span>{message.text}</span>
+                    {message.reason && <span>{message.reason}</span>}
+                    {message.notChanged && message.notChanged.length > 0 && (
+                        <UndoFileList paths={message.notChanged} onMore={() => setReviewing(true)} />
                     )}
                     {message.detail && (
                         <details className="turn-changes-details">
                             <summary>{t('failedTurn.details')}</summary>
                             <bdi dir="ltr" className="turn-changes-detail">{breakAtSeparators(message.detail)}</bdi>
+                            <button type="button" className="turn-changes-btn" onClick={() => void navigator.clipboard?.writeText(message.detail ?? '')}>{t('logs.copy')}</button>
                         </details>
                     )}
                 </div>
+            )}
+            {(phase === 'confirm' || phase === 'conflict') && (
+                <UndoConfirmDialog
+                    files={turn.files}
+                    conflicts={phase === 'conflict' ? conflicts : null}
+                    onConfirm={() => void undo(phase === 'conflict')}
+                    onCancel={() => setPhase('idle')}
+                    onReview={() => { setPhase('idle'); setReviewing(true); }}
+                />
             )}
             {reviewing && (
                 <ChangesReview sessionId={sessionId} turn={turn} onClose={() => setReviewing(false)} />

@@ -11,6 +11,7 @@ import type { SessionEnvironment } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { atFontScale } from '@/test-support/fontScale';
 import { ThemeProvider } from '@/ui';
 
 import { EnvironmentSection } from './EnvironmentSection';
@@ -227,5 +228,18 @@ describeNative('Environment: git row', () => {
         await render(<EnvironmentSection sessionId="s1" live={false} />, { wrapper: wrapper(client) });
         await screen.findByText(/^.?Reports.?$/);
         expect(screen.queryByTestId(/environment-repo-/)).toBeNull();
+    });
+});
+
+describeNative('Environment at the largest text sizes', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('puts a folder\'s path under its name, breaking only between folders', async () => {
+        atFontScale(3.1);
+        await render(<EnvironmentSection sessionId="s1" live={false} />, { wrapper: wrapper(createFakeClient({ environments: { s1: ENV } })) });
+        const row = await screen.findByTestId('environment-folder-/Users/me/Reports');
+        for (const part of ['/Users/', 'me/', 'Reports']) {
+            expect(within(row).getAllByText(part).at(-1)!.props.numberOfLines).toBe(1);
+        }
     });
 });

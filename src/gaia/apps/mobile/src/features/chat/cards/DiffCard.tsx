@@ -5,7 +5,7 @@ import { View } from 'react-native';
 
 import { diffBodyLines, diffLineKind, diffTitle, isDiffPayload } from '@webui/utils/renderCards.core';
 
-import { Badge, HScroll, Stack, Surface, Text, useTheme } from '@/ui';
+import { Badge, HScroll, PathText, Stack, Surface, Text, useTheme } from '@/ui';
 
 import { dirProp } from '@/platform/dirProp';
 import { UnsupportedCard } from './UnsupportedCard';
@@ -32,9 +32,9 @@ export function DiffCard({ data }: { data: unknown }) {
                     </Stack>
                 ) : null}
                 {data.path ? (
-                    <Text role="caption" tone="secondary" dir="ltr" path>
+                    <PathText role="caption" tone="secondary">
                         {data.path}
-                    </Text>
+                    </PathText>
                 ) : null}
                 {data.note ? (
                     <Text role="caption" tone="secondary" dir="auto">

@@ -45,7 +45,7 @@ export function SearchResultRow({ row, query, snippet, onSelect }: SearchResultR
                             <Icon icon={EyeOff} size="sm" label={t('row.private')} />
                         </FirstLine>
                     ) : null}
-                    <Text role="ui" weight={row.active || row.unread ? 'semibold' : 'medium'} numberOfLines={1} largeLines={2}>
+                    <Text role="ui" weight={row.active || row.unread ? 'semibold' : 'medium'} numberOfLines={1} largeLines={2} wholeWords>
                         {title ? <Marked parts={title} /> : row.title}
                     </Text>
                 </Row>

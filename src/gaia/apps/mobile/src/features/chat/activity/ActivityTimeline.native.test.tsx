@@ -190,6 +190,12 @@ describeNative('a long run of steps', () => {
         expect(screen.getByText('Step 12', { exact: false })).toBeTruthy();
     });
 
+    it('caps the summary line as titles do, so its words are not split at the largest sizes', async () => {
+        await render(<ActivityTimeline steps={many(12, false)} />, { wrapper: ThemeProvider });
+        const title = within(screen.getByTestId('steps-summary')).getAllByText(/./)[0]!;
+        expect(title.props.maxFontSizeMultiplier).toBe(2);
+    });
+
     it('shows a finished run folded, and opens all its steps in the window', async () => {
         await render(<ActivityTimeline steps={many(12, false)} />, { wrapper: ThemeProvider });
         expect(screen.queryByTestId('steps-window')).toBeNull();
