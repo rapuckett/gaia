@@ -181,7 +181,7 @@ async function undo(client: ReturnType<typeof createFakeClient>) {
         const unchanged = 3;
         const client = createFakeClient({ turnChanges: { s1: [three] } });
         await undo({ ...client, undoTurn: async () => ({ turn_id: 't1', restored, removed: [], unchanged, kept_folders: [], untracked: [], incomplete: false }) });
-        await screen.findByTestId('turn-changes-message');
+        await screen.findByText(/3 already matched/);
         expect(screen.queryByText(/files?: ?\./)).toBeNull();
     });
 

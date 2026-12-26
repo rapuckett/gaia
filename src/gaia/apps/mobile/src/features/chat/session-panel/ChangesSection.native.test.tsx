@@ -278,7 +278,7 @@ async function undoAllAgainst(error: GaiaApiError) {
         const client = createFakeClient({ sessionChanges: { s1: three } });
         const result = { turn_ids: [], restored, removed: [], unchanged, kept_folders: [], untracked: [], incomplete: false };
         await undoAll({ ...client, undoAllChanges: async () => result });
-        await screen.findByTestId('changes-undone');
+        await screen.findByText(/3 already matched/);
         expect(screen.queryByText(/files?: ?\./)).toBeNull();
     });
 
