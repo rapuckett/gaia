@@ -70,14 +70,14 @@ describe('a deny-only card', () => {
     it('says why and shows no risk note', () => {
         show({
             argsTruncated: true,
-            toolArgs: { command: 'rm -rf x\n… [+9,000 more characters not shown]', _risk_note: 'Can run any code with your permissions.' },
+            toolArgs: { command: 'rm -rf x\n… [+9,000 more characters not shown]', _risk_note: 'Can run any code, with your permissions.' },
         });
         expect(screen.getByTestId('perm-cut-short')).toBeInTheDocument();
         expect(screen.getByRole('alertdialog')).not.toHaveTextContent('Can run any code');
     });
 
     it('keeps the note on a card that can be allowed', () => {
-        show({ toolArgs: { command: 'rm -rf x', _risk_note: 'Can run any code with your permissions.' } });
+        show({ toolArgs: { command: 'rm -rf x', _risk_note: 'Can run any code, with your permissions.' } });
         expect(screen.getByRole('alertdialog')).toHaveTextContent('Can run any code');
     });
 });

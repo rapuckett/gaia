@@ -66,9 +66,9 @@ const CALLS: [string, GaiaNotification, RegExp[]][] = [
     ['code beside an automation', prompt('create_automation', { name: 'Tidy', every: '1h', check: twelve('make'), code: 'ship()' }), [/ship\(\)/]],
     // Small calls, each under a question that fills the box.
     ...([
-        ['deploy', { code: 'a\nb', x: 1 }, /^a$/],
+        ['deploy', { code: 'a\nb', x: 1 }, /\ba$/],
         ['deploy', { command: 'ls', x: 1 }, /\bls$/],
-        ['deploy', { command: 'ls' }, /^ls$/],
+        ['deploy', { command: 'ls' }, /\bls$/],
         ['write_file', { file_path: 'a', content: ['x'] }, /"x"/],
         ['write_file', { file_path: 'a', content: 'x', zz: 'q' }, /^x$/],
         ['edit_file', { file_path: 'a', old_content: 'x', new_content: 1 }, /old_content.*x/],

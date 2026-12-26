@@ -188,7 +188,7 @@ describe('PermissionPrompt', () => {
         render(<PermissionPrompt sessionId="chat-1" />);
         expect(document.querySelector('.perm-card-exact')?.textContent).toBe('Get-ChildItem');
         expect(screen.getByRole('note').textContent).toBe('Can run any code, with your permissions.');
-        expect(screen.getByText('C:\\Users\\me').tagName).toBe('CODE');
+        expect(document.querySelector('.perm-card-place code')?.textContent).toBe('C:\\Users\\me');
         expect(screen.getByText('(timeout=30)')).toBeInTheDocument();
     });
 
@@ -199,7 +199,7 @@ describe('PermissionPrompt', () => {
         }));
         render(<PermissionPrompt sessionId="chat-1" />);
         expect(document.querySelector('.perm-card-exact')?.textContent).toBe("cat <<'EOF' > notes.txt\nin the morning\nEOF");
-        expect(screen.getByText('/home/me').tagName).toBe('CODE');
+        expect(document.querySelector('.perm-card-place code')?.textContent).toBe('/home/me');
     });
 
     it('reads a relayed command with no risk note: the folder is last', () => {
@@ -209,7 +209,7 @@ describe('PermissionPrompt', () => {
         }));
         render(<PermissionPrompt sessionId="chat-1" />);
         expect(document.querySelector('.perm-card-exact')?.textContent).toBe('git status');
-        expect(screen.getByText('/repo').tagName).toBe('CODE');
+        expect(document.querySelector('.perm-card-place code')?.textContent).toBe('/repo');
         expect(screen.queryByRole('note')).not.toBeInTheDocument();
     });
 

@@ -7,20 +7,23 @@ import { answerInView } from '../utils/approvalCover';
 /** What is being approved, the most telling first: the block that holds it, and the part of it read first. */
 const SUBJECTS: Array<[string, string]> = [
     ['[data-testid="perm-image-question"]', ':scope [data-testid="perm-image-asked"]'],
-    ['.perm-card-run', ':scope .perm-card-run'],
+    // A box of arguments is read from its top, whatever runs further down in it.
+    [':scope > .perm-card-run', ':scope > .perm-card-run'],
     // A saved file's path says where it goes, so it is read before the text.
     ['.perm-card-change', ':scope > .perm-card-detail'],
     ['.perm-files', ':scope .perm-files li'],
-    ['[data-testid="perm-other-args"]', ':scope [data-testid="perm-other-args"] dd'],
+    ['.perm-card-box :is(dd, .perm-card-run)', ':scope .perm-card-box :is(dd, .perm-card-run)'],
     ['.perm-card-facts', ':scope .perm-card-facts dd'],
     ['.perm-card-exact', ':scope .perm-card-exact'],
     ['.perm-card-command', ':scope .perm-card-command'],
 ];
 
+/** What a small card warns of or quotes, above what is approved. */
+const NOTES = '.perm-card-cut, .perm-card-auto, .perm-card-risk, .perm-card-question, [data-testid="perm-real-path"]';
 /** What leads a small card, above what it lists. */
-const LEADS = ['[data-testid="perm-row-tool"]', '.perm-card-cut, .perm-card-auto, .perm-card-risk, .perm-card-question, [data-testid="perm-real-path"]', '[data-testid="perm-recipients"] dd', '.perm-card-place'];
+const LEADS = ['[data-testid="perm-row-tool"]', NOTES, '[data-testid="perm-recipients"] dd', '.perm-card-place'];
 
-/** A larger window than this keeps every answer pinned, whatever it holds. */
+/** A larger window than this keeps every answer pinned, whatever it holds. A smaller one does while they share a row. */
 const NARROW_OR_SHORT = '(max-width: 600px), (max-height: 700px)';
 /** A window so small that only Allow and Deny are pinned, whatever the card holds. */
 const SMALL_WINDOW = '(max-width: 360px) and (max-height: 600px)';
@@ -29,6 +32,10 @@ const FADE_PX = 24;
 /** The short card's padding above and below, and the gap between its rows. */
 const SHORT_PAD_PX = 3;
 const SHORT_GAP_PX = 2;
+/** The short card's fade at a scrolling edge. */
+const SHORT_FADE_PX = 6;
+/** The empty part of a drawn line, under its letters. */
+const LEADING_PX = 3;
 /** A file list keeps about two names however little room there is. */
 const FILES_FLOOR_PX = 96;
 /** A heading taller than this many lines scrolls with the body instead of holding its top. */
@@ -100,16 +107,27 @@ function neededRoom(card: HTMLElement, body: HTMLElement): number {
     return pinned + Math.min(whole, read + FADE_PX + caption + gap);
 }
 
+/** Whether the pinned answers are drawn on more than one row. */
+function answersWrap(card: HTMLElement): boolean {
+    const answers = [...card.querySelectorAll<HTMLElement>('.perm-card-actions .perm-btn')];
+    return answers.length > 1 && answers[answers.length - 1].offsetTop >= answers[0].offsetTop + answers[0].offsetHeight;
+}
+
 /** Shrinks a long file list, so that what an answer covers stays in view under it. */
-function fitFiles(body: HTMLElement, small: boolean): void {
+function fitFiles(card: HTMLElement, body: HTMLElement, small: boolean): void {
     const list = body.querySelector<HTMLElement>('.perm-files');
     if (!list) return;
     const scrolled = list.scrollTop;
     list.style.maxHeight = '';
     const cover = small ? null : body.querySelector('.perm-files-covers');
     const under = cover ? cover.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop : 0;
-    const over = under + FADE_PX - body.clientHeight;
-    if (body.clientHeight > 0 && over > FADE_PX && list.offsetHeight > FILES_FLOOR_PX) {
+    // Room for the caption is kept free whether it shows or not: a list that grew as it closed would bring it back.
+    const gap = px(getComputedStyle(card).rowGap);
+    const slot = card.querySelector<HTMLElement>('.perm-card-slot');
+    const caption = card.querySelector<HTMLElement>('.perm-card-scroll-size');
+    const room = body.clientHeight + (slot ? slot.offsetHeight + gap : 0);
+    const over = under + FADE_PX - (room - (caption ? caption.offsetHeight + gap : 0));
+    if (body.clientHeight > 0 && under > room && list.offsetHeight > FILES_FLOOR_PX) {
         list.style.maxHeight = `${Math.max(FILES_FLOOR_PX, list.offsetHeight - over)}px`;
     }
     list.scrollTop = scrolled;
@@ -141,16 +159,17 @@ function fitAnswers(card: HTMLElement): void {
 
 /**
  * How a card too small to pin both answers is drawn: `short` pins only Deny, with Allow at the body's end;
- * `scrolls` pins nothing. Both answers stay pinned only where the body still holds its heading and two lines,
- * and where a connector's From row doesn't push what is approved out of view.
+ * `scrolls` pins nothing, with both answers at the card's end. Each layout is kept only where the body still
+ * holds its heading and two lines, and shows the first line of what is approved whole where the next one would.
  */
 function squeeze(card: HTMLElement, body: HTMLElement, title: HTMLElement): { short: boolean; scrolls: boolean } {
     const none = { short: false, scrolls: false };
     const allow = card.querySelector<HTMLElement>('.perm-btn.is-primary');
     const deny = card.querySelector<HTMLElement>('.perm-card-actions .perm-btn:last-child');
-    // The room isn't measured yet where the card sits outside the composer. A card still growing in draws its
-    // buttons out of shape, so it is measured once that ends.
-    if (!allow || !deny || !card.style.getPropertyValue('--perm-room') || enteringAnimations(card).length) return none;
+    // The room isn't measured yet where the card sits outside the composer.
+    if (!allow || !deny || !card.style.getPropertyValue('--perm-room')) return none;
+    // A card that something moves draws its buttons out of shape: it keeps its layout, and is measured once that ends.
+    if (enteringAnimations(card).length) return { short: card.hasAttribute('data-short'), scrolls: card.hasAttribute('data-scrolls') };
     const style = getComputedStyle(card);
     const room = px(style.maxHeight);
     const line = px(getComputedStyle(title).lineHeight);
@@ -160,22 +179,27 @@ function squeeze(card: HTMLElement, body: HTMLElement, title: HTMLElement): { sh
     const caption = card.querySelector<HTMLElement>('.perm-card-scroll-size')?.offsetHeight ?? 0;
     const at = `${card.offsetWidth} ${caption}`;
     const squeezed = card.hasAttribute('data-short') || card.hasAttribute('data-scrolls');
+    const read = firstRead(body);
+    // The short card's own frame, as PermissionPrompt.css draws it.
+    const frame = 2 * SHORT_PAD_PX + px(style.borderTopWidth) + px(style.borderBottomWidth) + SHORT_GAP_PX;
+    // A tighter layout is worth it for that line only where it shows it.
+    const readable = read - LEADING_PX <= room - (frame - SHORT_GAP_PX) - caption;
     if (card.hasAttribute('data-compact') && !squeezed) {
         // A body that fits whole needs no caption; a clipped one shows it under what must be read.
         const needs = (read: number) => chrome(card, body) + Math.min(body.scrollHeight, read + caption + px(style.rowGap));
-        card.dataset.both = String(needs(title.offsetHeight + 2 * line));
+        card.dataset.both = String(needs(Math.max(title.offsetHeight + 2 * line, readable && !body.querySelector(NOTES) ? read + LEADING_PX : 0)));
         // A connector's From row, above what is approved, can be what pushes it under the pinned answers.
         const from = body.querySelector<HTMLElement>('[data-testid="perm-from-rows"]');
-        const approved = from ? needs(firstRead(body)) : 0;
+        const approved = from ? needs(read) : 0;
         card.dataset.pushed = `${approved} ${approved - (from?.offsetHeight ?? 0)}`;
         card.dataset.bothAt = at;
     }
     const [approved, withoutFrom] = (card.dataset.pushed ?? '0 0').split(' ').map(Number);
     const pushedOut = room < approved && room >= withoutFrom;
     if (card.dataset.bothAt !== at || (room >= Number(card.dataset.both) && !pushedOut)) return none;
-    // The short card's own frame, as PermissionPrompt.css draws it.
-    const frame = 2 * SHORT_PAD_PX + px(style.borderTopWidth) + px(style.borderBottomWidth) + SHORT_GAP_PX;
-    return room >= frame + deny.offsetHeight + least ? { short: true, scrolls: false } : { short: false, scrolls: true };
+    const left = room - frame - deny.offsetHeight;
+    const cutOff = readable && read + SHORT_FADE_PX > left;
+    return left >= least && !cutOff ? { short: true, scrolls: false } : { short: false, scrolls: true };
 }
 
 /** How the card is drawn: `small` pins only what answers it, `short` only Deny, `scrolls` nothing. */
@@ -196,7 +220,7 @@ function arrange(card: HTMLElement): Layout {
     fitAnswers(card);
     // What the full layout needs can only be measured while it is drawn, so it is remembered for the width.
     if (!small) {
-        card.dataset.needs = String(neededRoom(card, body));
+        card.dataset.needs = String(answersWrap(card) ? Infinity : neededRoom(card, body));
         card.dataset.needsAt = String(card.offsetWidth);
     }
     const line = px(getComputedStyle(title).lineHeight);
@@ -210,7 +234,7 @@ function arrange(card: HTMLElement): Layout {
     // A pinned heading covers the body's top: the fade and a focused row start below it.
     body.style.setProperty('--perm-pinned', loose ? '0px' : `${title.offsetHeight}px`);
     body.style.scrollPaddingTop = loose ? '' : `${title.offsetHeight + (squeezedNow ? 0 : FADE_PX)}px`;
-    fitFiles(body, small);
+    fitFiles(card, body, small);
     // Bringing an answer into view stops short of the hint stuck at the foot of a scrolling card.
     const hint = card.hasAttribute('data-scrolls') ? card.querySelector<HTMLElement>('.perm-card-down') : null;
     const foot = hint ? px(getComputedStyle(card).paddingBottom) + px(getComputedStyle(card).borderBottomWidth) : 0;
@@ -221,13 +245,20 @@ function arrange(card: HTMLElement): Layout {
     // At a new width the full layout is drawn again, to be measured.
     if (small && card.dataset.needsAt !== String(card.offsetWidth)) return FULL;
     const room = parseFloat(getComputedStyle(card).maxHeight);
-    return !!window.matchMedia?.(NARROW_OR_SHORT)?.matches && room > 0 && room < Number(card.dataset.needs) ? compact : FULL;
+    return !!window.matchMedia?.(NARROW_OR_SHORT)?.matches && room < Number(card.dataset.needs) ? compact : FULL;
 }
 
 /** Whether an element shows whole between a box's top and `bottom`. */
 function shows(el: Element, box: DOMRect, bottom = box.bottom): boolean {
     const own = el.getBoundingClientRect();
     return own.top >= box.top - 1 && own.bottom <= bottom + 1;
+}
+
+/** The count of further lines drawn right under a command box; null while it has none. */
+function countUnder(box: Element): HTMLElement | null {
+    const next = box.nextElementSibling;
+    const count = next?.matches('.is-exiting') ? null : next?.querySelector<HTMLElement>('.perm-card-below');
+    return count && count.offsetHeight > 0 && getComputedStyle(count).visibility !== 'hidden' ? count : null;
 }
 
 /**
@@ -243,26 +274,27 @@ function edges(card: HTMLElement): { more: boolean; allowSeen: boolean } {
     const caption = card.querySelector<HTMLElement>('.perm-card-slot');
     const spare = caption ? caption.offsetHeight + px(getComputedStyle(card).rowGap) : 0;
     const box = view.getBoundingClientRect();
-    let more = view.scrollHeight - view.clientHeight - spare - view.scrollTop > 1;
-    let unread = false;
-    let counted = false;
+    const over = view.scrollHeight - view.clientHeight - spare;
+    const below = over - view.scrollTop > 1;
+    const ended = over > 1 && !below;
+    // A box with more in it and nothing of its own that says so.
+    let uncounted = false;
+    // A count that is there, but scrolled out of view.
+    let countAway = false;
     for (const el of card.querySelectorAll<HTMLElement>('.perm-card-head, .perm-files, pre, .perm-card-diff')) {
-        const below = el.scrollHeight - el.clientHeight - el.scrollTop > 1;
+        const inside = el.scrollHeight - el.clientHeight - el.scrollTop > 1;
         el.toggleAttribute('data-more-above', el.clientHeight > 0 && el.scrollTop > 1);
-        el.toggleAttribute('data-more-below', below);
-        if (!below || el === body) continue;
+        el.toggleAttribute('data-more-below', inside);
+        if (!inside || el === body) continue;
         // A command box counts its own lines, under it; any other box with more has only this caption.
-        if (!el.matches('.perm-card-run')) more = true;
-        else {
-            const count = el.parentElement?.querySelector('.perm-card-below');
-            if (!count || !shows(count, box, box.bottom + spare)) unread = true;
-        }
+        const count = el.matches('.perm-card-run') ? countUnder(el) : null;
+        if (!count) uncounted = true;
+        else if (!shows(count, box, box.bottom + spare)) countAway = true;
     }
-    // A count in view is the one caption; one out of view leaves the card to say there is more.
-    counted = [...card.querySelectorAll('.perm-card-below')].some((count) => shows(count, box, box.bottom + spare));
-    more = unread || (more && !counted);
+    // A count speaks for its own box only: whatever lies under the view needs the card's hint too.
+    const more = uncounted || below || (!ended && countAway);
     card.toggleAttribute('data-page-hint', more);
-    const allow = card.querySelector('.perm-card-head .perm-btn.is-primary');
+    const allow = card.querySelector(`${scrolls ? '' : '.perm-card-head '}.perm-btn.is-primary`);
     return { more, allowSeen: !allow || answerInView(card, allow) };
 }
 

@@ -60,7 +60,7 @@ describe('a tool GAIA has no entry for', () => {
 
     it("keeps one argument's text in its own row", () => {
         show('deploy', { note: 'ok\ntarget: staging', target: 'prod' });
-        expect(listed()).toEqual([['note', ['ok', 'target: staging']], ['target', 'prod']]);
+        expect(listed()).toEqual([['target', 'prod'], ['note', ['ok', 'target: staging']]]);
     });
 
     it('quotes a name that is not a plain word', () => {
@@ -204,7 +204,7 @@ describe('characters that do not show', () => {
             [{ note: [`a${char}b`], n: 1 }, ['note', ['[', `  "a${code}b"`, ']']]],
         ] as const) {
             const { unmount } = show('post_notice', args);
-            expect(listed()![0]).toEqual(want);
+            expect(listed()!.find(([name]) => name !== 'n')).toEqual(want);
             expect(note()).toHaveTextContent("characters that don't show");
             unmount();
             useNotificationStore.setState({ notifications: [] });
@@ -213,7 +213,7 @@ describe('characters that do not show', () => {
 
     it('are not what a plain line break is', () => {
         show('post_notice', { note: 'one\ntwo\n\nfour', n: 1 });
-        expect(listed()![0]).toEqual(['note', ['one', 'two', '', 'four']]);
+        expect(listed()).toEqual([['n', '1'], ['note', ['one', 'two', '', 'four']]]);
         expect(note()).toBeNull();
     });
 });
@@ -222,14 +222,14 @@ describe('a long call', () => {
     it('draws every line of a long text', () => {
         show('post_notice', { text: Array.from({ length: 500 }, (_, i) => `row ${i + 1}`).join('\n'), pinned: true });
         const rows = listed()!;
-        expect(rows[0][1]).toHaveLength(500);
-        expect(rows[1]).toEqual(['pinned', 'true']);
+        expect(rows[0]).toEqual(['pinned', 'true']);
+        expect(rows[1][1]).toHaveLength(500);
     });
 
     it('draws a very long line whole, in a box of its own', () => {
         const text = 'x'.repeat(50_000);
         show('post_notice', { text, pinned: true });
-        expect(listed()).toEqual([['text', [text]], ['pinned', 'true']]);
+        expect(listed()).toEqual([['pinned', 'true'], ['text', [text]]]);
     });
 
     it('lists every argument, and a long name whole', () => {
