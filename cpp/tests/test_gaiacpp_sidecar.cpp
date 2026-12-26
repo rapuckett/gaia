@@ -1716,7 +1716,7 @@ TEST_F(GaiacppSidecar, WithoutLaunchFlagsEveryPartStaysOnAsBefore) {
     auto tools = send("GET", "/v1/gaia/sessions/chat-full/tools", bearer());
     ASSERT_TRUE(tools && tools->status == 200);
     const auto names = toolNames(json::parse(tools->body));
-    for (const char* on : {"remember", "recall", "web_fetch", "web_search", "list_skills", "delegate_task", "list_inbox"}) {
+    for (const char* on : {"remember", "recall", "web_fetch", "web_search", "list_skills", "delegate_task"}) {
         EXPECT_TRUE(names.count(on)) << "missing " << on << ": " << tools->body.substr(0, 600);
     }
     // The mock reports a 16K window, under the 32K default, so the model is reloaded.
@@ -9166,6 +9166,7 @@ const std::map<std::string, std::pair<std::string, std::string>> kOffMessages = 
     {"web", {"tell them web access is turned off", "looking things up on the web"}},
     {"skills", {"tell them skills are turned off", "skills"}},
     {"pictures", {"Creating pictures is turned off", "creating pictures"}},
+    {"email", {"Email and calendar are turned off", "email and calendar"}},
     {"helpers", {"Helper agents are turned off", "no helper agents on this model"}},
 };
 

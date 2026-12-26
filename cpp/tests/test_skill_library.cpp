@@ -418,6 +418,11 @@ TEST(SkillUnavailableReasonTest, PromptNamesWhatThisModelIsNotOffered) {
         << mail;
     EXPECT_NE(mail.find("/features on email"), std::string::npos) << mail;
     EXPECT_EQ(unavailableFeaturesPrompt("Qwen4-35B-A3B-GGUF", {}, all).find("Email"), std::string::npos);
+    const auto noMail = [](const std::string& name) { return name != "read_email"; };
+    const std::string small = unavailableFeaturesPrompt("Qwen3.5-2B-GGUF", {"email"}, noMail, false, false, true);
+    EXPECT_NE(small.find("isn't offered email and calendar"), std::string::npos) << small;
+    EXPECT_EQ(small.find("Email and calendar are turned off"), std::string::npos) << "one reason, not two: " << small;
+    EXPECT_EQ(compact.find("email and calendar"), std::string::npos) << "a mail server still reads mail: " << compact;
 }
 
 TEST(SkillUnavailableReasonTest, OptionalFeaturesFollowTheSession) {

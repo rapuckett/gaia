@@ -369,7 +369,6 @@ std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vec
         }
         return list;
     };
-    // email is absent: whether mail can be read follows the session's tools, above, and emailOff below.
     static const std::vector<std::pair<std::string, std::string>> kPartLabels = {
         {"memory", "remembering things across chats"},
         {"document_search", "searching the document library"},
@@ -377,9 +376,12 @@ std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vec
         {"web", "looking things up on the web"},
         {"skills", "skills"},
         {"pictures", "creating pictures"},
+        {"email", "email and calendar"},
     };
     std::vector<std::string> limited;
     for (const auto& [part, label] : kPartLabels) {
+        // A connected mail server still reads mail when the built-in tools aren't offered.
+        if (part == "email" && available && available("read_email")) continue;
         if (std::find(notOffered.begin(), notOffered.end(), part) != notOffered.end()) limited.push_back(label);
     }
     if (!limited.empty()) {
@@ -395,7 +397,7 @@ std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vec
     if (picturesOff && !isLimited("pictures")) {
         block += " Creating pictures is turned off: the user turns it" + turnOn("pictures");
     }
-    if (emailOff) block += " Email and calendar are turned off: the user turns them" + turnOn("email");
+    if (emailOff && !isLimited("email")) block += " Email and calendar are turned off: the user turns them" + turnOn("email");
     // Work asked of helpers can still be done, so this one is no reason to stop.
     std::string helpers;
     if (isLimited("helpers")) {
