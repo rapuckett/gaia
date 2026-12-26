@@ -11,6 +11,7 @@ import { useChatStore } from '../../stores/chatStore';
 import { syncModelAfterSettingChange, useModelStore } from '../../stores/modelStore';
 import { log } from '../../utils/logger';
 import type { ActiveModel, HarnessModeId, HarnessParts, HarnessView } from '../../types';
+import { readsWhole } from '../../test/readsAs';
 
 vi.mock('../../services/api', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../services/api')>();
@@ -78,7 +79,7 @@ describe('HarnessNotice', () => {
     it('gives the chat model as the reason when that is why', async () => {
         mockedApi.getHarness.mockResolvedValue(view('balanced', { harness: 'gaiacpp', auto_reason: 'model', chat_model: 'Gemma 4 E4B', model_off: ['pictures', 'helpers'] }));
         render(<HarnessNotice ready />);
-        expect(await screen.findByText('Balanced, because the chat model is Gemma 4 E4B.')).toBeInTheDocument();
+        expect(await screen.findByText(readsWhole('Balanced, because the chat model is Gemma 4 E4B.'))).toBeInTheDocument();
         expect(notice()).toHaveTextContent('Turned off: Pictures, Helper agents.');
     });
 
