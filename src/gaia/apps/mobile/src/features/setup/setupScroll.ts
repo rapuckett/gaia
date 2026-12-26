@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, type ComponentRef, type RefObject } from 'react';
-import { AccessibilityInfo, findNodeHandle, type ScrollView, type View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Platform, type ScrollView, type View } from 'react-native';
 
 /** Kept between a focused field and the keyboard: room for the button under it (8 gap, 44 tall, 16 spare). */
 export const SETUP_KEYBOARD_CLEARANCE = 8 + 44 + 16;
@@ -25,6 +25,8 @@ export function scrollNodeToTop(
 
 /** Moves the screen reader to `node`, as a page change would; nothing when it has no native view yet. */
 export function focusNode(node: ComponentRef<typeof View> | null): void {
+    // react-native-web's findNodeHandle throws, and the browser has no screen-reader focus to move this way.
+    if (Platform.OS === 'web') return;
     const tag = findNodeHandle(node);
     if (tag != null) AccessibilityInfo.setAccessibilityFocus(tag);
 }

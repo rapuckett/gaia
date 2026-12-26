@@ -6,7 +6,7 @@ import { withStarter } from '@webui/components/tryChips.core';
 import { bracketParts } from '@webui/i18n/registry';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, findNodeHandle, Keyboard, useWindowDimensions, View, type ScrollView, TextInput } from 'react-native';
+import { Keyboard, useWindowDimensions, View, type ScrollView, TextInput } from 'react-native';
 
 import type { PermissionMode } from '@/api/client.types';
 import { isStarting, useAgentDownload, useAgentPrograms, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useSetFlagshipAgent, useStartScreen, useSystemStatus } from '@/data';
@@ -29,6 +29,7 @@ import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { agentName } from '@/features/settings/panes/model/agentText';
 import { openSettings } from '@/features/settings/openSettings';
 import { useReachToSend } from '@/features/setup/gateReach';
+import { focusNode } from '@/features/setup/setupScroll';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { holdStartup } from '@/state/startupHold';
@@ -324,8 +325,7 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
     // A held Send moves screen-reader focus to the button; sighted people get the button's re-fade.
     useEffect(() => {
         if (heldForSwitch === 0) return;
-        const node = useButton.current ? findNodeHandle(useButton.current) : null;
-        if (node) AccessibilityInfo.setAccessibilityFocus(node);
+        focusNode(useButton.current);
     }, [heldForSwitch]);
     const waiting = nextToSend(queue.held) !== undefined;
     const making = useNewChatLine((s) => s.making.length > 0);
