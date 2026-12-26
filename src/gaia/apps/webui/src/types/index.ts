@@ -1074,6 +1074,8 @@ export interface ActiveModel {
     images_provider_network?: 'this_pc' | 'local_network' | 'internet' | null;
     /** `POST /api/chat/send` takes `images_allowed`; absent from an older PC. */
     takes_images_allowed?: boolean | null;
+    /** Who reads a library file's images now, as adding or reading one again takes it; absent from an older PC. */
+    image_reader?: string | null;
     /** A switch only: what Settings › Abilities › Features changed to suit the new model. */
     features_changed?: import('./harness').FeaturesChanged | null;
     /** `pending` while the model server is still starting; ask again. */

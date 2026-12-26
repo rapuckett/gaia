@@ -492,6 +492,7 @@ export interface ActiveModelResponse {
   display_name: string | null;
   downloaded: boolean | null;
   features_changed?: FeaturesChanged | null;
+  image_reader?: string | null;
   images_provider?: string | null;
   images_provider_name?: string | null;
   images_provider_network?: ("this_pc" | "local_network" | "internet") | null;
@@ -3640,6 +3641,7 @@ export interface ProviderActiveView {
   config_error: string | null;
   display_name: string | null;
   features_changed?: FeaturesChanged | null;
+  image_reader?: string | null;
   images_provider?: string | null;
   images_provider_name?: string | null;
   images_provider_network?: ("this_pc" | "local_network" | "internet") | null;

@@ -112,6 +112,17 @@
           }
         ]
       },
+      "image_reader": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Image Reader"
+      },
       "images_provider": {
         "anyOf": [
           {
@@ -13213,6 +13224,17 @@
             "type": "null"
           }
         ]
+      },
+      "image_reader": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Image Reader"
       },
       "images_provider": {
         "anyOf": [

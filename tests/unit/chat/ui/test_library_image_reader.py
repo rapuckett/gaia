@@ -213,6 +213,26 @@ def test_an_add_for_the_reader_in_use_sends_its_images(client, sent, tmp_path):
     assert row["images_held"] is None
 
 
+@pytest.mark.parametrize(
+    "settings, reader",
+    [
+        ({"last_model": CLOUD_A}, "fireworks"),
+        ({"last_model": HERE, "vision_model": CLOUD_B}, "amd"),
+        ({"last_model": HERE}, "this_pc"),
+    ],
+)
+def test_the_active_model_names_the_reader_an_add_takes(
+    client, sent, tmp_path, settings, reader
+):
+    configure(**settings)
+    active = client.get("/api/providers/active").json()
+    assert active["image_reader"] == reader
+
+    row = add_from_library(client, pdf(tmp_path / "notes.pdf"), image_reader=reader)
+
+    assert len(sent.images) == 1 and row["images_held"] is None
+
+
 def test_an_add_that_names_nobody_works_as_before(client, sent, tmp_path):
     row = add_from_library(client, pdf(tmp_path / "notes.pdf"))
     assert sent.images == [CLOUD_A]

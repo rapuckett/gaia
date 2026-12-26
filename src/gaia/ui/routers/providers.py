@@ -1143,6 +1143,7 @@ def _active_view(db: ChatDatabase) -> Dict[str, Any]:
 
     from .._chat_helpers import image_reading_location, model_place
     from ..database import resolved_default_model
+    from ..library_reading import current_reader
 
     chosen = (db.get_setting("custom_model") or "").strip()
     try:
@@ -1164,6 +1165,7 @@ def _active_view(db: ChatDatabase) -> Dict[str, Any]:
             "is_default": True,
             "config_error": str(e),
             "place": None,
+            "image_reader": current_reader(),
         }
     cloud = place is not None and place.remote
     new_chat = _new_chat_location(model, chosen or None)
@@ -1190,6 +1192,7 @@ def _active_view(db: ChatDatabase) -> Dict[str, Any]:
         **new_chat,
         **_place_fields("images", images),
         "takes_images_allowed": True,
+        "image_reader": current_reader(),
     }
 
 
@@ -1722,6 +1725,9 @@ class ProviderActiveView(WireModel):
     images_provider_network: Optional[ProviderNetworkPlace] = None
     #: ``POST /api/chat/send`` takes ``images_allowed``; absent from an older PC.
     takes_images_allowed: Optional[bool] = None
+    #: Who reads a library file's images now, as ``image_reader`` takes it when
+    #: one is added or read again; absent from an older PC.
+    image_reader: Optional[str] = None
     #: Set by a switch that moved Settings › Abilities › Features.
     features_changed: Optional[FeaturesChanged] = None
 

@@ -57,6 +57,9 @@ def install(monkeypatch) -> Requests:
         def __init__(self, *_a, **_k):
             self.base_url = "http://127.0.0.1:9/api/v1"
 
+        def credential_base_url(self):
+            return self.base_url
+
         def list_models(self, **_k):
             return {"data": catalog()}
 
