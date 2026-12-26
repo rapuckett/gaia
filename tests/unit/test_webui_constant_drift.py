@@ -11,6 +11,7 @@ filter is another, checked both as text and against a fixture both sides run.
 
 import json
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -23,7 +24,11 @@ from gaia.ui.database import PLACEHOLDER_TITLES
 from gaia.ui.models import MAX_SESSION_TITLE_CHARS
 from gaia.ui.routers.speech import MAX_SPEECH_CHARS
 from gaia.ui.routers.system import _MIN_CONTEXT_SIZE
-from gaia.ui.sse_handler import _TOOL_CALL_JSON_SUB_RE, ANSWER_CHECK_PHASE
+from gaia.ui.sse_handler import (
+    _TOOL_CALL_JSON_SUB_RE,
+    ANSWER_CHECK_PHASE,
+    strip_tool_call_json,
+)
 
 REPO = Path(__file__).resolve().parents[2]
 WEBUI = "src/gaia/apps/webui"
@@ -179,8 +184,44 @@ def test_tool_call_json_cases_cover_both_outcomes():
     assert stripped and kept, "the fixture needs cases that strip and cases that keep"
 
 
+TOOL_CALL = '{"tool": "a", "tool_args": {"p": {"q": 1}}}'
+BLANKS = " \n\t\u00a0 "
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"{BLANKS}{TOOL_CALL}",
+        f"Hi.{BLANKS}{TOOL_CALL}{BLANKS}there",
+        f"{TOOL_CALL}{BLANKS}{TOOL_CALL}{BLANKS}",
+        f"a{BLANKS}b{BLANKS}{{ not a call }}{BLANKS}{TOOL_CALL}{TOOL_CALL}",
+    ]
+    + [case["input"] for case in TOOL_CALL_JSON_CASES],
+)
+def test_strip_tool_call_json_matches_the_plain_pattern(text):
+    assert strip_tool_call_json(text) == _TOOL_CALL_JSON_SUB_RE.sub("", text)
+
+
+def test_strip_tool_call_json_is_quick_on_long_runs_of_blanks():
+    blanks = " " * 200_000
+    text = f"{blanks}a{blanks}{TOOL_CALL}{blanks}b"
+    started = time.perf_counter()
+    assert strip_tool_call_json(text) == f"{blanks}a{blanks}b"
+    assert time.perf_counter() - started < 5
+
+
+def test_nothing_applies_the_tool_call_pattern_directly():
+    direct = [
+        str(path.relative_to(REPO))
+        for path in (REPO / "src/gaia").rglob("*.py")
+        if "_TOOL_CALL_JSON_SUB_RE.sub(" in path.read_text(encoding="utf-8")
+    ]
+    assert not direct, f"use strip_tool_call_json instead: {direct}"
+
+
 @pytest.mark.parametrize(
     "case", TOOL_CALL_JSON_CASES, ids=[c["name"] for c in TOOL_CALL_JSON_CASES]
 )
 def test_tool_call_json_filter_cases(case):
     assert _TOOL_CALL_JSON_SUB_RE.sub("", case["input"]) == case["expected"]
+    assert strip_tool_call_json(case["input"]) == case["expected"]
