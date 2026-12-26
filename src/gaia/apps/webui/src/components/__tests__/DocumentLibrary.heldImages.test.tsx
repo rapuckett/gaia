@@ -116,10 +116,10 @@ describe('a document whose images wait', () => {
     it('shows a file that broke later as failed, and counts it', async () => {
         const broken = { ...doc({ state: 'changed', ...FIREWORKS }), indexing_status: 'failed' as const, error_kind: 'corrupted', last_error: 'damaged' };
         mockedApi.listDocuments.mockResolvedValue(library(broken));
-        render(<DocumentLibrary />);
+        const { container } = render(<DocumentLibrary />);
 
         expect(await screen.findByText("Can't be read")).toBeInTheDocument();
-        expect(screen.getByText(/1 couldn't be read/)).toBeInTheDocument();
+        expect(stripIsolates(container.querySelector('.doc-stats-failed')?.textContent ?? '')).toBe("1 couldn't be read");
         expect(screen.queryByText(/Fireworks/)).toBeNull();
     });
 
