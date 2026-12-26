@@ -120,6 +120,11 @@ class AwayRoute(abc.ABC):
         """Whether the route is carrying devices now."""
 
     @property
+    def wanted(self) -> bool:
+        """Whether the PC turned the route on; it may still be waiting to carry devices."""
+        return self.on
+
+    @property
     def error_code(self) -> Optional[str]:
         """Why the route isn't on, for the PC to translate; None when it is."""
         return None
@@ -139,6 +144,14 @@ class AwayRoute(abc.ABC):
         Raises:
             RuntimeError: It can't start; ``error_code`` says why too.
         """
+
+    async def resume(self) -> None:
+        """Turn the route back on from a saved "on" at startup.
+
+        Raises:
+            RuntimeError: It can't be resumed.
+        """
+        await self.start()
 
     @abc.abstractmethod
     async def stop(self) -> None:
@@ -188,6 +201,7 @@ class AwayRoutes:
                 {
                     "kind": route.kind,
                     "on": route.on,
+                    "wanted": route.wanted,
                     "origin": origins[0] if origins else None,
                     "error_code": route.error_code,
                 }
@@ -195,6 +209,6 @@ class AwayRoutes:
         return found
 
     async def stop_all(self) -> None:
+        """Stop every route, including one turned on but still waiting."""
         for route in self._routes.values():
-            if route.on:
-                await route.stop()
+            await route.stop()
