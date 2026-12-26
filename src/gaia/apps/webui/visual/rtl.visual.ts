@@ -23883,5 +23883,5 @@ for (const locale of ['ar', 'en']) {
         await page.waitForTimeout(300);
         expect(await places(), 'ticking moves nothing').toEqual(before);
         await box.locator('input').click();
-    }
-});
+    });
+}
