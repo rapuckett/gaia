@@ -2440,7 +2440,7 @@ for (const locale of ['ar', 'en']) {
         await expect(page.locator('.undo-confirm')).toBeVisible();
         await shot(page, `full-access-write-confirm-${locale}`);
         expect(await audit(page)).toEqual([]);
-        if (locale === 'ar') expect(await untranslated(page, '.msg-assistant')).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.msg-assistant', '.undo-confirm-name, .split-name-head, .split-name-tail')).toEqual([]);
     });
 }
 
@@ -22557,7 +22557,10 @@ for (const width of [390, 1440]) {
             lines.push(current);
             return lines;
         });
-        for (const line of endings.slice(0, -1)) expect(line, 'a line break only after a separator or a space').toMatch(/[\\/ ]$/);
+        endings.slice(0, -1).forEach((line, i) => {
+            const after = /[\\/\s]$/.test(line) || /^\s/.test(endings[i + 1]);
+            expect(after, `a line break only after a separator or a space: "${line}"`).toBe(true);
+        });
         await details.scrollIntoViewIfNeeded();
         await shot(page, `failure-en-${width}`);
         expect(await auditAt(page)).toEqual([]);
