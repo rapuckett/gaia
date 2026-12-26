@@ -45,7 +45,7 @@ const LOCK_MARK = 16;
 function WordRuler({ text, role, onWidth, testID }: { text: string; role: 'ui' | 'caption'; onWidth: (width: number) => void; testID: string }) {
     const parts = glossParts(text) ?? [{ text, gloss: false }];
     return (
-        <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: 'absolute', start: 0, end: 0, opacity: 0, alignItems: 'flex-start' }}>
+        <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: 'absolute', start: 0, end: 0, opacity: 0, overflow: 'hidden', alignItems: 'flex-start' }}>
             <View testID={testID} onLayout={(e) => onWidth(e.nativeEvent.layout.width)}>
                 {parts.map((part, i) => (
                     <Text key={i} role={part.gloss ? 'caption' : role} weight={role === 'ui' && !part.gloss ? 'medium' : undefined}>
