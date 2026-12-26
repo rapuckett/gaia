@@ -172,6 +172,7 @@ struct JsonEventOutputHandler::State {
         // Too long to show even in full: the card can only be denied, as the Python agent's.
         if (cut) event["args_truncated"] = true;
         if (tool != kPathAccessPrompt) event["risk"] = toolRisk(tool);
+        if (info) event.update(connectorCardFields(*info));
         if (!key.empty()) event["always_scope"] = grantLabel(key);
 
         std::unique_lock<std::mutex> lock(m);
