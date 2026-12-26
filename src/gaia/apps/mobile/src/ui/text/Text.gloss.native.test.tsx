@@ -107,9 +107,10 @@ describeNative('Text with a long English gloss', () => {
 
     it.each([
         { variant: 'primary' as const, tone: 'onAction' as const },
-        { variant: 'secondary' as const, tone: 'primary' as const },
-        { variant: 'danger' as const, tone: 'danger' as const },
-    ])('draws a $variant Button gloss in the label color, not the muted one', async ({ variant, tone }) => {
+        { variant: 'secondary' as const, tone: 'muted' as const },
+        { variant: 'ghost' as const, tone: 'muted' as const },
+        { variant: 'danger' as const, tone: 'muted' as const },
+    ])('draws a $variant Button gloss gray, unless the button is filled', async ({ variant, tone }) => {
         let colors!: ReturnType<typeof useTheme>['colors'];
         const Probe = () => {
             colors = useTheme().colors;
@@ -124,7 +125,23 @@ describeNative('Text with a long English gloss', () => {
         );
         const color = StyleSheet.flatten(screen.getByText(/\(Allow once\)/).props.style).color;
         expect(color).toBe(toneColor(colors, tone));
-        expect(color).not.toBe(colors.textMuted);
+        if (tone === 'onAction') expect(color).not.toBe(colors.textMuted);
+    });
+
+    it.each(['accent', 'danger', 'warning', 'success'] as const)('draws the gloss of a %s link gray', async (tone) => {
+        let muted = '';
+        const Probe = () => {
+            muted = useTheme().colors.textMuted;
+            return null;
+        };
+        await render(
+            <>
+                <Probe />
+                <Text tone={tone} glossInline>{glossed('إضافة مهارات', SHORT)}</Text>
+            </>,
+            { wrapper: wrap },
+        );
+        expect(StyleSheet.flatten(screen.getByText(/\(Add.skills\)/).props.style).color).toBe(muted);
     });
 
     it('stays inline in a Button label', async () => {

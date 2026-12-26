@@ -22,7 +22,18 @@ import time
 import zipfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Tuple
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    FrozenSet,
+    Iterable,
+    Iterator,
+    List,
+    Optional,
+    Set,
+    Tuple,
+)
 
 import numpy as np
 
@@ -172,33 +183,110 @@ class VisionModelFailedError(ValueError):
 VISION_FAILURE_LIMIT = 2
 
 
-class _VisionAttempts:
-    """Stops reading a document's images once the vision model looks broken."""
+#: What the cache kept of the document this thread is reading again.
+_EARLIER = threading.local()
+
+
+@contextlib.contextmanager
+def _reading_after(metadata: Dict[str, Any]) -> Iterator[None]:
+    """Extract a document whose last reading left *metadata*."""
+    _EARLIER.metadata = metadata
+    try:
+        yield
+    finally:
+        _EARLIER.metadata = None
+
+
+class _PageImages:
+    """What the vision model read of a document's images, page by page.
+
+    A page an earlier reading of the same bytes finished keeps that text, so
+    only the pages that failed are sent again. Once the model looks broken, no
+    more pages are sent.
+    """
 
     def __init__(self, file_name: str, model: Optional[str]):
         self.file_name = file_name
         self.model = model
         self.reads = 0
         self.failures = 0
+        #: Pages with an image that could not be read.
+        self.failed: Set[int] = set()
+        self.last_error: Optional[VLMExtractionError] = None
+        self._read: Dict[int, list] = {}
+        earlier = getattr(_EARLIER, "metadata", None) or {}
+        self._readers_failed = list(earlier.get("image_readers_failed") or ())
+        self._to_read = set(earlier.get("failed_image_pages") or ())
+        self._earlier = {
+            int(page): texts
+            for page, texts in (earlier.get("read_images") or {}).items()
+        }
 
-    def record_read(self) -> None:
-        self.reads += 1
+    def finished(self, page: int) -> Optional[list]:
+        """The image texts of a page an earlier reading got whole, else None."""
+        if page in self._to_read or page not in self._earlier:
+            return None
+        self._read[page] = self._earlier[page]
+        return self._read[page]
 
-    def record_failure(self, error: Exception) -> None:
-        """Count a failed image; raise once the model has failed with nothing read."""
-        if getattr(error, "image_num", 1) > 1:
-            # The page's earlier images were read before this one failed.
-            self.reads += 1
-        self.failures += 1
-        if self.reads == 0 and self.failures >= VISION_FAILURE_LIMIT:
-            raise VisionModelFailedError(
-                f"Could not read the images in {self.file_name}: the vision model "
-                f"{self.model} failed {self.failures} times in a row without "
-                "reading any of them.\n"
-                f"Last error: {error}\n"
-                "Check Lemonade's log for errors from that model, fix it or "
-                "restart Lemonade, then index this file again."
-            ) from error
+    def read(self, vlm: Any, images: list, page: int) -> Tuple[list, Optional[str]]:
+        """The page's image texts, and why some are missing, if any are.
+
+        Raises:
+            ImageNotAllowedError: Nobody agreed to send the page.
+        """
+        texts: list = []
+        problem = None
+        if self.broken:
+            self.failed.add(page)
+            problem = f"not read, because {self.model} failed on the images before it"
+        else:
+            try:
+                texts = vlm.extract_from_page_images(images, page_num=page)
+                self.reads += 1
+            except ImageNotAllowedError:
+                raise
+            except VLMExtractionError as e:
+                texts = e.read
+                problem = str(e)
+                self.failed.add(page)
+                self.failures += 1
+                self.last_error = e
+                if e.image_num > 1:
+                    # The page's earlier images were read before this one failed.
+                    self.reads += 1
+        self._read[page] = max(texts, self._earlier.get(page, []), key=len)
+        return self._read[page], problem
+
+    @property
+    def broken(self) -> bool:
+        return self.reads == 0 and self.failures >= VISION_FAILURE_LIMIT
+
+    def raise_if_failed(self) -> None:
+        """For a document without any text: say that the model is why."""
+        if self.last_error is None:
+            return
+        times = "" if self.failures == 1 else f" {self.failures} times in a row"
+        raise VisionModelFailedError(
+            f"Could not read the images in {self.file_name}: the vision model "
+            f"{self.model} failed{times} without reading any of them.\n"
+            f"Last error: {self.last_error}\n"
+            "Check Lemonade's log for errors from that model, fix it or "
+            "restart Lemonade, then index this file again."
+        ) from self.last_error
+
+    def record(self) -> Dict[str, Any]:
+        """What the cache keeps, so a later reading sends only the failed pages."""
+        if not self.failed:
+            return {}
+        readers = self._readers_failed
+        if self.model and self.model not in readers:
+            readers = [*readers, self.model]
+        return {
+            "failed_image_pages": sorted(self.failed),
+            "image_readers_failed": readers,
+            "read_images": {str(page): texts for page, texts in self._read.items()},
+        }
 
 
 # Each page is one VLM call (seconds to tens of seconds), so a fax-sized TIFF is
@@ -459,13 +547,29 @@ def _vision_record(extracted: Dict[str, Any]) -> Dict[str, Any]:
             "vlm_available",
             "unread_image_pages",
             "images_withheld_from",
+            "failed_image_pages",
+            "image_readers_failed",
+            "read_images",
         )
         if key in extracted
     }
 
 
+def _images_skipped(metadata: Dict[str, Any]) -> bool:
+    """Whether images went unread because the vision model couldn't be asked."""
+    return metadata.get("vlm_available") is False and bool(
+        metadata.get("unread_image_pages")
+    )
+
+
+def _any_image_unread(metadata: Dict[str, Any]) -> bool:
+    return bool(
+        metadata.get("unread_image_pages") or metadata.get("failed_image_pages")
+    )
+
+
 class _ImagesReadableNow(Exception):
-    """A cached document left image text unread, and the vision model is up now."""
+    """A cached document left image text unread, and it can be read now."""
 
 
 class _EmbedderWarmingUp(Exception):
@@ -1210,13 +1314,30 @@ class RAGSDK:
         self, stats: Dict[str, Any], metadata: Dict[str, Any]
     ) -> None:
         """Say in *stats* which images went unread, and who they wait for."""
+        failed = metadata.get("failed_image_pages")
+        if failed:
+            stats["failed_image_pages"] = len(failed)
+            stats["image_readers_failed"] = metadata.get("image_readers_failed") or []
+            stats["unread_images_note"] = (
+                f"Text in images on {len(failed)} page(s) was not read, because the "
+                "vision model failed on them. Read this file again in Documents to "
+                "try those pages again."
+            )
         pages = metadata.get("unread_image_pages")
         if not pages:
             return
         # Asked now: the reader may be another one than when they were held back.
         who = metadata.get("images_withheld_from") and self.images_would_go_to()
         stats["unread_image_pages"] = pages
-        stats["unread_images_note"] = self._unread_images_note(pages, who)
+        stats["unread_images_note"] = " ".join(
+            filter(
+                None,
+                (
+                    stats.get("unread_images_note"),
+                    self._unread_images_note(pages, who),
+                ),
+            )
+        )
         if who:
             stats["unread_images_wait_for"] = who
 
@@ -1245,14 +1366,17 @@ class RAGSDK:
         )
 
     def _images_readable_now(self, metadata: Dict[str, Any]) -> bool:
-        """Whether a cache made without the vision model should be re-extracted.
+        """Whether a cache with images left unread should be re-extracted.
 
         Only a cache that recorded unread images qualifies, and only once the
-        model answers now. Older caches never recorded it and are left alone.
+        model answers now. Pages the model failed on count only while the gate
+        asks for them again. Older caches never recorded it and are left alone.
         """
-        if metadata.get("vlm_available") is not False:
-            return False
-        if not metadata.get("unread_image_pages"):
+        gate = current_gate()
+        retry = bool(metadata.get("failed_image_pages")) and bool(
+            gate and gate.retry_failed
+        )
+        if not retry and not _images_skipped(metadata):
             return False
         if not self.config.use_vlm or self.config.vlm_model is None:
             return False
@@ -1282,9 +1406,7 @@ class RAGSDK:
         Call with ``_state_lock`` held.
         """
         metadata = self.file_metadata.get(file_path, {})
-        return metadata.get("vlm_available") is False and bool(
-            metadata.get("unread_image_pages")
-        )
+        return _images_skipped(metadata) or bool(metadata.get("failed_image_pages"))
 
     def unread_images_readable(self, file_path: str) -> bool:
         """Whether indexing *file_path* again would read images it left unread."""
@@ -1650,7 +1772,7 @@ class RAGSDK:
                 known = self._cache_unread.get(path)
                 if known is None or known[0] != written:
                     metadata = self._verify_and_load_cache(path).get("metadata", {})
-                    unread = metadata.get("unread_image_pages") or not (
+                    unread = _any_image_unread(metadata) or not (
                         metadata.get("vlm_checked") and metadata.get("vlm_available")
                     )
                     known = (written, bool(unread))
@@ -2209,7 +2331,7 @@ class RAGSDK:
             degraded_pages = []
             page_warnings = {}
             table_header = None
-            attempts = _VisionAttempts(
+            page_images = _PageImages(
                 file_name, vlm.vlm_model if vlm else self.config.vlm_model
             )
 
@@ -2252,7 +2374,10 @@ class RAGSDK:
                 # Step 3: Extract from images if present
                 image_texts = []
                 read_images = len(pypdf_text.strip()) < IMAGE_PAGE_TEXT_LIMIT
-                if has_imgs and vlm_available and not read_images:
+                finished = page_images.finished(i)
+                if finished is not None:
+                    image_texts = finished
+                elif has_imgs and vlm_available and not read_images:
                     image_pages_skipped += 1
                 elif has_imgs and vlm_available:
                     try:
@@ -2263,26 +2388,23 @@ class RAGSDK:
                         except PdfImageExtractionError as e:
                             page_warning = f"image extraction failed on page {i}: {e}"
                             self.log.warning(page_warning)
+                            page_images.failed.add(i)
                             images = e.images
                         if images:
-                            image_texts = vlm.extract_from_page_images(
-                                images, page_num=i
-                            )
-                            attempts.record_read()
-                            if image_texts:
-                                vlm_pages_count += 1
-                                total_images_processed += len(image_texts)
+                            image_texts, problem = page_images.read(vlm, images, i)
+                            if problem:
+                                page_warning = (
+                                    f"image extraction failed on page {i}: {problem}"
+                                )
+                                self.log.warning(page_warning)
                     except ImageNotAllowedError as withheld:
                         # As if withheld from the start, so a later index reads it.
                         unread_image_pages += 1
                         withheld_from = withheld.withheld_from
                         vlm_available, unavailable = False, True
-                    except VLMExtractionError as img_error:
-                        page_warning = (
-                            f"image extraction failed on page {i}: {img_error}"
-                        )
-                        self.log.warning(page_warning)
-                        attempts.record_failure(img_error)
+                if image_texts:
+                    vlm_pages_count += 1
+                    total_images_processed += len(image_texts)
 
                 # Step 4: Merge
                 merged_text = self._merge_page_texts(
@@ -2365,6 +2487,7 @@ class RAGSDK:
             # full_text.strip(). Inspect the per-page content instead.
             has_any_content = any((p["text"] or "").strip() for p in pages_data)
             if not has_any_content:
+                page_images.raise_if_failed()
                 msg = (
                     f"No extractable text in PDF: {file_name}\n"
                     f"The file has {total_pages} page(s) but none contained "
@@ -2390,6 +2513,7 @@ class RAGSDK:
                 "vlm_available": vlm_available,  # Whether VLM was actually available
                 "images_withheld_from": withheld_from,
                 "pdf_status": "degraded" if degraded_pages else "readable",
+                **page_images.record(),
             }
             if degraded_pages:
                 metadata["degraded_pages"] = degraded_pages
@@ -2558,6 +2682,15 @@ class RAGSDK:
                         ),
                         "pptx_status": "readable",
                         "conversion": "powerpoint_com",
+                        **{
+                            key: pdf_metadata[key]
+                            for key in (
+                                "failed_image_pages",
+                                "image_readers_failed",
+                                "read_images",
+                            )
+                            if key in pdf_metadata
+                        },
                     }
 
                     extract_duration = time_module.time() - extract_start
@@ -2652,7 +2785,7 @@ class RAGSDK:
             unread_image_pages = 0
             unavailable = self._vision_unavailable(vlm_available)
             total_images_processed = 0
-            attempts = _VisionAttempts(
+            page_images = _PageImages(
                 file_name, vlm.vlm_model if vlm else self.config.vlm_model
             )
 
@@ -2694,17 +2827,18 @@ class RAGSDK:
 
                 # Step 4: Extract from images if present
                 image_texts = []
-                if has_imgs and vlm_available:
+                finished = page_images.finished(i)
+                if finished is not None:
+                    image_texts = finished
+                elif has_imgs and vlm_available:
                     try:
                         images = extract_images_from_slide(slide, slide_num=i)
                         if images:
-                            image_texts = vlm.extract_from_page_images(
-                                images, page_num=i
-                            )
-                            attempts.record_read()
-                            if image_texts:
-                                vlm_slides_count += 1
-                                total_images_processed += len(image_texts)
+                            image_texts, problem = page_images.read(vlm, images, i)
+                            if problem:
+                                self.log.warning(
+                                    f"Image extraction failed on slide {i}: {problem}"
+                                )
                     except LeaseWaitCancelled:
                         raise
                     except ImageNotAllowedError as withheld:
@@ -2712,15 +2846,14 @@ class RAGSDK:
                         unread_image_pages += 1
                         withheld_from = withheld.withheld_from
                         vlm_available, unavailable = False, True
-                    except VLMExtractionError as img_error:
-                        self.log.warning(
-                            f"Image extraction failed on slide {i}: {img_error}"
-                        )
-                        attempts.record_failure(img_error)
                     except Exception as img_error:
                         self.log.warning(
                             f"Image extraction failed on slide {i}: {img_error}"
                         )
+                        page_images.failed.add(i)
+                if image_texts:
+                    vlm_slides_count += 1
+                    total_images_processed += len(image_texts)
 
                 # Step 5: Merge native text + VLM image texts
                 merged_text = self._merge_page_texts(
@@ -2792,6 +2925,7 @@ class RAGSDK:
             # Check for empty presentation
             has_any_content = any((p["text"] or "").strip() for p in pages_data)
             if not has_any_content:
+                page_images.raise_if_failed()
                 msg = (
                     f"No extractable text in PowerPoint: {file_name}\n"
                     f"The file has {total_slides} slide(s) but none contained text.\n"
@@ -2812,6 +2946,7 @@ class RAGSDK:
                 "vlm_available": vlm_available,
                 "images_withheld_from": withheld_from,
                 "pptx_status": "readable",
+                **page_images.record(),
             }
 
             return full_text, total_slides, metadata
@@ -3520,19 +3655,26 @@ These positions indicate where to split the text."""
         if self.config.show_stats:
             print(f"  🖼️  Reading image text with {model} ({len(pages)} page(s))...")
         page_texts = []
+        page_images = _PageImages(file_name, model)
+        problem = None
         try:
             for page_num, page in enumerate(pages, 1):
                 _beat()
-                results = vlm.extract_from_page_images([page], page_num=page_num)
+                results = page_images.finished(page_num)
+                if results is None:
+                    results, failure = page_images.read(vlm, [page], page_num)
+                    problem = problem or failure
                 page_texts.append(
                     "\n\n".join(r["text"].strip() for r in results).strip()
                 )
-        except VLMExtractionError as e:
+        except ImageNotAllowedError as e:
             raise ImageExtractionError(
                 f"Could not read text from image {file_name}: {e}"
             ) from e
         finally:
             vlm.cleanup()
+        if problem:
+            self.log.warning(f"Not all of {file_name} was read: {problem}")
 
         if len(pages) == 1:
             text = page_texts[0]
@@ -3540,6 +3682,10 @@ These positions indicate where to split the text."""
             text = "\n\n".join(
                 f"[Page {i}]\n{t}" for i, t in enumerate(page_texts, 1) if t
             )
+        if problem and not text.strip():
+            raise ImageExtractionError(
+                f"Could not read text from image {file_name}: {problem}"
+            ) from page_images.last_error
         if not text.strip():
             raise ImageExtractionError(
                 f"No text found in image: {file_name}\n"
@@ -3552,10 +3698,11 @@ These positions indicate where to split the text."""
         )
         metadata = {
             "num_pages": len(pages) if len(pages) > 1 else None,
-            "vlm_pages": len(pages),
-            "total_images": len(pages),
+            "vlm_pages": len(pages) - len(page_images.failed),
+            "total_images": len(pages) - len(page_images.failed),
             "vlm_checked": True,
             "vlm_available": True,
+            **page_images.record(),
         }
         return text, metadata
 
@@ -4684,6 +4831,11 @@ These positions indicate where to split the text."""
         if gate is not None:
             read_in_part = stats["success"] and bool(stats.get("unread_image_pages"))
             gate.images_unread = gate.images_unread or read_in_part
+            gate.readers_failed = (
+                list(stats.get("image_readers_failed") or ())
+                if stats["success"]
+                else []
+            )
             if gate.refused and (read_in_part or stats.get("images_withheld_from")):
                 gate.left_unread = True
         if display_name:
@@ -4880,6 +5032,7 @@ These positions indicate where to split the text."""
                 stats["memory_limit_reached"] = True
                 return stats
 
+        earlier: Dict[str, Any] = {}
         # Check cache - the cache key is based on file content hash
         taken = self._taken_stat(file_path)
         try:
@@ -4902,7 +5055,7 @@ These positions indicate where to split the text."""
             self.log.info(f"📦 Loading cached index for: {file_path}")
             try:
                 cached_data = self._verify_and_load_cache(cache_path)
-                if cached_data.get("metadata", {}).get("unread_image_pages"):
+                if _any_image_unread(cached_data.get("metadata", {})):
                     with_images = self._cache_with_images(content_key)
                     if with_images:
                         cache_path = with_images
@@ -4912,6 +5065,7 @@ These positions indicate where to split the text."""
                 cached_metadata = cached_data.get("metadata", {})
 
                 if self._images_readable_now(cached_metadata):
+                    earlier = cached_metadata
                     raise _ImagesReadableNow()
                 if file_type in HTML_EXTENSIONS and not cached_metadata.get(
                     "html_text"
@@ -5061,8 +5215,8 @@ These positions indicate where to split the text."""
                 raise
             except _ImagesReadableNow:
                 self.log.info(
-                    f"Re-extracting {file_path}: its images were not read while the "
-                    "vision model was unavailable, and it is available now"
+                    f"Re-extracting {file_path}: some of its images were not read, "
+                    "and the vision model is available now"
                 )
                 if self.config.show_stats:
                     print(
@@ -5093,9 +5247,10 @@ These positions indicate where to split the text."""
         try:
             # Extract text based on file type, and cut it into chunks
             try:
-                text, file_metadata, new_chunks = self._extract_and_chunk(
-                    file_path, file_type
-                )
+                with _reading_after(earlier):
+                    text, file_metadata, new_chunks = self._extract_and_chunk(
+                        file_path, file_type
+                    )
             except Exception as e:
                 stop = _stop_behind(e)
                 if stop is not None:

@@ -23,6 +23,7 @@ from .library_reading import (
     ImagesWithheldError,
     LibraryRead,
     current_model,
+    has_failed,
     may_read_held,
     read_again,
     read_by_gaia,
@@ -152,6 +153,7 @@ class DocumentMonitor:
             if doc.get("indexing_status") in ("complete", "failed")
             and doc.get("filepath")
             and self._held_tried.get(doc["id"]) != model
+            and not has_failed(doc, model)
             and _get_file_info(doc["filepath"]) is not None
         }
 
@@ -287,7 +289,11 @@ class DocumentMonitor:
             return False
         loop = asyncio.get_running_loop()
         model = await loop.run_in_executor(None, current_model)
-        if model is None or self._held_tried.get(doc_id) == model:
+        if (
+            model is None
+            or self._held_tried.get(doc_id) == model
+            or has_failed(doc, model)
+        ):
             return False
         self._held_tried.pop(doc_id, None)
         if not await loop.run_in_executor(None, may_read_held, doc, model):
@@ -303,9 +309,10 @@ class DocumentMonitor:
             logger.warning("Failed to hash file %s: %s", filepath, e)
             return False
         self._held_tried[doc_id] = model
-        logger.info("Reading the images of %s, held back until now", filepath)
+        logger.info("Reading the images of %s, unread until now", filepath)
         changed = new_hash != doc.get("file_hash")
         reading = await loop.run_in_executor(None, read_again, doc, None, changed)
+        reading.asked = model
         await self._reindex_document(doc, new_hash, *info, reading=reading)
         return True
 
