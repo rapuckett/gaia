@@ -81,7 +81,7 @@ jest.mock('@/ui', () => {
         Text: RNText,
         VScrollFade: Pass,
         breakPath: jest.requireActual<typeof import('@/ui/text/breakPath')>('@/ui/text/breakPath').breakPath,
-        useTheme: () => ({ space: { xl: 24, lg: 16, md: 12, sm: 8, xs: 4 }, colors: {}, type: { caption: 13 } }),
+        useTheme: () => ({ space: { xl: 24, lg: 16, md: 12, sm: 8, xs: 4 }, colors: {}, radius: { md: 8 }, type: { caption: 13 } }),
     };
 });
 jest.mock('@/ui/icons', () => ({ ShieldQuestion: () => null }));
@@ -208,8 +208,8 @@ describe('PermissionPrompt entrance', () => {
         expect(shown()).not.toContain('The buttons work in a moment.');
         expect(announce.mock.calls.filter(([m]) => m.includes('Read it first'))).toEqual(Array(3).fill(['Read it first. The buttons work in a moment.']));
         settle();
-        // Long enough to be read, though taps count by now.
-        expect(shown()).toContain('perm-arming-wait');
+        // Nothing says to wait once Allow can answer.
+        expect(shown()).not.toContain('perm-arming-wait');
         act(() => {
             jest.advanceTimersByTime(1000);
         });

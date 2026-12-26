@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { ChevronRight, ShieldQuestion } from 'lucide-react';
 import {
     useNotificationStore,
@@ -27,7 +27,7 @@ import { enteringAnimations, useCardFit } from '../hooks/useCardFit';
 import { addedByGaia, alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
 import { calendarFacts, UNSEEN_NOTE } from '../utils/calendarApproval.core';
 import {
-    CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
+    CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleBlankRuns, visibleCode, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
 import { cmdReading, decodedPowerShell } from './shownText';
 import {
@@ -49,6 +49,7 @@ import {
     mailFieldEmpty,
     mcpCall,
     mcpSummaryArgs,
+    summaryIsArgs,
     mcpAlwaysLabel,
     PLAIN_TITLES,
     alwaysSentence,
@@ -74,13 +75,13 @@ import { bracketParts, pluralKey, stripIsolates, type MessageKey } from '../i18n
 import { useT } from '../i18n/useT';
 import { automationArgsPhrase } from '../utils/automationSchedule';
 import { MarkedText, markLtr } from './MarkedText';
-import { FileLine, IsolatedRuns, LtrValue } from './IsolatedRuns';
+import { FileLine, IsolatedRuns, LtrValue, PathRuns } from './IsolatedRuns';
 import type { RunStyle } from '../utils/bidiRuns.core';
 import { ChangePreview, changeUnseen, fileChange } from './PermissionChangePreview';
 import { changeArgs } from '../utils/permissionChange.core';
 import { FilesApproval, FilesCover, FilesExists, PathList } from './PermissionFiles';
 import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths } from '../utils/permissionFiles.core';
-import { isForwardedNote, riskNoteText } from './riskNote';
+import { isForwardedNote, relayedNoteText, riskNoteText, splitSummaryNote } from './riskNote';
 import { Presence, Swap } from './motion';
 import './PermissionPrompt.css';
 
@@ -173,24 +174,23 @@ function MailFacts({ header }: { header: MailHeader }) {
 }
 
 type Part =
-    | 'cutLine' | 'rerunLine' | 'autoLine' | 'commandBlock' | 'imageBlock' | 'runBlock' | 'recipientList' | 'argsBlock' | 'realLine'
+    | 'cutLine' | 'rerunLine' | 'autoLine' | 'commandBlock' | 'imageBlock' | 'realLine'
     | 'placeLines' | 'riskLine' | 'codeBlock' | 'codeRisk' | 'bodyBlock' | 'hiddenLine' | 'relayedLines' | 'relayedRisk' | 'factBlock'
-    | 'consentLine' | 'fileBlock' | 'argsAfter' | 'existsNote' | 'fromRow' | 'lastingPair';
+    | 'consentLine' | 'fileBlock' | 'argsBox' | 'existsNote' | 'fromRow' | 'lastingPair';
 
 const FULL_ORDER: Part[] = [
     'cutLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'rerunLine', 'autoLine', 'placeLines', 'commandBlock',
-    'imageBlock', 'runBlock', 'recipientList', 'argsBlock', 'codeBlock', 'bodyBlock', 'relayedLines', 'factBlock', 'consentLine', 'fileBlock',
-    'argsAfter',
+    'imageBlock', 'codeBlock', 'bodyBlock', 'relayedLines', 'factBlock', 'consentLine', 'fileBlock', 'argsBox',
 ];
 
-/** A small card: GAIA's From row, warnings, then who it sends to, then what is approved, then the rest. */
+/** A small card: GAIA's From row, warnings, then what is approved, then the rest. */
 function smallOrder(listed: boolean): Part[] {
     // GAIA's own notes before the text a call or Auto supplies, which can be long.
     const warnings: Part[] = ['cutLine', 'realLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk', 'existsNote', 'rerunLine', 'autoLine'];
-    const approved: Part[] = ['imageBlock', 'commandBlock', 'runBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBlock', 'argsAfter'];
+    const approved: Part[] = ['imageBlock', 'commandBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBox'];
     const rest: Part[] = ['relayedLines', 'consentLine'];
     // The lasting choice and its reach stay together: right under a list, else after what else the call says.
-    return ['fromRow', ...warnings, 'recipientList', 'placeLines', ...approved, ...(listed ? ['lastingPair' as const, ...rest] : [...rest, 'lastingPair' as const])];
+    return ['fromRow', ...warnings, 'placeLines', ...approved, ...(listed ? ['lastingPair' as const, ...rest] : [...rest, 'lastingPair' as const])];
 }
 
 /** The connector's tool and who runs it, always on the card: the tool exactly as the server names it. */
@@ -247,6 +247,18 @@ function ArgRows({ rows, cut }: { rows: ArgRow[]; cut: boolean }) {
                 </Fragment>
             ))}
         </dl>
+    );
+}
+
+/** What the call hands its tool, apart from the card's own rows. */
+function ArgsBox({ children }: { children: ReactNode }) {
+    const t = useT();
+    const id = useId();
+    return (
+        <div className="perm-card-box" role="group" aria-labelledby={id} data-testid="perm-args-box">
+            <p id={id} className="perm-card-box-title"><MarkedText text={t('prompt.args.heading')} /></p>
+            {children}
+        </div>
     );
 }
 
@@ -381,6 +393,9 @@ export function RunnableText({ text, testId, className = '', cut = false }: {
 /** The PC's note where it cut a value short (``bounded_prompt_args`` in sse_translation.py). */
 const CUT_MARK = /…\s?\[\+[\d,]+ more characters not shown\]$/;
 
+/** Whether a value is short enough to stand among the names, ahead of the long ones. */
+const isShortValue = (text: string) => !text.includes('\n') && text.length <= LONG_VALUE_CHARS;
+
 /** Arguments that run something but have no place of their own on the card. */
 const RUN_ONLY_ARGS = ['command', 'cmd', 'argv', 'script', 'check'] as const;
 
@@ -430,7 +445,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const cardRef = useRef<HTMLElement>(null);
     // Ahead of the arming, whose observers must be the last word on a move.
     const { more, small, short, scrolls, allowSeen, refit } = useCardFit(cardRef);
-    // Allow then scrolls with the body, and Deny keeps the row under it.
+    // Allow then scrolls: with the body, above the pinned Deny, or beside Deny with the whole card.
     const squeezed = short || scrolls;
     // Whether the card has ever had more than its room: its countdown then stays at the body's top, not under the buttons.
     const [crowded, setCrowded] = useState(false);
@@ -534,7 +549,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const showAutomationFacts = automation && hasAutomationFacts(args);
     const asked = askedFiles(notification);
     const paths = notification.tool === PATH_ACCESS_TOOL ? askedPaths(args) : [];
-    const field = automation || asked ? { key: '', text: '' } : summarizeField(notification);
+    const anyArgs = takesAnyArgs(notification);
+    // An email is approved as it will be sent, so all of it shows, uncollapsed.
+    // Over the sidecar relay it arrives as the summary.
+    const exactText = typeof args._exact_text === 'string'
+        ? args._exact_text
+        : EXACT_SUMMARY_TOOLS.has(notification.tool ?? '') ? notification.summary ?? '' : '';
+    // Only a tool GAIA knows has a main argument; any other's are all listed by name.
+    const field = automation || asked || (anyArgs && !exactText) ? { key: '', text: '' } : summarizeField(notification);
     const detail = field.text;
     // A call GAIA's own checks don't cover is approved on its exact text, once:
     // show that text unwrapped, the folder it runs in, and its risk note.
@@ -548,12 +570,11 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         : riskNoteText(visibleCode(rawNote, true), t);
     // A note GAIA can't put in the user's words is the backend's own, and may quote what runs.
     const rawRiskNote = !!riskNote && !forwarded && riskNote === visibleCode(rawNote, true);
-    const anyArgs = takesAnyArgs(notification);
     const reader = imageReader(notification);
     const imageNote = riskNote ? imageNoteText(reader, t, (s) => markLtr(visibleStrict(s))) : null;
     const imageQuestion = reader && typeof args.question === 'string' && args.question.trim() ? args.question : '';
-    // A web read runs in no folder, so its card names none.
-    const folder = notification.tool !== 'fetch_page' && typeof args.working_directory === 'string' ? args.working_directory : '';
+    // A web read runs in no folder, so its card names none. A tool GAIA doesn't know has its folder listed with what it is sent.
+    const folder = notification.tool !== 'fetch_page' && !(anyArgs && !exactText && !asked) && typeof args.working_directory === 'string' ? args.working_directory : '';
     // Code is approved as written, so all of it is one click away, never only a summary.
     // A file is approved on its content too: the path alone does not say what runs.
     const script = shownScript(notification.tool, args);
@@ -562,11 +583,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const codeNote = (code || CODE_TOOLS.has(notification.tool ?? '')) && !riskNote && !cut ? t('prompt.codeRisk') : '';
     // The script is on the card already; the raw arguments don't repeat it.
     const detailArgs = script ? Object.fromEntries(Object.entries(args).filter(([key]) => key !== '_script')) : args;
-    // An email is approved as it will be sent, so all of it shows, uncollapsed.
-    // Over the sidecar relay it arrives as the summary.
-    const exactText = typeof args._exact_text === 'string'
-        ? args._exact_text
-        : EXACT_SUMMARY_TOOLS.has(notification.tool ?? '') ? notification.summary ?? '' : '';
     const relayed = !hasArgs && COMMAND_SUMMARY_TOOLS.has(notification.tool ?? '')
         ? splitCommandSummary(notification.summary ?? '')
         : null;
@@ -627,11 +643,16 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const otherRows = others ? argRows(others) : [];
     // The summary is what the card shows when it has nothing more of the call.
     const summaryOnly = !(anyArgs && hasArgs) && !detail && !asked && !paths.length && !code && !exactText && !calendar && !showAutomationFacts && !!summaryText && !relayed;
-    const hidden = detailCoded || automationHidden || runOnly.some(([, value]) => unseenCommand(value)) || [command, decoded].some(unseenCommand)
-        || [code, relayed?.extras, rerunQuestion, !forwarded && rawNote, summaryOnly && summaryText].some(unseenCode)
+    // A connector's relayed summary is its arguments in one line.
+    const summaryBoxed = summaryOnly && summaryIsArgs(notification);
+    const summaryParts = splitSummaryNote(summaryText, t, cut);
+    const oddBlanks = (text: string) => visibleBlankRuns(text) !== text;
+    const hidden = detailCoded || automationHidden || runOnly.some(([, value]) => unseenCommand(value) || oddBlanks(value)) || [command, decoded].some(unseenCommand)
+        || [code, relayed?.extras, relayed?.note, rerunQuestion, !forwarded && rawNote, summaryOnly && summaryText].some(unseenCode)
         || (hasArgs && !exactText && unseenCode(argsText(detailArgs)))
         || otherRows.some(({ coded }) => coded)
-        || [args.path, args.file_path, folder, added.realPath, addedSite, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value));
+        || [args.path, args.file_path, folder, added.realPath, addedSite, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value) || oddBlanks(value))
+        || (anyArgs && oddBlanks(code)) || (summaryBoxed && oddBlanks(summaryText));
     // One notice a card: a file card's text is saved as written, anything else is shown as it will run.
     const writesFile = !!asked || !!change;
     const anyHidden = hidden || rawNote === UNSEEN_NOTE || changeUnseen(notification.tool, args)
@@ -773,7 +794,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         carrying.current = true;
         allowRef.current?.focus({ preventScroll: true });
         carrying.current = false;
-    }, [squeezed]);
+    }, [short]);
     // What "More choices" opens is the end of the body, so it is scrolled to, and the buttons wait again under the pointer.
     useEffect(() => {
         if (!showMore) return;
@@ -870,11 +891,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             )}
         </>
     );
+    const shownRuns = /^(?:file_)?path$/.test(field.key) ? <PathRuns text={shownDetail} /> : <IsolatedRuns text={shownDetail} />;
     const commandBlock = (
         <>
             {detail && runsDetail && <RunnableText text={shownDetail} testId="perm-command" className={riskNote ? 'perm-card-exact' : 'perm-card-command'} cut={cut} />}
-            {detail && !runsDetail && riskNote && <pre dir="ltr" className="perm-card-pre perm-card-exact"><IsolatedRuns text={shownDetail} /></pre>}
-            {detail && !runsDetail && !riskNote && <p className="perm-card-detail"><code dir="ltr" className="perm-card-command"><IsolatedRuns text={shownDetail} /></code></p>}
+            {detail && !runsDetail && riskNote && <pre dir="ltr" className="perm-card-pre perm-card-exact">{shownRuns}</pre>}
+            {detail && !runsDetail && !riskNote && <p className="perm-card-detail"><code dir="ltr" className="perm-card-command">{shownRuns}</code></p>}
         </>
     );
     const imageBlock = (
@@ -891,16 +913,16 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             )}
         </>
     );
-    const runBlock = (
-        <>
-            {runOnly.map(([key, value]) => (
-                <Fragment key={key}>
-                    <p className="perm-card-detail perm-card-argname"><LtrValue text={key} /></p>
-                    <RunnableText text={visibleCommand(value)} testId={`perm-run-${key}`} cut={cut} />
-                </Fragment>
-            ))}
-        </>
+    const runRow = (key: string, text: string, testId: string, className = '') => (
+        <Fragment key={key}>
+            <p className="perm-card-detail perm-card-argname"><LtrValue text={key} /></p>
+            <RunnableText text={visibleBlankRuns(text)} testId={testId} className={className} cut={cut} />
+        </Fragment>
     );
+    const runRows = (short: boolean) => runOnly
+        .filter(([, value]) => isShortValue(value) === short)
+        .map(([key, value]) => runRow(key, visibleCommand(value), `perm-run-${key}`));
+    const boxCode = anyArgs && code;
     const recipientList = (
         <>
             {recipients.length > 0 && (
@@ -908,19 +930,29 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {recipients.map(([key, value]) => (
                         <Fragment key={key}>
                             <dt className={longName(key)}><LtrValue text={key} /></dt>
-                            <dd className={longName(key)}><LtrValue text={visibleStrict(value)} /></dd>
+                            <dd className={longName(key)}><LtrValue text={visibleBlankRuns(visibleStrict(value))} /></dd>
                         </Fragment>
                     ))}
                 </dl>
             )}
         </>
     );
-    const argsBlock = anyArgs && <ArgRows rows={otherRows} cut={cut} />;
+    const argsBox = (recipients.length > 0 || runOnly.length > 0 || !!boxCode || otherRows.length > 0 || summaryBoxed) && (
+        <ArgsBox>
+            {recipientList}
+            {/* Short ones first, so a long text never pushes them out of view. */}
+            {runRows(true)}
+            <ArgRows rows={[...otherRows.filter(({ text }) => isShortValue(text)), ...otherRows.filter(({ text }) => !isShortValue(text))]} cut={cut} />
+            {runRows(false)}
+            {boxCode && runRow('code', visibleCode(boxCode, true), 'perm-code', 'perm-card-code')}
+            {summaryBoxed && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleBlankRuns(visibleCode(summaryText, true))} /></bdi></p>}
+        </ArgsBox>
+    );
     const realLine = (
         <>
             {added.realPath && (
                 <p className="perm-card-detail" data-testid="perm-real-path">
-                    <span className="perm-card-real"><MarkedText text={t('mobileApp.approval.realPath')} /></span> <code dir="ltr" className="perm-card-command"><IsolatedRuns text={visibleStrict(added.realPath)} /></code>
+                    <span className="perm-card-real"><MarkedText text={t('mobileApp.approval.realPath')} /></span> <code dir="ltr" className="perm-card-command"><PathRuns text={visibleStrict(added.realPath)} /></code>
                 </p>
             )}
         </>
@@ -928,8 +960,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const placeLines = (
         <>
             {addedSite && <p className="perm-card-detail perm-card-place">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(addedSite)} /></code></p>}
-            {folder && <p className="perm-card-detail perm-card-place">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(folder)} /></code></p>}
-            {relayed?.folder && <p className="perm-card-detail perm-card-place">{t.bare('prompt.in')} <code dir="ltr"><IsolatedRuns text={visibleStrict(relayed.folder)} /></code></p>}
+            {folder && <p className="perm-card-detail perm-card-place">{t.bare('prompt.in')} <code dir="ltr"><PathRuns text={visibleStrict(folder)} /></code></p>}
+            {relayed?.folder && <p className="perm-card-detail perm-card-place">{t.bare('prompt.in')} <code dir="ltr"><PathRuns text={visibleStrict(relayed.folder)} /></code></p>}
         </>
     );
     const riskLine = (
@@ -945,7 +977,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     const codeBlock = (
         <>
-            {code && <RunnableText text={visibleCode(code, true)} testId="perm-code" className="perm-card-code" cut={cut} />}
+            {code && !anyArgs && <RunnableText text={visibleCode(code, true)} testId="perm-code" className="perm-card-code" cut={cut} />}
             {script?.text != null && !script.text.trim() && (
                 <p className="perm-card-detail" data-testid="perm-script-empty">{t('prompt.scriptEmpty')}</p>
             )}
@@ -974,13 +1006,16 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             {relayed?.extras && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(relayed.extras, false)} /></bdi></p>}
         </>
     );
-    const relayedRisk = relayed?.note && !cut && <p className="perm-card-risk" role="note"><bdi>{relayed.note}</bdi></p>;
+    const relayedNote = visibleCode(relayed?.note ?? '', true);
+    const relayedSaid = relayedNoteText(relayedNote, t);
+    const relayedRisk = relayedNote && !cut && <p className="perm-card-risk" role="note"><bdi>{relayedSaid === relayedNote ? <IsolatedRuns text={relayedNote} /> : relayedSaid}</bdi></p>;
     const factBlock = (
         <>
             {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} />}
             {calendar && !hasArgs && notification.summary && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-summary">{notification.summary}</pre>}
             {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
-            {summaryOnly && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(summaryText, true)} /></bdi></p>}
+            {summaryOnly && !summaryBoxed && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(summaryParts.text, true)} /></bdi></p>}
+            {summaryOnly && !summaryBoxed && summaryParts.note && <p className="perm-card-detail" role="note"><bdi>{summaryParts.note}</bdi></p>}
         </>
     );
     const consentLine = freshConsent && question && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>;
@@ -994,7 +1029,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             ) : <ChangePreview tool={notification.tool} args={args} />}
         </>
     );
-    const argsAfter = !anyArgs && <ArgRows rows={otherRows} cut={cut} />;
     const lastingPair = scope && !expired && (
         <div className="perm-card-pair">
             {lastingButton}
@@ -1006,9 +1040,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const existsNote = small && asked && <FilesExists asked={asked} />;
     const fromRow = small && connector && <ConnectorRows call={connector} part="from" />;
     const parts = {
-        cutLine, rerunLine, autoLine, commandBlock, imageBlock, runBlock, recipientList, argsBlock, realLine, placeLines,
+        cutLine, rerunLine, autoLine, commandBlock, imageBlock, realLine, placeLines,
         riskLine, codeBlock, codeRisk, bodyBlock, hiddenLine, relayedLines, relayedRisk, factBlock, consentLine, fileBlock,
-        argsAfter, existsNote, fromRow, lastingPair: small && lastingPair,
+        argsBox, existsNote, fromRow, lastingPair: small && lastingPair,
     };
     const allowButton = !cut && !expired && (
         <button
@@ -1027,11 +1061,15 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     // Beside the pinned Deny: how to get to an Allow that is out of view. An early tap's caption takes its place.
     const downKey = !allowSeen && !cut ? 'mobileApp.approval.scrollDown' : more ? 'prompt.scrollFirst' : null;
+    const downText = waitShown ? t('prompt.armingWait') : downKey ? t(downKey) : '';
+    // Its words stay while it fades.
+    const lastDown = useRef('');
+    useEffect(() => { if (downText) lastDown.current = downText; }, [downText]);
     const downHint = squeezed && !expired && (
-        <p className={`perm-card-down${waitShown || downKey ? ' is-shown' : ''}`} data-testid="perm-scroll-down" role="status" aria-live="polite">
+        <p className={`perm-card-down${downText ? ' is-shown' : ''}`} data-testid="perm-scroll-down" role="status" aria-live="polite">
             {/* Sized by an unseen copy of the longer hint, so a change of words never moves Deny. */}
             <span className="perm-card-down-size" aria-hidden="true">{t('mobileApp.approval.scrollDown')}</span>
-            <span>{waitShown ? t('prompt.armingWait') : downKey ? t(downKey) : ''}</span>
+            <span>{downText || lastDown.current}</span>
         </p>
     );
     return (
@@ -1107,7 +1145,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         </div>
                     </Presence>
                     </div>
-                    {squeezed && allowButton}
+                    {short && allowButton}
                 </div>
                 <Presence show={headTimer} as="span">
                     {headTimer ? countdown : null}
@@ -1119,13 +1157,15 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             </Presence>
             <p className="perm-card-scroll perm-card-scroll-size" aria-hidden="true">{t('prompt.scrollFirst')}</p>
             {!small && everywhereOption}
+            {/* Ahead of the answers, so once it is stuck at the foot they are still below it, never under it. */}
+            {scrolls && downHint}
             <Swap keyed={expired}>
             {expired ? (
                 <p className="perm-card-detail">{t('prompt.expired')}</p>
             ) : (
                 <div className="perm-card-actions" ref={actionsRef}>
                     {short && downHint}
-                    {!squeezed && allowButton}
+                    {!short && allowButton}
                     {!small && lastingButton}
                     <button type="button" className={`perm-btn${early === 'deny' ? ' is-pressed' : ''}`} onClick={clicked('deny')} disabled={busy}>
                         {t('prompt.deny')}
@@ -1133,7 +1173,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 </div>
             )}
             </Swap>
-            {scrolls && downHint}
             {/* An early tap's caption never changes the card's height: it swaps with the countdown, or sits in the padding. */}
             {lineTimer ? (
                 // Sized by an unseen copy of the caption, so swapping it with the countdown moves nothing.

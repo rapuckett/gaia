@@ -16,6 +16,8 @@ export const ICON_ONLY_WIDTH = 36;
 /** The context meter's bar and its gap; without it the meter is its percentage alone. */
 export const METER_BAR_WIDTH = 48;
 
+/** A long folder name is cut down to a chip this wide (icon, a few letters, "…" and "+N") before the chip gives up its name. */
+export const FOLDER_SHORT_WIDTH = 96;
 /** A chip's touch target, which a lone percentage is narrower than. */
 const TOUCH_WIDTH = 44;
 const widthIn = (full: Partial<Record<RoomId, number>>, id: RoomId): number | undefined => {
@@ -36,7 +38,7 @@ function rowWidth(full: Partial<Record<RoomId, number>>, collapsed: readonly Roo
             if (id === 'spend') return collapsed.includes('spend') ? sum : sum + ((collapsed.includes('spendToday') ? width('spendChat') : undefined) ?? width('spend') ?? 0);
             if (id === 'internetOff') return sum + ((collapsed.includes('internetOffShort') ? width('internetOffShort') : undefined) ?? width(id) ?? 0);
             if (id === 'model') return sum + ((placed ? width('place') : width('model')) ?? 0);
-            if (!collapsed.includes(id)) return sum + (width(id) ?? 0);
+            if (!collapsed.includes(id)) return sum + (id === 'folder' ? Math.min(width(id) ?? 0, FOLDER_SHORT_WIDTH) : (width(id) ?? 0));
             if (id === 'meter') return sum + (collapsed.includes('meterWord') ? Math.max(TOUCH_WIDTH, width('meterWord') ?? 0) : Math.max(0, (width(id) ?? 0) - METER_BAR_WIDTH));
             return sum + ICON_ONLY_WIDTH;
         }, 0) +
@@ -51,6 +53,16 @@ export function modelRoom(full: Partial<Record<RoomId, number>>, available: numb
     const collapsed = collapsedChips(full, available);
     const shown = (!collapsed.includes('place') ? widthIn(full, 'place') : undefined) ?? model;
     return available - (rowWidth(full, collapsed) - shown);
+}
+
+/** The widest the folder chip may be while it shows its name; undefined when it shows none. */
+export function folderRoom(full: Partial<Record<RoomId, number>>, available: number): number | undefined {
+    const folder = widthIn(full, 'folder');
+    if (available <= 0 || folder === undefined) return undefined;
+    const collapsed = collapsedChips(full, available);
+    if (collapsed.includes('folder')) return undefined;
+    const short = Math.min(folder, FOLDER_SHORT_WIDTH);
+    return Math.max(short, available - (rowWidth(full, collapsed) - short));
 }
 
 /** What must give way (chips to their icon, the meter to no bar, the model to its name without its place) so the measured row fits `available`. `model` is the chip with its name, `place` the same chip with its place too, `meterWord` the meter's value alone (unmeasured: no text at all). Absent (0 or unmeasured) items count for nothing. */

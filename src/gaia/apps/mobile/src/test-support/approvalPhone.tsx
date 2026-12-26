@@ -51,7 +51,8 @@ async function layOut({ columns, line, view }: Phone) {
     const textOf = (node: Node | string): string => (typeof node === 'string' ? node : node.children.map((child) => textOf(child as Node | string)).join(''));
     const place = (node: Node, y: number, top: number): number => {
         const style = (StyleSheet.flatten(node.props.style) ?? {}) as ViewStyle;
-        const padding = typeof style.padding === 'number' ? style.padding : 0;
+        const [padding, block, border] = [style.padding, style.paddingVertical, style.borderWidth].map((size) => (typeof size === 'number' ? size : 0));
+        const edge = (block || padding) + border;
         const gap = typeof style.gap === 'number' ? style.gap : 0;
         let height = 0;
         if (node.type === 'Text') {
@@ -60,16 +61,16 @@ async function layOut({ columns, line, view }: Phone) {
             drawn.push({ text, top, line, bottom: top + height });
         } else {
             const parts = node.children.filter((child) => typeof child !== 'string') as Node[];
-            if (style.flexDirection === 'row') height = 2 * padding + Math.max(0, ...parts.map((child) => place(child, padding, top + padding)));
+            if (style.flexDirection === 'row') height = 2 * edge + Math.max(0, ...parts.map((child) => place(child, edge, top + edge)));
             else {
-                let at = padding;
+                let at = edge;
                 parts.forEach((child, i) => {
                     at += (i ? gap : 0) + place(child, at + (i ? gap : 0), top + at + (i ? gap : 0));
                 });
-                height = at + padding;
+                height = at + edge;
             }
         }
-        if (/^perm-lead-/.test(String(node.props.testID ?? ''))) leads.push({ node, y, height });
+        if (/^perm-(lead-|args-box$|other-args$)/.test(String(node.props.testID ?? ''))) leads.push({ node, y, height });
         return height;
     };
     const content = place(screen.getByTestId('perm-preview-content'), 0, 0);

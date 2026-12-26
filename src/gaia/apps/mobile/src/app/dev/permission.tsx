@@ -42,7 +42,7 @@ function prompt(id: string, fields: Partial<GaiaNotification>): GaiaNotification
 
 const SHELL = prompt('shell', {
     tool: 'run_shell_command',
-    toolArgs: { command: 'git status --short', working_directory: '/Users/Shared/projects/gaia', _risk_note: 'Reads the repository; changes nothing.' },
+    toolArgs: { command: 'git status --short', working_directory: '/Users/Shared/projects/gaia', _risk_note: 'Changes files or repository state where it runs.' },
     alwaysScope: 'git status',
     summary: 'git status --short',
 });
