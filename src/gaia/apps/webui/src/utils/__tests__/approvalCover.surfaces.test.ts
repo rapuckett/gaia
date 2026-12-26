@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { approvalCardHidden, CLICK_THROUGH, watchCovers } from '../approvalCover';
+import { approvalCardHidden, CLICK_THROUGH, TOASTS_PLACED, watchCovers } from '../approvalCover';
 
 const NOT_COVERS: Record<string, string> = {
     '[data-theme="dark"] #root::after': 'a see-through grain',
@@ -90,20 +90,40 @@ describe('over an approval card', () => {
         const tip = tile.firstElementChild!;
         at(tip, 100, 100, 200, 140);
         const gone = vi.fn();
+        at(tip, 0, 0, 0, 0);
         const stop = watchCovers(el, gone);
         const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-        for (const leave of ['pointerout', 'focusout']) {
+        for (const [enter, leave] of [['pointerout', 'pointerout'], ['focusin', 'focusout']]) {
             gone.mockClear();
+            // Entering a reading is itself a leave of what the pointer was on; the tip needs no animation.
             at(tip, 100, 100, 200, 140);
-            tip.dispatchEvent(new Event('animationend', { bubbles: true }));
-            tile.dispatchEvent(new Event(leave, { bubbles: true }));
+            document.body.dispatchEvent(new Event(enter, { bubbles: true }));
             await frame();
             expect(gone, 'still shown').not.toHaveBeenCalled();
             at(tip, 0, 0, 0, 0);
             tile.dispatchEvent(new Event(leave, { bubbles: true }));
             await frame();
             expect(gone, leave).toHaveBeenCalledTimes(1);
+            tile.dispatchEvent(new Event(leave, { bubbles: true }));
+            await frame();
+            expect(gone, 'nothing more went away').toHaveBeenCalledTimes(1);
         }
+        stop();
+    });
+
+    it('a message moved by its inline style alone is noticed as it goes', () => {
+        const el = card();
+        const over = document.createElement('div');
+        over.className = 'toast';
+        at(over, 100, 100, 200, 140);
+        document.body.append(over);
+        const gone = vi.fn();
+        const stop = watchCovers(el, gone);
+        window.dispatchEvent(new Event(TOASTS_PLACED));
+        expect(gone).not.toHaveBeenCalled();
+        at(over, 100, -48, 200, -8);
+        window.dispatchEvent(new Event(TOASTS_PLACED));
+        expect(gone).toHaveBeenCalledTimes(1);
         stop();
     });
 });

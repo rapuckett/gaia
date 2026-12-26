@@ -76,6 +76,9 @@ export const CLICK_THROUGH = '.toast, .undo-bar, .mem-toast, .info-bubble, .skil
 /** A message that goes by itself, with nothing on it that closes it. */
 const PASSING = '.toast:not(.toast-dismissible), .undo-bar, .mem-toast, .send-flight > *';
 
+/** Sent on `window` when a message moved, or began or stopped waiting for its turn, with no other change to the page. */
+export const TOASTS_PLACED = 'gaia:toasts-placed';
+
 /** Why a card can't be seen: something that can be closed lies over it, or a message that goes by itself, or the window is too small. */
 export type CardHidden = 'covered' | 'passing' | 'small';
 
@@ -226,10 +229,10 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
     const ENDS = ['animationend', 'animationcancel', 'transitionend', 'transitioncancel'];
     for (const end of ENDS) document.addEventListener(end, check, true);
     window.addEventListener('resize', soon);
-    // A tip shown by the style sheet alone goes as the pointer or the focus leaves what it belongs to.
-    const left = () => { if (was) soon(); };
-    document.addEventListener('pointerout', left, true);
-    document.addEventListener('focusout', left, true);
+    window.addEventListener(TOASTS_PLACED, check);
+    // A tip shown by the style sheet alone comes and goes as the pointer or the focus enters and leaves what it belongs to.
+    const TIPS = ['pointerout', 'focusin', 'focusout'];
+    for (const tip of TIPS) document.addEventListener(tip, soon, true);
     const pressed = (e: MouseEvent) => {
         check();
         if (!(e.target instanceof Node) || card.contains(e.target)) return;
@@ -244,8 +247,8 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
         cancelAnimationFrame(frame);
         for (const end of ENDS) document.removeEventListener(end, check, true);
         window.removeEventListener('resize', soon);
-        document.removeEventListener('pointerout', left, true);
-        document.removeEventListener('focusout', left, true);
+        window.removeEventListener(TOASTS_PLACED, check);
+        for (const tip of TIPS) document.removeEventListener(tip, soon, true);
         document.removeEventListener('pointerdown', pressed, true);
         document.removeEventListener('click', pressed, true);
     };
