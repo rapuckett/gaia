@@ -232,7 +232,7 @@ function FolderRow({ entry, t, canRemove, busy, confirming, onAsk, onCancel, onC
         >
             <Stack accessible accessibilityLabel={`${name}. ${source} · ${entry.path}`}>
                 <Row gap="sm" stack>
-                    <FileName role="label" weight="medium">
+                    <FileName role="label" weight="medium" folder={entry.kind === 'folder'}>
                         {name}
                     </FileName>
                     <Stack flex={1}>

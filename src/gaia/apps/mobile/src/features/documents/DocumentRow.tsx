@@ -137,6 +137,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                     detailTone="muted"
                     leading={<Icon icon={FileText} size="md" tone="secondary" />}
                     titleEllipsize="middle"
+                    titleLines={largeText ? 2 : 1}
                     // The whole name, where one line cuts it.
                     onPress={() => setNameOpen(true)}
                     trailing={largeText ? undefined : actions}
@@ -154,7 +155,8 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                     </Stack>
                 ) : null}
                 {largeText ? (
-                    <Stack paddingX="lg" paddingY="xs" align="start">
+                    // Room above the icons, so a tap beside one never reaches the row and its sheet.
+                    <Stack paddingX="lg" paddingY="sm" align="start" testID="doc-actions-below">
                         {actions}
                     </Stack>
                 ) : null}

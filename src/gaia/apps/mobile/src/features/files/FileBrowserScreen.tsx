@@ -351,6 +351,8 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
                 <ListRow
                     title={item.name}
                     titleEllipsize="middle"
+                    titleLines={largeText ? 2 : 1}
+                    titleFolder={isFolder}
                     // At large text the name takes the row's whole width, with the marks and the button under it.
                     wideTitle
                     subtitle={unsupported ? reason : subtitle}

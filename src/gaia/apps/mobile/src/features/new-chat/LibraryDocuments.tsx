@@ -7,6 +7,7 @@ import type { DocumentListResponse } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
 import { FileName, Button, Icon, IconButton, Row, Stack, Text } from '@/ui';
 import { FileText, X } from '@/ui/icons';
+import { useLargeText } from '@/ui/theme/a11y';
 
 import { foldDocuments, splitDocuments } from './attachedDocs';
 
@@ -23,6 +24,7 @@ interface LibraryDocumentsProps {
 // A chat searches only the documents attached to it: show what this one gets and offer the rest.
 export function LibraryDocuments({ documents, attachedIds, onAttach, onRemove, onChoose }: LibraryDocumentsProps) {
     const t = useT();
+    const largeText = useLargeText();
     const [expanded, setExpanded] = useState(false);
     const { attached, offered } = splitDocuments(documents, attachedIds);
     if (!attached.length && !offered.length) return null;
@@ -39,7 +41,7 @@ export function LibraryDocuments({ documents, attachedIds, onAttach, onRemove, o
                         <Row key={d.id} gap="sm">
                             <Icon icon={FileText} size="sm" tone="secondary" />
                             <Stack flex={1}>
-                                <FileName>{d.filename}</FileName>
+                                <FileName lines={largeText ? 2 : 1}>{d.filename}</FileName>
                             </Stack>
                             <IconButton
                                 icon={X}

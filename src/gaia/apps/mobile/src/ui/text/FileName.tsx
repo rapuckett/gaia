@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState, type ComponentRef, type Ref } from '
 import { useWindowDimensions, View, type LayoutChangeEvent, type Text as RNText } from 'react-native';
 import { isolate, stripIsolates } from '@webui/i18n/registry';
 import { useDirection } from '@/i18n/useT';
+import { contentDir } from './direction';
 import type { Weight } from '../theme/fonts';
 import type { Tone } from '../theme/tone';
 import { typeScale, type TypeRole } from '../tokens/type';
@@ -15,7 +16,9 @@ import { maxScaleFor, Text, type TextProps } from './Text';
 export interface FileNameProps extends Pick<TextProps, 'align' | 'accessibilityRole' | 'accessibilityLabel' | 'testID' | 'compact' | 'maxScale'> {
     /** The whole name; it is what a screen reader hears. */
     children: string;
-    lines?: number;
+    lines?: 1 | 2;
+    /** A folder's name, which reads in the direction of its first letter. */
+    folder?: boolean;
     role?: TypeRole;
     weight?: Weight;
     tone?: Tone;
@@ -40,14 +43,15 @@ const same = (a: number | undefined, b: number | undefined) => a === b || (a !==
 const widthOf = (node: unknown) => (node as { offsetWidth?: number } | null)?.offsetWidth || undefined;
 
 /**
- * A file name on `lines` lines at every text size, cut in the middle with its extension kept. Cut by measured width before the
+ * A file or folder name on `lines` lines at every text size, cut in the middle with its extension kept. Cut by measured width before the
  * first paint, and again whenever its row's room changes.
  */
-export function FileName({ children, lines = 1, role = 'body', weight, tone, onCut, compact, maxScale, accessibilityLabel, ...rest }: FileNameProps) {
+export function FileName({ children, lines = 1, folder, role = 'body', weight, tone, onCut, compact, maxScale, accessibilityLabel, ...rest }: FileNameProps) {
     const { fontScale } = useWindowDimensions();
     const name = stripIsolates(children);
-    // A right-to-left app keeps a Latin name in its own order; a caller's isolate is kept too.
-    const fenced = useDirection() === 'rtl' || name !== children;
+    // A file name reads left to right in every language, its extension at the right end; a folder's follows its first letter.
+    const own = contentDir(name, 'ltr');
+    const fenced = useDirection() === 'rtl' || name !== children || own === 'rtl';
     const box = useRef<ComponentRef<typeof View>>(null);
     const ruler = useRef<ComponentRef<typeof RNText>>(null);
     const [size, setSize] = useState<Size>({});
@@ -76,7 +80,7 @@ export function FileName({ children, lines = 1, role = 'body', weight, tone, onC
         if (room !== undefined) onCut?.(cut);
     }, [room, cut, onCut]);
 
-    const shown = (line: string) => (fenced ? isolate(line, 'ltr') : line);
+    const shown = (line: string) => (fenced ? isolate(line, folder ? own : 'ltr') : line);
     const text = { role, weight, compact, maxScale, verbatim: true };
     return (
         // The spacer, not the drawn text, sizes the box, so a cut name's box still widens when its row gives it more.

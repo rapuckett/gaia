@@ -103,7 +103,25 @@ describeNative('DocumentRow name and actions', () => {
         expect(within(screen.getByTestId('doc-row-main')).queryByTestId('doc-actions')).toBeNull();
         expect(screen.getByTestId('doc-actions')).toBeTruthy();
         const name = screen.getByText(/\.txt/) as unknown as { props: { numberOfLines?: number } };
-        expect(name.props.numberOfLines).toBe(1);
+        expect(name.props.numberOfLines).toBe(2);
+    });
+
+    // A tap beside an icon must do nothing, never open the sheet: the row's target and the icons' don't meet.
+    it.each([1, AX_FONT_SCALE])('keeps the icons’ targets apart from the row’s at text scale %s', async (scale) => {
+        atFontScale(scale);
+        const onRemove = jest.fn();
+        const onPreview = jest.fn();
+        await render(<DocumentRow document={complete} now={Date.now()} retrying={false} onPreview={onPreview} onCancel={jest.fn()} onRetry={jest.fn()} onRemove={onRemove} />, { wrapper: wrap });
+        const row = screen.getByTestId('doc-row-main');
+        expect(row.props.hitSlop).toBeUndefined();
+        expect(within(row).queryByTestId('doc-actions')).toBeNull();
+        const icons = within(screen.getByTestId('doc-actions')).getAllByRole('button');
+        expect(icons).toHaveLength(2);
+        for (const icon of icons) await fireEvent.press(icon);
+        expect(onPreview).toHaveBeenCalledTimes(1);
+        expect(onRemove).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('header', { name: /d4-demo/ })).toBeNull();
+        if (scale > 1) expect(StyleSheet.flatten(screen.getByTestId('doc-actions-below').props.style).paddingVertical).toBeGreaterThanOrEqual(8);
     });
 });
 

@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 
-import { ListRow, Text, ThemeProvider } from '@/ui';
+import { FileName, ListRow, Text, ThemeProvider } from '@/ui';
+
+import { DirectionOverride } from '@/i18n/useT';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -33,5 +36,52 @@ describeNative('a file name in a row whose trailing control changes', () => {
         await view.rerender(row('one'));
         await room(1000);
         expect(screen.getByText(NAME)).toBeTruthy();
+    });
+});
+
+const inApp = (code: string, node: ReactNode) => (
+    <DirectionOverride.Provider value={code === 'ar' ? 'rtl' : 'ltr'}>
+        <ThemeProvider>{node}</ThemeProvider>
+    </DirectionOverride.Provider>
+);
+const drawn = () => (screen.getByTestId('name').props.children as string);
+const LRI = '\u2066';
+const RLI = '\u2067';
+const PDI = '\u2069';
+const ARABIC = 'تقرير.pdf';
+const LONG_ARABIC = 'التقرير الفصلي للتخطيط السنوي للمكاتب الإقليمية.pdf';
+
+describeNative('a file name reads left to right, its extension at the right end', () => {
+    it.each([
+        ['a short Arabic name', ARABIC],
+        ['a Latin name', 'plan.pdf'],
+        ['a name starting with digits', '2026 تقرير.pdf'],
+        ['a mixed name', 'تقرير Q3 final.pdf'],
+    ])('%s, in an Arabic app', async (_what, name) => {
+        await render(inApp('ar', <FileName testID="name">{name}</FileName>));
+        expect(drawn()).toBe(`${LRI}${name}${PDI}`);
+    });
+
+    it('an Arabic name in an English app', async () => {
+        await render(inApp('en', <FileName testID="name">{ARABIC}</FileName>));
+        expect(drawn()).toBe(`${LRI}${ARABIC}${PDI}`);
+    });
+
+    // Nothing to fence: in a left-to-right line these already read left to right.
+    it.each(['plan.pdf', '2026 report.pdf', 'Q3 تقرير.pdf'])('%s in an English app is drawn as it is', async (name) => {
+        await render(inApp('en', <FileName testID="name">{name}</FileName>));
+        expect(drawn()).toBe(name);
+    });
+
+    it.each(['en', 'ar'])('a long Arabic name in the %s app keeps its start and its extension', async (code) => {
+        await render(inApp(code, <FileName testID="name">{LONG_ARABIC}</FileName>));
+        await room(120);
+        expect(drawn().startsWith(`${LRI}الت`)).toBe(true);
+        expect(drawn()).toMatch(/….*\.pdf\u2069$/);
+    });
+
+    it.each(['en', 'ar'])('a folder’s name follows its first letter in the %s app', async (code) => {
+        await render(inApp(code, <FileName folder testID="name">تقارير 2026</FileName>));
+        expect(drawn()).toBe(`${RLI}تقارير 2026${PDI}`);
     });
 });

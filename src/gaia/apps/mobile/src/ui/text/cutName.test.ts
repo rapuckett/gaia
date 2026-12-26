@@ -7,7 +7,7 @@ import { wordWidth } from './fitBreaks';
 const NAME = 'Quarterly report for the planning offsite final draft.docx';
 const font = { size: 50, heavy: false };
 
-test.each([[1, 250], [1, 200], [2, 250], [2, 288]])('%i line(s) of %i points keep the extension and fit', (lines, room) => {
+test.each([[1, 250], [1, 200], [2, 250], [2, 288]] as const)('%i line(s) of %i points keep the extension and fit', (lines, room) => {
     const { text, cut } = cutName(NAME, room, font, lines);
     expect(cut).toBe(true);
     expect(text.length).toBeLessThanOrEqual(lines);
@@ -42,4 +42,22 @@ test('an Arabic name is measured by its own letters, not a whole em each', () =>
     expect(nameWidth(name, font)).toBeLessThan(wordWidth(name, font));
     expect(nameWidth('\u0628\u064E', font)).toBe(nameWidth('\u0628', font));
     expect(cutName(name, nameWidth(name, font), font)).toEqual({ text: [name], cut: false });
+});
+
+test('a short start is kept wherever it fits, before any of the stem before the extension', () => {
+    const name = 'Quarterly draft.pdf';
+    // Room for the start of one and the end of the other, but not both.
+    const room = wordWidth('Qua….pdf', font);
+    expect(cutName(name, room, font).text).toEqual(['Qua….pdf']);
+    for (let less = room; less >= wordWidth('Q….pdf', font); less -= 10) {
+        expect(cutName(name, less, font).text[0]).toMatch(/^Q.*….*\.pdf$/);
+    }
+});
+
+test('a long name on two lines keeps its start on the first and its end on the second', () => {
+    const { text, cut } = cutName(NAME, 300, font, 2);
+    expect(cut).toBe(true);
+    expect(text).toHaveLength(2);
+    expect(text[0]).toMatch(/^Quart.*…$/);
+    expect(text[1]).toMatch(/^….*draft\.docx$|^….*t\.docx$/);
 });

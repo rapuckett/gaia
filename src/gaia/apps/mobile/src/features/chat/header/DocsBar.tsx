@@ -15,6 +15,7 @@ import { useDetachDocument, useDocuments, useSession } from '@/data';
 import { ltr, useT } from '@/i18n/useT';
 import { FileName, Button, Icon, IconButton, Notice, Pressable, Presence, Row, Stack, Surface, Text, FirstLine } from '@/ui';
 import { CircleAlert, CircleCheck, FileText, X } from '@/ui/icons';
+import { useLargeText } from '@/ui/theme/a11y';
 
 import { failureNotice } from './failureText';
 
@@ -28,6 +29,7 @@ const NAME = { flexShrink: 1, minWidth: 0 } as const;
 /** The documents in this chat, under the header; renders nothing when there are none. */
 export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; onFailed: (failure: { text: string; detail?: string }) => void; onManage?: () => void }) {
     const t = useT();
+    const largeText = useLargeText();
     const session = useSession(sessionId);
     const library = useDocuments();
     const detach = useDetachDocument();
@@ -121,7 +123,7 @@ export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; 
                                         accessibilityLabel={held ? `${doc.filename}. ${heldImagesText(held, t)}` : failed ? t(waitsForServerReturn(doc.error_kind) ? 'docsBar.serverTitle' : needsRetry(doc.error_kind) ? 'docsBar.busyTitle' : 'docsBar.failedTitle', { name: doc.filename }) : doc.filename}
                                         minSize={32}
                                     >
-                                        <FileName>{doc.filename}</FileName>
+                                        <FileName lines={largeText ? 2 : 1}>{doc.filename}</FileName>
                                     </Pressable>
                                 </View>
                                 <IconButton

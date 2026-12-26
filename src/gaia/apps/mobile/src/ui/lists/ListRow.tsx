@@ -45,6 +45,8 @@ export interface ListRowProps {
     statusText?: string;
     /** `middle` draws the title as a file name: `titleLines` lines at every text size, cut in the middle with the extension kept. */
     titleEllipsize?: 'tail' | 'middle';
+    /** With `middle`: the title is a folder's name. */
+    titleFolder?: boolean;
     /** Where the title stops growing with the person's text size: for navigation labels. */
     titleMaxScale?: number;
     /** Let a long subtitle wrap to this many lines instead of truncating. */
@@ -90,6 +92,7 @@ export function ListRow({
     wideTitle,
     statusText,
     titleEllipsize,
+    titleFolder,
     titleMaxScale,
     subtitleLines = 1,
     emphasized,
@@ -144,7 +147,7 @@ export function ListRow({
             {...(!pressable && accessibilityLabel ? { accessible: true, accessibilityLabel } : null)}
         >
             {titleEllipsize === 'middle' ? (
-                <FileName role="ui" weight={selected || emphasized ? 'semibold' : 'medium'} lines={titleLines} maxScale={titleMaxScale}>
+                <FileName role="ui" weight={selected || emphasized ? 'semibold' : 'medium'} lines={titleLines > 1 ? 2 : 1} folder={titleFolder} maxScale={titleMaxScale}>
                     {title}
                 </FileName>
             ) : (

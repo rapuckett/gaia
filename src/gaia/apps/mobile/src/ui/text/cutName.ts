@@ -6,6 +6,8 @@ import { wordWidth, type WordFont } from './fitBreaks';
 
 /** Letters kept before the extension when there is room, so the end still reads as a word. */
 const STEM_TAIL = 5;
+/** Letters of the start a cut keeps before the end gets any of the stem. */
+const SHORT_START = 3;
 const BREAK_AFTER = /[ \-_]/;
 // What belongs to the character before it: marks and variation selectors, joiners, skin tones, emoji tags, Korean vowels and finals.
 const JOINS = /^(?:\p{M}|\u200C|\u200D|[\u1160-\u11FF]|[\u{1F3FB}-\u{1F3FF}]|[\u{E0020}-\u{E007F}])$/u;
@@ -39,7 +41,6 @@ function extensionLength(name: string): number {
 
 /** `head…tail` in one line: the tail takes the extension and a few letters before it, the head the rest. */
 function cutOne(name: string, fits: (s: string) => boolean): string {
-    if (fits(name)) return name;
     const chars = clusters(name);
     const extension = extensionLength(name);
     let head = 0;
@@ -47,7 +48,8 @@ function cutOne(name: string, fits: (s: string) => boolean): string {
     const made = (h: number, t: number) => `${chars.slice(0, h).join('').trimEnd()}…${t ? chars.slice(-t).join('').trimStart() : ''}`;
     while (head + tail < chars.length) {
         const tailFirst = tail < extension + STEM_TAIL && tail - extension <= head;
-        if (tailFirst && fits(made(head, tail + 1))) tail += 1;
+        if (head < SHORT_START && fits(made(head + 1, tail))) head += 1;
+        else if (tailFirst && fits(made(head, tail + 1))) tail += 1;
         else if (fits(made(head + 1, tail))) head += 1;
         else if (fits(made(head, tail + 1))) tail += 1;
         else break;
@@ -55,23 +57,36 @@ function cutOne(name: string, fits: (s: string) => boolean): string {
     return made(head, tail);
 }
 
-/** `name` as at most `lines` lines of `room` points each, and whether anything was left out. */
-export function cutName(name: string, room: number, font: WordFont, lines = 1): { text: string[]; cut: boolean } {
+/** `name` over two lines, or null where it can't be drawn whole that way. */
+function wrapTwo(name: string, fits: (s: string) => boolean): string[] | null {
+    const chars = clusters(name);
+    let end = 0;
+    while (end < chars.length && fits(chars.slice(0, end + 1).join(''))) end += 1;
+    // The extension is never split between lines.
+    end = Math.max(1, Math.min(end, chars.length - extensionLength(name)));
+    let at = end;
+    while (at > end / 2 && !BREAK_AFTER.test(chars[at - 1])) at -= 1;
+    if (at <= end / 2) at = end;
+    const second = chars.slice(at).join('').trimStart();
+    return fits(second) ? [chars.slice(0, at).join('').trimEnd(), second] : null;
+}
+
+/** `head…` over `…tail`: the first line keeps the start, the second the end and the extension. */
+function cutTwo(name: string, fits: (s: string) => boolean): string[] {
+    const chars = clusters(name);
+    let head = 1;
+    while (head < chars.length - 1 && fits(`${chars.slice(0, head + 1).join('')}…`)) head += 1;
+    let tail = Math.min(extensionLength(name), chars.length - head);
+    while (head + tail < chars.length && fits(`…${chars.slice(-(tail + 1)).join('')}`)) tail += 1;
+    const end = tail ? chars.slice(-tail).join('').trimStart() : '';
+    return [`${chars.slice(0, head).join('').trimEnd()}…`, `…${end}`];
+}
+
+/** `name` on one line or two of `room` points each, cut in the middle, and whether anything was left out. */
+export function cutName(name: string, room: number, font: WordFont, lines: 1 | 2 = 1): { text: string[]; cut: boolean } {
     const fits = (s: string) => nameWidth(s, font) <= room;
-    const out: string[] = [];
-    let rest = name;
-    while (out.length < lines - 1 && !fits(rest)) {
-        const chars = clusters(rest);
-        let end = 0;
-        while (end < chars.length && fits(chars.slice(0, end + 1).join(''))) end += 1;
-        // The extension is never split between lines.
-        end = Math.max(1, Math.min(end, chars.length - extensionLength(rest)));
-        let at = end;
-        while (at > end / 2 && !BREAK_AFTER.test(chars[at - 1])) at -= 1;
-        if (at <= end / 2) at = end;
-        out.push(chars.slice(0, at).join('').trimEnd());
-        rest = chars.slice(at).join('').trimStart();
-    }
-    const last = cutOne(rest, fits);
-    return { text: [...out, last], cut: last !== rest };
+    if (fits(name)) return { text: [name], cut: false };
+    if (lines === 1) return { text: [cutOne(name, fits)], cut: true };
+    const whole = wrapTwo(name, fits);
+    return whole ? { text: whole, cut: false } : { text: cutTwo(name, fits), cut: true };
 }
