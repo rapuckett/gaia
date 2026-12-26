@@ -450,7 +450,7 @@ describeNative('the order of the answers on the full-screen page', () => {
         expect(moved().mock.calls.at(-1)).toEqual([{ y: 1400 - 16 - 200, animated: false }]);
     });
 
-    const scrollPageTo = (y: number) => fireEvent.scroll(screen.getByTestId('perm-modal-scroll'), { nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 300, height: 400 }, layoutMeasurement: { width: 300, height: 300 } } });
+    const scrollPageTo = (y: number, tall = 400) => fireEvent.scroll(screen.getByTestId('perm-modal-scroll'), { nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 300, height: tall }, layoutMeasurement: { width: 300, height: 300 } } });
     const spoken = () => allowableRef.current?.() ?? null;
     /** A page that scrolls 100 points to show a failure, which brings the whole box into view. */
     const scrolledItself = async (p: GaiaNotification, more: object = {}) => {
@@ -474,6 +474,10 @@ describeNative('the order of the answers on the full-screen page', () => {
         expect(spoken()).toBeNull();
         // A late event from that scroll.
         await scrollPageTo(100);
+        await settled();
+        expect(spoken()).toBeNull();
+        // The page gets shorter, which pulls the scroll back to its new end.
+        await scrollPageTo(80, 380);
         await settled();
         expect(spoken()).toBeNull();
         await scrollPageTo(90);

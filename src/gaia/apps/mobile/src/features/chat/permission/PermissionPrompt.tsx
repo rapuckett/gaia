@@ -1528,7 +1528,10 @@ function ApprovalPage({
         place();
     };
     const onScrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-        const y = e.nativeEvent.contentOffset.y;
+        const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+        const y = contentOffset.y;
+        // A page that got shorter pulls its scroll back to the new end: nobody moved it.
+        if (selfScrolled.current && !moving.current && y < selfTo.current && y >= contentSize?.height - layoutMeasurement?.height - 1) selfTo.current = y;
         if (moving.current) settle(Math.abs(y - selfTo.current) <= 1);
         // A mouse wheel, a keyboard or a screen reader scrolls with no drag.
         else if (selfScrolled.current && Math.abs(y - selfTo.current) > 1) ownScroll(false);
