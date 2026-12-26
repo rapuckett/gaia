@@ -7,6 +7,7 @@ import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useT } from '@/i18n/useT';
 import { Button, Card, Divider, Stack, Text } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { Archive, ScrollText } from '@/ui/icons';
 
 import { PcOnlyNotice } from '../settings/PcOnlyNotice';
@@ -21,7 +22,7 @@ export function LogsCard() {
     return (
         <Card padding="lg">
             <Stack gap="sm">
-                <Text role="ui" weight="semibold">{t('logs.title')}</Text>
+                <Text role="ui" weight="semibold" maxScale={TITLE_MAX_FONT_SCALE}>{t('logs.title')}</Text>
                 <Text role="caption" tone="muted">{t('logs.settingsHint')}</Text>
                 {refused ? (
                     <PcOnlyNotice testID="advanced-logs-pc-only" />

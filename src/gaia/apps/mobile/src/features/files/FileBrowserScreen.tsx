@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 
-import { isolate } from '@webui/i18n/registry';
+import { isolate, translateDraw } from '@webui/i18n/registry';
 import { formatTimestamp } from '@webui/utils/documentLibrary.core';
 import { formatSize } from '@webui/utils/format';
 import { isExtensionSupported } from '@webui/utils/uploadErrors.core';
@@ -20,12 +20,12 @@ import {
     Badge,
     Button,
     Chip,
+    Collapse,
     EmptyState,
     Icon,
     IconButton,
     List,
-    HeaderRow,
-    HeaderTag,
+    TitleBar,
     ListRow,
     ListSkeleton,
     Notice,
@@ -38,6 +38,7 @@ import {
     Text,
     useTheme,
 } from '@/ui';
+import { useLargeText } from '@/ui/theme/a11y';
 import { ArrowUp, Brain, Check, ChevronDown, ChevronRight, Code, Eye, File, FileText, Folder, House, Monitor, Download, Table, X } from '@/ui/icons';
 import type { LucideIcon } from '@/ui/icons';
 
@@ -220,6 +221,7 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [chosen.length]);
 
+    const largeText = useLargeText();
     const crumbs = breadcrumbs(currentPath);
     // A long path keeps its last two folders; the head folds into one "…" that opens the folder just above them, dropped on a narrow screen to leave the two names room.
     const shownCrumbs: { label: string; path: string; collapsed?: boolean }[] =
@@ -228,163 +230,216 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
     const scope = search.data?.searched_locations ?? [];
     const scopeText = searchScopeText(scope, t);
 
+    const notice = result ? <Notice tone={result.tone} role="note" message={result.message} detail={result.detail} onDismiss={() => setResult(null)} /> : null;
+    const hint = (
+        <Text role="caption" tone="secondary">
+            {add.isPending ? t.plural('fileBrowser.adding', chosen.length) : chosen.length > 0 ? t.plural('fileBrowser.selected', chosen.length) : t('fileBrowser.selectHint')}
+        </Text>
+    );
+    const actions = (
+        <>
+            <Button label={t('fileBrowser.askGaia')} icon={Brain} variant="primary" full disabled={!canAct(chosen.length, add.isPending)} onPress={() => addSelected(true)} />
+            <Button label={t('fileBrowser.addToLibrary')} variant="secondary" full disabled={!canAct(chosen.length, add.isPending)} onPress={() => addSelected(false)} />
+        </>
+    );
+    const controls = (
+        <Stack gap="sm" paddingX="lg" paddingY="sm">
+            {quickLinks.length > 0 ? (
+                <ScrollFade showsHorizontalScrollIndicator={false} testID="file-quick-links">
+                    <Row gap="sm">
+                        {quickLinks.map((link) => (
+                            <Chip
+                                key={link.path}
+                                label={QUICK_LINK_LABELS[link.icon ?? ''] ? t(QUICK_LINK_LABELS[link.icon ?? '']) : link.name}
+                                icon={QUICK_LINK_ICONS[link.icon ?? ''] ?? Folder}
+                                onPress={() => open(link.path)}
+                            />
+                        ))}
+                    </Row>
+                </ScrollFade>
+            ) : null}
+            <SearchField
+                value={text}
+                onChangeText={(v) => {
+                    setText(v);
+                    if (!v) setSubmitted(null);
+                }}
+                placeholder={t.bare('fileBrowser.searchPlaceholder')}
+                accessibilityLabel={t('fileBrowser.searchAria')}
+                onSubmitEditing={runSearch}
+            />
+            <FieldLine message={emptySearch && !text.trim() ? t('mobileApp.files.typeName') : undefined} />
+            <Row gap="sm">
+                <Button label={filterLabel} iconEnd={ChevronDown} testID="file-type-filter" accessibilityLabel={`${t('fileBrowser.typeFilter')}: ${filterLabel}`} onPress={() => setFilterOpen(true)} />
+            </Row>
+            {searching ? (
+                <Stack gap="xs">
+                    {search.data ? <Text role="label" weight="medium">{t.plural('fileBrowser.found', search.data.results.length, { query: submitted ?? '' })}</Text> : null}
+                    {scopeText ? (
+                        <Text role="caption" tone="secondary">
+                            {scopeText}
+                        </Text>
+                    ) : null}
+                    {search.data?.truncated ? <Text role="caption" tone="warning">{t('fileBrowser.searchStopped')}</Text> : null}
+                    <Row>
+                        <Button label={t('fileBrowser.backToBrowsing')} variant="ghost" onPress={leaveSearch} />
+                    </Row>
+                </Stack>
+            ) : (
+                <Stack gap="xs">
+                    <Row gap="xs" wrap={largeText}>
+                        {/* At large text the path gets its own line, so the buttons don't squeeze a folder name apart. */}
+                        <View style={largeText ? { width: '100%' } : { flex: 1 }}>
+                            <View style={{ minWidth: 0, overflow: 'hidden', flexDirection: 'row', justifyContent: uiRtl ? 'flex-end' : 'flex-start' }} testID="file-breadcrumbs">
+                                {/* At large text a crumb that doesn't fit takes the next line instead of being squeezed. */}
+                                <View style={{ flexDirection: 'row', flexWrap: largeText ? 'wrap' : 'nowrap', alignItems: 'center', gap: 4, direction: 'ltr', flexShrink: 1, minWidth: 0 }}>
+                                    {shownCrumbs.map((crumb, i) => (
+                                        <View key={crumb.path} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, direction: 'ltr', flexShrink: crumb.collapsed ? 0 : 1, maxWidth: '100%', minWidth: 0, overflow: 'hidden' }}>
+                                            {i > 0 ? (
+                                                <View style={{ flexShrink: 0 }}>
+                                                    <Icon icon={ChevronRight} size="sm" tone="muted" fixed />
+                                                </View>
+                                            ) : null}
+                                            <View style={{ flexShrink: 1, minWidth: 0 }}>
+                                            <Pressable inline accessibilityLabel={crumb.label} onPress={() => open(crumb.path)}>
+                                                <Text role="label" dir="ltr" numberOfLines={1} tone={i === shownCrumbs.length - 1 ? 'primary' : 'secondary'}>
+                                                    {crumb.collapsed ? '…' : crumb.label}
+                                                </Text>
+                                            </Pressable>
+                                            </View>
+                                        </View>
+                                    ))}
+                                </View>
+                            </View>
+                        </View>
+                        {parentPath ? (
+                            <View style={{ flexShrink: 0 }}>
+                                <IconButton icon={ArrowUp} variant="outlined" label={t('fileBrowser.goUp')} onPress={() => open(parentPath)} />
+                            </View>
+                        ) : null}
+                        <View style={{ flexShrink: 0 }}>
+                            <Chip label={t('fileBrowser.showHidden')} icon={Eye} iconOnly={narrow} role="checkbox" selected={showHidden} onPress={() => setShowHidden(!showHidden)} testID="file-show-hidden" />
+                        </View>
+                    </Row>
+                </Stack>
+            )}
+            {denied ? <Notice tone="danger" message={t(pcIsMac ? 'fileBrowser.deniedMac' : 'fileBrowser.denied', { name: denied })} /> : null}
+            {failed ? <Notice tone="danger" message={failed.text} detail={failed.detail} action={{ label: t('docs.loadRetry'), onPress: gate.retry }} /> : null}
+        </Stack>
+    );
+    const states = (
+        <>
+            {loading && items.length === 0 ? <ListSkeleton rows={4} label={t('fileBrowser.loading')} /> : null}
+            {gate.phase === 'noPc' ? <NeedsPc /> : null}
+            {gate.phase !== 'noPc' && !loading && !failed && !denied && items.length === 0 ? <EmptyState title={t(emptyKey(searching, entries.length - shown.length))} /> : null}
+        </>
+    );
+    const listProps = {
+        data: items,
+        keyExtractor: (i: Item) => i.path,
+        accessibilityLabel: t('fileBrowser.title'),
+        renderItem: ({ item }: { item: Item }) => {
+            const isFolder = item.type === 'folder';
+            const ext = extensionOf(item);
+            const unsupported = !isFolder && ext !== '' && !isExtensionSupported(ext);
+            const picked = selected.has(item.path);
+            const when = item.modified ? formatTimestamp(item.modified, timeWords(t)) : '';
+            const reason = narrow ? `${t.bare('fileBrowser.notIndexable')} · ${t('fileBrowser.notIndexableTitle')}` : t('fileBrowser.notIndexableTitle');
+            const subtitle = [isFolder ? '' : isolate(formatSize(item.size), 'ltr'), when].filter(Boolean).join(' · ');
+            return (
+                <ListRow
+                    title={item.name}
+                    subtitle={unsupported ? reason : subtitle}
+                    subtitleLines={unsupported ? 3 : 1}
+                    subtitleTone={unsupported && narrow ? 'warning' : undefined}
+                    selected={picked}
+                    accessibilityLabel={isFolder ? item.name : unsupported ? [t('fileBrowser.selectAria', { name: item.name }), reason].join(', ') : t('fileBrowser.selectAria', { name: item.name })}
+                    onPress={isFolder ? () => open(item.path) : unsupported ? () => setResult({ tone: 'warning', message: t('mobileApp.files.cantAdd', { name: isolate(item.name, 'ltr') }) }) : () => toggle(item.path)}
+                    leading={
+                        isFolder ? (
+                            <Icon icon={fileIcon(item)} size="md" tone="accent" />
+                        ) : (
+                            <Row gap="sm">
+                                <CheckBox checked={picked} disabled={unsupported} />
+                                <Icon icon={fileIcon(item)} size="md" tone="secondary" />
+                            </Row>
+                        )
+                    }
+                    trailing={
+                        isFolder ? (
+                            <Icon icon={ChevronRight} size="sm" tone="muted" />
+                        ) : (
+                            <Row gap="xs">
+                                {unsupported && !narrow ? <Badge label={t.bare('fileBrowser.notIndexable')} accessibilityLabel={t('fileBrowser.notIndexable')} tone="warning" /> : null}
+                                {onPreview ? <IconButton icon={Eye} label={t('fileBrowser.previewAria', { name: item.name })} onPress={() => onPreview(item.path)} /> : null}
+                            </Row>
+                        )
+                    }
+                />
+            );
+        },
+    };
+
     return (
         <Screen
             header={
                 <Stack paddingX="lg" paddingY="sm">
-                    <HeaderRow>
-                        <HeaderTag />
-                        <Stack flex={1}>
-                            <Text role="title" weight="semibold" numberOfLines={1}>
-                                {t('fileBrowser.title')}
-                            </Text>
-                        </Stack>
-                        <IconButton icon={X} label={t('fileBrowser.close')} onPress={onClose} />
-                    </HeaderRow>
+                    <TitleBar end={<IconButton icon={X} label={t('fileBrowser.close')} onPress={onClose} />}>
+                        <Text role="title" weight="semibold" numberOfLines={1}>
+                            {translateDraw(t.locale, 'fileBrowser.title')}
+                        </Text>
+                    </TitleBar>
                 </Stack>
             }
             footer={
-                <Stack gap="sm">
-                    {result ? <Notice tone={result.tone} role="note" message={result.message} detail={result.detail} onDismiss={() => setResult(null)} /> : null}
-                    <Text role="caption" tone="secondary">
-                        {add.isPending ? t.plural('fileBrowser.adding', chosen.length) : chosen.length > 0 ? t.plural('fileBrowser.selected', chosen.length) : t('fileBrowser.selectHint')}
-                    </Text>
-                    <Button label={t('fileBrowser.askGaia')} icon={Brain} variant="primary" full disabled={!canAct(chosen.length, add.isPending)} onPress={() => addSelected(true)} />
-                    <Button label={t('fileBrowser.addToLibrary')} variant="secondary" full disabled={!canAct(chosen.length, add.isPending)} onPress={() => addSelected(false)} />
-                </Stack>
-            }
-        >
-            <Stack gap="sm" paddingX="lg" paddingY="sm">
-                {quickLinks.length > 0 ? (
-                    <ScrollFade showsHorizontalScrollIndicator={false} testID="file-quick-links">
-                        <Row gap="sm">
-                            {quickLinks.map((link) => (
-                                <Chip
-                                    key={link.path}
-                                    label={QUICK_LINK_LABELS[link.icon ?? ''] ? t(QUICK_LINK_LABELS[link.icon ?? '']) : link.name}
-                                    icon={QUICK_LINK_ICONS[link.icon ?? ''] ?? Folder}
-                                    onPress={() => open(link.path)}
-                                />
-                            ))}
-                        </Row>
-                    </ScrollFade>
-                ) : null}
-                <SearchField
-                    value={text}
-                    onChangeText={(v) => {
-                        setText(v);
-                        if (!v) setSubmitted(null);
-                    }}
-                    placeholder={t.bare('fileBrowser.searchPlaceholder')}
-                    accessibilityLabel={t('fileBrowser.searchAria')}
-                    onSubmitEditing={runSearch}
-                />
-                <FieldLine message={emptySearch && !text.trim() ? t('mobileApp.files.typeName') : undefined} />
-                <Row gap="sm">
-                    <Button label={filterLabel} iconEnd={ChevronDown} testID="file-type-filter" accessibilityLabel={`${t('fileBrowser.typeFilter')}: ${filterLabel}`} onPress={() => setFilterOpen(true)} />
-                </Row>
-                {searching ? (
-                    <Stack gap="xs">
-                        {search.data ? <Text role="label" weight="medium">{t.plural('fileBrowser.found', search.data.results.length, { query: submitted ?? '' })}</Text> : null}
-                        {scopeText ? (
-                            <Text role="caption" tone="secondary">
-                                {scopeText}
-                            </Text>
-                        ) : null}
-                        {search.data?.truncated ? <Text role="caption" tone="warning">{t('fileBrowser.searchStopped')}</Text> : null}
-                        <Row>
-                            <Button label={t('fileBrowser.backToBrowsing')} variant="ghost" onPress={leaveSearch} />
-                        </Row>
-                    </Stack>
-                ) : (
-                    <Stack gap="xs">
-                        <Row gap="xs">
-                            <Stack flex={1}>
-                                <View style={{ minWidth: 0, overflow: 'hidden', flexDirection: 'row', justifyContent: uiRtl ? 'flex-end' : 'flex-start' }} testID="file-breadcrumbs">
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, direction: 'ltr', flexShrink: 1, minWidth: 0 }}>
-                                        {shownCrumbs.map((crumb, i) => (
-                                            <View key={crumb.path} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, direction: 'ltr', flexShrink: crumb.collapsed ? 0 : 1, minWidth: 0, overflow: 'hidden' }}>
-                                                {i > 0 ? (
-                                                    <View style={{ flexShrink: 0 }}>
-                                                        <Icon icon={ChevronRight} size="sm" tone="muted" fixed />
-                                                    </View>
-                                                ) : null}
-                                                <View style={{ flexShrink: 1, minWidth: 0 }}>
-                                                <Pressable inline accessibilityLabel={crumb.label} onPress={() => open(crumb.path)}>
-                                                    <Text role="label" dir="ltr" numberOfLines={1} tone={i === shownCrumbs.length - 1 ? 'primary' : 'secondary'}>
-                                                        {crumb.collapsed ? '…' : crumb.label}
-                                                    </Text>
-                                                </Pressable>
-                                                </View>
-                                            </View>
-                                        ))}
-                                    </View>
-                                </View>
+                // At large text the hint scrolls with the list, and the buttons are pinned only while they have something to act on.
+                largeText ? (
+                    <>
+                        {notice ? <Stack paddingX="lg" paddingY="sm">{notice}</Stack> : null}
+                        <Collapse show={chosen.length > 0}>
+                            <Stack gap="sm" paddingX="lg" paddingY="sm" testID="files-pinned-actions">
+                                {actions}
                             </Stack>
-                            {parentPath ? (
-                                <View style={{ flexShrink: 0 }}>
-                                    <IconButton icon={ArrowUp} variant="outlined" label={t('fileBrowser.goUp')} onPress={() => open(parentPath)} />
-                                </View>
-                            ) : null}
-                            <View style={{ flexShrink: 0 }}>
-                                <Chip label={t('fileBrowser.showHidden')} icon={Eye} iconOnly={narrow} role="checkbox" selected={showHidden} onPress={() => setShowHidden(!showHidden)} testID="file-show-hidden" />
-                            </View>
-                        </Row>
+                        </Collapse>
+                    </>
+                ) : (
+                    <Stack gap="sm">
+                        {notice}
+                        {hint}
+                        {actions}
                     </Stack>
-                )}
-                {denied ? <Notice tone="danger" message={t(pcIsMac ? 'fileBrowser.deniedMac' : 'fileBrowser.denied', { name: denied })} /> : null}
-                {failed ? <Notice tone="danger" message={failed.text} detail={failed.detail} action={{ label: t('docs.loadRetry'), onPress: gate.retry }} /> : null}
-            </Stack>
-            {loading && items.length === 0 ? <ListSkeleton rows={4} label={t('fileBrowser.loading')} /> : null}
-            {gate.phase === 'noPc' ? <NeedsPc /> : null}
-            {gate.phase !== 'noPc' && !loading && !failed && !denied && items.length === 0 ? <EmptyState title={t(emptyKey(searching, entries.length - shown.length))} /> : null}
-            {items.length > 0 ? (
+                )
+            }
+            footerBleed={largeText}
+        >
+            {largeText ? (
+                // One list in every state, so the search field keeps its focus as results come and go.
                 <List
-                    data={items}
-                    keyExtractor={(i) => i.path}
-                    accessibilityLabel={t('fileBrowser.title')}
-                    renderItem={({ item }) => {
-                        const isFolder = item.type === 'folder';
-                        const ext = extensionOf(item);
-                        const unsupported = !isFolder && ext !== '' && !isExtensionSupported(ext);
-                        const picked = selected.has(item.path);
-                        const when = item.modified ? formatTimestamp(item.modified, timeWords(t)) : '';
-                        const reason = narrow ? `${t.bare('fileBrowser.notIndexable')} · ${t('fileBrowser.notIndexableTitle')}` : t('fileBrowser.notIndexableTitle');
-                        const subtitle = [isFolder ? '' : isolate(formatSize(item.size), 'ltr'), when].filter(Boolean).join(' · ');
-                        return (
-                            <ListRow
-                                title={item.name}
-                                subtitle={unsupported ? reason : subtitle}
-                                subtitleLines={unsupported ? 3 : 1}
-                                subtitleTone={unsupported && narrow ? 'warning' : undefined}
-                                selected={picked}
-                                accessibilityLabel={isFolder ? item.name : unsupported ? [t('fileBrowser.selectAria', { name: item.name }), reason].join(', ') : t('fileBrowser.selectAria', { name: item.name })}
-                                onPress={isFolder ? () => open(item.path) : unsupported ? () => setResult({ tone: 'warning', message: t('mobileApp.files.cantAdd', { name: isolate(item.name, 'ltr') }) }) : () => toggle(item.path)}
-                                leading={
-                                    isFolder ? (
-                                        <Icon icon={fileIcon(item)} size="md" tone="accent" />
-                                    ) : (
-                                        <Row gap="sm">
-                                            <CheckBox checked={picked} disabled={unsupported} />
-                                            <Icon icon={fileIcon(item)} size="md" tone="secondary" />
-                                        </Row>
-                                    )
-                                }
-                                trailing={
-                                    isFolder ? (
-                                        <Icon icon={ChevronRight} size="sm" tone="muted" />
-                                    ) : (
-                                        <Row gap="xs">
-                                            {unsupported && !narrow ? <Badge label={t.bare('fileBrowser.notIndexable')} accessibilityLabel={t('fileBrowser.notIndexable')} tone="warning" /> : null}
-                                            {onPreview ? <IconButton icon={Eye} label={t('fileBrowser.previewAria', { name: item.name })} onPress={() => onPreview(item.path)} /> : null}
-                                        </Row>
-                                    )
-                                }
-                            />
-                        );
-                    }}
+                    {...listProps}
+                    keyboardShouldPersistTaps="handled"
+                    ListHeaderComponent={
+                        <>
+                            <Stack paddingX="lg" paddingY="sm">{hint}</Stack>
+                            {controls}
+                            {states}
+                        </>
+                    }
+                    // The two sets close and open together, so the list keeps its place.
+                    ListFooterComponent={
+                        <Collapse show={chosen.length === 0}>
+                            <Stack gap="sm" paddingX="lg" paddingY="sm">
+                                {actions}
+                            </Stack>
+                        </Collapse>
+                    }
                 />
-            ) : null}
+            ) : (
+                <>
+                    {controls}
+                    {states}
+                    {items.length > 0 ? <List {...listProps} /> : null}
+                </>
+            )}
             <ActionSheet
                 open={filterOpen}
                 onClose={() => setFilterOpen(false)}

@@ -3,6 +3,8 @@
 
 import type { ReactNode } from 'react';
 
+import { translateDraw } from '@webui/i18n/registry';
+
 import { NAV_ENTRIES } from '@/features/chats/navEntries';
 import { menuRouteNames } from '@/features/nav/routes';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
@@ -19,9 +21,9 @@ function useRouteTitle(routeName: string | undefined): string | undefined {
     const t = useT();
     if (!routeName) return undefined;
     const name = menuRouteNames([routeName])[0];
-    if (name === 'logs') return t('logs.title');
+    if (name === 'logs') return translateDraw(t.locale, 'logs.title');
     const entry = NAV_ENTRIES.find((e) => e.route === name);
-    return entry ? t(entry.labelKey) : undefined;
+    return entry ? translateDraw(t.locale, entry.labelKey) : undefined;
 }
 
 /** Renders the screen, or `NeedsPcScreen` while no PC is connected; the drawer wraps every PC-only route in it. */

@@ -11,6 +11,7 @@ import { needsLocalSetup } from '@/features/settings/panes/advanced/statusText';
 import { isPcRefusal } from '@/features/settings/PcOnlyNotice';
 import { useAnnounce } from '@/platform/useAnnounce';
 import { Icon, Notice, Row, Text, useTheme, FirstLine } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { TriangleAlert } from '@/ui/icons';
 import { View } from 'react-native';
 
@@ -103,10 +104,10 @@ export function ModelServerDownNotice({
             }}
         >
             <Row align="start" gap="sm">
-                <FirstLine role="ui">
+                <FirstLine role="ui" maxScale={TITLE_MAX_FONT_SCALE}>
                     <Icon icon={TriangleAlert} size="sm" tone="warning" />
                 </FirstLine>
-                <Text role="ui" weight="semibold">{t('mobileApp.serverDown.title')}</Text>
+                <Text role="ui" weight="semibold" maxScale={TITLE_MAX_FONT_SCALE}>{t('mobileApp.serverDown.title')}</Text>
             </Row>
             <Text role="ui">{t(inPane ? 'mobileApp.serverDown.paneBody' : 'serverDown.body')}</Text>
             {notOurs ? <Text role="ui">{t('mobileApp.serverDown.notOurs')}</Text> : null}
