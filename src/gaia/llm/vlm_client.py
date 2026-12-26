@@ -71,6 +71,8 @@ class VLMExtractionError(RuntimeError):
     def __init__(self, message: str, page_num: int = 1, image_num: int = 1):
         self.page_num = page_num
         self.image_num = image_num
+        #: What :meth:`VLMClient.extract_from_page_images` read of the page before.
+        self.read: list = []
         super().__init__(
             f"Vision extraction failed for page {page_num}, image {image_num}: "
             f"{message}"
@@ -456,11 +458,15 @@ Output format: Clean markdown with the ACTUAL text from the image."""
         results = []
 
         for img_idx, img_data in enumerate(images, 1):
-            extracted_text = self.extract_from_image(
-                image_bytes=img_data["image_bytes"],
-                image_num=img_idx,
-                page_num=page_num,
-            )
+            try:
+                extracted_text = self.extract_from_image(
+                    image_bytes=img_data["image_bytes"],
+                    image_num=img_idx,
+                    page_num=page_num,
+                )
+            except VLMExtractionError as e:
+                e.read = results
+                raise
 
             results.append(
                 {

@@ -2216,6 +2216,8 @@ export const enMessages = {
     'docs.held.changedUnread': "Changed on your PC. GAIA hasn't read the new version, because it would go to {provider}.",
     'docs.held.here': "GAIA hasn't read the images and scanned pages yet. They stay on your PC.",
     'docs.held.soon': "GAIA will read the images and scanned pages on your PC soon.",
+    'docs.held.failed': "GAIA couldn't read some of the images and scanned pages.",
+    'docs.held.failedCloud': "GAIA couldn't read some of the images and scanned pages. Reading them again sends them to {provider}.",
     'docs.held.someCloud': "a cloud provider",
     'docs.held.readAgain': "Read again",
     'docs.held.sendTo': "Send to {provider}",

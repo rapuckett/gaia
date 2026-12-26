@@ -25,12 +25,14 @@ pytest.importorskip("reportlab")
 
 import gaia.llm.lemonade_client as lemonade_client
 import gaia.ui.server as server
+from gaia.agents.registry import machine_embedding_model
 from gaia.agents.tools import rag_tools
 from gaia.llm import library_files
 from gaia.llm.library_files import LibraryFiles
 from gaia.rag.sdk import RAGSDK, RAGConfig
 from gaia.ui import _chat_helpers as helpers
 from gaia.ui.document_monitor import DocumentMonitor
+from gaia.ui.library_reading import ReaderNow, held_for_response
 from gaia.ui.sse_handler import SSEOutputHandler
 
 from .library_readers import (
@@ -222,6 +224,7 @@ def test_an_add_for_another_reader_reads_the_text_and_says_so(
         "reader": "fireworks",
         "provider": "Fireworks AI",
         "reads_soon": False,
+        "failed": False,
     }
     assert sent.to_cloud() == []
 
@@ -396,6 +399,7 @@ def test_read_again_goes_only_to_the_reader_named(client, sent, tmp_path):
         "reader": "amd",
         "provider": "the AMD LLM Gateway",
         "reads_soon": False,
+        "failed": False,
     }
 
     row = read_again(client, row["id"], "amd")
@@ -436,6 +440,7 @@ def test_a_changed_file_has_its_new_text_and_says_what_waits(client, sent, tmp_p
         "reader": "fireworks",
         "provider": "Fireworks AI",
         "reads_soon": False,
+        "failed": False,
     }
     # Its new version is the library's now, so the next look finds no change.
     before = len(sent.others)
@@ -589,6 +594,7 @@ def test_a_row_names_the_reader_set_now_not_the_one_it_waited_for(
         "reader": "this_pc",
         "provider": None,
         "reads_soon": True,
+        "failed": False,
     }
 
 
@@ -1425,6 +1431,7 @@ def test_a_row_offers_the_images_a_chat_could_not_have(
         "reader": "amd",
         "provider": "the AMD LLM Gateway",
         "reads_soon": False,
+        "failed": False,
     }
     assert client.db.get_document(row["id"])["indexing_status"] == "complete"
 
@@ -1462,3 +1469,235 @@ def test_only_an_agent_that_takes_the_field_is_sent_it(
     assert body["documents"] == [path]
     assert body.get("library_files") == (library if told else None)
     assert ("library_files" in body) is told
+
+
+# ── Pages the reader could not read ────────────────────────────────────────
+
+
+def fails_on(sent, *numbers):
+    """The next images with these numbers fail, counted from 1; ``...`` is every one."""
+    count = iter(range(1, 1000))
+
+    def on_image(_model):
+        number = next(count)
+        if number in numbers or ... in numbers:
+            raise lemonade_client.LemonadeClientError("the model crashed")
+
+    sent.images.clear()
+    sent.on_image = on_image
+
+
+def text_of(path):
+    """The text the library has of *path*, from the index it keeps on disk."""
+    index = RAGSDK(
+        RAGConfig(
+            allowed_paths=[str(path.parent)],
+            embedding_model=machine_embedding_model(),
+            show_stats=False,
+        )
+    )
+    assert index.index_document(str(path))["from_cache"]
+    return "\n".join(index.chunks)
+
+
+READ = "text read from the image"
+
+
+def test_a_page_the_model_here_fails_on_keeps_the_row(client, sent, tmp_path):
+    configure(last_model=HERE)
+    path = pdf(tmp_path / "scans.pdf", scans=3)
+    fails_on(sent, 2)
+
+    row = add_from_library(client, path, image_reader="this_pc")
+
+    assert (row["indexing_status"], row["last_error"]) == ("complete", None)
+    assert row["images_held"] == {
+        "state": "added",
+        "reader": "this_pc",
+        "provider": None,
+        "reads_soon": False,
+        "failed": True,
+    }
+    assert held(client, row["id"]) == row["images_held"]
+    assert "Typed words" in text_of(path) and text_of(path).count(READ) == 2
+
+
+@pytest.mark.parametrize("named", [{"image_reader": "fireworks"}, {}])
+def test_a_cloud_reader_that_fails_keeps_the_row_and_the_text(
+    client, sent, tmp_path, named
+):
+    path = pdf(tmp_path / "scans.pdf", scans=3)
+    fails_on(sent, ...)
+
+    row = add_from_library(client, path, **named)
+
+    assert row["indexing_status"] == "complete" and row["chunk_count"] > 0
+    assert row["images_held"]["failed"] is True
+    assert row["images_held"]["provider"] == "Fireworks AI"
+    assert "Typed words" in text_of(path)
+    # A model that reads nothing isn't asked for every page.
+    assert len(sent.images) == 2
+
+
+@pytest.mark.parametrize("model", [HERE, CLOUD_A])
+def test_the_watch_does_not_ask_a_reader_that_failed_again(
+    client, sent, tmp_path, model
+):
+    configure(last_model=model)
+    reader = "this_pc" if model == HERE else "fireworks"
+    fails_on(sent, 1)
+    row = add_from_library(
+        client, pdf(tmp_path / "scans.pdf", scans=2), image_reader=reader
+    )
+    assert row["images_held"]["failed"] is True
+    sent.images.clear()
+
+    sweep(client)
+    sweep(client)
+    # As after a restart: this one has never tried the file.
+    wait_for_changes(client)
+
+    assert sent.images == []
+    assert held(client, row["id"])["failed"] is True
+    assert held(client, row["id"])["reads_soon"] is False
+
+
+def test_the_button_sends_only_the_failed_page_each_time(client, sent, tmp_path):
+    path = pdf(tmp_path / "scans.pdf", scans=3)
+    fails_on(sent, 2)
+    row = add_from_library(client, path, image_reader="fireworks")
+    assert sent.images == [CLOUD_A] * 3
+
+    fails_on(sent, ...)
+    row = read_again(client, row["id"], "fireworks")
+
+    assert sent.images == [CLOUD_A]
+    assert row["indexing_status"] == "complete"
+    assert row["images_held"]["failed"] is True
+    assert text_of(path).count(READ) == 2
+
+    fails_on(sent)
+    row = read_again(client, row["id"], "fireworks")
+
+    assert sent.images == [CLOUD_A]
+    assert row["images_held"] is None and held(client, row["id"]) is None
+    assert text_of(path).count(READ) == 3
+
+
+def test_another_reader_gets_a_failed_page_only_after_a_yes(client, sent, tmp_path):
+    path = pdf(tmp_path / "scans.pdf", scans=2)
+    fails_on(sent, 1)
+    row = add_from_library(client, path, image_reader="fireworks")
+    fails_on(sent)
+    configure(last_model=CLOUD_B)
+
+    sweep(client)
+    unnamed = read_again(client, row["id"])
+    assert sent.images == []
+    assert unnamed["images_held"]["failed"] is True
+    assert unnamed["images_held"]["reader"] == "amd"
+
+    row = read_again(client, row["id"], "amd")
+    assert sent.images == [CLOUD_B] and row["images_held"] is None
+
+
+def test_the_watch_reads_a_failed_page_once_a_model_here_can(client, sent, tmp_path):
+    path = pdf(tmp_path / "scans.pdf", scans=2)
+    fails_on(sent, 1)
+    row = add_from_library(client, path, image_reader="fireworks")
+    fails_on(sent)
+    configure(last_model=HERE)
+    assert held(client, row["id"])["reads_soon"] is True
+
+    sweep(client)
+
+    assert sent.images == [HERE]
+    assert held(client, row["id"]) is None
+    assert text_of(path).count(READ) == 2
+
+
+def test_an_edited_file_is_read_again_by_the_reader_that_failed(client, sent, tmp_path):
+    configure(last_model=HERE)
+    path = pdf(tmp_path / "scans.pdf", text="First", scans=2)
+    fails_on(sent, 1)
+    row = add_from_library(client, path, image_reader="this_pc")
+    assert row["images_held"]["failed"] is True
+    fails_on(sent)
+    edit(path, text="Second", scans=2)
+
+    sweep(client)
+
+    assert sent.images == [HERE] * 2
+    assert held(client, row["id"]) is None
+
+
+def test_a_changed_file_the_model_here_fails_on_keeps_its_row(client, sent, tmp_path):
+    path = pdf(tmp_path / "scans.pdf", text="First", scans=2)
+    row = add_from_library(client, path, image_reader="fireworks")
+    assert row["images_held"] is None
+    configure(last_model=HERE)
+    edit(path, text="Second", scans=2)
+    fails_on(sent, 2)
+
+    sweep(client)
+
+    assert held(client, row["id"])["failed"] is True
+    # The yes was for the version before.
+    configure(last_model=CLOUD_A)
+    fails_on(sent)
+    read_again(client, row["id"])
+    assert sent.images == []
+
+
+def test_a_scan_the_reader_fails_on_says_the_model_failed(client, sent, tmp_path):
+    fails_on(sent, ...)
+    row = add_from_library(
+        client, pdf(tmp_path / "scan.pdf", text=""), image_reader="fireworks"
+    )
+    assert row["indexing_status"] == "failed"
+    assert row["error_kind"] != "empty"
+    assert CLOUD_A in row["last_error"]
+
+
+def test_a_document_without_a_record_of_failed_pages_shows_no_row(tmp_path):
+    import sqlite3
+
+    from gaia.ui.database import ChatDatabase
+
+    path = tmp_path / "old.db"
+    ChatDatabase(str(path)).close()
+    with sqlite3.connect(path) as conn:
+        conn.execute("ALTER TABLE documents DROP COLUMN image_readers_failed")
+        conn.execute(
+            "INSERT INTO documents (id, filename, filepath, file_hash, images_held) "
+            "VALUES ('d', 'a.pdf', '/a.pdf', 'h', NULL), "
+            "('e', 'b.pdf', '/b.pdf', 'i', 'added')"
+        )
+    db = ChatDatabase(str(path))
+    now = ReaderNow("fireworks", "Fireworks AI")
+    try:
+        assert held_for_response(db.get_document("d"), now) is None
+        assert held_for_response(db.get_document("e"), now)["failed"] is False
+    finally:
+        db.close()
+
+
+def test_a_chat_names_the_file_a_page_of_which_could_not_be_read(sent, tmp_path):
+    configure(last_model=HERE)
+    path = str(pdf(tmp_path / "scans.pdf", scans=3))
+    index = rag(tmp_path)
+    index.config.vlm_model = HERE
+    fails_on(sent, 2)
+    assert index.index_document(path)["success"]
+    result = {"instruction": "Answer."}
+
+    rag_tools._note_unread_images(index, result, [path])
+
+    assert result["images_not_read"] == [
+        {
+            "file": "scans.pdf",
+            "pages": 1,
+            "reason": "some of its images and scanned pages couldn't be read",
+        }
+    ]
+    assert "never present these files as complete" in result["instruction"]

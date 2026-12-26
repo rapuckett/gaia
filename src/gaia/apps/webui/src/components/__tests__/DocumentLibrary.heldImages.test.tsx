@@ -184,6 +184,38 @@ describe('a document whose images wait', () => {
     });
 });
 
+describe('a document with images the reader failed on', () => {
+    it('says so without a word about permission when they are read on this PC, and offers another try', async () => {
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'added', reader: 'this_pc', provider: null, failed: true })));
+        mockedApi.reindexDocument.mockResolvedValue(doc(null));
+        render(<DocumentLibrary />);
+
+        const line = await screen.findByText("GAIA couldn't read some of the images and scanned pages.");
+        expect(line).not.toHaveClass('doc-held-note');
+        fireEvent.click(screen.getByRole('button', { name: 'Read again: contract.pdf' }));
+
+        await waitFor(() => expect(mockedApi.reindexDocument).toHaveBeenCalledWith('d1', 'this_pc'));
+    });
+
+    it('names the provider another try sends them to', async () => {
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'added', ...FIREWORKS, failed: true })));
+        mockedApi.reindexDocument.mockResolvedValue(doc(null));
+        render(<DocumentLibrary />);
+
+        expect(await screen.findByText("GAIA couldn't read some of the images and scanned pages. Reading them again sends them to Fireworks AI.")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Read again: contract.pdf' }));
+
+        await waitFor(() => expect(mockedApi.reindexDocument).toHaveBeenCalledWith('d1', 'fireworks'));
+    });
+
+    it('only waits once another model on this PC is about to read them', async () => {
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'added', reader: 'this_pc', provider: null, failed: true, reads_soon: true })));
+        render(<DocumentLibrary />);
+        expect(await screen.findByText('GAIA will read the images and scanned pages on your PC soon.')).toHaveClass('doc-held-note');
+        expect(screen.queryByRole('button', { name: /Read again/ })).toBeNull();
+    });
+});
+
 describe('the wording', () => {
     const states = SENTENCES.map(([state]) => state);
 
@@ -195,6 +227,7 @@ describe('the wording', () => {
                 expect(text).toContain(name);
                 expect(text).not.toContain('{');
             }
+            expect(heldImagesText({ state: 'added', reader: 'unknown', provider: null, failed: true }, translator(locale))).toContain(name);
         }
     });
 

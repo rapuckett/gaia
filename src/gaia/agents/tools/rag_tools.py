@@ -516,7 +516,7 @@ def _note_not_searched(host: Any, rag: Any, result: Dict[str, Any]) -> None:
 def _note_unread_images(
     rag: Any, result: Dict[str, Any], paths, host: Any = None
 ) -> None:
-    """Tell the model which of *paths* have images nobody agreed to send."""
+    """Tell the model which of *paths* have images that weren't read."""
     metadata = getattr(rag, "file_metadata", None)
     if not isinstance(metadata, dict):
         return
@@ -524,11 +524,19 @@ def _note_unread_images(
     for path in dict.fromkeys(str(p) for p in paths):
         held = metadata.get(path) or {}
         if held.get("unread_image_pages") and held.get("images_withheld_from"):
-            unread.append((path, held["unread_image_pages"]))
+            unread.append((path, held["unread_image_pages"], False))
+        elif held.get("failed_image_pages"):
+            unread.append((path, len(held["failed_image_pages"]), True))
     if not unread:
         return
     shown = []
-    for path, pages in unread[:_MAX_UNREAD_NAMED]:
+    for path, pages, failed in unread[:_MAX_UNREAD_NAMED]:
+        if failed:
+            reason = "some of its images and scanned pages couldn't be read"
+            shown.append(
+                {"file": display_file_name(path), "pages": pages, "reason": reason}
+            )
+            continue
         # Asked now: the reader may be another one than when they were held back.
         with own_reading(host, rag, path):
             who = rag.images_would_go_to()
@@ -2789,9 +2797,11 @@ class RAGToolsMixin:
                         "reindexed": result.get("reindexed", False),
                         **({"evicted": evicted} if evicted else {}),
                         **(
-                            {"unread_image_pages": result["unread_image_pages"]}
-                            if unread
-                            else {}
+                            {
+                                key: result[key]
+                                for key in ("unread_image_pages", "failed_image_pages")
+                                if result.get(key)
+                            }
                         ),
                         **_held_field(result, real_file_path),
                     }

@@ -1099,7 +1099,7 @@ IMAGE_READER_DESCRIPTION = (
 
 
 class ImagesHeld(BaseModel):
-    """Images and scanned pages of a document GAIA didn't send to a cloud."""
+    """Images and scanned pages of a document that weren't read."""
 
     #: "added" / "added_unread": a file just added, with its text read or
     #: nothing read at all. "changed" / "changed_unread": the same for a file
@@ -1114,6 +1114,9 @@ class ImagesHeld(BaseModel):
     #: GAIA reads them on this PC by itself within a minute. Said by the
     #: library's list only; once such a try failed it is False.
     reads_soon: bool = False
+    #: They were sent to a reader, which couldn't read some of them. ``reader``
+    #: still says who gets those if the document is read again.
+    failed: bool = False
 
 
 class DocumentResponse(BaseModel):

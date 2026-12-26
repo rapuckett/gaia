@@ -2214,6 +2214,8 @@ const messages: Messages = {
     'docs.held.changedUnread': "تغيّر على حاسوبك. لم يقرأ GAIA النسخة الجديدة، لأنها ستُرسَل إلى {provider}.",
     'docs.held.here': "لم يقرأ GAIA الصور والصفحات الممسوحة ضوئيًا بعد. ستبقى على حاسوبك.",
     'docs.held.soon': "سيقرأ GAIA الصور والصفحات الممسوحة ضوئيًا على حاسوبك قريبًا.",
+    'docs.held.failed': "تعذّر على GAIA قراءة بعض الصور والصفحات الممسوحة ضوئيًا.",
+    'docs.held.failedCloud': "تعذّر على GAIA قراءة بعض الصور والصفحات الممسوحة ضوئيًا. عند إعادة القراءة ستُرسَل إلى {provider}.",
     'docs.held.someCloud': "مزوّد سحابي",
     'docs.held.readAgain': "إعادة القراءة",
     'docs.held.sendTo': "إرسال إلى {provider}",

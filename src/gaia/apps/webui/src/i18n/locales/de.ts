@@ -2003,6 +2003,8 @@ const messages: Messages = {
     'docs.held.changedUnread': "Auf deinem PC geändert. GAIA hat die neue Fassung nicht gelesen, weil sie an {provider} gehen würde.",
     'docs.held.here': "GAIA hat die Bilder und gescannten Seiten noch nicht gelesen. Sie bleiben auf deinem PC.",
     'docs.held.soon': "GAIA liest die Bilder und gescannten Seiten bald auf deinem PC.",
+    'docs.held.failed': "GAIA konnte einige der Bilder und gescannten Seiten nicht lesen.",
+    'docs.held.failedCloud': "GAIA konnte einige der Bilder und gescannten Seiten nicht lesen. Beim erneuten Lesen gehen sie an {provider}.",
     'docs.held.someCloud': "einen Cloud-Anbieter",
     'docs.held.readAgain': "Erneut lesen",
     'docs.held.sendTo': "An {provider} senden",

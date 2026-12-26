@@ -12,7 +12,7 @@ const SENTENCE = {
     changed_unread: 'docs.held.changedUnread',
 } as const;
 
-/** The images a document waits for a yes to; null once it failed for another reason, which its row then says. */
+/** The images of a document that weren't read; null once it failed for another reason, which its row then says. */
 export function heldImagesOf(doc: Pick<DocumentResponse, 'images_held' | 'indexing_status' | 'error_kind'> | null | undefined): ImagesHeld | null {
     if (!doc?.images_held) return null;
     return doc.indexing_status === 'failed' && doc.error_kind !== 'images_withheld' ? null : doc.images_held;
@@ -21,21 +21,24 @@ export function heldImagesOf(doc: Pick<DocumentResponse, 'images_held' | 'indexi
 /** Whether a model on this PC reads images now, so nobody has to agree to anything. */
 export const readHere = (held: ImagesHeld): boolean => held.reader === 'this_pc';
 
+/** Whether the images only wait, with nothing wrong: read on this PC, and not failed there. */
+export const onlyWaits = (held: ImagesHeld): boolean => readHere(held) && (!held.failed || readsSoon(held));
+
 /** Whether GAIA is about to read them on this PC by itself, so there is nothing to press. */
 export const readsSoon = (held: ImagesHeld): boolean => readHere(held) && !!held.reads_soon;
 
 /** Why a document's images weren't read, naming who they would go to. */
 export function heldImagesText(held: ImagesHeld, t: Translate): string {
-    if (readHere(held)) return t(readsSoon(held) ? 'docs.held.soon' : 'docs.held.here');
-    return t.compose((say) => say(SENTENCE[held.state], { provider: held.provider || say('docs.held.someCloud') }));
+    if (readHere(held)) return t(readsSoon(held) ? 'docs.held.soon' : held.failed ? 'docs.held.failed' : 'docs.held.here');
+    return t.compose((say) => say(held.failed ? 'docs.held.failedCloud' : SENTENCE[held.state], { provider: held.provider || say('docs.held.someCloud') }));
 }
 
 /** The most of a provider's name a button shows; its title and the sentence above have it whole. */
 const BUTTON_NAME_CHARS = 40;
 
-/** Whether the button sends a file just added, rather than reading a changed one again. */
+/** Whether the button sends a file just added, rather than reading one again. */
 export const sendsAdded = (held: ImagesHeld): boolean =>
-    !readHere(held) && (held.state === 'added' || held.state === 'added_unread');
+    !readHere(held) && !held.failed && (held.state === 'added' || held.state === 'added_unread');
 
 /** The button that reads them, or null when GAIA can't name who would get them: nobody can agree to that. */
 export function heldImagesAction(held: ImagesHeld, t: Translate): { label: string; full: string } | null {

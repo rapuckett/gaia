@@ -1985,6 +1985,8 @@ const messages: Messages = {
     'docs.held.changedUnread': "Alterado no seu PC. O GAIA não leu a nova versão, porque ela iria para {provider}.",
     'docs.held.here': "O GAIA ainda não leu as imagens nem as páginas digitalizadas. Elas ficam no seu PC.",
     'docs.held.soon': "O GAIA vai ler em breve as imagens e as páginas digitalizadas no seu PC.",
+    'docs.held.failed': "O GAIA não conseguiu ler algumas das imagens e páginas digitalizadas.",
+    'docs.held.failedCloud': "O GAIA não conseguiu ler algumas das imagens e páginas digitalizadas. Ao ler novamente, elas vão para {provider}.",
     'docs.held.someCloud': "um provedor de nuvem",
     'docs.held.readAgain': "Ler novamente",
     'docs.held.sendTo': "Enviar para {provider}",

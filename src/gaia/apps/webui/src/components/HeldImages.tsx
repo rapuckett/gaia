@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RefreshCcw, Send } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import type { ImagesHeld } from '../types/api.gen';
-import { heldImagesAction, heldImagesText, openVisionSettingText, readHere, readsSoon, sendsAdded } from '../utils/heldImages';
+import { heldImagesAction, heldImagesText, onlyWaits, openVisionSettingText, readsSoon, sendsAdded } from '../utils/heldImages';
 import { announce } from './LiveAnnouncer';
 import { Swap } from './motion/Swap';
 
@@ -24,7 +24,7 @@ interface HeldImagesProps {
     onOpenSetting: () => void;
 }
 
-/** Why a document's images wait, and the click that is a yes to the provider the sentence names. */
+/** Why a document's images weren't read, and the click that is a yes to the provider the sentence names. */
 export function HeldImages({ docId, name, held, lastReaders, reading, disabled, onRead, onOpenSetting }: HeldImagesProps) {
     const t = useT();
     const { reader } = held;
@@ -50,7 +50,7 @@ export function HeldImages({ docId, name, held, lastReaders, reading, disabled, 
     return (
         <Swap keyed={text} className="doc-held">
             <div className="doc-held-body">
-                <p className={`doc-held-text${readHere(held) ? ' doc-held-note' : ''}`}>{text}</p>
+                <p className={`doc-held-text${onlyWaits(held) ? ' doc-held-note' : ''}`}>{text}</p>
                 {readsSoon(held) ? null : action ? (
                     <button
                         type="button"

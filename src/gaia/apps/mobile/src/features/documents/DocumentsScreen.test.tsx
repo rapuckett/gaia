@@ -81,11 +81,11 @@ describe('DocumentsScreen', () => {
         expect(screen.getByText(/Adds to your next new chat/)).toBeTruthy();
     });
 
-    it('Read again asks about the provider first, then names it to the PC', async () => {
+    it.each([false, true])('Read again asks about the provider first, then names it to the PC (failed before: %s)', async (failedBefore) => {
         resetCloudConsentForTest();
         await allowCloud('pc-1', 'fireworks', 'Fireworks AI');
         useConnectionStore.setState({ connection: { baseUrl: 'https://pc', pcId: 'pc-1' } });
-        const held = { ...doc('a', 'lease.pdf', 'complete', 2048), images_held: { state: 'changed', reader: 'fireworks', provider: 'Fireworks AI' } };
+        const held = { ...doc('a', 'lease.pdf', 'complete', 2048), images_held: { state: 'changed', reader: 'fireworks', provider: 'Fireworks AI', failed: failedBefore } };
         const client = createFakeClient({ documents: { documents: [held], total: 1, total_chunks: 3, total_size_bytes: 2048 } as unknown as DocumentListResponse });
         jest.spyOn(client, 'getActiveModel').mockResolvedValue({ provider: 'local', model: 'Qwen4', remote: false, inference_remote: false, images_remote: true, images_provider: 'fireworks', images_provider_name: 'Fireworks AI', image_reader: 'fireworks' } as never);
         const reindex = jest.spyOn(client, 'reindexDocument').mockResolvedValue(held as never);

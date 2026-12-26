@@ -1726,15 +1726,22 @@ constexpr SectionEntry kSections[] = {
          "itself, and the line says so. If that didn't work, **Read again** tries once\n"
          "more on your PC and sends nothing to a provider.\n"
          "\n"
-         "If the provider changed since the line was shown, nothing is sent: the line and\n"
-         "the button show the new name, and you decide again. A changed picture or a scan\n"
-         "without any typed text stays as it was until GAIA may read it by itself or you\n"
-         "press the button.",
+         "When that model can't read some of the images or scanned pages, the document\n"
+         "keeps the text it has, and its line says that some couldn't be read. **Read\n"
+         "again** tries only the pages that failed; if a cloud provider reads images, the\n"
+         "line names it. GAIA doesn't ask the same model again on its own. It tries once\n"
+         "more when the file changes, or when images are read by another model that may\n"
+         "have them. The line goes away once every page is read.",
      "",
      ""},
     {"agent_ui",
      "Documents, files and history \342\200\272 Ask about a document \342\200\272 Images and scanned pages, and who reads them",
-     "If you choose a model under **Settings \342\200\272 Models \342\200\272 Reading images**, GAIA uses it\n"
+     "If the provider changed since the line was shown, nothing is sent: the line and\n"
+         "the button show the new name, and you decide again. A changed picture or a scan\n"
+         "without any typed text stays as it was until GAIA may read it by itself or you\n"
+         "press the button.\n"
+         "\n"
+         "If you choose a model under **Settings \342\200\272 Models \342\200\272 Reading images**, GAIA uses it\n"
          "to read the waiting images of documents that changed on your PC, without asking\n"
          "again. Waiting images of a document you just added are read on their own only by\n"
          "a model on your PC; for a cloud model, press **Send to**.\n"
@@ -1742,7 +1749,7 @@ constexpr SectionEntry kSections[] = {
          "Chats follow the same rules for every document in the library, attached to the\n"
          "chat or not: an unchanged document's images go only to the provider it was added\n"
          "for (or, if none is recorded, the model picked in Settings), or to a model on\n"
-         "your PC. GAIA says which files have images it didn't read.\n"
+         "your PC. GAIA says which files have images it didn't read or couldn't read.\n"
          "The same goes for folders a chat watches. A changed scan nobody has read again is\n"
          "left out of answers rather than quoted from its old version.\n"
          "\n"
@@ -1750,9 +1757,12 @@ constexpr SectionEntry kSections[] = {
          "its chats, attaching or opening a document sends its images to the model that\n"
          "reads images, even when they are waiting for your answer in the library.\n"
          "\n"
-         "Some documents aren't covered by these rules yet:\n"
-         "\n"
-         "- A file you both renamed and edited counts as a new one.\n"
+         "Some documents aren't covered by these rules yet:",
+     "",
+     "settings.agent"},
+    {"agent_ui",
+     "Documents, files and history \342\200\272 Ask about a document \342\200\272 Images and scanned pages, and who reads them",
+     "- A file you both renamed and edited counts as a new one.\n"
          "- A copy, under another name, of a document GAIA hasn't read yet counts as a new\n"
          "  file.\n"
          "- A document you add from your phone while GAIA is replying is covered from the\n"
@@ -1761,7 +1771,7 @@ constexpr SectionEntry kSections[] = {
          "  Full-featured agent (`gaiapy`), opening a waiting document there sends its\n"
          "  images to the model that reads images.",
      "",
-     "settings.agent"},
+     ""},
     {"agent_ui",
      "Documents, files and history \342\200\272 Ask about a document \342\200\272 Limits, indexing progress and links to pages",
      "A chat searches at most 100 documents, or 10,000 passages (about nine long\n"

@@ -8027,8 +8027,13 @@
     "type": "object"
   },
   "ImagesHeld": {
-    "description": "Images and scanned pages of a document GAIA didn't send to a cloud.",
+    "description": "Images and scanned pages of a document that weren't read.",
     "properties": {
+      "failed": {
+        "default": false,
+        "title": "Failed",
+        "type": "boolean"
+      },
       "provider": {
         "anyOf": [
           {

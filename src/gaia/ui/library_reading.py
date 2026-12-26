@@ -5,16 +5,18 @@
 A person's add from a phone names the reader they agreed to, and the file's
 images go to that reader or nowhere. When GAIA reads a file again by itself,
 images go only to a reader on this PC or the image model picked in Settings.
-What was held back is recorded on the document, so the apps can show it.
+What was held back, or could not be read, is recorded on the document, so the
+apps can show it.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
 from contextlib import contextmanager
-from typing import Any, Dict, Iterator, NamedTuple, Optional, Tuple
+from typing import Any, Dict, Iterator, List, NamedTuple, Optional, Tuple
 
 from gaia.llm.image_gate import ImageGate, image_gate, own_reading_gate
 from gaia.llm.library_files import THIS_PC, library_gate, only_reader
@@ -152,6 +154,8 @@ class LibraryRead:
         #: Kept on the document, so a retry after an outage holds to it.
         self.reader = reader
         self.changed = changed
+        #: The model this reading was meant for, when the library's watch started it.
+        self.asked: Optional[str] = None
 
     @contextmanager
     def open(self) -> Iterator[None]:
@@ -169,13 +173,40 @@ class LibraryRead:
 
     def outcome(self, *, read: bool) -> Dict[str, Optional[str]]:
         """What the document's row says about its images now."""
-        if not self.held_back:
-            return {"images_held": None, "images_held_model": None}
-        if self.changed:
-            state = CHANGED if read else CHANGED_UNREAD
-        else:
-            state = ADDED if read else ADDED_UNREAD
-        return {"images_held": state, "images_held_model": self.gate.refused}
+        row = dict.fromkeys(
+            ("images_held", "images_held_model", "image_readers_failed")
+        )
+        if self.held_back:
+            if self.changed:
+                state = CHANGED if read else CHANGED_UNREAD
+            else:
+                state = ADDED if read else ADDED_UNREAD
+            row.update(images_held=state, images_held_model=self.gate.refused)
+        elif read and self.gate is not None and self.gate.readers_failed:
+            # The library has this version, so who may read it is on record.
+            failed = dict.fromkeys(
+                filter(None, [*self.gate.readers_failed, self.asked])
+            )
+            row.update(images_held=ADDED, image_readers_failed=json.dumps([*failed]))
+        return row
+
+
+def _asked_for(gate: ImageGate) -> ImageGate:
+    """*gate* for a reading that also sends the pages a reader failed on before."""
+    gate.retry_failed = True
+    return gate
+
+
+def readers_failed(doc: Dict[str, Any]) -> List[str]:
+    """The models that failed on some of *doc*'s images."""
+    return json.loads(doc.get("image_readers_failed") or "[]")
+
+
+def has_failed(doc: Dict[str, Any], model: str) -> bool:
+    """Whether *model* already failed on some of *doc*'s images."""
+    from gaia.llm.lemonade_client import _model_ids_match
+
+    return any(_model_ids_match(failed, model) for failed in readers_failed(doc))
 
 
 def add_by_person(reader: Optional[str]) -> LibraryRead:
@@ -184,8 +215,9 @@ def add_by_person(reader: Optional[str]) -> LibraryRead:
     Without it the current reader gets the images, and is the one a retry holds to.
     """
     if reader is None:
-        return LibraryRead(None, current_reader())
-    return LibraryRead(only_reader(reader), reader)
+        anyone = ImageGate(standing=lambda _model: True)
+        return LibraryRead(_asked_for(anyone), current_reader())
+    return LibraryRead(_asked_for(only_reader(reader)), reader)
 
 
 def read_again(
@@ -200,10 +232,10 @@ def read_again(
     # the caller's comparison tells, also when the file was put back.
     changed = changed or doc.get("images_held") == CHANGED
     if reader is not None:
-        return LibraryRead(only_reader(reader), reader, changed)
+        return LibraryRead(_asked_for(only_reader(reader)), reader, changed)
     # A yes was for the bytes it was given for, so it isn't kept with new ones.
     kept = None if changed else doc.get("image_reader")
-    return LibraryRead(library_gate(kept, changed), kept, changed)
+    return LibraryRead(_asked_for(library_gate(kept, changed)), kept, changed)
 
 
 def read_by_gaia(doc: Dict[str, Any], changed: bool) -> LibraryRead:
@@ -236,6 +268,7 @@ def held_for_response(
         "reader": now.name,
         "provider": now.provider,
         "reads_soon": soon and now.name == THIS_PC,
+        "failed": bool(readers_failed(doc)),
     }
 
 
