@@ -12,7 +12,7 @@ import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { ActionSheet, Button, Icon, Ltr, Notice, Row, Stack, Surface, Text, useTheme, FirstLine } from '@/ui';
 import { CircleAlert, CircleCheck, Trash2 } from '@/ui/icons';
-import { useAccessibilityText } from '@/ui/theme/a11y';
+import { TITLE_MAX_FONT_SCALE, useAccessibilityText } from '@/ui/theme/a11y';
 
 import { ProviderConnect } from './ProviderConnect';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
@@ -38,7 +38,9 @@ export function AccountStatus({ account }: { account: ConnectorAccount }) {
                 <FirstLine role="label">
                     <Icon icon={CircleCheck} size="sm" tone="success" />
                 </FirstLine>
-                <Text role="label" tone="success">{t('settings.connectors.connected')}</Text>
+                <View style={SHRINKS}>
+                    <Text role="label" tone="success" maxScale={TITLE_MAX_FONT_SCALE}>{t('settings.connectors.connected')}</Text>
+                </View>
             </Row>
         );
     }
@@ -47,17 +49,21 @@ export function AccountStatus({ account }: { account: ConnectorAccount }) {
             <FirstLine role="label">
                 <Icon icon={CircleAlert} size="sm" tone="danger" />
             </FirstLine>
-            <Text role="label" tone="danger">{t(account.status === 'reauth_required' ? 'settings.connectors.signInExpired' : 'settings.connectors.notWorking')}</Text>
+            <View style={SHRINKS}>
+                <Text role="label" tone="danger" maxScale={TITLE_MAX_FONT_SCALE}>{t(account.status === 'reauth_required' ? 'settings.connectors.signInExpired' : 'settings.connectors.notWorking')}</Text>
+            </View>
         </Row>
     );
 }
+
+const SHRINKS = { flexShrink: 1, minWidth: 0 } as const;
 
 function DefaultPill() {
     const t = useT();
     const { colors, radius } = useTheme();
     return (
-        <View style={{ backgroundColor: colors.bgTertiary, borderColor: colors.borderLight, borderWidth: 1, borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 1 }}>
-            <Text role="caption" tone="muted" numberOfLines={1}>{t('settings.connectors.default')}</Text>
+        <View style={{ ...SHRINKS, maxWidth: '100%', backgroundColor: colors.bgTertiary, borderColor: colors.borderLight, borderWidth: 1, borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 1 }}>
+            <Text role="caption" tone="muted" maxScale={TITLE_MAX_FONT_SCALE}>{t('settings.connectors.default')}</Text>
         </View>
     );
 }

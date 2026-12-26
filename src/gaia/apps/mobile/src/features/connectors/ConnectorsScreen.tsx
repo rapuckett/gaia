@@ -434,13 +434,24 @@ function StatusText({ connector, check, t }: { connector: ConnectorRow; check?: 
             );
         case 'accounts':
             return (
-                <Row gap="sm" wrap>
-                    <Row gap="xs">
-                        {status.problem ? null : <Icon icon={CircleCheck} size="sm" tone="success" />}
-                        <Text role="label" tone="success">{t.plural('settings.connectors.accountCount', status.count, { n: isolate(String(status.count), 'ltr') })}</Text>
-                    </Row>
-                    {status.problem ? <Text role="label" tone="danger">{t(`settings.connectors.${status.problem}`)}</Text> : null}
+                // Held to the card's width, so a status longer than a line wraps instead of running off it.
+                <View style={{ flexShrink: 1, maxWidth: '100%' }}>
+                    <Row gap="sm" wrap>
+                        <View style={{ flexShrink: 1, maxWidth: '100%' }}>
+                            <Row gap="xs" align="start">
+                                {status.problem ? null : (
+                                    <FirstLine role="label">
+                                        <Icon icon={CircleCheck} size="sm" tone="success" />
+                                    </FirstLine>
+                                )}
+                                <View style={{ flexShrink: 1, minWidth: 0 }}>
+                                    <Text role="label" tone="success" maxScale={TITLE_MAX_FONT_SCALE}>{t.plural('settings.connectors.accountCount', status.count, { n: isolate(String(status.count), 'ltr') })}</Text>
+                            </View>
+                        </Row>
+                    </View>
+                    {status.problem ? <Text role="label" tone="danger" maxScale={TITLE_MAX_FONT_SCALE}>{t(`settings.connectors.${status.problem}`)}</Text> : null}
                 </Row>
+                </View>
             );
         case 'attention':
             return <Text role="label" tone="danger">{t(`settings.connectors.${status.problem}`)}</Text>;
