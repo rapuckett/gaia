@@ -990,10 +990,10 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     overflow-wrap: anywhere;
 }
 /* Only the line itself is amber; its English gloss keeps the shared gray. */
-:is(.form-need, .tap-reason, .sp-error.is-fixable, .turn-changes-message.is-warning) .i18n-gloss.i18n-gloss {
+:is(.form-need, .tap-reason, .sp-error.is-fixable, .turn-changes-message.is-warning, .undo-confirm-conflict) .i18n-gloss.i18n-gloss {
     color: oklch(from var(--text-secondary) max(l, 0.49) c h);
 }
-[data-theme="dark"] :is(.form-need, .tap-reason, .sp-error.is-fixable, .turn-changes-message.is-warning) .i18n-gloss.i18n-gloss {
+[data-theme="dark"] :is(.form-need, .tap-reason, .sp-error.is-fixable, .turn-changes-message.is-warning, .undo-confirm-conflict) .i18n-gloss.i18n-gloss {
     color: oklch(from var(--text-secondary) min(l, 0.84) c h);
 }
 /* The field a failed tap points at, in the same amber as its line. */

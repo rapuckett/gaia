@@ -21204,6 +21204,13 @@
     "additionalProperties": true,
     "description": "What undoing every turn of the chat put back, removed, and could not account for.",
     "properties": {
+      "brought_back": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Brought Back",
+        "type": "array"
+      },
       "incomplete": {
         "title": "Incomplete",
         "type": "boolean"
@@ -21248,6 +21255,7 @@
       "turn_ids",
       "restored",
       "removed",
+      "brought_back",
       "kept_folders",
       "untracked",
       "incomplete"
@@ -21271,6 +21279,13 @@
     "additionalProperties": true,
     "description": "What undoing the turn put back, removed, and could not account for.",
     "properties": {
+      "brought_back": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Brought Back",
+        "type": "array"
+      },
       "incomplete": {
         "title": "Incomplete",
         "type": "boolean"
@@ -21312,6 +21327,7 @@
       "turn_id",
       "restored",
       "removed",
+      "brought_back",
       "kept_folders",
       "untracked",
       "incomplete"

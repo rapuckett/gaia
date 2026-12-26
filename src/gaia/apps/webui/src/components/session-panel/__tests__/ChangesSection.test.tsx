@@ -137,7 +137,7 @@ describe('ChangesSection', () => {
 
     it('undoes everything only after confirmation', async () => {
         mocked.undoAllChanges.mockResolvedValue({
-            turn_ids: ['t1', 't2'], restored: ['a', 'b'], removed: ['c'], kept_folders: [], untracked: [], incomplete: false,
+            turn_ids: ['t1', 't2'], restored: ['a', 'b'], removed: ['c'], brought_back: [], kept_folders: [], untracked: [], incomplete: false,
         });
         mocked.listTurnChanges.mockResolvedValue({ turns: [] });
         const undone: string[] = [];
@@ -150,7 +150,7 @@ describe('ChangesSection', () => {
         expect(confirm).toHaveTextContent(tEn('chg.confirm.other', { files: tEn('chg.files.other', { n: 3 }) }));
         fireEvent.click(within(confirm).getByRole('button', { name: tEn('chg.undoAll') }));
         await waitFor(() => expect(mocked.undoAllChanges).toHaveBeenCalledWith(SID, false));
-        expect(await screen.findByRole('status')).toHaveTextContent(undoneText({ restored: ['a', 'b'], removed: ['c'], kept_folders: [] }, tEn));
+        expect(await screen.findByRole('status')).toHaveTextContent(undoneText({ restored: ['a', 'b'], removed: ['c'], brought_back: [], kept_folders: [] }, tEn));
         expect(undone).toEqual([SID]);
         expect(mocked.listTurnChanges).toHaveBeenCalledWith(SID);
         window.removeEventListener('gaia:changes-undone', onUndo);
@@ -158,7 +158,7 @@ describe('ChangesSection', () => {
         mocked.getSessionChanges.mockResolvedValue(NO_CHANGES);
         act(() => { window.dispatchEvent(new CustomEvent('gaia:changes-undone', { detail: SID })); });
         await waitFor(() => expect(screen.queryByText('app.py')).not.toBeInTheDocument());
-        expect(announce).toHaveBeenCalledWith(expect.stringContaining(tEn('mobileApp.changes.done.restored.other', { n: 2 })));
+        expect(announce).toHaveBeenCalledWith(expect.stringContaining(tEn('turnUndo.done.restored', { n: 2 })));
     });
 
     it('cancelling Undo all runs nothing', async () => {

@@ -223,6 +223,60 @@ class TestRefusals:
         manifest = json.loads((rec.dir / fs.MANIFEST).read_text(encoding="utf-8"))
         assert manifest["restored_at"] is None
 
+    def test_result_accounts_for_every_file_including_a_deleted_one(self, root, work):
+        edited, created = work / "e.txt", work / "c.txt"
+        gone = [work / "d1.txt", work / "d2.txt"]
+        for path in [edited, *gone]:
+            path.write_text("v0", encoding="utf-8")
+        with _record(root) as rec:
+            fs.before_change(edited)
+            edited.write_text("v1", encoding="utf-8")
+            fs.before_change(created)
+            created.write_text("v1", encoding="utf-8")
+            for path in gone:
+                fs.before_change(path)
+                path.unlink()
+        (turn,) = fs.list_turns(SID, root=root)
+        result = fs.restore_turn(SID, rec.turn_id, root=root)
+        brought_back = set(result["brought_back"])
+        assert brought_back == {str(p) for p in gone}
+        assert brought_back <= set(result["restored"])
+        edited_only = set(result["restored"]) - brought_back
+        counted = edited_only | set(result["removed"]) | brought_back
+        assert counted == {f["path"] for f in turn["files"]}
+        assert len(edited_only) + len(result["removed"]) + len(brought_back) == len(
+            turn["files"]
+        )
+        assert all(p.read_text(encoding="utf-8") == "v0" for p in [edited, *gone])
+        assert not created.exists()
+
+    def test_rollback_that_also_fails_reports_which_files_were_put_back(
+        self, root, work, monkeypatch
+    ):
+        first, second = work / "1.txt", work / "2.txt"
+        for path in (first, second):
+            path.write_text("v0", encoding="utf-8")
+        with _record(root) as rec:
+            for path in (first, second):
+                fs.before_change(path)
+                path.write_text("turn", encoding="utf-8")
+
+        real = fs._restore_file
+
+        def flaky(target, source, mode):
+            in_blobs = source.parent.name == "blobs"
+            if (target == second and in_blobs) or (target == first and not in_blobs):
+                raise PermissionError("locked by another program")
+            real(target, source, mode)
+
+        monkeypatch.setattr(fs, "_restore_file", flaky)
+        with pytest.raises(fs.PartialUndo) as raised:
+            fs.restore_turn(SID, rec.turn_id, root=root)
+        assert raised.value.put_back == [str(first)]
+        assert raised.value.not_changed == [str(second)]
+        assert first.read_text(encoding="utf-8") == "v0"
+        assert second.read_text(encoding="utf-8") == "turn"
+
     def test_mismatch_after_writing_rolls_back(self, root, work, monkeypatch):
         first, second = work / "1.txt", work / "2.txt"
         for path in (first, second):
