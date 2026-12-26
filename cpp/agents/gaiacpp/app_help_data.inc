@@ -2789,11 +2789,14 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "nd **Deny** side by side at its end. If you scroll an answer out of view, the first press on it only scrolls back to it. A long message you're typing shrinks to three lines while a request is open. **Allow** waits while Settings, a dialog or the sidebar covers the card. In a window too small to show the request, a press on **Allow** says \"Make the window larger to answer.\" and nothing is approved. An email with nobody in To or Cc shows *None* there, and one that reaches people by Bcc alone shows the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file.\n"
+     "nd **Deny** side by side at its end. **Show details** opens the call exactly as it was sent, over the card; close it with the X or Escape to answer. If you scroll an answer out of view, the first press on it only scrolls back to it. A long message you're typing shrinks to three lines while a request is open. **Allow** waits while Settings, a dialog or the sidebar covers the card. In a window too small to show the request, a press on **Allow** says \"Make the window larger to answer.\" and nothing is approved. An email with nobody in To or Cc shows *None* there, and one that reaches people by Bcc alone shows the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file.\n"
          "\n"
-         "The answers:\n"
-         "\n"
-         "- **Allow once**\n"
+         "The answers:",
+     "",
+     ""},
+    {"agent_ui",
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
+     "- **Allow once**\n"
          "- **Always allow** the same kind of action in this chat. For a host-resolved\n"
          "  file write or edit, this covers changes to files in that folder: writing,\n"
          "  editing, and a plain rename that keeps the file in the folder. Unresolved or\n"
@@ -2802,15 +2805,15 @@ constexpr SectionEntry kSections[] = {
          "  folder, and a move out of it. For a folder this chat can't use yet, it covers\n"
          "  new files there and the files you gave this answer on; opening or changing any\n"
          "  other file already there still asks\n"
-         "- **Deny**",
+         "- **Deny**\n"
+         "\n"
+         "For files outside the chat's folders, the buttons say what they do instead (see\n"
+         "**Several files in one question** below).",
      "",
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "For files outside the chat's folders, the buttons say what they do instead (see\n"
-         "**Several files in one question** below).\n"
-         "\n"
-         "Tick **Keep for every chat, even after GAIA restarts** beside **Always allow**, and\n"
+     "Tick **Keep for every chat, even after GAIA restarts** beside **Always allow**, and\n"
          "**Always allow** reads \"\342\200\246in every chat\": that answer then covers the same\n"
          "action in every chat, today's and future ones, until you remove it. GAIA\n"
          "remembers the tick for the next question, so you set it once. It covers exactly\n"

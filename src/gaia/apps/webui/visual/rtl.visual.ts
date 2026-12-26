@@ -21462,6 +21462,35 @@ for (const locale of ['en', 'de', 'ar']) {
     }
 }
 
+for (const locale of ['en', 'ar']) {
+    for (const [width, height] of [[1280, 800], [500, 800], [320, 500]]) {
+        test(`the details open over the app and closing them leaves the card as it was (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, BOXED_CARDS.diff.request, locale, width, height);
+            const show = card.locator('.perm-card-args button');
+            await show.scrollIntoViewIfNeeded();
+            await page.waitForTimeout(400);
+            const places = () => card.locator('.perm-card-actions button, .perm-card-args button').evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(' '); }));
+            const before = await places();
+            await expect(show).not.toHaveCSS('border-top-width', '0px');
+            await show.click();
+            const dialog = page.getByTestId('perm-details');
+            await page.waitForTimeout(500);
+            await expect(dialog).toContainText('"file_path"');
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            await page.screenshot({ path: shots ? `${shots}/details-${locale}-${width}x${height}.png` : info.outputPath('details.png') });
+            const panel = (await dialog.locator('.modal-panel').boundingBox())!;
+            expect(panel.x).toBeGreaterThanOrEqual(0);
+            expect(panel.x + panel.width).toBeLessThanOrEqual(width);
+            expect(panel.y + panel.height).toBeLessThanOrEqual(height);
+            await page.keyboard.press('Escape');
+            await expect(dialog).toHaveCount(0);
+            await expect(show).toBeFocused();
+            await expect(card).toBeVisible();
+            expect(await places()).toEqual(before);
+        });
+    }
+}
+
 for (const [width, height, locale] of [[900, 300, 'en'], [320, 370, 'ar'], [533, 270, 'en']] as const) {
     test(`a very short window keeps saying which way to scroll (${width}x${height}, ${locale}, dark)`, async ({ page }) => {
         const card = await openSmallCard(page, BOXED_CARDS.diff.request, locale, 1000, 800);

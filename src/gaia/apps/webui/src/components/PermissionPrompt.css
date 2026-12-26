@@ -765,6 +765,12 @@
     top: 0;
 }
 
+/* The dialog scrolls, not the text in it. */
+.perm-details-dialog .perm-card-pre {
+    max-height: none;
+    margin: 0;
+}
+
 /* A tall heading, or a card scrolling as one block, pins nothing. */
 .perm-card-head[data-loose] :is(.perm-card-title, .perm-card-icon, .perm-card-timer) {
     position: static;

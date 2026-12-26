@@ -25,11 +25,16 @@ it.each(['share_engineering_context', 'append_engineering_context', 'approve_eng
             : tool === 'trust_project_folder'
                 ? "GAIA would put this folder's CLAUDE.md, AGENTS.md and skills in the model's prompt, now and every time you work in it."
                 : `GAIA needs your OK before ${tool}.`);
-        fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
         // Listed on the card, and in the raw arguments under Details.
         expect(screen.getByTestId('perm-other-args')).toHaveTextContent('private sample');
         expect(screen.getAllByText(/private sample/)).toHaveLength(2);
-        fireEvent.click(screen.getByRole('button', { name: tool === 'allow_path_access' ? 'Allow for this chat' : tool === 'trust_project_folder' ? 'Trust this folder' : 'Allow once' }));
-        await waitFor(() => expect(respond).toHaveBeenCalledWith('decision', 'allow'));
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        const allow = screen.getByRole('button', { name: tool === 'allow_path_access' ? 'Allow for this chat' : tool === 'trust_project_folder' ? 'Trust this folder' : 'Allow once' });
+        // The card counts a click again only a moment after the details stop covering it.
+        await waitFor(() => {
+            fireEvent.click(allow);
+            expect(respond).toHaveBeenCalledWith('decision', 'allow');
+        });
     }
 );

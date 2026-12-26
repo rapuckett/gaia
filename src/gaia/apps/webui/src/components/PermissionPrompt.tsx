@@ -80,6 +80,7 @@ import { FileLine, IsolatedRuns, LtrValue, PathRuns } from './IsolatedRuns';
 import type { RunStyle } from '../utils/bidiRuns.core';
 import { ChangePreview, changeUnseen, fileChange } from './PermissionChangePreview';
 import { changeArgs } from '../utils/permissionChange.core';
+import { PermissionDetails } from './PermissionDetails';
 import { FilesApproval, FilesCover, FilesExists, PathList } from './PermissionFiles';
 import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths } from '../utils/permissionFiles.core';
 import { isForwardedNote, relayedNoteText, riskNoteText, splitSummaryNote } from '../utils/riskNote.core';
@@ -1095,142 +1096,143 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         </p>
     );
     return (
-        <section
-            ref={cardRef}
-            tabIndex={-1}
-            className={`perm-card${lineTimer || squeezed ? '' : ' has-caption-room'}`}
-            role="alertdialog"
-            aria-labelledby={`perm-${notification.id}`}
-            data-armed={armed || undefined}
-            data-compact={small || undefined}
-            data-short={short || undefined}
-            data-scrolls={scrolls || undefined}
-            onFocus={showFocused}
-        >
-            {/* The body: all of it scrolls, above buttons that stay put. */}
-            <div className="perm-card-head" data-testid="perm-card-head">
-                <ShieldQuestion size={16} className="perm-card-icon" aria-hidden="true" />
-                <div className="perm-card-text">
-                    <h2 id={`perm-${notification.id}`} className="perm-card-title">
-                        <MarkedText text={heading} />
-                    </h2>
-                    {connector && <ConnectorRows call={connector} part={small ? 'tool' : undefined} />}
-                    {unlisted && <UnknownToolRow name={unlisted} />}
-                    {/* Keyed, so a layout switch moves a part without forgetting what was opened in it. */}
-                    {partOrder(listed).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
-                    <div className="perm-card-rest">
-                    {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(chatOnly.folder) : undefined} />}
-                    {hasArgs && !exactText && (
-                        <div className="perm-card-args">
-                            <button
-                                type="button"
-                                className="perm-card-args-toggle"
-                                onClick={() => setShowArgs((v) => !v)}
-                                aria-expanded={showArgs}
-                            >
-                                <ChevronRight size={13} className={showArgs ? 'is-open' : ''} aria-hidden="true" />
-                                {t(fileChange(notification.tool, args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
-                            </button>
-                            <Presence show={showArgs} kind="height">
-                                <pre dir="ltr" className="perm-card-pre"><IsolatedRuns text={visibleCode(argsText(detailArgs), true)} /></pre>
-                            </Presence>
-                        </div>
-                    )}
-                    <Presence show={suggestAlways && !chatOnlyAnswer && !expired && !cut} kind="height">
-                        <p className="perm-card-hint">
-                            <MarkedText
-                                text={t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${browserSite
-                                    ? say(everywhere ? 'prompt.alwaysHintSentenceEvery.browser' : 'prompt.alwaysHintSentence.browser', { site })
-                                    : say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: alwaysHintScope })}`)}
-                            />
-                        </p>
-                    </Presence>
-                    <Presence show={offerChanges && !expired} kind="height">
-                        <div className="perm-card-more">
-                            <button type="button" className="perm-card-args-toggle" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
-                                <ChevronRight size={13} className={showMore ? 'is-open' : ''} aria-hidden="true" />
-                                {t('prompt.files.more')}
-                            </button>
-                            <Presence show={showMore} kind="height">
-                                {offerEverywhere && everywhereBox}
-                                <button
-                                    type="button"
-                                    className="perm-btn is-lasting"
-                                    onClick={clicked(everywhere ? 'always_changes_everywhere' : 'always_changes')}
-                                    disabled={busy}
-                                    title={notification.changesScope ? visibleStrict(notification.changesScope) : undefined}
-                                    aria-label={spokenGrant(changesText)}
-                                    data-testid="perm-always-changes"
-                                >
-                                    <span className="perm-btn-label"><MarkedText piece={grantPiece} text={changesText} /></span>
+        <>
+            <section
+                ref={cardRef}
+                tabIndex={-1}
+                className={`perm-card${lineTimer || squeezed ? '' : ' has-caption-room'}`}
+                role="alertdialog"
+                aria-labelledby={`perm-${notification.id}`}
+                data-armed={armed || undefined}
+                data-compact={small || undefined}
+                data-short={short || undefined}
+                data-scrolls={scrolls || undefined}
+                onFocus={showFocused}
+            >
+                {/* The body: all of it scrolls, above buttons that stay put. */}
+                <div className="perm-card-head" data-testid="perm-card-head">
+                    <ShieldQuestion size={16} className="perm-card-icon" aria-hidden="true" />
+                    <div className="perm-card-text">
+                        <h2 id={`perm-${notification.id}`} className="perm-card-title">
+                            <MarkedText text={heading} />
+                        </h2>
+                        {connector && <ConnectorRows call={connector} part={small ? 'tool' : undefined} />}
+                        {unlisted && <UnknownToolRow name={unlisted} />}
+                        {/* Keyed, so a layout switch moves a part without forgetting what was opened in it. */}
+                        {partOrder(listed).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
+                        <div className="perm-card-rest">
+                        {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(chatOnly.folder) : undefined} />}
+                        {hasArgs && !exactText && (
+                            <div className="perm-card-args">
+                                <button type="button" className="perm-btn" onClick={() => setShowArgs(true)} aria-haspopup="dialog">
+                                    {t('mobileApp.permission.showDetails')}
                                 </button>
-                            </Presence>
+                            </div>
+                        )}
+                        <Presence show={suggestAlways && !chatOnlyAnswer && !expired && !cut} kind="height">
+                            <p className="perm-card-hint">
+                                <MarkedText
+                                    text={t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${browserSite
+                                        ? say(everywhere ? 'prompt.alwaysHintSentenceEvery.browser' : 'prompt.alwaysHintSentence.browser', { site })
+                                        : say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: alwaysHintScope })}`)}
+                                />
+                            </p>
+                        </Presence>
+                        <Presence show={offerChanges && !expired} kind="height">
+                            <div className="perm-card-more">
+                                <button type="button" className="perm-card-args-toggle" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
+                                    <ChevronRight size={13} className={showMore ? 'is-open' : ''} aria-hidden="true" />
+                                    {t('prompt.files.more')}
+                                </button>
+                                <Presence show={showMore} kind="height">
+                                    {offerEverywhere && everywhereBox}
+                                    <button
+                                        type="button"
+                                        className="perm-btn is-lasting"
+                                        onClick={clicked(everywhere ? 'always_changes_everywhere' : 'always_changes')}
+                                        disabled={busy}
+                                        title={notification.changesScope ? visibleStrict(notification.changesScope) : undefined}
+                                        aria-label={spokenGrant(changesText)}
+                                        data-testid="perm-always-changes"
+                                    >
+                                        <span className="perm-btn-label"><MarkedText piece={grantPiece} text={changesText} /></span>
+                                    </button>
+                                </Presence>
+                            </div>
+                        </Presence>
                         </div>
-                    </Presence>
+                        {short && allowButton}
                     </div>
-                    {short && allowButton}
+                    <Presence show={headTimer} as="span">
+                        {headTimer ? countdown : null}
+                    </Presence>
                 </div>
-                <Presence show={headTimer} as="span">
-                    {headTimer ? countdown : null}
+                {/* A caption only while something is out of view; closing, it gives its room to the body, not the buttons. */}
+                <Presence show={more && !squeezed} kind="height" className="perm-card-slot">
+                    <div className="perm-card-scroll is-shown" data-testid="perm-more-below">
+                        {/* As tall as either direction, so a change of words moves nothing. */}
+                        {directions}
+                        <Swap keyed={left ? 'count' : direction}>
+                            {left ? t.plural(left.files ? 'msg.moreFiles' : 'msg.moreLines', left.n) : t(direction)}
+                        </Swap>
+                    </div>
                 </Presence>
-            </div>
-            {/* A caption only while something is out of view; closing, it gives its room to the body, not the buttons. */}
-            <Presence show={more && !squeezed} kind="height" className="perm-card-slot">
-                <div className="perm-card-scroll is-shown" data-testid="perm-more-below">
-                    {/* As tall as either direction, so a change of words moves nothing. */}
-                    {directions}
-                    <Swap keyed={left ? 'count' : direction}>
-                        {left ? t.plural(left.files ? 'msg.moreFiles' : 'msg.moreLines', left.n) : t(direction)}
-                    </Swap>
-                </div>
-            </Presence>
-            <div className="perm-card-scroll perm-card-scroll-size" aria-hidden="true">{directions}</div>
-            {/* Pinned above the answers, or in the body where the window has no room for it here. */}
-            {!small && (
-                <Presence show={!!lastingPair && !expired} kind="height" className="perm-card-option">
-                    {lastingPair}
+                <div className="perm-card-scroll perm-card-scroll-size" aria-hidden="true">{directions}</div>
+                {/* Pinned above the answers, or in the body where the window has no room for it here. */}
+                {!small && (
+                    <Presence show={!!lastingPair && !expired} kind="height" className="perm-card-option">
+                        {lastingPair}
+                    </Presence>
+                )}
+                {/* Ahead of the answers, so once it is stuck at the foot they are still below it, never under it. */}
+                {scrolls && downHint}
+                <Swap keyed={expired}>
+                {expired ? (
+                    <p className="perm-card-detail">{t('prompt.expired')}</p>
+                ) : (
+                    <div className="perm-card-actions" ref={actionsRef}>
+                        {short && downHint}
+                        {!short && allowButton}
+                        <button type="button" className={`perm-btn${early === 'deny' ? ' is-pressed' : ''}`} onClick={clicked('deny')} disabled={busy}>
+                            {t('prompt.deny')}
+                        </button>
+                    </div>
+                )}
+                </Swap>
+                {/* An early tap's caption never changes the card's height: it swaps with the countdown, or sits in the padding. */}
+                {lineTimer ? (
+                    // Sized by an unseen copy of the caption, so swapping it with the countdown moves nothing.
+                    // Only the caption is announced; the countdown is not.
+                    <div className="perm-card-line" data-testid="perm-card-line">
+                        <span className="perm-card-line-size" aria-hidden="true">{t('prompt.armingWait')}</span>
+                        <Swap keyed={waitShown}>
+                            {waitShown ? <p className="perm-card-wait is-shown" role="status" aria-live="polite"><span aria-hidden="true">{t('prompt.armingWait')}</span><span className="visually-hidden">{t('prompt.armingWaitSpoken')}</span></p> : countdown}
+                        </Swap>
+                    </div>
+                ) : null}
+                <Presence show={!!error} kind="height">
+                    {error ? <p className="perm-card-error" role="alert">{error}</p> : null}
                 </Presence>
+                {/* A card with a line for the way down says it there: under its answers it would be out of view. */}
+                <Presence show={!!covered && !(tooSmall && squeezed) && !expired} kind="height">
+                    <p className={`perm-card-wait is-shown${tooSmall ? ' is-refused' : ''}`} role="status" data-testid="perm-covered"><MarkedText text={t(tooSmall ? 'prompt.windowTooSmall' : 'prompt.coveredFirst')} /></p>
+                </Presence>
+                {!lineTimer && !squeezed && (
+                    // Sits in the card's bottom padding, sized to it, so showing it never grows the card under the finger.
+                    <p ref={captionRef} className={`perm-card-wait is-floating${waitShown ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={waitShown ? undefined : true}>
+                        <span aria-hidden="true">{t('prompt.armingWait')}</span>
+                        <span className="visually-hidden">{t('prompt.armingWaitSpoken')}</span>
+                    </p>
+                )}
+            </section>
+            {hasArgs && !exactText && (
+                <PermissionDetails
+                    open={showArgs && !expired}
+                    title={t(fileChange(notification.tool, args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
+                    text={visibleCode(argsText(detailArgs), true)}
+                    onClose={() => setShowArgs(false)}
+                />
             )}
-            {/* Ahead of the answers, so once it is stuck at the foot they are still below it, never under it. */}
-            {scrolls && downHint}
-            <Swap keyed={expired}>
-            {expired ? (
-                <p className="perm-card-detail">{t('prompt.expired')}</p>
-            ) : (
-                <div className="perm-card-actions" ref={actionsRef}>
-                    {short && downHint}
-                    {!short && allowButton}
-                    <button type="button" className={`perm-btn${early === 'deny' ? ' is-pressed' : ''}`} onClick={clicked('deny')} disabled={busy}>
-                        {t('prompt.deny')}
-                    </button>
-                </div>
-            )}
-            </Swap>
-            {/* An early tap's caption never changes the card's height: it swaps with the countdown, or sits in the padding. */}
-            {lineTimer ? (
-                // Sized by an unseen copy of the caption, so swapping it with the countdown moves nothing.
-                // Only the caption is announced; the countdown is not.
-                <div className="perm-card-line" data-testid="perm-card-line">
-                    <span className="perm-card-line-size" aria-hidden="true">{t('prompt.armingWait')}</span>
-                    <Swap keyed={waitShown}>
-                        {waitShown ? <p className="perm-card-wait is-shown" role="status" aria-live="polite"><span aria-hidden="true">{t('prompt.armingWait')}</span><span className="visually-hidden">{t('prompt.armingWaitSpoken')}</span></p> : countdown}
-                    </Swap>
-                </div>
-            ) : null}
-            <Presence show={!!error} kind="height">
-                {error ? <p className="perm-card-error" role="alert">{error}</p> : null}
-            </Presence>
-            {/* A card with a line for the way down says it there: under its answers it would be out of view. */}
-            <Presence show={!!covered && !(tooSmall && squeezed) && !expired} kind="height">
-                <p className={`perm-card-wait is-shown${tooSmall ? ' is-refused' : ''}`} role="status" data-testid="perm-covered"><MarkedText text={t(tooSmall ? 'prompt.windowTooSmall' : 'prompt.coveredFirst')} /></p>
-            </Presence>
-            {!lineTimer && !squeezed && (
-                // Sits in the card's bottom padding, sized to it, so showing it never grows the card under the finger.
-                <p ref={captionRef} className={`perm-card-wait is-floating${waitShown ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={waitShown ? undefined : true}>
-                    <span aria-hidden="true">{t('prompt.armingWait')}</span>
-                    <span className="visually-hidden">{t('prompt.armingWaitSpoken')}</span>
-                </p>
-            )}
-        </section>
+        </>
     );
 }

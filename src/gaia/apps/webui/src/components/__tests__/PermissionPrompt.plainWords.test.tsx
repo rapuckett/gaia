@@ -92,7 +92,7 @@ describe('plain permission wording', () => {
         expect(always).toHaveTextContent(/^Always allow running this exact command in this chat$/);
         expect(always.getAttribute('title')).toContain('print(1)');
         expect(screen.getByRole('alertdialog')).toHaveTextContent('print(1)');
-        for (const name of ['Allow once', 'Deny', 'Details']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+        for (const name of ['Allow once', 'Deny', 'Show details']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
         fireEvent.click(screen.getByTestId('perm-everywhere'));
         expect(always).toHaveTextContent(/^Always allow running this exact command in every chat$/);
     });

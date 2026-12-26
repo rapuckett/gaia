@@ -71,8 +71,8 @@ describe('strict routes on the approval card', () => {
 
     it("an unknown tool's raw details", () => {
         show({ tool: 'some_new_tool', toolArgs: { path: 'a.txt', note: MARKED } });
-        fireEvent.click(screen.getByRole('button', { name: /Details/ }));
-        const details = document.querySelector('.perm-card-args pre');
+        fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+        const details = document.querySelector('.perm-details-dialog pre');
         expect(details?.textContent).toContain(CODED);
         expect(hiddenNote()).not.toBeNull();
     });

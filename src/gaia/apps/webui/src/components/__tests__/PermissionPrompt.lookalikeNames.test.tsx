@@ -99,8 +99,8 @@ describe('the expanded arguments view marks name-like args like the main field',
         render(<PermissionPrompt sessionId="chat-1" />);
         const main = document.querySelector('.perm-card-detail code')?.textContent;
         expect(main).toBe('/home/u/inv[U+200D]oice.txt');
-        fireEvent.click(screen.getByRole('button', { name: 'Technical details' }));
-        const shown = document.querySelector('.perm-card-args pre')?.textContent ?? '';
+        fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+        const shown = document.querySelector('.perm-details-dialog pre')?.textContent ?? '';
         expect(shown).toContain('/home/u/inv[U+200D]oice.txt');
         expect(shown).toContain(prose);
     });
@@ -110,8 +110,8 @@ describe('the expanded arguments view marks name-like args like the main field',
             toolArgs: { command: 'echo a\n\tgi\u200ct log' },
         }));
         render(<PermissionPrompt sessionId="chat-1" />);
-        fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-        const shown = document.querySelector('.perm-card-args pre')?.textContent ?? '';
+        fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+        const shown = document.querySelector('.perm-details-dialog pre')?.textContent ?? '';
         expect(shown).toContain('echo a\\n\\tgi[U+200C]t log');
     });
 });
@@ -123,8 +123,8 @@ describe('the expanded view finds name-like args by their key shape', () => {
     function expanded(toolArgs: Record<string, unknown>): string {
         useNotificationStore.getState().addNotification(request({ tool: 'mcp_tool', toolArgs }));
         render(<PermissionPrompt sessionId="chat-1" />);
-        fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-        return document.querySelector('.perm-card-args pre')?.textContent ?? '';
+        fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+        return document.querySelector('.perm-details-dialog pre')?.textContent ?? '';
     }
 
     it.each([
