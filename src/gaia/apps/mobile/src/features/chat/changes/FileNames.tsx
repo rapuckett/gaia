@@ -7,6 +7,7 @@ import { documentName } from '@webui/utils/documentPath.core';
 import { middleTruncate } from '@webui/utils/format';
 
 import { Stack, Text } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
 import { sharedNameFolders } from './changesText';
 
@@ -21,11 +22,11 @@ export function FileNames({ paths, among = paths, testID }: { paths: readonly st
                 const shown = folder ? visibleName(folder) : null;
                 return (
                     <Stack key={path}>
-                        <Text role="caption" dir="ltr" numberOfLines={1} ellipsize="middle" accessibilityLabel={shown ? `${shown}/${name}` : name}>
+                        <Text role="caption" dir="ltr" maxScale={TITLE_MAX_FONT_SCALE} numberOfLines={1} ellipsize="middle" accessibilityLabel={shown ? `${shown}/${name}` : name}>
                             {isolate(middleTruncate(name), 'ltr')}
                         </Text>
                         {shown ? (
-                            <Text role="caption" tone="muted" dir="ltr" path>
+                            <Text role="caption" tone="muted" dir="ltr" path maxScale={TITLE_MAX_FONT_SCALE}>
                                 {shown}
                             </Text>
                         ) : null}

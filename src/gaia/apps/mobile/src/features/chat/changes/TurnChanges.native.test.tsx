@@ -13,6 +13,7 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { useLocaleStore } from '@/state/locale';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { ThemeProvider, UIProvider, breakPath, useTheme } from '@/ui';
 
 import { TurnChanges } from './TurnChanges';
@@ -239,6 +240,13 @@ async function undo(client: ReturnType<typeof createFakeClient>) {
         await ask([file('/w/2025/q3.md', 'edited'), file('/w/2026/q3.md', 'created')]);
         screen.getByLabelText('2025/q3.md');
         screen.getByLabelText('2026/q3.md');
+    });
+
+    it('stops file names and their folders growing where titles do, so ordinary names stay whole', async () => {
+        await ask([file('/w/2025/q3.md', 'edited'), file('/w/2026/q3.md', 'created')]);
+        for (const text of [...screen.getAllByText(isolate('q3.md', 'ltr')), screen.getByText('2025')]) {
+            expect(text.props.maxFontSizeMultiplier).toBe(TITLE_MAX_FONT_SCALE);
+        }
     });
 
     it.each([
