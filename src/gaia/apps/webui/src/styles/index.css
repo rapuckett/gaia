@@ -866,6 +866,13 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     }
 }
 
+/* ToastDock.tsx sets the lift from the card's own box. */
+.toast-dock {
+    --toast-x: -50%;
+    --toast-lift: 0px;
+    --toast-lift-left: 0px;
+    --toast-lift-w: 100%;
+}
 /* While an approval card is open the dock is a box at every size: right above the card, or at the very top of
    the window (ToastDock.tsx). The toasts keep their own animations, so none starts over as it moves. */
 .toast-dock.is-lifted {
@@ -897,9 +904,9 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 
 /* ── Animations ──────────────────────────────────────────────────── */
 
-@keyframes toastIn { from { opacity: 0; transform: translateX(var(--toast-x, -50%)) translateY(8px); } to { opacity: 1; transform: translateX(var(--toast-x, -50%)) translateY(0); } }
+@keyframes toastIn { from { opacity: 0; transform: translateX(var(--toast-x)) translateY(8px); } to { opacity: 1; transform: translateX(var(--toast-x)) translateY(0); } }
 /* Keeps the toast's centring: a bare translateY would jump it sideways as it leaves. */
-@keyframes toastOut { from { opacity: 1; transform: translateX(var(--toast-x, -50%)) translateY(0); } to { opacity: 0; transform: translateX(var(--toast-x, -50%)) translateY(8px); } }
+@keyframes toastOut { from { opacity: 1; transform: translateX(var(--toast-x)) translateY(0); } to { opacity: 0; transform: translateX(var(--toast-x)) translateY(8px); } }
 @keyframes toastInFull { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes toastOutFull { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(8px); } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
