@@ -40,6 +40,8 @@ const INSET = (TRACK_H - KNOB) / 2;
 const TRAVEL = TRACK_W - KNOB - INSET * 2;
 /** The width of `LockMark`, a small icon. */
 const LOCK_MARK = 16;
+// Where no layout event comes, the row shows anyway after this.
+const REVEAL_WAIT_MS = 500;
 
 /** Unseen, one word to a line, so its width is the text's longest word. */
 function WordRuler({ text, role, onWidth, testID }: { text: string; role: 'ui' | 'caption'; onWidth: (width: number) => void; testID: string }) {
@@ -72,6 +74,16 @@ export function Switch({ value, onValueChange, label, description, disabled, des
     const tooWide = (width: number) => largeText && rowWidth > 0 && width > rowWidth - trailing + 0.5;
     const under = tooWide(wordWidth);
     const below = !!descriptionBelow || under || tooWide(describedWidth);
+    // The row stays unseen until it knows where the switch goes, so it never moves under the label in view; later changes may move it.
+    const measured = rowWidth > 0 && wordWidth > 0 && (!description || !!descriptionBelow || describedWidth > 0);
+    const [revealed, setRevealed] = useState(false);
+    if ((measured || !largeText) && !revealed) setRevealed(true);
+    const waiting = largeText && !revealed && !measured;
+    useEffect(() => {
+        if (!waiting) return;
+        const timer = setTimeout(() => setRevealed(true), REVEAL_WAIT_MS);
+        return () => clearTimeout(timer);
+    }, [waiting]);
     const progress = useSharedValue(value ? 1 : 0);
 
     useEffect(() => {
@@ -152,7 +164,7 @@ export function Switch({ value, onValueChange, label, description, disabled, des
         </Pressable>
     );
     return (
-        <View>
+        <View testID="switch-field" style={waiting ? { opacity: 0 } : undefined}>
             {row}
             <LockReason reason={lock.shown?.reason ?? null} testID={testID ? `${testID}-reason` : undefined} />
         </View>

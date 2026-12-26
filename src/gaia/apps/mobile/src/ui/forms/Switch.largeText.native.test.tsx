@@ -28,7 +28,7 @@ async function show(scale: number, word: number, props: Partial<SwitchProps> = {
     const ruler = screen.queryByTestId('switch-word-ruler', { includeHiddenElements: true });
     if (!ruler) return null;
     await act(async () => {
-        fireEvent(screen.getByTestId('switch-row'), 'layout', sized(288));
+        fireEvent(screen.getByTestId('switch-row', { includeHiddenElements: true }), 'layout', sized(288));
         fireEvent(ruler, 'layout', sized(word));
     });
     return ruler;
@@ -87,6 +87,40 @@ describeNative('a switch at large text', () => {
         for (const words of ['تضمين\nالمجلدات', '(Include\nsubfolders)']) {
             expect(screen.getByText(words, { includeHiddenElements: true, normalizer: (text) => text })).toBeTruthy();
         }
+    });
+
+    const unseen = () => StyleSheet.flatten(screen.getByTestId('switch-field', { includeHiddenElements: true }).props.style as never) as { opacity?: number } | undefined;
+
+    it('stays unseen until the row and every word are measured', async () => {
+        atFontScale(3.1);
+        await render(<Switch label="Include subfolders" description="Inside the one you pick." value={false} onValueChange={() => {}} />, { wrapper: ThemeProvider });
+        const measure = (testID: string, width: number) => act(async () => fireEvent(screen.getByTestId(testID, { includeHiddenElements: true }), 'layout', sized(width)));
+        expect(unseen()?.opacity).toBe(0);
+        await measure('switch-row', 288);
+        await measure('switch-word-ruler', 250);
+        expect(unseen()?.opacity).toBe(0);
+        await measure('switch-description-ruler', 100);
+        expect(unseen()?.opacity).toBeUndefined();
+        await measure('switch-word-ruler', 100);
+        expect(unseen()?.opacity).toBeUndefined();
+    });
+
+    it('shows anyway when no layout event comes', async () => {
+        jest.useFakeTimers();
+        try {
+            atFontScale(3.1);
+            await render(<Switch label="Include subfolders" value={false} onValueChange={() => {}} />, { wrapper: ThemeProvider });
+            expect(unseen()?.opacity).toBe(0);
+            await act(async () => jest.advanceTimersByTime(500));
+            expect(unseen()?.opacity).toBeUndefined();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('is never hidden at the usual text size', async () => {
+        await show(1, 250);
+        expect(unseen()?.opacity).toBeUndefined();
     });
 
     it('is untouched at the usual text size', async () => {
