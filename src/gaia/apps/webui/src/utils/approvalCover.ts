@@ -49,11 +49,8 @@ function boxPoints(box: Box): Array<[number, number]> {
     return [[(box.left + box.right) / 2, (box.top + box.bottom) / 2], [l, t], [r, t], [l, b], [r, b]];
 }
 
-/**
- * Points a card must own on screen: the middle and corners of what it asks, of its
- * buttons, of the lasting choice above them, and of each box showing what runs, where it shows inside the card.
- */
-function samplePoints(card: Element): Array<[number, number]> {
+/** What a card must own on screen: what it asks, its buttons, the lasting choice above them, and each box showing what runs, where it shows inside the card. */
+function askedBoxes(card: Element): Box[] {
     const head = card.querySelector('.perm-card-head');
     let headBox: Box | undefined = head?.getBoundingClientRect();
     let actions: Box | undefined = (card.querySelector('.perm-card-actions') ?? card).getBoundingClientRect();
@@ -71,7 +68,37 @@ function samplePoints(card: Element): Array<[number, number]> {
         const shown = headBox ? clip(part.getBoundingClientRect(), headBox) : null;
         if (shown) boxes.push(shown);
     }
-    return boxes.flatMap(boxPoints);
+    return boxes;
+}
+
+/** What is drawn over the page while presses go through it, at least as it leaves, so that no hit test finds it. */
+export const CLICK_THROUGH = '.toast, .undo-bar, .mem-toast, .info-bubble, .skill-tip, .resource-tip, .drag-overlay, .send-flight > *';
+/** A message that goes by itself, with nothing on it that closes it. */
+const PASSING = '.toast:not(.toast-dismissible), .undo-bar, .mem-toast, .send-flight > *';
+
+/** Sent on `window` when a message moved, or began or stopped waiting for its turn, with no other change to the page. */
+export const TOASTS_PLACED = 'gaia:toasts-placed';
+
+/** Why a card can't be seen: something that can be closed lies over it, or a message that goes by itself, or the window is too small. */
+export type CardHidden = 'covered' | 'passing' | 'small';
+
+/** What presses go through that is drawn over what the card asks or its answers. */
+function drawnOver(card: Element): 'covered' | 'passing' | null {
+    const messages = [...document.querySelectorAll(CLICK_THROUGH)].filter((el) => {
+        const { opacity, visibility } = getComputedStyle(el);
+        return parseFloat(opacity) !== 0 && visibility !== 'hidden';
+    });
+    if (!messages.length) return null;
+    const asked = askedBoxes(card);
+    const over = messages.filter((el) => {
+        const box = el.getBoundingClientRect();
+        return asked.some((part) => {
+            const shared = clip(part, box);
+            return !!shared && shared.right - shared.left > 1 && shared.bottom - shared.top > 1;
+        });
+    });
+    if (!over.length) return null;
+    return over.every((el) => el.matches(PASSING)) ? 'passing' : 'covered';
 }
 
 /** A scrolling edge's fade, which an answer taller than what shows of the card may lose to it. */
@@ -114,24 +141,28 @@ function squeezed(card: Element): boolean {
 }
 
 /**
- * Why the card can't be seen: something (a dialog, Settings, a drawer, a sheet) hides it or sits over it, or the
- * window has no room for it. Null while it can.
+ * Why the card can't be seen: something (a dialog, Settings, a drawer, a sheet) hides it or sits over it, a
+ * message passes over it, or the window has no room for it. What can be closed comes first. Null while it can.
  */
-export function approvalCardHidden(card: Element): 'covered' | 'small' | null {
+export function approvalCardHidden(card: Element): CardHidden | null {
     if (!card.isConnected || hiddenByAncestor(card) || coverOf(card)) return 'covered';
-    if (squeezed(card)) return 'small';
-    if (typeof document.elementFromPoint !== 'function') return null;
+    const drawn = drawnOver(card);
+    if (drawn === 'covered') return drawn;
+    if (squeezed(card)) return drawn ?? 'small';
+    if (typeof document.elementFromPoint !== 'function') return drawn;
     const own = card.getBoundingClientRect();
+    let passing = drawn === 'passing';
     let small = false;
-    for (const [x, y] of samplePoints(card)) {
+    for (const [x, y] of askedBoxes(card).flatMap(boxPoints)) {
         const top = document.elementFromPoint(x, y);
         const offScreen = x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight;
         if (!offScreen && (!top || card.contains(top))) continue;
         // Out of the window, or cut off by the card's own edge: no room for it, rather than something over it.
-        if (!offScreen && x >= own.left && x <= own.right && y >= own.top && y <= own.bottom) return 'covered';
-        small = true;
+        if (offScreen || x < own.left || x > own.right || y < own.top || y > own.bottom) small = true;
+        else if (top!.closest(PASSING)) passing = true;
+        else return 'covered';
     }
-    return small ? 'small' : null;
+    return passing ? 'passing' : small ? 'small' : null;
 }
 
 /** True when the card is hidden, squeezed, off screen, or something sits over it. */
@@ -152,16 +183,20 @@ export function enteringAnimations(card: Element | null): Animation[] {
  * something over it. Returns what stops the watch.
  */
 export function watchCovers(card: Element, uncovered: () => void): () => void {
-    let was: 'open' | 'leaving' | 'over' | null = null;
+    let was: 'open' | 'leaving' | 'covered' | 'passing' | null = null;
     let frame = 0;
     let stopped = false;
     let waiting = false;
     const look = (): typeof was => {
         const cover = coverOf(card);
         if (cover) return cover;
+        const drawn = drawnOver(card);
         // A card still growing in is cut off by its own entrance: what lies over it is looked for once that ends.
         const entering = enteringAnimations(card);
-        if (!entering.length) return approvalCardHidden(card) === 'covered' ? 'over' : null;
+        if (!entering.length) {
+            const hidden = approvalCardHidden(card);
+            return hidden === 'small' ? null : hidden;
+        }
         if (!waiting) {
             waiting = true;
             void Promise.allSettled(entering.map((a) => a.finished)).then(() => {
@@ -169,23 +204,37 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
                 if (!stopped) check();
             });
         }
-        return was === 'over' ? was : null;
+        return drawn ?? (was === 'covered' || was === 'passing' ? was : null);
     };
     const check = () => {
         const now = look();
         const gone = was !== null && now !== was && now !== 'open';
         was = now;
         if (gone) uncovered();
+        // A sent message flies over the page with no other change to see.
+        if (document.querySelector('.send-flight')) soon();
+    };
+    const soon = () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(check);
     };
     was = look();
     const changed = new MutationObserver(() => {
         check();
         // Once more when the change has been laid out.
-        cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(check);
+        soon();
     });
     changed.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'open', 'hidden', 'inert', 'aria-hidden', 'aria-modal'] });
+    // A toast fades or moves away with no change to the page.
+    const ENDS = ['animationend', 'animationcancel', 'transitionend', 'transitioncancel'];
+    for (const end of ENDS) document.addEventListener(end, check, true);
+    window.addEventListener('resize', soon);
+    window.addEventListener(TOASTS_PLACED, check);
+    // A tip shown by the style sheet alone comes and goes as the pointer or the focus enters and leaves what it belongs to.
+    const TIPS = ['pointerout', 'focusin', 'focusout'];
+    for (const tip of TIPS) document.addEventListener(tip, soon, true);
     const pressed = (e: MouseEvent) => {
+        check();
         if (!(e.target instanceof Node) || card.contains(e.target)) return;
         const { left, right, top, bottom } = card.getBoundingClientRect();
         if (e.clientX > left && e.clientX < right && e.clientY > top && e.clientY < bottom) uncovered();
@@ -196,6 +245,10 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
         stopped = true;
         changed.disconnect();
         cancelAnimationFrame(frame);
+        for (const end of ENDS) document.removeEventListener(end, check, true);
+        window.removeEventListener('resize', soon);
+        window.removeEventListener(TOASTS_PLACED, check);
+        for (const tip of TIPS) document.removeEventListener(tip, soon, true);
         document.removeEventListener('pointerdown', pressed, true);
         document.removeEventListener('click', pressed, true);
     };
