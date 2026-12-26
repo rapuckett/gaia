@@ -3854,12 +3854,14 @@ def _phone_may_join(
     vision_model: str | None,
     vision_unavailable: str | None,
     images_allowed: Collection[str],
+    consent: ImageConsent | None = None,
 ) -> bool:
-    """Whether a phone's message may join a relayed turn started on the PC.
+    """Whether a phone's message may join a relayed turn.
 
-    The running agent wasn't told to ask before an image leaves the PC and can't
-    be any more, so its reader has to run on this PC or be one the phone agreed
-    to. Otherwise the message waits and starts a turn of its own.
+    What the running agent was told can't change any more, so every reader it
+    uses without asking has to run on this PC or be one this phone agreed to.
+    *consent* is what an agent that asks was told: it asks about every reader but
+    the one allowed there. Otherwise the message waits and starts a turn of its own.
     """
     import requests
 
@@ -3869,8 +3871,14 @@ def _phone_may_join(
     if vision_unavailable:
         return True
     try:
-        takes_reader = proxy.capabilities().get("vision_model") is True
-        readers, _, off = _image_readers(program, takes_reader, model_id, vision_model)
+        off = None
+        if consent is not None:
+            readers = [consent.allowed_model] if consent.allowed_model else []
+        else:
+            takes_reader = proxy.capabilities().get("vision_model") is True
+            readers, _, off = _image_readers(
+                program, takes_reader, model_id, vision_model
+            )
         return bool(off) or all(
             is_agreed(model_place(reader), images_allowed) or listed_as_local(reader)
             for reader in readers
@@ -4538,6 +4546,7 @@ def _dispatch_sidecar_query(
             vision_model,
             vision_unavailable,
             images_allowed,
+            image_consent,
         )
 
     run_id = str(uuid.uuid4())
@@ -4556,7 +4565,7 @@ def _dispatch_sidecar_query(
             session_id,
             lambda text: proxy.followup(run_id, text),
             _followup_taken,
-            may_join=None if away else _phone_joins,
+            may_join=_phone_joins,
         )
     else:
         sse_handler._emit({"type": "followup_unavailable"})
@@ -4831,6 +4840,19 @@ def _as_interactive_turn(run, cancel_event, sse_handler=None, on_wait_event=None
     return _run
 
 
+def _agreed_by_phone(images_allowed: Collection[str] | None) -> Callable[[str], bool]:
+    """Whether a phone that sent *images_allowed* agreed to a model reading images."""
+
+    def _agreed(model: str) -> bool:
+        try:
+            return is_agreed(model_place(model), images_allowed)
+        except HybridConfigError as exc:
+            logger.warning("Can't tell where %s runs: %s", model, exc)
+            return False
+
+    return _agreed
+
+
 def _asking_about_images(
     run,
     away: bool,
@@ -4844,30 +4866,16 @@ def _asking_about_images(
     For an agent in this process; a relayed one is told in its request. A yes
     ends with the run or once *stopped* says so, for work the run left behind too.
     """
-    if not away:
-        return run if joinable is None else _joinable_run(run, joinable)
+    if not away and joinable is None:
+        return run
+    gate = joinable or JoinableGate(ended=stopped)
+    if away:
+        gate.join(_agreed_by_phone(request.images_allowed))
+    hold = image_gate if away else run_gate
 
     def _run():
-        from gaia.llm.image_gate import ImageGate
-
-        allowed = request.images_allowed
-        gate = ImageGate(
-            agreed=lambda model: is_agreed(model_place(model), allowed),
-            ended=stopped,
-        )
         try:
-            with image_gate(gate):
-                return run()
-        finally:
-            gate.end()
-
-    return _run
-
-
-def _joinable_run(run, gate: JoinableGate):
-    def _run():
-        try:
-            with run_gate(gate):
+            with hold(gate):
                 return run()
         finally:
             gate.end()
@@ -6633,7 +6641,7 @@ async def _stream_chat_impl(
 
         def _phone_joins(images_allowed: Collection[str]) -> bool:
             sse_handler.asks_about_images = True
-            joinable.join(lambda model: is_agreed(model_place(model), images_allowed))
+            joinable.join(_agreed_by_phone(images_allowed))
             return True
 
         perms = session_permissions.for_session(session_id)
@@ -7051,7 +7059,7 @@ async def _stream_chat_impl(
                     session_id,
                     agent,
                     _followup_taken,
-                    may_join=None if away else _phone_joins,
+                    may_join=_phone_joins,
                 )
 
                 _restore_model_history(

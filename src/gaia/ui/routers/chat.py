@@ -1536,8 +1536,8 @@ async def send_followup(request: FollowUpRequest, http_request: Request):
 
     404 means no turn is running, 409 that the running one cannot take it (not
     yet at the model, or relayed to an agent that refused it or cannot take
-    one, or a reply started on the PC whose images would go to a provider the
-    phone sending this didn't agree to). Either way the message was not delivered, so the caller must queue it.
+    one, or its images would go to a provider the phone sending this didn't
+    agree to). Either way the message was not delivered, so the caller must queue it.
     """
     from starlette.concurrency import run_in_threadpool
 

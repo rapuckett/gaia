@@ -463,3 +463,48 @@ def test_the_joining_phones_own_yes_counts():
     with run_gate(gate):
         assert images_withheld_from(CLOUD) is None
         assert images_withheld_from(OTHER) == "the AMD LLM Gateway"
+
+
+def _joined_by(*phones):
+    gate = JoinableGate(ended=lambda: False)
+    for models in phones:
+        gate.join(lambda model, models=models: model in models)
+    return gate
+
+
+@pytest.mark.parametrize(
+    "first, second, allowed",
+    [
+        ({CLOUD}, set(), set()),
+        (set(), {CLOUD}, set()),
+        ({CLOUD, OTHER}, {OTHER}, {OTHER}),
+        ({CLOUD}, {CLOUD, OTHER}, {CLOUD}),
+    ],
+)
+def test_a_sent_yes_counts_only_if_every_phone_sent_it(first, second, allowed):
+    gate = _joined_by(first, second)
+    assert {m for m in (CLOUD, OTHER) if gate.withheld_from(m) is None} == allowed
+
+
+def test_a_sent_yes_already_used_ends_when_a_phone_without_it_joins():
+    gate = _joined_by({CLOUD})
+    assert gate.withheld_from(CLOUD) is None
+    gate.join(lambda _model: False)
+    assert gate.withheld_from(CLOUD) == "Fireworks AI"
+
+
+def test_a_yes_given_in_the_reply_covers_the_phones_that_join_later():
+    gate = _joined_by(set())
+    assert gate.ask(CLOUD, lambda _who: True) is None
+    gate.join(lambda _model: False)
+    assert gate.withheld_from(CLOUD) is None
+
+
+def test_a_yes_that_lapsed_does_not_come_back_when_a_phone_joins():
+    choice = ["a"]
+    gate = _joined_by({CLOUD})
+    gate.follow(choice=lambda: choice[0], ended=lambda: False)
+    assert gate.withheld_from(CLOUD) is None
+    choice[0] = "b"
+    gate.join(lambda model: model == CLOUD)
+    assert gate.withheld_from(CLOUD) == "Fireworks AI"

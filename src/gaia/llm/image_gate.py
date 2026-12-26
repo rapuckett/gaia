@@ -123,9 +123,12 @@ class ImageGate:
         self._allowed: Dict[str, Hashable] = {}
         #: Models whose yes ended with a changed choice: only a new answer counts.
         self._lapsed: Set[str] = set()
+        #: Those of ``_allowed`` nobody was asked about here: the yes came with a message.
+        self._sent: Set[str] = set()
         self._yes_lock = threading.Lock()
         if allowed_model:
             self._allowed[allowed_model] = choice()
+            self._sent.add(allowed_model)
         self._refusal: Optional[str] = None
         # Proven once per turn, so a document's pages don't each read the model list.
         self._here: Set[Tuple[str, Optional[str]]] = set()
@@ -185,9 +188,11 @@ class ImageGate:
                 if model in self._lapsed or not self._agreed(model):
                     return False
                 self._allowed[model] = self._choice()
+                self._sent.add(model)
             if self._allowed[model] == self._choice():
                 return True
             del self._allowed[model]
+            self._sent.discard(model)
             self._lapsed.add(model)
             return False
 
@@ -248,6 +253,7 @@ class ImageGate:
                 if answer is True and model:
                     with self._yes_lock:
                         self._allowed[model] = asked_under
+                        self._sent.discard(model)
                         self._lapsed.discard(model)
                     return None
                 said = "The user said no to" if answer is False else "Nobody allowed"
@@ -262,14 +268,16 @@ class ImageGate:
 
 
 class JoinableGate(ImageGate):
-    """The gate over a turn started on the PC, which holds nothing back until a
-    message from a phone joins the turn: from then on it asks as for a turn
-    started there.
+    """The gate over a turn that messages from phones can join.
+
+    It holds nothing back until the first one, which may be the message that
+    started the turn. Each narrows it: a yes that came with a message counts
+    only while every phone in the turn sent it. A yes given to a question asked
+    in the turn covers everyone in it.
     """
 
     def __init__(self, ended: Callable[[], bool]):
-        super().__init__(agreed=lambda model: self._phone_agreed(model), ended=ended)
-        self._phone_agreed: Callable[[str], bool] = lambda _model: False
+        super().__init__(ended=ended)
         self._joined = threading.Event()
 
     @property
@@ -278,8 +286,16 @@ class JoinableGate(ImageGate):
 
     def join(self, agreed: Callable[[str], bool]) -> None:
         """A phone's message joins the turn; *agreed* is what that phone said yes to."""
-        self._phone_agreed = agreed
-        self._joined.set()
+        with self._yes_lock:
+            if self._joined.is_set():
+                before = self._agreed
+                self._agreed = lambda model: before(model) and agreed(model)
+                for model in [m for m in self._sent if not agreed(m)]:
+                    del self._allowed[model]
+                    self._sent.discard(model)
+            else:
+                self._agreed = agreed
+            self._joined.set()
 
 
 #: The document whose pages this context is reading, if any.

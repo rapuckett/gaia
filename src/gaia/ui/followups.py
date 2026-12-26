@@ -16,8 +16,8 @@ sidecar's ``followup_taken`` stream event before recording a message and returns
 any unread ones when the turn closes. Older sidecars that do not report drain
 events keep the immediate-take fallback.
 
-A message from a phone joins a turn started on the PC only when the turn can
-hold its images to what that phone agreed to (*may_join*).
+A message from a phone joins a turn only when the turn can hold its images to
+what that phone agreed to as well (*may_join*).
 """
 
 import queue

@@ -545,7 +545,7 @@ def _joined_turn(monkeypatch, picture, *, from_phone, images_allowed=None, answe
     return agent, cards
 
 
-def _answered(monkeypatch, chat, answer):
+def _answered(monkeypatch, chat, answer, client=None, images_allowed=None):
     monkeypatch.setattr(session_permissions, "CONFIRM_TIMEOUT_SECONDS", 5)
     replies = []
     body = {
@@ -554,8 +554,11 @@ def _answered(monkeypatch, chat, answer):
         "agent_type": "gaia",
         "stream": True,
     }
+    if images_allowed is not None:
+        body["images_allowed"] = images_allowed
+    client = client or chat.pc
     sender = threading.Thread(
-        target=lambda: replies.append(chat.pc.post("/api/chat/send", json=body)),
+        target=lambda: replies.append(client.post("/api/chat/send", json=body)),
         daemon=True,
     )
     sender.start()
@@ -609,7 +612,119 @@ def test_a_message_added_on_the_pc_changes_nothing(monkeypatch, picture):  # noq
     assert cards == [] and agent.sent == 3
 
 
-def _relayed_turn(monkeypatch, capabilities, *, contract, away=False):
+# ── A reply shared by two phones ───────────────────────────────────────────
+
+YES, NO = ["fireworks"], []
+#: Stands for a message typed on the PC, in place of what a phone sends.
+FROM_THE_PC = None
+
+
+class _Shared(in_process._Agent):
+    """Reads its picture once at the start, and once after each message."""
+
+    def __init__(self, picture, messages, takes):
+        super().__init__(picture)
+        self._followup_queue = None
+        self.takes = takes
+        self.read = [threading.Event() for _ in range(messages + 1)]
+        self.tried = [threading.Event() for _ in range(messages)]
+        self.sent_after = []
+
+    def queue_followup(self, text):
+        return self.takes and Agent.queue_followup(self, text)
+
+    def _read(self):
+        for step, done in enumerate(self.read):
+            if step:
+                assert self.tried[step - 1].wait(30)
+            self.results.append(self._analyze_image(self.picture))
+            self.sent_after.append(self.sent)
+            done.set()
+
+
+def _shared_turn(monkeypatch, picture, started, *messages, answer=False, takes=True):
+    """Images sent after each step of a reply *started* by one phone, or the PC, and
+    joined by *messages*; and how many questions it asked."""
+    monkeypatch.setattr("gaia.llm.image_gate._runs_here", lambda *_a: False)
+    agent = _Shared(picture, len(messages), takes)
+    chat = in_process._Chat(monkeypatch, agent)
+    listener = on_listener(chat.app, ALLOWED)
+    listener.state = chat.app.state
+    phone = TestClient(listener, client=PC)
+    codes = []
+
+    def follow_up():
+        for step, allowed in enumerate(messages):
+            assert agent.read[step].wait(30)
+            body = {"session_id": chat.sid, "text": f"message {step}"}
+            client = chat.pc
+            if allowed is not FROM_THE_PC:
+                client, body["images_allowed"] = phone, allowed
+            codes.append(client.post("/api/chat/followup", json=body).status_code)
+            agent.tried[step].set()
+
+    sender = threading.Thread(target=follow_up, daemon=True)
+    sender.start()
+    on_pc = started is FROM_THE_PC
+    cards = _answered(monkeypatch, chat, answer, chat.pc if on_pc else phone, started)
+    sender.join(30)
+    assert codes == [200 if takes else 409] * len(messages)
+    return agent.sent_after, len(cards)
+
+
+@pytest.mark.parametrize(
+    "started, messages, sent, asked",
+    [
+        # The second phone didn't agree to what the first did.
+        (YES, [NO], [1, 1], 1),
+        (FROM_THE_PC, [YES, NO], [1, 2, 2], 1),
+        # The first didn't agree to what the second did.
+        (FROM_THE_PC, [NO, YES], [1, 1, 1], 1),
+        (NO, [YES], [0, 0], 1),
+        # Both did, or the same phone wrote again.
+        (YES, [YES], [1, 2], 0),
+        (YES, [["amd", "fireworks"]], [1, 2], 0),
+        (FROM_THE_PC, [YES, YES], [1, 2, 3], 0),
+        # The PC's own message changes nothing.
+        (YES, [FROM_THE_PC], [1, 2], 0),
+        (FROM_THE_PC, [YES, FROM_THE_PC], [1, 2, 3], 0),
+    ],
+)
+def test_an_image_never_goes_out_on_another_phones_yes(
+    monkeypatch, picture, started, messages, sent, asked  # noqa: F811
+):
+    """Every question here is answered with no, so what was sent needed none."""
+    assert _shared_turn(monkeypatch, picture, started, *messages) == (sent, asked)
+
+
+@pytest.mark.parametrize(
+    "started, messages, sent",
+    [(NO, [NO], [1, 2]), (YES, [NO, NO], [1, 2, 3])],
+)
+def test_a_yes_given_in_the_reply_covers_everyone_in_it(
+    monkeypatch, picture, started, messages, sent  # noqa: F811
+):
+    taken = _shared_turn(monkeypatch, picture, started, *messages, answer=True)
+    assert taken == (sent, 1)
+
+
+@pytest.mark.parametrize(
+    "started, messages, sent",
+    [(FROM_THE_PC, [NO, YES], [1, 1, 1]), (YES, [NO], [1, 1])],
+)
+def test_a_message_the_agent_refuses_never_allows_more(
+    monkeypatch, picture, started, messages, sent  # noqa: F811
+):
+    taken = _shared_turn(monkeypatch, picture, started, *messages, takes=False)
+    assert taken == (sent, 1)
+
+
+# ── The same, relayed to the agent's own program ───────────────────────────
+
+
+def _relayed_turn(
+    monkeypatch, capabilities, *, contract, away=False, images_allowed=None
+):
     """Run a relayed turn, handing each phone's message to it while it runs."""
     delivered = {}
     proxy = _Proxy(capabilities, FINAL)
@@ -630,7 +745,12 @@ def _relayed_turn(monkeypatch, capabilities, *, contract, away=False):
     monkeypatch.setattr("gaia.ui.sidecar.relay.relay_query", running)
     helpers._dispatch_sidecar_query(
         SSEOutputHandler(),
-        ChatRequest(session_id="s", message="hi", agent_type="gaia"),
+        ChatRequest(
+            session_id="s",
+            message="hi",
+            agent_type="gaia",
+            images_allowed=images_allowed,
+        ),
         [],
         DEFAULT_MODEL_NAME,
         "gaia",
@@ -675,6 +795,36 @@ def test_a_relayed_reply_that_reads_images_here_takes_any_phone(
 def test_a_relayed_reply_started_on_a_phone_already_asks(monkeypatch):
     _configure(vision_model=CLOUD_READER)
     taken = _relayed_turn(monkeypatch, ASKS, contract="2.27", away=True)
+    assert set(taken.values()) == {True}
+
+
+@pytest.mark.parametrize(
+    "agent, capabilities, contract",
+    [
+        ("gaiacpp", ASKS, "2.27"),
+        ("gaiacpp", OLDER, "2.27"),
+        ("gaiapy", {}, "2.36"),
+    ],
+)
+def test_a_relayed_reply_allowed_a_reader_takes_only_a_phone_that_agreed_too(
+    monkeypatch, agent, capabilities, contract
+):
+    _configure(vision_model=CLOUD_READER, flagship_agent=agent)
+    taken = _relayed_turn(
+        monkeypatch, capabilities, contract=contract, away=True, images_allowed=YES
+    )
+    assert taken == {"pc": True, "phone": False, "phone that said yes": True}
+
+
+@pytest.mark.parametrize(
+    "agent, capabilities, contract",
+    [("gaiacpp", OLDER, "2.27"), ("gaiapy", {}, "2.36")],
+)
+def test_a_relayed_reply_from_a_phone_that_reads_images_here_takes_any_phone(
+    monkeypatch, agent, capabilities, contract
+):
+    _configure(flagship_agent=agent)
+    taken = _relayed_turn(monkeypatch, capabilities, contract=contract, away=True)
     assert set(taken.values()) == {True}
 
 

@@ -1632,11 +1632,13 @@ Deleting a chat deletes its copies.
     mid-turn waits and is sent as its own turn.
 
     A message sent from a paired phone may carry `images_allowed`, the image
-    providers the phone's user agreed to, as in `/api/chat/send`. A reply started
-    on the PC that a phone's message joins asks before an image goes to any other
-    provider for the rest of that reply. A relayed reply can't start asking midway,
-    so it takes the message only when images are read on the PC or by an agreed
-    provider, and answers 409 otherwise.
+    providers the phone's user agreed to, as in `/api/chat/send`. Once a
+    phone's message joins, the reply asks before an image goes to any provider that
+    some phone in it didn't name; a yes given to that question covers the rest of
+    the reply for everyone. What a relayed agent was told can't change midway, so
+    its reply takes the message only when the agent asks about images anyway, or
+    reads them on the PC or with a provider this phone named too. It answers 409
+    otherwise. A message from the PC changes nothing.
   </Accordion>
 
   <Accordion title="GET /api/chat/followup/{session_id}">
