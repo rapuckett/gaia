@@ -48,7 +48,7 @@ describe('permission prompt in Arabic', () => {
     it('keeps the code to run left to right, and the details too', () => {
         prompt({ tool: 'run_python', toolLabel: 'running python', toolArgs: { code: CODE } });
         expect(screen.getByTestId('perm-code')).toHaveAttribute('dir', 'ltr');
-        fireEvent.click(screen.getByRole('button', { name: /Details/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Show details/ }));
         for (const pre of document.querySelectorAll('pre')) expect(pre, pre.outerHTML).toHaveAttribute('dir', 'ltr');
     });
 
@@ -103,7 +103,7 @@ describe('permission prompt in Arabic', () => {
             toolArgs: { command: 'git status' }, timeoutSeconds: 60,
         });
         const arabic = /\p{Script=Arabic}/u;
-        for (const [ar, en] of [['السماح مرة واحدة', 'Allow once'], ['رفض', 'Deny'], ['التفاصيل', 'Details'], ['السماح دائمًا', 'Always allow']]) {
+        for (const [ar, en] of [['السماح مرة واحدة', 'Allow once'], ['رفض', 'Deny'], ['عرض التفاصيل', 'Show details'], ['السماح دائمًا', 'Always allow']]) {
             const button = screen.getByRole('button', { name: new RegExp(en) });
             expect(button).toHaveTextContent(ar);
             expect(button.querySelector('.i18n-gloss')).toHaveTextContent(en);
@@ -124,7 +124,7 @@ describe('permission prompt in Arabic', () => {
         const block = screen.getByTestId('perm-code');
         expect(block).toHaveAttribute('dir', 'ltr');
         expect(block.textContent).toBe(long);
-        expect(screen.queryByRole('button', { name: /عرض|Show all/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
     });
 
     it('keeps a relayed command left to right', () => {

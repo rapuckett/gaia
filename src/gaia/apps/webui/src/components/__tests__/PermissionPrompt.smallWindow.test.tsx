@@ -33,8 +33,10 @@ afterEach(() => {
 });
 
 describe('PermissionPrompt in a small window', () => {
-    it('keeps "every chat" outside the scrolling rows, right above the answers', () => {
+    it('keeps the lasting choice and its reach together outside the scrolling rows, right above the answers', () => {
         raise();
+        expect(screen.getByTestId('perm-everywhere').closest('.perm-card-pair')).toContainElement(screen.getByTestId('perm-always'));
+        expect([...part('.perm-card-actions').querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Allow once', 'Deny']);
         const option = screen.getByTestId('perm-everywhere').closest<HTMLElement>('.perm-card-option')!;
         expect(option.closest('.perm-card-rest, .perm-card-head')).toBeNull();
         expect(option.nextElementSibling?.querySelector('.perm-card-actions')).not.toBeNull();

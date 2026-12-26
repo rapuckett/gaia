@@ -23,11 +23,11 @@ export interface ApprovalArming<D> {
 /**
  * The approval buttons' arm wait. A mouse or touch click counts only once the buttons have been still for
  * APPROVAL_ARM_MS (armed by APPROVAL_ARM_CAP_MS after first paint, whatever moves); a keyboard or screen reader
- * click, `detail` 0, counts at once. `buttons` is measured; a resize of any `watched` element that moves it
+ * click, `detail` 0, counts at once. `buttons` are measured; a resize of any `watched` element that moves one
  * restarts the wait. Both are read once, on mount.
  */
 export function useApprovalArming<D>(
-    buttons: () => Element | null | undefined,
+    buttons: () => Element | null | undefined | Array<Element | null | undefined>,
     watched: () => Array<Element | null | undefined>,
 ): ApprovalArming<D> {
     // A ref for the check, so a click in the same frame as a move reads it disarmed; state only marks the buttons.
@@ -42,15 +42,15 @@ export function useApprovalArming<D>(
     const observe = useRef(watched);
     useEffect(() => {
         let timer: ReturnType<typeof setTimeout> | undefined;
-        let where: ButtonsBox | null = null;
+        let where: ButtonsBox[] = [];
         const firstPaint = Date.now();
         let armedOnce = false;
         // Until then a full wait is owed, whatever restarts it meanwhile.
         let fullUntil = 0;
-        const place = (): ButtonsBox | null => {
-            const box = measure.current()?.getBoundingClientRect();
-            return box ? { top: box.top, left: box.left, width: box.width, height: box.height } : null;
-        };
+        const place = (): ButtonsBox[] => [measure.current()].flat().filter((el): el is Element => !!el).map((el) => {
+            const { top, left, width, height } = el.getBoundingClientRect();
+            return { top, left, width, height };
+        });
         const rearm = (full?: boolean) => {
             if (full) fullUntil = Date.now() + APPROVAL_ARM_MS;
             ready.current = false;
@@ -68,7 +68,7 @@ export function useApprovalArming<D>(
         // Only an actual move of the buttons restarts the wait.
         const moved = () => {
             const now = place();
-            if (now && buttonsMoved(where, now)) rearm();
+            if (now.some((box, i) => buttonsMoved(where[i] ?? null, box))) rearm();
         };
         rearm();
         const resized = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(moved) : null;

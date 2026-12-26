@@ -66,7 +66,7 @@ export function FilesCover({ asked, folder }: { asked: AskedFiles | null; folder
     ].filter(Boolean).join(' '));
     return (
         <p className="perm-card-detail perm-files-covers" data-testid="perm-files-covers">
-            <MarkedText text={text} />
+            <MarkedText text={text} piece={(p) => <PathRuns text={p} />} />
         </p>
     );
 }
@@ -77,13 +77,13 @@ export function FilesExists({ asked }: { asked: AskedFiles }) {
     if (!asked.exists) return null;
     return (
         <p className="perm-card-risk" role="note" data-testid="perm-files-exists">
-            {t(asked.files[0].append ? 'prompt.files.existsAdd' : 'prompt.files.exists')}
+            <MarkedText text={t(asked.files[0].append ? 'prompt.files.existsAdd' : 'prompt.files.exists')} />
         </p>
     );
 }
 
 /** Where the files go and what they hold. */
-export function FilesApproval({ asked, children, warned = true }: { asked: AskedFiles; children?: ReactNode; warned?: boolean }) {
+export function FilesApproval({ asked, children }: { asked: AskedFiles; children?: ReactNode }) {
     const t = useT();
     const many = asked.files.length > 1;
     return (
@@ -91,7 +91,6 @@ export function FilesApproval({ asked, children, warned = true }: { asked: Asked
             <p className="perm-card-detail" data-testid="perm-files-folder">
                 <MarkedText text={t(asked.outside ? 'prompt.files.inOutside' : 'prompt.files.in', { folder: markLtr(visibleStrict(asked.folder)) })} />
             </p>
-            {warned && <FilesExists asked={asked} />}
             {many ? <FullList items={asked.files} row={(file) => <FileRow file={file} />} testId="perm-files" /> : children}
         </>
     );

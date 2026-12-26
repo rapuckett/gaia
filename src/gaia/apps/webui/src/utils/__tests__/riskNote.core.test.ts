@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import { stripIsolates } from '../../i18n/registry';
+import { bracketParts, stripIsolates } from '../../i18n/registry';
 import { translator } from '../../i18n/useT';
-import { relayedNoteText, riskNoteText, splitSummaryNote } from '../riskNote';
+import { relayedNoteText, riskNoteText, splitSummaryNote } from '../riskNote.core';
 
 const en = translator('en');
 const ar = translator('ar');
@@ -65,10 +65,22 @@ describe('riskNoteText', () => {
             const button = t.bare('prompt.allowOnce');
             for (const note of notes) {
                 expect(stripIsolates(riskNoteText(note, t))).toContain(locale === 'de' ? `„${button}“` : `«${button}»`);
-                expect(stripIsolates(riskNoteText(note, t, undefined, true))).not.toMatch(/[„«]/);
                 expect(splitSummaryNote(`Save?\n${note}`, t, true).note).toBe(riskNoteText(note, t, undefined, true));
             }
         }
+    });
+
+    it.each([
+        ['en', "This is outside this chat's folders.", "This file is already there, outside this chat's folders."],
+        ['de', 'Das liegt außerhalb der Ordner dieses Chats.', 'Diese Datei gibt es schon, außerhalb der Ordner dieses Chats.'],
+        ['es-419', 'Esto está fuera de las carpetas de este chat.', 'Este archivo ya existe, fuera de las carpetas de este chat.'],
+        ['pt-BR', 'Isto está fora das pastas desta conversa.', 'Este arquivo já existe, fora das pastas desta conversa.'],
+        ['ar', 'هذا خارج مجلدات هذه المحادثة.', 'هذا الملف موجود بالفعل خارج مجلدات هذه المحادثة.'],
+    ] as const)('says only where a file is on a card that can only be denied (%s)', (locale, fresh, there) => {
+        const t = translator(locale);
+        const said = (note: string) => stripIsolates(bracketParts(riskNoteText(note, t, undefined, true))[0]).trim();
+        expect(said("This is outside this chat's folders. Allowing it once covers only what is shown here, and reading it back.")).toBe(fresh);
+        expect(said("This file is already there, outside this chat's folders. Allowing it once covers only this change.")).toBe(there);
     });
 
     it('takes a fixed note off the end of a summary, and nothing else', () => {

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { approvalCardCovered, spokenAllowCounts, uncoveredApprovalCard } from '../approvalCover';
+import { approvalCardCovered, approvalCardHidden, spokenAllowCounts, uncoveredApprovalCard, watchCovers } from '../approvalCover';
 
 function card(id: string, { armed = true, allow = true, into = document.body }: { armed?: boolean; allow?: boolean; into?: Element } = {}): HTMLElement {
     const section = document.createElement('section');
@@ -130,6 +130,38 @@ describe('the cover check looks at the corners, not only the middles', () => {
         expect(approvalCardCovered(section)).toBe(true);
     });
 
+    it.each([
+        ['above the answers', '.perm-card-option', { left: 10, top: 212, right: 310, bottom: 218 }],
+        ['in the body', '.perm-card-head .perm-card-pair', { left: 40, top: 150, right: 200, bottom: 180 }],
+    ])('is covered when something sits over only the lasting choice, %s', (_, part, box) => {
+        const section = laidOut(null);
+        const pair = document.createElement('div');
+        pair.className = part === '.perm-card-option' ? 'perm-card-option' : 'perm-card-pair';
+        if (part === '.perm-card-option') section.querySelector('.perm-card-actions')!.before(pair);
+        else section.querySelector('.perm-card-head')!.append(pair);
+        pair.getBoundingClientRect = () => ({ ...box, width: box.right - box.left, height: box.bottom - box.top }) as DOMRect;
+        coverAt((x, y) => x > box.left && x < box.right && y > box.top && y < box.bottom, section);
+        expect(approvalCardCovered(section)).toBe(true);
+    });
+
+    it('tells a card the window has no room for from one something sits over', () => {
+        const section = laidOut(null);
+        const cardIs = (height: number) => { section.getBoundingClientRect = () => ({ left: 0, top: 0, right: 320, bottom: height, width: 320, height }) as DOMRect; };
+        cardIs(260);
+        coverAt((_, y) => y > 240, section);
+        expect(approvalCardHidden(section)).toBe('covered');
+        // The same corner, cut off by the card's own edge.
+        cardIs(230);
+        expect(approvalCardHidden(section)).toBe('small');
+        vi.stubGlobal('innerHeight', 230);
+        coverAt(() => false, section);
+        expect(approvalCardHidden(section)).toBe('small');
+        const modal = document.createElement('div');
+        modal.setAttribute('aria-modal', 'true');
+        document.body.appendChild(modal);
+        expect(approvalCardHidden(section)).toBe('covered');
+    });
+
     it('samples a command box only where it shows inside the body', () => {
         const section = laidOut({ left: 40, top: 150, right: 200, bottom: 600 });
         const hits = coverAt(() => false, section);
@@ -154,5 +186,162 @@ describe('an Allow that scrolls with its card', () => {
         expect(spokenAllowCounts('s1')).toBe(false);
         at(allow, 60, 90);
         expect(spokenAllowCounts('s1')).toBe(true);
+    });
+});
+
+describe('something over the card that goes away', () => {
+    const settled = () => new Promise((done) => { setTimeout(done, 40); });
+    function dialog(): { wrap: HTMLElement; panel: HTMLElement } {
+        const wrap = document.createElement('div');
+        wrap.className = 'presence';
+        const panel = document.createElement('div');
+        panel.setAttribute('aria-modal', 'true');
+        wrap.appendChild(panel);
+        document.body.appendChild(wrap);
+        return { wrap, panel };
+    }
+
+    it('still covers the card while it fades out', () => {
+        const el = card('c1');
+        const { wrap } = dialog();
+        wrap.className = 'presence is-exiting';
+        wrap.setAttribute('aria-hidden', 'true');
+        wrap.setAttribute('inert', '');
+        expect(approvalCardHidden(el)).toBe('covered');
+        expect(spokenAllowCounts('c1')).toBe(false);
+        wrap.remove();
+        expect(approvalCardHidden(el)).toBeNull();
+    });
+
+    it('is told as it starts to leave and once it has left, and not as it comes', async () => {
+        const el = card('c1');
+        const gone = vi.fn();
+        const stop = watchCovers(el, gone);
+        const { wrap } = dialog();
+        await settled();
+        expect(gone).not.toHaveBeenCalled();
+        wrap.className = 'presence is-exiting';
+        await settled();
+        expect(gone).toHaveBeenCalledTimes(1);
+        wrap.remove();
+        await settled();
+        expect(gone).toHaveBeenCalledTimes(2);
+        stop();
+        dialog().wrap.remove();
+        await settled();
+        expect(gone).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+        ['a sheet', 'vs-sheet is-open', 'vs-sheet', false],
+        ['the sidebar', 'sb is-open', 'sb', true],
+    ])('is told for %s, which stays on the page', async (_, open, closed, narrow) => {
+        vi.stubGlobal('matchMedia', () => ({ matches: narrow }));
+        const el = card('c1');
+        const panel = document.createElement('aside');
+        panel.className = open;
+        document.body.appendChild(panel);
+        const gone = vi.fn();
+        const stop = watchCovers(el, gone);
+        panel.className = closed;
+        await settled();
+        expect(gone).toHaveBeenCalledTimes(1);
+        stop();
+    });
+
+    describe('something small over the card', () => {
+        let over: Element | null = null;
+        let running: Array<Partial<Animation>> = [];
+        const doc = document as unknown as { elementFromPoint?: unknown; getAnimations?: unknown };
+        const laid = () => {
+            const el = card('c1');
+            for (const part of [el, el.querySelector('.perm-card-actions')!]) part.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 }) as DOMRect;
+            doc.elementFromPoint = () => over ?? el;
+            doc.getAnimations = () => running;
+            return el;
+        };
+        const menu = () => { over = document.createElement('div'); document.body.append(over); return over; };
+        const leave = () => { over!.remove(); over = null; };
+        const moving = (el: Element, endTime: number) => {
+            let end = () => {};
+            const finished = new Promise<void>((done) => { end = done; });
+            running = [{ playState: 'running', finished: finished as unknown as Promise<Animation>, effect: { target: el.parentElement, getComputedTiming: () => ({ endTime }) } as unknown as AnimationEffect }];
+            return () => { running = []; end(); };
+        };
+        afterEach(() => { over = null; running = []; delete doc.elementFromPoint; delete doc.getAnimations; });
+
+        it('is told once it goes, though the card keeps the class it came in with', async () => {
+            const el = laid();
+            document.body.className = 'presence is-entering';
+            const gone = vi.fn();
+            const stop = watchCovers(el, gone);
+            menu();
+            await settled();
+            expect(gone).not.toHaveBeenCalled();
+            leave();
+            await settled();
+            expect(gone).toHaveBeenCalledTimes(1);
+            stop();
+            document.body.className = '';
+        });
+
+        it('looks for it once the card has come in', async () => {
+            const el = laid();
+            const end = moving(el, 200);
+            const gone = vi.fn();
+            const stop = watchCovers(el, gone);
+            menu();
+            await settled();
+            end();
+            await settled();
+            expect(gone).not.toHaveBeenCalled();
+            leave();
+            await settled();
+            expect(gone).toHaveBeenCalledTimes(1);
+            stop();
+        });
+
+        it('still looks for it while a surface around the card pulses without end', async () => {
+            const el = laid();
+            moving(el, Infinity);
+            const gone = vi.fn();
+            const stop = watchCovers(el, gone);
+            menu();
+            await settled();
+            leave();
+            await settled();
+            expect(gone).toHaveBeenCalledTimes(1);
+            stop();
+        });
+
+        it('is not told while it stays and changes', async () => {
+            const el = laid();
+            const gone = vi.fn();
+            const stop = watchCovers(el, gone);
+            const clock = menu();
+            for (let i = 0; i < 5; i++) {
+                clock.className = `tick-${i}`;
+                clock.replaceChildren(document.createElement('span'));
+                await settled();
+            }
+            expect(gone).not.toHaveBeenCalled();
+            stop();
+        });
+    });
+
+    it('is told of a press on something small over the card, and not of one on the card or beside it', () => {
+        const el = card('c1');
+        el.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 100 }) as DOMRect;
+        const menu = document.createElement('div');
+        document.body.appendChild(menu);
+        const gone = vi.fn();
+        const stop = watchCovers(el, gone);
+        const press = (on: Element, clientX: number) => on.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX, clientY: 50 }));
+        press(el, 50);
+        press(menu, 150);
+        expect(gone).not.toHaveBeenCalled();
+        press(menu, 50);
+        expect(gone).toHaveBeenCalledTimes(1);
+        stop();
     });
 });

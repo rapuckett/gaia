@@ -12,6 +12,21 @@ function hiddenByAncestor(el: Element): boolean {
     return !!el.closest('[aria-hidden="true"], [inert], [hidden]');
 }
 
+/**
+ * What takes the screen from the card: something `open`, or something `leaving`, still drawn as it fades
+ * out though clicks already pass through it.
+ */
+export function coverOf(card: Element): 'open' | 'leaving' | null {
+    let leaving = false;
+    for (const cover of document.querySelectorAll(MODAL_COVERS)) {
+        if (cover === card || cover.contains(card)) continue;
+        if (cover.closest('.presence.is-exiting')) leaving = true;
+        else if (!hiddenByAncestor(cover)) return 'open';
+    }
+    if (window.matchMedia?.(`(max-width: ${MOBILE_MAX_PX}px)`)?.matches && document.querySelector('.sb.is-open')) return 'open';
+    return leaving ? 'leaving' : null;
+}
+
 /** How far inside an edge a corner is sampled, so a border or rounding never decides it. */
 const CORNER_INSET = 3;
 
@@ -36,22 +51,24 @@ function boxPoints(box: Box): Array<[number, number]> {
 
 /**
  * Points a card must own on screen: the middle and corners of what it asks, of its
- * buttons, and of each box showing what runs, where that box shows inside the card.
+ * buttons, of the lasting choice above them, and of each box showing what runs, where it shows inside the card.
  */
 function samplePoints(card: Element): Array<[number, number]> {
     const head = card.querySelector('.perm-card-head');
     let headBox: Box | undefined = head?.getBoundingClientRect();
     let actions: Box | undefined = (card.querySelector('.perm-card-actions') ?? card).getBoundingClientRect();
+    let option: Box | undefined = card.querySelector('.perm-card-option')?.getBoundingClientRect();
     // A card that scrolls as a whole has parts out of its own view: only what shows is sampled.
     if (card.hasAttribute('data-scrolls')) {
         const own = card.getBoundingClientRect();
         headBox = headBox && (clip(headBox, own) ?? undefined);
         actions = clip(actions, own) ?? undefined;
+        option = option && (clip(option, own) ?? undefined);
     }
-    const boxes: Box[] = [headBox, actions]
+    const boxes: Box[] = [headBox, option, actions]
         .filter((box): box is Box => !!box && box.right - box.left > 0 && box.bottom - box.top > 0);
-    for (const run of card.querySelectorAll('.perm-card-run')) {
-        const shown = headBox ? clip(run.getBoundingClientRect(), headBox) : null;
+    for (const part of card.querySelectorAll('.perm-card-run, .perm-card-head .perm-card-pair')) {
+        const shown = headBox ? clip(part.getBoundingClientRect(), headBox) : null;
         if (shown) boxes.push(shown);
     }
     return boxes.flatMap(boxPoints);
@@ -96,21 +113,92 @@ function squeezed(card: Element): boolean {
     return shown + 1 < Math.min(title.getBoundingClientRect().height + line, body.scrollHeight);
 }
 
-/** True when the card is hidden, squeezed, off screen, or something (a dialog, Settings, a drawer, a sheet) sits over it. */
-export function approvalCardCovered(card: Element): boolean {
-    if (!card.isConnected || hiddenByAncestor(card) || squeezed(card)) return true;
-    for (const cover of document.querySelectorAll(MODAL_COVERS)) {
-        if (cover === card || cover.contains(card) || hiddenByAncestor(cover)) continue;
-        return true;
-    }
-    if (window.matchMedia?.(`(max-width: ${MOBILE_MAX_PX}px)`)?.matches && document.querySelector('.sb.is-open')) return true;
-    if (typeof document.elementFromPoint !== 'function') return false;
+/**
+ * Why the card can't be seen: something (a dialog, Settings, a drawer, a sheet) hides it or sits over it, or the
+ * window has no room for it. Null while it can.
+ */
+export function approvalCardHidden(card: Element): 'covered' | 'small' | null {
+    if (!card.isConnected || hiddenByAncestor(card) || coverOf(card)) return 'covered';
+    if (squeezed(card)) return 'small';
+    if (typeof document.elementFromPoint !== 'function') return null;
+    const own = card.getBoundingClientRect();
+    let small = false;
     for (const [x, y] of samplePoints(card)) {
-        if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return true;
         const top = document.elementFromPoint(x, y);
-        if (top && !card.contains(top)) return true;
+        const offScreen = x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight;
+        if (!offScreen && (!top || card.contains(top))) continue;
+        // Out of the window, or cut off by the card's own edge: no room for it, rather than something over it.
+        if (!offScreen && x >= own.left && x <= own.right && y >= own.top && y <= own.bottom) return 'covered';
+        small = true;
     }
-    return false;
+    return small ? 'small' : null;
+}
+
+/** True when the card is hidden, squeezed, off screen, or something sits over it. */
+export const approvalCardCovered = (card: Element): boolean => approvalCardHidden(card) !== null;
+
+/** The animations still running that grow or move the card in. */
+export function enteringAnimations(card: Element | null): Animation[] {
+    if (!card || typeof document.getAnimations !== 'function') return [];
+    return document.getAnimations().filter((a) => {
+        const target = (a.effect as KeyframeEffect | null)?.target;
+        // One that never ends (a pulse on a surface around the card) is no entrance.
+        return a.playState === 'running' && !!target && target.contains(card) && a.effect?.getComputedTiming?.().endTime !== Infinity;
+    });
+}
+
+/**
+ * Calls `uncovered` whenever something over the card starts to go away or has gone, and on a press that lands on
+ * something over it. Returns what stops the watch.
+ */
+export function watchCovers(card: Element, uncovered: () => void): () => void {
+    let was: 'open' | 'leaving' | 'over' | null = null;
+    let frame = 0;
+    let stopped = false;
+    let waiting = false;
+    const look = (): typeof was => {
+        const cover = coverOf(card);
+        if (cover) return cover;
+        // A card still growing in is cut off by its own entrance: what lies over it is looked for once that ends.
+        const entering = enteringAnimations(card);
+        if (!entering.length) return approvalCardHidden(card) === 'covered' ? 'over' : null;
+        if (!waiting) {
+            waiting = true;
+            void Promise.allSettled(entering.map((a) => a.finished)).then(() => {
+                waiting = false;
+                if (!stopped) check();
+            });
+        }
+        return was === 'over' ? was : null;
+    };
+    const check = () => {
+        const now = look();
+        const gone = was !== null && now !== was && now !== 'open';
+        was = now;
+        if (gone) uncovered();
+    };
+    was = look();
+    const changed = new MutationObserver(() => {
+        check();
+        // Once more when the change has been laid out.
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(check);
+    });
+    changed.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'open', 'hidden', 'inert', 'aria-hidden', 'aria-modal'] });
+    const pressed = (e: MouseEvent) => {
+        if (!(e.target instanceof Node) || card.contains(e.target)) return;
+        const { left, right, top, bottom } = card.getBoundingClientRect();
+        if (e.clientX > left && e.clientX < right && e.clientY > top && e.clientY < bottom) uncovered();
+    };
+    document.addEventListener('pointerdown', pressed, true);
+    document.addEventListener('click', pressed, true);
+    return () => {
+        stopped = true;
+        changed.disconnect();
+        cancelAnimationFrame(frame);
+        document.removeEventListener('pointerdown', pressed, true);
+        document.removeEventListener('click', pressed, true);
+    };
 }
 
 /** The approval card for `promptId` that is on screen and uncovered, else null. */
