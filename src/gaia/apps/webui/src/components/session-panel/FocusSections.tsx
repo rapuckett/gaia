@@ -298,7 +298,7 @@ export function DocumentsSection({ documents, messages }: { documents: ChatDocum
                     const name = entry.name || doc?.filename || entry.path.split(/[\\/]/).pop() || entry.path;
                     const status = doc?.indexing_status;
                     const indexing = status === 'indexing' || status === 'pending';
-                    const failed = status === 'failed' || status === 'missing';
+                    const failed = (status === 'failed' && !doc?.images_held) || status === 'missing';
                     const used = passagesUsed(messages, entry.path);
                     return (
                         <li key={entry.path} className="sp-row">

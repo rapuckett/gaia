@@ -53,6 +53,7 @@ describe('a document whose images wait', () => {
 
         expect(await screen.findByText(sentence)).toBeInTheDocument();
         expect(screen.queryByText('internal reason')).toBeNull();
+        expect(screen.queryByText(/couldn't be read/)).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: `${action}: contract.pdf` }));
 
         await waitFor(() => expect(mockedApi.reindexDocument).toHaveBeenCalledWith('d1', 'fireworks'));

@@ -309,7 +309,8 @@ export function DocumentLibrary() {
     // The row waiting on Undo is already gone from the list, so from the count too.
     const shownDocs = documents.filter((d) => d.id !== pendingRemoval?.id);
     const shownCount = shownDocs.length;
-    const failedDocs = shownDocs.filter((d) => d.indexing_status === 'failed');
+    // A file waiting for a yes to its images says so in its row; it isn't damaged.
+    const failedDocs = shownDocs.filter((d) => d.indexing_status === 'failed' && !d.images_held);
     // A file that failed only because the model server was down isn't unreadable.
     const serverWaitCount = failedDocs.filter((d) => waitsForServerReturn(d.error_kind)).length;
     const retryCount = failedDocs.filter((d) => needsRetry(d.error_kind)).length;
