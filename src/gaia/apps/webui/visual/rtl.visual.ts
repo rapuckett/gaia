@@ -5154,6 +5154,51 @@ for (const locale of ['en', 'ar']) {
     });
 }
 
+for (const locale of ['en', 'de', 'ar']) {
+    test(`documents whose images wait for a yes (${locale}, dark)`, async ({ page }) => {
+        const row = (id: string, filename: string, state: string, provider: string | null = 'Fireworks AI') => {
+            const unread = state === 'added_unread';
+            return {
+                id, filename, filepath: `C:/${filename}`, file_size: 48_000, chunk_count: unread ? 0 : 14,
+                indexing_status: unread ? 'failed' : 'complete', error_kind: unread ? 'images_withheld' : null, last_error: unread ? 'not read' : null,
+                indexed_at: NOW.toISOString(), last_accessed_at: null, sessions_using: 0,
+                images_held: { state, reader: 'reader', provider },
+            };
+        };
+        const documents = [
+            row('d1', 'lease-agreement.pdf', 'changed'),
+            row('d2', 'site-survey.pdf', 'added'),
+            row('d3', 'receipt.png', 'added_unread'),
+            row('d4', 'floor-plan.png', 'changed_unread'),
+            row('d5', 'notes.pdf', 'added', null),
+            row('d6', 'permit.pdf', 'added', 'The Northern Regional Shared Inference Gateway for Partners'),
+        ];
+        await open(page, '', locale, (p) => p.route('**/api/documents', (route) => route.fulfill({ json: {
+            documents, total: documents.length, total_size_bytes: 288_000, total_chunks: 70,
+        } })), 'dark');
+        await page.locator('.sb').getByRole('button', { name: /Documents|Dokumente/ }).click();
+        const held = page.locator('.doc-held');
+        await expect(held).toHaveCount(documents.length);
+        for (const [i, action] of ([
+            [0, { en: 'Read again', de: 'Erneut lesen', ar: 'إعادة القراءة' }],
+            [1, { en: 'Send to Fireworks AI', de: 'An Fireworks AI senden', ar: 'إرسال إلى' }],
+            [2, { en: 'Send to Fireworks AI', de: 'An Fireworks AI senden', ar: 'إرسال إلى' }],
+            [3, { en: 'Read again', de: 'Erneut lesen', ar: 'إعادة القراءة' }],
+            [4, { en: 'Send to a cloud provider', de: 'An einen Cloud-Anbieter senden', ar: 'مزوّد سحابي' }],
+        ] as [number, Record<string, string>][])) {
+            await expect(held.nth(i).getByRole('button')).toContainText(action[locale]);
+        }
+        // A long provider name wraps inside its row.
+        const inside = await held.last().evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+        expect(inside, 'a long provider name stays in its row').toBe(true);
+        await shot(page, `documents-${locale}-images-held`);
+        const box = page.locator('.doc-row').last();
+        await box.scrollIntoViewIfNeeded();
+        await shot(page, `documents-${locale}-images-held-end`);
+        expect(await audit(page)).toEqual([]);
+    });
+}
+
 for (const locale of ['ar', 'en']) {
     // A library that couldn't be listed used to look empty, as if every document were gone.
     test(`a document library that could not be listed, then a remove that failed (${locale})`, async ({ page }) => {

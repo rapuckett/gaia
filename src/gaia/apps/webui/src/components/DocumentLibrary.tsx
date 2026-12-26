@@ -32,6 +32,7 @@ import { folderJobFailure } from './folderIndexResult';
 import { FolderIndexProgress, folderFileState, folderJobFileAt, folderJobFiles, folderNameOf } from './FolderIndexProgress';
 import { localizeDiskFull } from '../utils/diskFull.core';
 import { needsRetry, serverFailureText, serverNotAddedText, waitsForServerReturn } from '../utils/documentFailure';
+import { heldImagesAction, heldImagesText } from '../utils/heldImages';
 import { setVisibleInterval } from '../utils/visibleInterval';
 import './DocumentLibrary.css';
 import { visibleName } from './CalendarApproval';
@@ -733,13 +734,13 @@ export function DocumentLibrary() {
         }
     }, [documents, setDocuments, t]);
 
-    const handleReindex = useCallback(async (id: string) => {
+    const handleReindex = useCallback(async (id: string, imageReader?: string) => {
         if (reindexingIds.has(id)) return; // guard against double-click
         const doc = documents.find((d) => d.id === id);
         log.doc.info(`Reindexing document: ${doc?.filename || id}`);
         setReindexingIds((s) => new Set(s).add(id));
         try {
-            await api.reindexDocument(id);
+            await (imageReader ? api.reindexDocument(id, imageReader) : api.reindexDocument(id));
             log.doc.info(`Reindex complete for: ${doc?.filename || id}`);
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
@@ -793,6 +794,26 @@ export function DocumentLibrary() {
         if (added) setFolderPath('');
     }, [folderPath, uploadFile, pathNeeds, pathInputId, t]);
 
+    /** The click is a yes to the provider the sentence names, so its reader goes along. */
+    const renderHeldImages = (doc: Document, held: NonNullable<Document['images_held']>) => {
+        const action = heldImagesAction(held, t);
+        const reading = reindexingIds.has(doc.id);
+        return (
+            <div className="doc-held">
+                <p className="doc-held-text">{heldImagesText(held, t)}</p>
+                <button
+                    className="btn-retry doc-held-action"
+                    onClick={(e) => { e.stopPropagation(); void handleReindex(doc.id, held.reader); }}
+                    aria-label={t('docs.held.aria', { action, name: visibleName(doc.filename) })}
+                    disabled={reading || docsOff}
+                >
+                    <RefreshCcw size={14} />
+                    <span>{reading ? t('docs.held.reading') : action}</span>
+                </button>
+            </div>
+        );
+    };
+
     const renderDocStatus = (doc: Document) => {
         const status = doc.indexing_status || 'complete';
         const startTime = indexingStartTimes.current.get(doc.id);
@@ -841,6 +862,7 @@ export function DocumentLibrary() {
                 );
             }
             case 'failed': {
+                if (doc.images_held && doc.error_kind === 'images_withheld') return renderHeldImages(doc, doc.images_held);
                 const hint = failureHint(t, doc.error_kind);
                 const serverReason = serverFailureText(doc.error_kind, t);
                 const waiting = waitsForServerReturn(doc.error_kind);
@@ -903,7 +925,7 @@ export function DocumentLibrary() {
                 );
             default: {
                 const usage = usageText(doc);
-                return (
+                const meta = (
                     <span className="doc-meta">
                         <span className="doc-meta-items">
                             {/* The span, not the bdi, carries the dot, so it sits on the UI's own side. */}
@@ -917,6 +939,8 @@ export function DocumentLibrary() {
                         </span>
                     </span>
                 );
+                if (!doc.images_held) return meta;
+                return <>{meta}{renderHeldImages(doc, doc.images_held)}</>;
             }
         }
     };

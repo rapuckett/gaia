@@ -386,6 +386,14 @@
 /* Retrying a damaged file fails again, so it steps back; 11px keeps its English gloss no larger than the label. */
 .btn-retry-quiet { font-size: 11px; opacity: 0.8; }
 
+/* Images and scanned pages waiting for a yes to their reader */
+.doc-held { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; margin-block-start: 4px; }
+.doc-held-text { margin: 0; font-size: 12px; line-height: 1.4; color: var(--accent-yellow); overflow-wrap: anywhere; }
+.doc-held-action { max-width: 100%; margin-inline-start: -6px; color: var(--text-secondary); }
+.doc-held-action span { min-width: 0; text-align: start; overflow-wrap: anywhere; }
+.doc-held-action svg { flex-shrink: 0; }
+.doc-held-action:hover:not(:disabled) { background: var(--accent-yellow-dim); color: var(--accent-yellow); }
+
 /* Result of indexing a folder typed into the path box */
 .doc-folder-notice {
     display: flex;

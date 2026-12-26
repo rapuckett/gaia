@@ -97,6 +97,35 @@ GAIA says it can't read it instead of answering from its old text.
 
 </Accordion>
 
+<Accordion title="Images and scanned pages, and who reads them">
+
+GAIA reads a document's text on your PC. Its images and scanned pages are read
+by the model that reads images, which may run at a cloud provider. When you add
+a document on the PC, that model reads them.
+
+When a document changes later and GAIA reads it again on its own, its images go
+only to a model on your PC or to the image model you picked in Settings.
+Otherwise GAIA reads the new text and the document's row in the library names
+the provider the images would go to:
+
+- **Read again** under a changed document sends its images to the provider that
+  line names, and to no other.
+- **Send to** and the provider's name does the same for a document added from
+  your phone, when the images would now go to a provider you weren't asked
+  about there.
+
+If the provider changed since the line was shown, nothing is sent: the line and
+the button show the new name, and you decide again. A changed picture or a scan
+without any typed text stays as it was until you press the button.
+
+In a chat, GAIA says which files have images it didn't read. The same goes for
+folders a chat watches. A changed scan nobody has read again is left out of
+answers rather than quoted from its old version. An agent program older than
+this version of the app can't tell a changed library document from a new one, so
+in its chats the images are read as if you had just added it.
+
+</Accordion>
+
 <Accordion title="Limits, indexing progress and links to pages">
 
 A chat searches at most 100 documents, or 10,000 passages (about nine long

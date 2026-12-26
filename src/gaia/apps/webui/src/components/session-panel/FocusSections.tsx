@@ -32,6 +32,7 @@ import type { Message, Schedule } from '../../types';
 import type { MessageKey } from '../../i18n/registry';
 import { dateLocale, translator, useT } from '../../i18n/useT';
 import { StatusEyes } from '../StatusEyes';
+import { heldImagesText } from '../../utils/heldImages';
 
 const ICON = 14;
 
@@ -319,7 +320,8 @@ export function DocumentsSection({ documents, messages }: { documents: ChatDocum
                                     )}
                                 </span>
                             </div>
-                            {failed && doc?.last_error && <span className="sp-row-sub sp-error">{localizeDiskFull(t, doc.last_error)}</span>}
+                            {doc?.images_held && <span className="sp-row-sub">{heldImagesText(doc.images_held, t)}</span>}
+                            {failed && !doc?.images_held && doc?.last_error && <span className="sp-row-sub sp-error">{localizeDiskFull(t, doc.last_error)}</span>}
                         </li>
                     );
                 })}

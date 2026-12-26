@@ -1703,6 +1703,34 @@ constexpr SectionEntry kSections[] = {
      "",
      ""},
     {"agent_ui",
+     "Documents, files and history \342\200\272 Ask about a document \342\200\272 Images and scanned pages, and who reads them",
+     "GAIA reads a document's text on your PC. Its images and scanned pages are read\n"
+         "by the model that reads images, which may run at a cloud provider. When you add\n"
+         "a document on the PC, that model reads them.\n"
+         "\n"
+         "When a document changes later and GAIA reads it again on its own, its images go\n"
+         "only to a model on your PC or to the image model you picked in Settings.\n"
+         "Otherwise GAIA reads the new text and the document's row in the library names\n"
+         "the provider the images would go to:\n"
+         "\n"
+         "- **Read again** under a changed document sends its images to the provider that\n"
+         "  line names, and to no other.\n"
+         "- **Send to** and the provider's name does the same for a document added from\n"
+         "  your phone, when the images would now go to a provider you weren't asked\n"
+         "  about there.\n"
+         "\n"
+         "If the provider changed since the line was shown, nothing is sent: the line and\n"
+         "the button show the new name, and you decide again. A changed picture or a scan\n"
+         "without any typed text stays as it was until you press the button.\n"
+         "\n"
+         "In a chat, GAIA says which files have images it didn't read. The same goes for\n"
+         "folders a chat watches. A changed scan nobody has read again is left out of\n"
+         "answers rather than quoted from its old version. An agent program older than\n"
+         "this version of the app can't tell a changed library document from a new one, so\n"
+         "in its chats the images are read as if you had just added it.",
+     "",
+     ""},
+    {"agent_ui",
      "Documents, files and history \342\200\272 Ask about a document \342\200\272 Limits, indexing progress and links to pages",
      "A chat searches at most 100 documents, or 10,000 passages (about nine long\n"
          "books), at once. Attach more and the bar above the chat says so, naming the\n"
