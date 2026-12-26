@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { isolate } from '@webui/i18n/registry';
 
 import { useT } from '@/i18n/useT';
-import { Button, TitleBar, IconButton, Ltr, Row, Screen, Stack, Text } from '@/ui';
+import { Button, FileName, TitleBar, IconButton, Ltr, Row, Screen, Stack, Text } from '@/ui';
 import { X } from '@/ui/icons';
 
 import { Body, FilePreview, targetName, useLoadedFile } from './FilePreview';
@@ -17,6 +17,7 @@ export function FilePreviewScreen({ target, onClose }: { target: PreviewTarget; 
     const t = useT();
     const state = useLoadedFile(target);
     const [sharing, setSharing] = useState(false);
+    const [nameCut, setNameCut] = useState(false);
     const name = targetName(target);
     const cached = state.status === 'ready' ? state.cached : null;
     const preview = state.status === 'ready' && state.loaded.kind === 'text' ? state.loaded.preview : null;
@@ -34,9 +35,9 @@ export function FilePreviewScreen({ target, onClose }: { target: PreviewTarget; 
             header={
                 <Stack paddingX="lg" paddingY="sm">
                     <TitleBar end={<IconButton icon={X} label={t('fileBrowser.closePreview')} onPress={onClose} />}>
-                        <Text role="title" weight="semibold" numberOfLines={1} accessibilityLabel={t('fileBrowser.previewAria', { name })}>
-                            {isolate(name, 'ltr')}
-                        </Text>
+                        <FileName role="title" weight="semibold" lines={2} onCut={setNameCut} accessibilityLabel={t('fileBrowser.previewAria', { name })}>
+                            {name}
+                        </FileName>
                     </TitleBar>
                 </Stack>
             }
@@ -47,6 +48,11 @@ export function FilePreviewScreen({ target, onClose }: { target: PreviewTarget; 
             }
         >
             <Stack gap="md" paddingX="lg" paddingY="sm">
+                {nameCut ? (
+                    <Text role="caption" tone="secondary" selectable dir="ltr" align="ltr" testID="preview-full-name">
+                        {isolate(name, 'ltr')}
+                    </Text>
+                ) : null}
                 {target.kind === 'path' ? <Ltr path>{target.path}</Ltr> : null}
                 {meta.length > 0 ? (
                     <Row gap="sm" wrap>

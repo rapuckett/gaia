@@ -7,11 +7,13 @@ import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { isolate } from '@webui/i18n/registry';
+
 import type { SessionEnvironment } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
-import { atFontScale } from '@/test-support/fontScale';
+import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
 import { ThemeProvider } from '@/ui';
 
 import { EnvironmentSection } from './EnvironmentSection';
@@ -48,6 +50,20 @@ function wrapper(client: ReturnType<typeof createFakeClient>) {
     }
     return Wrapper;
 }
+
+describeNative('Environment: a folder’s name', () => {
+    afterEach(() => jest.restoreAllMocks());
+    const NAME = 'Quarterly reports for the planning offsite';
+    const env: SessionEnvironment = { ...ENV, folders: [{ path: `/Users/me/${NAME}`, name: NAME, kind: 'folder', source: 'added', removable: true }] };
+
+    it.each([[1, 1], [AX_FONT_SCALE, undefined]])('at text scale %s keeps to %s lines, never cut short of that', async (scale, lines) => {
+        atFontScale(scale!);
+        await render(<EnvironmentSection sessionId="s1" live={false} />, { wrapper: wrapper(createFakeClient({ environments: { s1: env } })) });
+        const row = within(await screen.findByTestId(`environment-folder-/Users/me/${NAME}`));
+        // Fenced as the name; the path under it repeats the words, cut folder by folder.
+        expect(row.getByText(isolate(NAME, 'ltr')).props.numberOfLines).toBe(lines);
+    });
+});
 
 describeNative('Environment: removing a folder', () => {
     it('asks first, and only the confirmation sends the removal', async () => {
