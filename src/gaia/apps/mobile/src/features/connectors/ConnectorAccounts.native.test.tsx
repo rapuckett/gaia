@@ -4,16 +4,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { ConnectorAccount, ConnectorRow } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient, type FakeClientData } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { atFontScale } from '@/test-support/fontScale';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
+import { AccountStatus } from './ConnectorAccounts';
 import { ConnectorsScreen } from './ConnectorsScreen';
 
 jest.mock('@/features/nav/ScreenHeader', () => ({ ScreenHeader: () => null }));
@@ -57,6 +59,27 @@ function setup(connectors: ConnectorRow[]) {
 
 const A = account('avery@example.com', { is_default: true });
 const B = account('blake@example.com');
+
+/** The icon's box is as tall as one line of its text, at the size that text stops growing. */
+function expectMarkOnLine(words: string | RegExp) {
+    const text = screen.getByText(words);
+    const line = StyleSheet.flatten(text.props.style).lineHeight as number;
+    const mark = StyleSheet.flatten(screen.getByTestId('first-line', { includeHiddenElements: true }).props.style).minHeight;
+    expect(mark).toBe(line * (text.props.maxFontSizeMultiplier as number));
+}
+
+describeNative('account status icons at the largest text sizes', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each([
+        ['ok', 'Connected'],
+        ['reauth_required', 'Sign-in expired'],
+    ] as const)('%s: stays on the line of its words', async (status, words) => {
+        atFontScale(3.1);
+        await render(<AccountStatus account={account('avery@example.com', { status })} />, { wrapper: ThemeProvider });
+        expectMarkOnLine(words);
+    });
+});
 
 describeNative('Connector accounts', () => {
     it('one account: the tile shows its address, a Disconnect and Add another', async () => {

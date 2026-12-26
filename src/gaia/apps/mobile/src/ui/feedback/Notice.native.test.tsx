@@ -118,6 +118,12 @@ describeNative('Notice at the largest text sizes', () => {
         expect([...places].sort((x, y) => x - y)).toEqual(places);
     });
 
+    it('caps the title as other titles are, so a long word in it is not split', async () => {
+        await at(3.1, <Notice tone="danger" title="Something went wrong" message="Saved" />);
+        expect(screen.getByText('Something went wrong').props.maxFontSizeMultiplier).toBe(2);
+        expect(screen.getByText('Saved').props.maxFontSizeMultiplier).toBeUndefined();
+    });
+
     it('adds no row to a notice with nothing to close', async () => {
         await at(3.1, <Notice tone="info" message="Saved" />);
         let n = screen.getByText('Saved') as unknown as Node;

@@ -1,10 +1,12 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, use, useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, View, type GestureResponderEvent, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { ENTER_SETTLE_MARGIN_MS } from '../motion/EnterView';
 import { Presence } from '../motion/Presence';
+import { useSheetScroll } from '../overlays/sheetScroll';
 import { Lock } from '../icons';
 import { Text } from '../text/Text';
 import { motion } from '../tokens/generated';
@@ -148,9 +150,31 @@ export function LockReason({ reason, testID }: { reason: string | null; testID?:
     return (
         // Keyed, so a reason that takes another's place in the same line lets that one fade out.
         <Presence key={reason} show={reason !== null} kind="height">
-            <Text role="caption" tone="warning" testID={testID}>
-                {reason}
-            </Text>
+            <Revealed>
+                <Text role="caption" tone="warning" testID={testID}>
+                    {reason}
+                </Text>
+            </Revealed>
         </Presence>
+    );
+}
+
+/** In a sheet, scrolls a reason that opened below the body into view once it has grown to its height. */
+function Revealed({ children }: { children: ReactNode }) {
+    const sheet = useSheetScroll();
+    const ref = useRef<ComponentRef<typeof View>>(null);
+    // Latest handle, so a sheet that re-measures doesn't start the wait again.
+    const latest = useRef(sheet);
+    useEffect(() => {
+        latest.current = sheet;
+    });
+    useEffect(() => {
+        const timer = setTimeout(() => latest.current?.reveal(ref.current), motion.duration.standard + ENTER_SETTLE_MARGIN_MS);
+        return () => clearTimeout(timer);
+    }, []);
+    return (
+        <View ref={ref} collapsable={false}>
+            {children}
+        </View>
     );
 }

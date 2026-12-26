@@ -4,12 +4,13 @@
 import { View } from 'react-native';
 import { isolate } from '@webui/i18n/registry';
 import { useTheme } from '../theme/ThemeProvider';
+import { PathText } from './PathText';
 import { Text } from './Text';
 
-/** `chip` is the desktop's `.setting-path`: one mono line on a tertiary chip, cut in the middle. `path` is Text's: the path wraps between folders. */
+/** `chip` is the desktop's `.setting-path`: one mono line on a tertiary chip, cut in the middle. `path` wraps it between folders (PathText). */
 export function Ltr({ children, chip, path }: { children: string; chip?: boolean; path?: boolean }) {
     const { colors, radius } = useTheme();
-    if (!chip) return <Text path={path}>{isolate(children, 'ltr')}</Text>;
+    if (!chip) return path ? <PathText>{children}</PathText> : <Text>{isolate(children, 'ltr')}</Text>;
     return (
         <View
             style={{

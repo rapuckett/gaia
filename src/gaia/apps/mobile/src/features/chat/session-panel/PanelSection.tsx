@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, type ComponentRef, type ReactNode } fro
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { Icon, Pressable, Row, Text, useSheetScroll, useTheme, type Tone } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { ChevronDown, ChevronRight } from '@/ui/icons';
 
 import { useSessionPanelStore, type PanelSectionId } from './panelStore';
@@ -62,7 +63,7 @@ export function PanelSection({ id, title, summary, summaryTone = 'muted', divide
                 testID={`panel-section-${id}-toggle`}
             >
                 <Row gap="sm">
-                    <Text role="label" weight="medium" tone="muted" dir="auto">
+                    <Text role="label" weight="medium" tone="muted" dir="auto" maxScale={TITLE_MAX_FONT_SCALE}>
                         {title}
                     </Text>
                     <Icon icon={open ? ChevronDown : ChevronRight} size="sm" tone="muted" />

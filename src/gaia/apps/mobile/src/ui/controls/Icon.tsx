@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 import type { LucideIcon } from 'lucide-react-native';
+import { useWindowDimensions } from 'react-native';
 import { useDirection } from '@/i18n/useT';
 import { useTheme } from '../theme/ThemeProvider';
 import { a11yVisibility } from '../theme/a11y';
 import { toneColor, type Tone } from '../theme/tone';
 
 const SIZES = { sm: 16, md: 20, lg: 24, xl: 40 } as const;
+
+/** A `scaled` icon stops growing with the person's text size here. */
+export const ICON_MAX_FONT_SCALE = 1.5;
 
 // Icons that point along the reading direction mirror in right-to-left text (as in index.css).
 const DIRECTIONAL = new Set([
@@ -31,13 +35,18 @@ export interface IconProps {
     label?: string;
     /** Points the way it is drawn, in every language (a left-to-right path). */
     fixed?: boolean;
+    /** Grows with the person's text size, up to 1.5x: for an icon that goes with words. */
+    scaled?: boolean;
+    /** Where the words beside a `scaled` icon stop growing, when that is sooner. */
+    maxScale?: number;
 }
 
-export function Icon({ icon: Glyph, size = 'md', tone = 'secondary', color, duo, label, fixed }: IconProps) {
+export function Icon({ icon: Glyph, size = 'md', tone = 'secondary', color, duo, label, fixed, scaled, maxScale = ICON_MAX_FONT_SCALE }: IconProps) {
     const { colors } = useTheme();
     const rtl = useDirection() === 'rtl';
     const mirror = rtl && !fixed && DIRECTIONAL.has(Glyph.displayName ?? '');
-    const px = SIZES[size];
+    const { fontScale } = useWindowDimensions();
+    const px = SIZES[size] * (scaled ? Math.min(Math.max(fontScale, 1), ICON_MAX_FONT_SCALE, maxScale) : 1);
     return (
         <Glyph
             size={px}

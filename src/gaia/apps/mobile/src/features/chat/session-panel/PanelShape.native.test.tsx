@@ -52,7 +52,7 @@ function mount(data: Parameters<typeof createFakeClient>[0]) {
                 <GaiaClientProvider client={client}>
                     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
                         <ThemeProvider>
-                            <SheetScrollContext.Provider value={{ scrollTo }}>{children}</SheetScrollContext.Provider>
+                            <SheetScrollContext.Provider value={{ scrollTo, reveal: jest.fn() }}>{children}</SheetScrollContext.Provider>
                         </ThemeProvider>
                     </SafeAreaProvider>
                 </GaiaClientProvider>

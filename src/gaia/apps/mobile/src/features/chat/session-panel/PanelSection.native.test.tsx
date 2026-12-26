@@ -16,7 +16,7 @@ const layout = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width
 function tree() {
     return (
         <ThemeProvider>
-            <SheetScrollContext.Provider value={{ scrollTo }}>
+            <SheetScrollContext.Provider value={{ scrollTo, reveal: jest.fn() }}>
                 <PanelSection id="context" title="Context" summary={null}>
                     <Text>body</Text>
                 </PanelSection>

@@ -12,11 +12,22 @@ import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { ActionSheet, Button, Icon, Ltr, Notice, Row, Stack, Surface, Text, useTheme, FirstLine } from '@/ui';
 import { CircleAlert, CircleCheck, Trash2 } from '@/ui/icons';
+import { TITLE_MAX_FONT_SCALE, useAccessibilityText } from '@/ui/theme/a11y';
 
 import { ProviderConnect } from './ProviderConnect';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const addressOf = (a: ConnectorAccount) => a.email || a.account_id;
+
+/** One line cut in the middle; from the accessibility text sizes the whole address, broken only at its @ or a dot. */
+export function AccountAddress({ address, max, ...text }: { address: string; max?: number; role: 'label' | 'caption'; tone?: 'muted'; weight?: 'semibold' }) {
+    if (useAccessibilityText()) return <Text {...text}>{isolate(address, 'ltr')}</Text>;
+    return (
+        <Text {...text} numberOfLines={1} largeLines={1} ellipsize="middle" accessibilityLabel={address}>
+            <Ltr>{middleCut(address, max)}</Ltr>
+        </Text>
+    );
+}
 
 /** One account's state: working, or the sign-in that stopped. */
 export function AccountStatus({ account }: { account: ConnectorAccount }) {
@@ -24,29 +35,35 @@ export function AccountStatus({ account }: { account: ConnectorAccount }) {
     if (account.status === 'ok') {
         return (
             <Row align="start" gap="xs">
-                <FirstLine role="label">
+                <FirstLine role="label" maxScale={TITLE_MAX_FONT_SCALE}>
                     <Icon icon={CircleCheck} size="sm" tone="success" />
                 </FirstLine>
-                <Text role="label" tone="success">{t('settings.connectors.connected')}</Text>
+                <View style={SHRINKS}>
+                    <Text role="label" tone="success" maxScale={TITLE_MAX_FONT_SCALE}>{t('settings.connectors.connected')}</Text>
+                </View>
             </Row>
         );
     }
     return (
         <Row align="start" gap="xs">
-            <FirstLine role="label">
+            <FirstLine role="label" maxScale={TITLE_MAX_FONT_SCALE}>
                 <Icon icon={CircleAlert} size="sm" tone="danger" />
             </FirstLine>
-            <Text role="label" tone="danger">{t(account.status === 'reauth_required' ? 'settings.connectors.signInExpired' : 'settings.connectors.notWorking')}</Text>
+            <View style={SHRINKS}>
+                <Text role="label" tone="danger" maxScale={TITLE_MAX_FONT_SCALE}>{t(account.status === 'reauth_required' ? 'settings.connectors.signInExpired' : 'settings.connectors.notWorking')}</Text>
+            </View>
         </Row>
     );
 }
+
+const SHRINKS = { flexShrink: 1, minWidth: 0 } as const;
 
 function DefaultPill() {
     const t = useT();
     const { colors, radius } = useTheme();
     return (
-        <View style={{ backgroundColor: colors.bgTertiary, borderColor: colors.borderLight, borderWidth: 1, borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 1 }}>
-            <Text role="caption" tone="muted" numberOfLines={1}>{t('settings.connectors.default')}</Text>
+        <View style={{ ...SHRINKS, maxWidth: '100%', backgroundColor: colors.bgTertiary, borderColor: colors.borderLight, borderWidth: 1, borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 1 }}>
+            <Text role="caption" tone="muted" maxScale={TITLE_MAX_FONT_SCALE}>{t('settings.connectors.default')}</Text>
         </View>
     );
 }
@@ -80,9 +97,7 @@ export function ConnectorAccountList({ connector }: { connector: ConnectorRow })
                             <Stack gap="sm">
                                 <Row gap="sm" wrap>
                                     <View style={{ flexShrink: 1, minWidth: 0 }}>
-                                        <Text role="label" weight="semibold" numberOfLines={1} largeLines={1} ellipsize="middle" accessibilityLabel={addressOf(account)}>
-                                            <Ltr>{middleCut(addressOf(account))}</Ltr>
-                                        </Text>
+                                        <AccountAddress address={addressOf(account)} role="label" weight="semibold" />
                                     </View>
                                     {account.is_default && accounts.length > 1 ? <DefaultPill /> : null}
                                 </Row>

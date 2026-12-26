@@ -9,6 +9,7 @@ export type { Tone } from './theme/tone';
 export { Text, type TextProps } from './text/Text';
 export { Ltr } from './text/Ltr';
 export { breakPath } from './text/breakPath';
+export { PathText, type PathTextProps } from './text/PathText';
 export { FirstLine, type FirstLineProps } from './text/FirstLine';
 export { contentDir } from './text/direction';
 export { Stack, Row, Spacer, type StackProps, type RowProps } from './layout/layout';
