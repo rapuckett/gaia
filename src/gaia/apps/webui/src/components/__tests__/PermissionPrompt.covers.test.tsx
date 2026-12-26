@@ -164,7 +164,7 @@ describe('a toast that presses go through', () => {
         fireEvent.click(allow(), { detail: 0 });
         expect(respond).not.toHaveBeenCalled();
         await wait(0);
-        expect(why()).toContain('while this request is on screen');
+        expect(why()).toBe("A message is covering this request. Try again once it's gone.");
         page.rerender(<Page />);
         await wait(300);
         press();
@@ -190,6 +190,27 @@ describe('a toast that presses go through', () => {
         await wait(0);
         press();
         expect(respond).toHaveBeenCalledExactlyOnceWith('perm-1', 'allow');
+    });
+
+    it('says to close what can be closed, also while a message is over the card too', async () => {
+        passing = ALLOW;
+        const page = render(<Page />);
+        await wait(2000);
+        page.rerender(<Page menu restored={['Restored']} />);
+        await wait(700);
+        press();
+        await wait(0);
+        expect(why()).toContain("Close what's covering it first.");
+        // The menu closes, and the message is still there.
+        page.rerender(<Page restored={['Restored']} />);
+        await wait(300);
+        expect(why()).toContain('A message is covering this request.');
+        page.rerender(<Page toast />);
+        await wait(700);
+        press();
+        await wait(0);
+        expect(why()).toContain("Close what's covering it first.");
+        expect(respond).not.toHaveBeenCalled();
     });
 
     it('starts the wait over when it moves away or fades out under a press', async () => {

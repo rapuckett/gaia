@@ -1254,7 +1254,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 </Presence>
                 {/* A card with a line for the way down says it there: under its answers it would be out of view. */}
                 <Presence show={!!covered && !(tooSmall && squeezed) && !expired} kind="height">
-                    <p className={`perm-card-wait is-shown${tooSmall ? ' is-refused' : ''}`} role="status" data-testid="perm-covered"><MarkedText text={t(tooSmall ? 'prompt.windowTooSmall' : 'prompt.coveredFirst')} /></p>
+                    <p className="perm-card-wait is-shown is-refused" role="status" data-testid="perm-covered"><MarkedText text={t(tooSmall ? 'prompt.windowTooSmall' : covered === 'passing' ? 'prompt.coveredPassing' : 'prompt.coveredFirst')} /></p>
                 </Presence>
                 {!lineTimer && !squeezed && (
                     // Sits in the card's bottom padding, sized to it, so showing it never grows the card under the finger.

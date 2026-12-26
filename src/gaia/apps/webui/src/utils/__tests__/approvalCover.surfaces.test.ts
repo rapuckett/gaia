@@ -43,13 +43,16 @@ describe('over an approval card', () => {
         return el;
     };
 
-    it.each(['toast', 'undo-bar', 'mem-toast', 'info-bubble', 'skill-tip', 'drag-overlay'])('%s counts while it is drawn there', (name) => {
+    it.each([
+        ['toast', 'passing'], ['undo-bar', 'passing'], ['mem-toast', 'passing'],
+        ['toast toast-dismissible', 'covered'], ['info-bubble', 'covered'], ['skill-tip', 'covered'], ['drag-overlay', 'covered'],
+    ])('%s counts while it is drawn there', (name, why) => {
         const el = card();
         const over = document.createElement('div');
         over.className = name;
         document.body.append(over);
         at(over, 100, 100, 200, 140);
-        expect(approvalCardHidden(el)).toBe('covered');
+        expect(approvalCardHidden(el)).toBe(why);
         for (const [part, value] of [['opacity', '0'], ['visibility', 'hidden']] as const) {
             over.style[part] = value;
             expect(approvalCardHidden(el), part).toBeNull();
@@ -72,6 +75,6 @@ describe('over an approval card', () => {
         at(copy, 100, 400, 200, 440);
         expect(approvalCardHidden(el)).toBeNull();
         at(copy, 100, 100, 200, 140);
-        expect(approvalCardHidden(el)).toBe('covered');
+        expect(approvalCardHidden(el)).toBe('passing');
     });
 });
