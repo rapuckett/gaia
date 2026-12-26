@@ -86,9 +86,9 @@ describe('strict routes on the approval card', () => {
     });
 
     it("a relayed command's extras", () => {
-        const card = show({ tool: 'run_shell_command', summary: `echo hi\nin /tmp\ncp \u05D0 \u05D1 ${MARKED}\nRuns a command.` });
+        const card = show({ tool: 'run_shell_command', summary: `echo hi\nin /tmp\n(cp \u05D0 \u05D1 ${MARKED})\nCan run any code, with your permissions.` });
         const extras = [...card.querySelectorAll('.perm-card-detail')].find((p) => p.textContent?.includes('[U+200F]'));
-        expect(extras?.textContent).toBe(`cp \u05D0 \u05D1 ${CODED}`);
+        expect(extras?.textContent).toBe(`(cp \u05D0 \u05D1 ${CODED})`);
         expect(rtlRuns(extras ?? null)).toEqual(['\u05D0', '\u05D1']);
         expect(hiddenNote()).not.toBeNull();
     });

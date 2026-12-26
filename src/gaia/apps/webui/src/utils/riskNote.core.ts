@@ -3,7 +3,7 @@
 
 import { ref, type MessageKey, type Param } from '../i18n/registry';
 import { tEn } from '../i18n/translator';
-import type { Translate } from '../i18n/useT';
+import type { Translate } from '../i18n/translator';
 
 /** GAIA's notes that always read the same. The English text is the one the PC sends, so a note is known by it. */
 const FIXED_NOTES: readonly MessageKey[] = [
@@ -47,6 +47,16 @@ const FORWARDED = /^This sends (\S+) to (\S+), another site\.$/;
 
 export function isForwardedNote(note: string): boolean {
     return FORWARDED.test(note.trim());
+}
+
+/** What the shell tool adds about where a command reaches (`outside_note`, `private_fetch_note`, `_system_install_block` in shell_tools.py), alone or after a fixed note. */
+const REACHES = /(?:Reads or changes files outside this project: (?:(?!\. ).)+|Reaches \S+ on (?:(?!\. ).)+|Changes (?:(?!\. ).)+, which other programs on this computer share)\.$/;
+
+/** Whether a line is, as a whole, a note GAIA writes. */
+export function isGaiaNote(line: string): boolean {
+    if (fixedNote(line, false) || UNCHECKED.test(line) || FORWARDED.test(line)) return true;
+    const reaches = REACHES.exec(line);
+    return !!reaches && (reaches.index === 0 || (line[reaches.index - 1] === ' ' && isGaiaNote(line.slice(0, reaches.index - 1))));
 }
 
 /** Its most common reasons; a program name is the only part that varies. */

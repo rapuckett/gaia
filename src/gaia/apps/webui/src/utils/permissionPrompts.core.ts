@@ -6,6 +6,7 @@
 import type { GaiaNotification } from '../types/agent';
 import { isMessageKey, ref, type MessageKey, type MessageRef, type Params, type Say } from '../i18n/registry';
 import { tEn, type Translate } from '../i18n/translator';
+import { isGaiaNote } from './riskNote.core';
 import { unseenCode, unseenCommand, unseenStrict, visibleBlankRuns, visibleCode, visibleCommand, visibleStrict } from './calendarApproval.core';
 import { askedFiles, askedFilesText, askedPaths } from './permissionFiles.core';
 
@@ -1010,25 +1011,25 @@ export function splitMailHeader(text: string): MailHeader | null {
 }
 
 /**
- * A relayed command prompt with no args: `command[\n…]\nin <folder>[\n(extras)]\n<risk note>`
- * (`render_command_summary` in sse_translation.py). The command keeps its own lines.
+ * A relayed command prompt with no args: `command[\n…]\nin <folder>[\n(extras)][\n<risk note>]`
+ * (`render_command_summary` in sse_translation.py). The command keeps its own lines, and every
+ * line that is not one of the others in its own place.
  */
 export function splitCommandSummary(summary: string): { command: string; folder: string; extras: string; note: string } | null {
   const lines = summary.split('\n');
   if (lines.length < 2) return null;
-  // No note when the call carries no risk worth naming: the folder is then last.
-  const hasNote = !lines[lines.length - 1].startsWith('in ');
-  const note = hasNote ? lines[lines.length - 1].trim() : '';
-  const body = hasNote ? lines.slice(0, -1) : lines;
-  let at = -1;
-  for (let i = body.length - 1; i > 0; i--) {
-    if (body[i].startsWith('in ')) { at = i; break; }
-  }
-  if (at < 0) return { command: body.join('\n'), folder: '', extras: '', note };
+  const last = lines[lines.length - 1];
+  const note = isGaiaNote(last) ? last : '';
+  const body = note ? lines.slice(0, -1) : lines;
+  const folderAt = (at: number) => at > 0 && body[at].startsWith('in ');
+  const end = body.length - 1;
+  const listed = /^\(.*\)$/.test(body[end]) && folderAt(end - 1);
+  const at = listed ? end - 1 : end;
+  if (!folderAt(at)) return { command: body.join('\n'), folder: '', extras: '', note };
   return {
     command: body.slice(0, at).join('\n'),
     folder: body[at].slice(3).trim(),
-    extras: body.slice(at + 1).join(' ').trim(),
+    extras: listed ? body[end].trim() : '',
     note,
   };
 }

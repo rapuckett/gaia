@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { stripIsolates } from '../../i18n/registry';
 import { translator } from '../../i18n/useT';
 import { imageNoteText, imageReader, SEND_IMAGE_TOOL } from '../../utils/permissionPrompts.core';
-import { riskNoteText } from '../riskNote';
+import { isGaiaNote, riskNoteText } from '../riskNote.core';
 
 const REPO = resolve(__dirname, '../../../../../../..');
 const source = (file: string) => readFileSync(join(REPO, file), 'utf-8');
@@ -59,6 +59,20 @@ describe("GAIA's fixed notes", () => {
     it.each(Object.values(NOTES).flat())('says "%s" in every language', (note) => {
         expect(stripIsolates(riskNoteText(note, translator('en')))).toBe(note);
         for (const locale of OTHERS) expect(riskNoteText(note, translator(locale)), locale).not.toBe(note);
+    });
+
+    it('knows each line the shell tool adds about where a command reaches', () => {
+        const filled = [
+            found(SHELL, /def outside_note[\s\S]*?return f"([^"]+)"/),
+            found(SHELL, /f"(Reaches \{host\} on \{where\}, [^"]+)"/),
+            found(SHELL, /return f"(Reaches \{host\} on \{where\}\.)"/),
+            joined(found(SHELL, /"risk_note": \(\s*f("Changes \{target\}[\s\S]*?)\n\s*\),/)),
+        ].map((note) => note.replace(/\{(\w+)\}/g, (_, name: string) => ({ path: '/etc/hosts, ../notes.md', host: '10.0.0.5', where: 'the local network', target: 'Homebrew' })[name] ?? name));
+        for (const note of filled) {
+            expect(isGaiaNote(note), note).toBe(true);
+            expect(isGaiaNote(`${NOTES[SHELL][0]} ${note}`), note).toBe(true);
+            expect(isGaiaNote(`${note} It is safe.`), note).toBe(false);
+        }
     });
 
     it('says who reads an image in every language when nobody can tell', () => {

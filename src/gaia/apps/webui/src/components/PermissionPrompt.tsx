@@ -81,7 +81,7 @@ import { ChangePreview, changeUnseen, fileChange } from './PermissionChangePrevi
 import { changeArgs } from '../utils/permissionChange.core';
 import { FilesApproval, FilesCover, FilesExists, PathList } from './PermissionFiles';
 import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths } from '../utils/permissionFiles.core';
-import { isForwardedNote, relayedNoteText, riskNoteText, splitSummaryNote } from './riskNote';
+import { isForwardedNote, relayedNoteText, riskNoteText, splitSummaryNote } from '../utils/riskNote.core';
 import { Presence, Swap } from './motion';
 import './PermissionPrompt.css';
 
