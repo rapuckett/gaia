@@ -1938,7 +1938,7 @@ private:
     }
 
     static json capabilities() { return {{"one_shot_fields", kOneShotFields}, {"vision_model", true},
-                                         {"image_consent", true},
+                                         {"image_consent", true}, {"unattended", true},
                                          {"reasoning_effort", true}, {"ctx_size", true},
                                          {"turns_complete", true}, {"warm_up", true},
                                          {"reply_style", true}, {"end_session", true}}; }
@@ -1982,6 +1982,24 @@ private:
         consent.allowedModel = text("allowed_model");
         consent.providerName = text("provider_name");
         return consent;
+    }
+
+    // images_kept: the library files whose images vision_model may not have, for an unattended turn.
+    static std::vector<GaiaAgent::KeptImage> imagesKeptField(const json& body, bool unattended) {
+        std::vector<GaiaAgent::KeptImage> kept;
+        if (!body.contains("images_kept")) return kept;
+        const json& sent = body["images_kept"];
+        if (!sent.is_array()) throw BadRequest(422, "images_kept must be a list of {path, sha256}");
+        if (!unattended) throw BadRequest(422, "images_kept needs unattended: true");
+        for (const json& file : sent) {
+            const bool named = file.is_object() && file.contains("path") && file["path"].is_string() &&
+                               !file["path"].get<std::string>().empty();
+            if (!named || (file.contains("sha256") && !file["sha256"].is_string())) {
+                throw BadRequest(422, "each entry of images_kept needs a path, and a sha256 only as text");
+            }
+            kept.push_back({file["path"].get<std::string>(), file.value("sha256", "")});
+        }
+        return kept;
     }
 
     // Withhold the tools a one-shot's disallowed_tools globs match, as the Python agent's deny_tools does.
@@ -2220,7 +2238,9 @@ private:
         if (!visionModel.empty() && !visionUnavailable.empty()) {
             throw BadRequest(422, "send vision_model or vision_unavailable, not both");
         }
-        const GaiaAgent::ImageConsent imageConsent = imageConsentField(body);
+        GaiaAgent::ImageConsent imageConsent = imageConsentField(body);
+        imageConsent.unattended = flagField(body, "unattended");
+        imageConsent.kept = imagesKeptField(body, imageConsent.unattended);
         // A voice turn asks for a <spoken> lead; absent or null is a typed turn.
         const std::string replyStyle = body.contains("reply_style") && !body["reply_style"].is_null()
                                            ? textField("reply_style", "text or voice")

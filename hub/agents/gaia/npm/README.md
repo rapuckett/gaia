@@ -294,6 +294,12 @@ this PC; a changed file's to a model on this PC or the image model picked in
 Settings. The result says which images went unread. See
 [`SPEC.md` §5.1](./SPEC.md#51-endpoints).
 
+**Is nobody there to ask, such as in a scheduled run? Send `unattended: true`**
+(contract ≥ 2.38). Images then go only to a model on this PC or the one
+`image_consent` allows, and a library file's only where its own rule lets them
+go too. The stream reports each one left out in a `status` event's
+`images_unread`. See [`SPEC.md` §5.1](./SPEC.md#51-endpoints).
+
 **A scripted one-shot run? It takes the `gaia -p` flags** (contract ≥ 2.32):
 `time_limit`, `disallowed_tools`, `no_web`, `no_skills`, `skip_permissions`
 and `full_access`, on a request with no `session_id`. They apply to that run

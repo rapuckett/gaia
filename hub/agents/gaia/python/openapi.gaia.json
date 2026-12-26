@@ -417,7 +417,7 @@
           },
           "library_files": {
             "$ref": "#/components/schemas/LibraryFiles",
-            "description": "Who may read the images and scanned pages of each file in the user's document library, attached to this chat or not (contract >= 2.37). Applies whenever the agent opens one, unless this turn's `image_consent` is required: then that question decides. Text is always read; images that may go nowhere are left unread and the result says so. Send it on every turn. Omit it when the caller keeps no library."
+            "description": "Who may read the images and scanned pages of each file in the user's document library, attached to this chat or not (contract >= 2.37). Applies whenever the agent opens one, unless this turn's `image_consent` is required: then that question decides. With `unattended` it holds beside that rule, and the stricter wins. Text is always read; images that may go nowhere are left unread and the result says so. Send it on every turn. Omit it when the caller keeps no library."
           },
           "max_steps": {
             "anyOf": [
@@ -589,6 +589,12 @@
             "default": false,
             "description": "`turns` is the whole chat, its first turn first, not a window of it (contract >= 2.34). With chat summaries on (the default), the agent then summarizes older turns that no longer fit instead of dropping them, and keeps that summary for later turns. Needs `turns` and `session_id`, else 422.",
             "title": "Turns Complete",
+            "type": "boolean"
+          },
+          "unattended": {
+            "default": false,
+            "description": "Nobody can be asked during this turn: a schedule, a goal, or a message from a chat app (contract >= 2.38). An image goes only to a model on this PC or `image_consent.allowed_model`, without asking, and an image of a library file only where that file's own `image_reader` lets it go too. What was left out arrives as status events with an empty message and `images_unread`: a list of {kind, file, provider}. kind is 'not_picked' (the model wasn't allowed), 'file_rule' (the file's own reader is another one) or 'maybe' (a document's images may be missing; no file). Other approvals work as without it. Send it on every such turn.",
+            "title": "Unattended",
             "type": "boolean"
           },
           "working_directory": {
@@ -926,7 +932,7 @@
   "info": {
     "description": "REST surface for the GAIA flagship agent sidecar (/v1/gaia/*). Cross-implementation contract for embedders and typed clients.",
     "title": "GAIA Agent API",
-    "version": "2.37"
+    "version": "2.38"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1033,7 +1039,7 @@
                 }
               }
             },
-            "description": "Server-Sent Events stream (text/event-stream). Each `data:` line is one canonical event discriminated on `type`: status {message, level?, phase?, queue?, retracts_answer?, closes_request?, key?, params?} | token {delta} | reasoning {delta, retracts_answer?} | tool_call {tool, args} | tool_result {tool, data, render?} | context_usage {window, used, ...} | speed {tokens, ms} | needs_confirmation {run_id, action, summary, confirm_id?, always_scope?, risk?, tool_label?, args?, args_truncated?, prompt_context?, rerun_question?, needs_person?} | needs_input {run_id, request_id, question, options, allow_free_text, sensitive, respond_url, timeout_seconds?} | final {answer, usage?, failed?, failure?, performance?, context?, context_error?, model_messages?, route?, time_limit_reached?, withheld_tools?, skipped_tools?} | error {detail, status}. A needs_confirmation's `args` are exactly the arguments the model sent for the gated call, each value capped at 64,000 characters (`args_truncated: true` when one was cut); what the agent adds to its prompt is in `prompt_context` {working_directory?, risk_note?, file_path?, script?}, never in `args`. A warning status (`level: \"warning\"`) may carry `key` (a locale message key) and string-valued `params` so a client renders it in its own language, falling back to `message` for an unknown key. The stream ends with exactly one `final` or `error`. `:`-prefixed heartbeat comments carry no payload."
+            "description": "Server-Sent Events stream (text/event-stream). Each `data:` line is one canonical event discriminated on `type`: status {message, level?, phase?, queue?, retracts_answer?, closes_request?, key?, params?, images_unread?} | token {delta} | reasoning {delta, retracts_answer?} | tool_call {tool, args} | tool_result {tool, data, render?} | context_usage {window, used, ...} | speed {tokens, ms} | needs_confirmation {run_id, action, summary, confirm_id?, always_scope?, risk?, tool_label?, args?, args_truncated?, prompt_context?, rerun_question?, needs_person?} | needs_input {run_id, request_id, question, options, allow_free_text, sensitive, respond_url, timeout_seconds?} | final {answer, usage?, failed?, failure?, performance?, context?, context_error?, model_messages?, route?, time_limit_reached?, withheld_tools?, skipped_tools?} | error {detail, status}. A needs_confirmation's `args` are exactly the arguments the model sent for the gated call, each value capped at 64,000 characters (`args_truncated: true` when one was cut); what the agent adds to its prompt is in `prompt_context` {working_directory?, risk_note?, file_path?, script?}, never in `args`. A warning status (`level: \"warning\"`) may carry `key` (a locale message key) and string-valued `params` so a client renders it in its own language, falling back to `message` for an unknown key. The stream ends with exactly one `final` or `error`. `:`-prefixed heartbeat comments carry no payload."
           },
           "422": {
             "content": {

@@ -47,6 +47,7 @@
 #include "text_regex.h"
 #include "text_util.h"
 #include "settings.h"
+#include "sha256.h"
 #include "shell_words.h"
 
 namespace gaia {
@@ -3095,30 +3096,77 @@ void GaiaAgent::registerCodeTools(std::shared_ptr<const Workspace> ws) {
     toolRegistry().registerTool(std::move(clear));
 }
 
-std::string GaiaAgent::imageConsentRefusal(const AgentConfig& cfg, const std::string& cloudProvider,
-                                           const std::string& path, const std::string& question) {
-    if (!imageConsent_.required) return "";
-    if (!cfg.modelId.empty() && (cfg.modelId == imageConsent_.allowedModel || cfg.modelId == imagesAllowedFor_)) {
-        return "";
+namespace {
+
+constexpr const char* kNoOtherWay =
+    " Don't try to read the image another way: no shell commands, OCR tools or guesses.";
+
+// Whether `path` is one of `kept`: the same content anywhere, or the same file where no content is named.
+// A file that can't be read back counts as kept.
+bool keptImage(const std::vector<GaiaAgent::KeptImage>& kept, const std::string& path) {
+    if (kept.empty()) return false;
+    std::ifstream in(fs::u8path(path), std::ios::binary);
+    Sha256 sha;
+    std::vector<char> chunk(1 << 20);
+    while (in) {
+        in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+        sha.update(chunk.data(), static_cast<size_t>(in.gcount()));
     }
-    if (listedLocal(cfg)) return "";
-    if (!imagesRefused_.empty()) return imagesRefused_;
+    if (!in.eof()) return true;
+    const std::string digest = sha.hex();
+    return std::any_of(kept.begin(), kept.end(), [&](const GaiaAgent::KeptImage& k) {
+        if (!k.sha256.empty()) return k.sha256 == digest;
+        std::error_code ec;
+        return pathKey(fs::u8path(k.path)) == pathKey(fs::u8path(path)) ||
+               fs::equivalent(fs::u8path(k.path), fs::u8path(path), ec);
+    });
+}
+
+}  // namespace
+
+json GaiaAgent::imageUnread(const std::string& error, const std::string& path, const char* why) const {
+    json out = {{"status", "error"}, {"error", error}};
+    if (imageConsent_.unattended) {
+        out["images_unread"] = why;
+        out["image_path"] = path;
+    }
+    return out;
+}
+
+json GaiaAgent::imageConsentRefusal(const AgentConfig& cfg, const std::string& cloudProvider,
+                                    const std::string& path, const std::string& question) {
+    if (!imageConsent_.required && !imageConsent_.unattended) return nullptr;
+    if (!imageConsent_.unattended && !cfg.modelId.empty() &&
+        (cfg.modelId == imageConsent_.allowedModel || cfg.modelId == imagesAllowedFor_)) {
+        return nullptr;
+    }
+    if (listedLocal(cfg)) return nullptr;
     std::string provider = cfg.modelId == turnVisionModel_ ? imageConsent_.providerName : "";
     if (provider.empty() && cloudProvider != "cloud") provider = cloudProvider;
-    const ToolConfirmResult said =
-        askToSendImage_ ? askToSendImage_(path, question, provider) : ToolConfirmResult::UNATTENDED;
-    if (said == ToolConfirmResult::ALLOW_ONCE) {
-        imagesAllowedFor_ = cfg.modelId;
-        return "";
-    }
     const std::string where = provider.empty() ? "a model GAIA can't place" : provider;
-    imagesRefused_ = (said == ToolConfirmResult::DENY
-                          ? "The user said no to sending images to " + where + ", so this image was not read."
-                          : "Nobody allowed sending images to " + where + ", so this image was not read.") +
-                     " That holds for every image in this reply: don't call analyze_image again. Tell the user "
-                     "what you could not see. Don't try to read the image another way: no shell commands, OCR "
-                     "tools or guesses.";
-    return imagesRefused_;
+    if (imageConsent_.unattended) {
+        if (keptImage(imageConsent_.kept, path)) {
+            return imageUnread("This library file was added for another model to read, so it was not sent to " + where +
+                                   ". Tell the user what you could not see." + kNoOtherWay,
+                               path, "file_rule");
+        }
+        if (!cfg.modelId.empty() && cfg.modelId == imageConsent_.allowedModel) return nullptr;
+    }
+    if (imagesRefused_.empty()) {
+        const ToolConfirmResult said = askToSendImage_ && !imageConsent_.unattended
+                                           ? askToSendImage_(path, question, provider)
+                                           : ToolConfirmResult::UNATTENDED;
+        if (said == ToolConfirmResult::ALLOW_ONCE) {
+            imagesAllowedFor_ = cfg.modelId;
+            return nullptr;
+        }
+        imagesRefused_ = (said == ToolConfirmResult::DENY
+                              ? "The user said no to sending images to " + where + ", so this image was not read."
+                              : "Nobody allowed sending images to " + where + ", so this image was not read.") +
+                         " That holds for every image in this reply: don't call analyze_image again. Tell the user "
+                         "what you could not see." + kNoOtherWay;
+    }
+    return imageUnread(imagesRefused_, path, "not_picked");
 }
 
 void GaiaAgent::registerVisionTool(std::shared_ptr<const Workspace> ws) {
@@ -3144,9 +3192,7 @@ void GaiaAgent::registerVisionTool(std::shared_ptr<const Workspace> ws) {
             return {{"status", "error"}, {"error", e.what()}};
         }
         if (!turnVisionUnavailable_.empty()) {
-            return {{"status", "error"},
-                    {"error", turnVisionUnavailable_ + " Tell the user this. Don't try to read the image another "
-                              "way: no shell commands, OCR tools or guesses."}};
+            return imageUnread(turnVisionUnavailable_ + " Tell the user this." + kNoOtherWay, path, "not_picked");
         }
         const AgentConfig c = this->config();
         const std::string model = !turnVisionModel_.empty()      ? turnVisionModel_
@@ -3188,9 +3234,9 @@ void GaiaAgent::registerVisionTool(std::shared_ptr<const Workspace> ws) {
         AgentConfig readerCfg = c;
         readerCfg.modelId = model;
         const std::string readerCloud = resolveCloudProvider(readerCfg);
-        if (const std::string why = imageConsentRefusal(readerCfg, readerCloud, path, args.value("question", ""));
-            !why.empty()) {
-            return {{"status", "error"}, {"error", why}};
+        if (json refused = imageConsentRefusal(readerCfg, readerCloud, path, args.value("question", ""));
+            !refused.is_null()) {
+            return refused;
         }
         const std::optional<bool> thinking = knownThinking(model);
         // Same per-model choice as the main request and Python's vision path, unless an earlier

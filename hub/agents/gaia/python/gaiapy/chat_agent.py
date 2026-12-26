@@ -171,6 +171,7 @@ from gaia.agents.tools.workspace_paths import (
     _workspace_target,
 )
 from gaia.env import child_env
+from gaia.llm.image_gate import gates_held, hold_gates
 from gaia.llm.lemonade_client import (
     CONVERSATION_SLOT,
     FULL_TOOLS_SLOT,
@@ -4788,12 +4789,23 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
         observer = None
         started = False
         try:
+            # Its own thread, so the rules of the reply or run starting it go along.
+            gates = gates_held()
+
+            def reindex(file_path: str) -> None:
+                with hold_gates(gates, while_running=True):
+                    self.reindex_file(file_path)
+
+            def move(src_path: str, dest_path: str) -> None:
+                with hold_gates(gates, while_running=True):
+                    self._handle_file_move(src_path, dest_path)
+
             # Use generic FileChangeHandler with callbacks
             event_handler = FileChangeHandler(
-                on_created=self.reindex_file,
-                on_modified=self.reindex_file,
+                on_created=reindex,
+                on_modified=reindex,
                 on_deleted=self._handle_file_deletion,
-                on_moved=self._handle_file_move,
+                on_moved=move,
                 filter_func=self._should_watch_file,
             )
             # A core without start_observer cannot rescan a folder whose file
