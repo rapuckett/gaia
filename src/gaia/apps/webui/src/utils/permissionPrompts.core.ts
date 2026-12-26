@@ -6,7 +6,7 @@
 import type { GaiaNotification } from '../types/agent';
 import { isMessageKey, ref, type MessageKey, type MessageRef, type Params, type Say } from '../i18n/registry';
 import { tEn, type Translate } from '../i18n/translator';
-import { unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict } from './calendarApproval.core';
+import { unseenCode, unseenCommand, unseenStrict, visibleBlankRuns, visibleCode, visibleCommand, visibleStrict } from './calendarApproval.core';
 import { askedFiles, askedFilesText, askedPaths } from './permissionFiles.core';
 
 /** These decisions apply to one displayed snapshot or code scope, never a tool name. */
@@ -810,6 +810,13 @@ const SHOWN_CODE = /\[U\+[0-9A-F]{4,6}\]/;
 
 /** Each argument as a card lists it: text keeps its line breaks, anything else is JSON. */
 export function argRows(args: Record<string, unknown>): ArgRow[] {
+  return listRows(args).map((row) => {
+    const [key, text] = [visibleBlankRuns(row.key), visibleBlankRuns(row.text)];
+    return { key, text, coded: row.coded || key !== row.key || text !== row.text };
+  });
+}
+
+function listRows(args: Record<string, unknown>): ArgRow[] {
   return Object.entries(args).map(([key, value]) => {
     // A name the caller made up can hold anything, a line break included.
     const name = PLAIN_KEY.test(key) ? key : visibleStrict(JSON.stringify(key));
@@ -931,6 +938,12 @@ export function mcpSummaryArgs(n: GaiaNotification): string {
     if (name && summary.toLowerCase().startsWith(`${name.toLowerCase()} · `)) return summary.slice(name.length + 3);
   }
   return summary;
+}
+
+/** Whether a connector call's relayed summary says anything beyond its tool's name: then it is the call's arguments. */
+export function summaryIsArgs(n: GaiaNotification): boolean {
+  const call = mcpCall(n);
+  return !!call && ![call.tool, n.toolLabel ?? ""].some((name) => mcpToolWords(name).toLowerCase() === mcpToolWords(mcpSummaryArgs(n)).toLowerCase());
 }
 
 /** Tools whose relayed summary is a command and its risk note (`COMMAND_SUMMARY_TOOLS` in sse_translation.py). */

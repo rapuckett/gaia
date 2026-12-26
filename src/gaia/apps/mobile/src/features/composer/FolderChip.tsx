@@ -6,6 +6,7 @@ import { View } from 'react-native';
 
 import { isolate } from '@webui/i18n/registry';
 import type { StartScreen } from '@webui/types';
+import { chipFolders } from '@webui/utils/chatFolders.core';
 
 import { useSessionEnvironment } from '@/data';
 import { FolderPicker } from '@/features/chat/session-panel/FolderPicker';
@@ -111,22 +112,23 @@ export function FolderChip({ folder, initialPicking = false }: { folder: StartSc
 
 const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
-/** The folder a chat started in, beside the model in its composer; tap to see the chat's folders. Hidden when there is none. */
+/** The folders the user gave a chat, then its working folder, beside the model in its composer; tap to see them all. Hidden when there is none. */
 export function SessionFolderChip({ sessionId, live, onOpen }: { sessionId: string; live?: boolean; onOpen: () => void }) {
     const t = useT();
     const env = useSessionEnvironment(sessionId, { enabled: true, live }).data;
-    const folder = env?.folders.find((f) => f.source === 'working_folder');
+    const folders = chipFolders(env?.folders ?? []);
+    const [folder, ...others] = folders;
     if (!folder) return null;
-    const name = baseName(folder.path);
     return (
         <ControlChip
-            label={name}
+            label={baseName(folder.path)}
+            count={others.length > 0 ? `+${others.length}` : undefined}
             icon={Folder}
             chip="folder"
             value="auto"
             onPress={onOpen}
-            accessibilityLabel={t('folderChip.workingFolder', { name })}
-            accessibilityHint={t('folderChip.worksIn', { path: folder.path })}
+            accessibilityLabel={t('folderChip.show', { name: folders.map((f) => baseName(f.path)).join(', ') })}
+            accessibilityHint={folders.map((f) => t(f.source === 'added' ? 'folderChip.picked' : 'folderChip.worksIn', { path: f.path })).join('\n')}
             testID="session-folder-chip"
         />
     );

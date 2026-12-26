@@ -73,9 +73,9 @@ export function answerInView(card: Element, button: Element): boolean {
     const title = view.querySelector('.perm-card-title');
     if (!scrolls && title && !view.hasAttribute('data-loose')) top += title.getBoundingClientRect().height;
     const atEnd = view.scrollHeight - view.clientHeight - view.scrollTop <= 1;
-    // A card scrolling as a whole keeps its hint stuck over what is under it, until the end is reached.
+    // A card scrolling as a whole keeps its hint stuck over what comes before it, until the end is reached.
     const hint = scrolls && !atEnd ? card.querySelector('.perm-card-down') : null;
-    if (hint) bottom = Math.min(bottom, hint.getBoundingClientRect().top || bottom);
+    if (hint && button.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING) bottom = Math.min(bottom, hint.getBoundingClientRect().top || bottom);
     const own = button.getBoundingClientRect();
     const shown = Math.min(own.bottom, bottom) - Math.max(own.top, top);
     if (own.height > bottom - top) return bottom > top && shown >= bottom - top - EDGE_FADE_PX - 1;

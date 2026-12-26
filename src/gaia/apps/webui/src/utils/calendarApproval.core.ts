@@ -188,6 +188,18 @@ export function visibleStrict(value: string): string {
     return [...value].map((char) => (strictly(char, KEPT_IN_NAMES) ? codeOf(char) : char)).join('');
 }
 
+/** Spaces that aren't the ordinary one. */
+const ODD_SPACE = /[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g;
+const BLANK_RUN = /[ \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]{3,}/g;
+
+/** `[U+00A0 ×30]` in place of a run of blanks that holds three or more odd spaces: its first one, and how many blanks. */
+export function visibleBlankRuns(text: string): string {
+    return text.replace(BLANK_RUN, (run) => {
+        const odd = run.match(ODD_SPACE) ?? [];
+        return odd.length < 3 ? run : `${codeOf(odd[0]!).slice(0, -1)} \u00D7${[...run].length}]`;
+    });
+}
+
 /** A command on an approval card: the name rule for its words, its tabs and line breaks kept. */
 export function visibleCommand(value: string): string {
     return [...value.replace(/\r\n/g, '\n')].map((char) => (strictly(char, KEPT_IN_COMMANDS) ? codeOf(char) : char)).join('');

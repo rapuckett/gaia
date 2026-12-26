@@ -10,6 +10,7 @@ import { useSessionEnvironment } from '../hooks/useSessionEnvironment';
 import { useChatStore } from '../stores/chatStore';
 import { useT } from '../i18n/useT';
 import type { StartScreen } from '../types';
+import { chipFolders } from '../utils/chatFolders.core';
 import './FolderChip.css';
 
 type WorkingFolder = StartScreen['working_folder'];
@@ -75,23 +76,26 @@ export function useDraftFolder(folder: WorkingFolder | undefined, disabled?: boo
     };
 }
 
-/** The folder a chat started in, beside the plus menu in its composer; opens the panel where it can be changed. */
+/** The folders the user gave a chat, beside the plus menu in its composer; opens the panel where they can be changed. */
 export function SessionFolderChip({ sessionId, onOpen }: { sessionId: string; onOpen: () => void }) {
-    const { env } = useSessionEnvironment(sessionId);
     const t = useT();
-    const folder = env?.folders.find((f) => f.source === 'working_folder');
+    const { env } = useSessionEnvironment(sessionId);
+    const [folder, ...others] = chipFolders(env?.folders ?? []);
     if (!folder) return null;
     const name = baseName(folder.path);
+    const describe = (f: typeof folder) =>
+        t(f.source === 'added' ? 'folderChip.picked' : 'folderChip.worksIn', { path: f.path });
     return (
         <button
             type="button"
             className="composer-chip folder-chip"
-            title={t('folderChip.worksIn', { path: folder.path })}
-            aria-label={t('folderChip.workingFolder', { name })}
+            title={[folder, ...others].map(describe).join('\n')}
+            aria-label={t('folderChip.show', { name: [folder, ...others].map((f) => baseName(f.path)).join(', ') })}
             onClick={onOpen}
         >
             <Folder size={13} aria-hidden="true" />
             <SplitName className="composer-chip-label" dir="auto" name={name} />
+            {others.length > 0 && <bdi dir="ltr">+{others.length}</bdi>}
         </button>
     );
 }

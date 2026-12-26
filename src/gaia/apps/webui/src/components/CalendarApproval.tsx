@@ -15,6 +15,7 @@ export {
     unseenCommand,
     unseenStrict,
     unseenWith,
+    visibleBlankRuns,
     visibleCode,
     visibleCommand,
     visibleName,
