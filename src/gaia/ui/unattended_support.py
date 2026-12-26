@@ -8,6 +8,7 @@ One too old to be told ends the run with an error instead, so the apps promise
 
 from __future__ import annotations
 
+import enum
 import re
 import threading
 import time
@@ -29,16 +30,22 @@ _FIRST_GAIAPY = "0.3.16"
 _FIRST_GAIACPP = "0.28.0"
 
 
-class _Question:
-    """Asks *ask* on a thread and keeps its yes or no; None is asked again."""
+class _Can(enum.Enum):
+    YES = "yes"
+    NO = "no"
+    NOT_RUNNING = "not running"
 
-    def __init__(self, ask: Callable[[], Optional[bool]]):
+
+class _Question:
+    """Asks *ask* on a thread and keeps a yes or no; anything else is asked again."""
+
+    def __init__(self, ask: Callable[[], _Can]):
         self._ask = ask
         self._lock = threading.Lock()
         self._asked_at = 0.0
-        self._reply: Optional["Future[Optional[bool]]"] = None
+        self._reply: Optional["Future[Optional[_Can]]"] = None
 
-    def answer(self) -> Optional[bool]:
+    def answer(self) -> Optional[_Can]:
         """The answer; None when there is none, or none in time."""
         with self._lock:
             if self._reply is None or self._is_stale(self._reply):
@@ -54,14 +61,15 @@ class _Question:
         with self._lock:
             self._reply = None
 
-    def _is_stale(self, reply: "Future[Optional[bool]]") -> bool:
+    def _is_stale(self, reply: "Future[Optional[_Can]]") -> bool:
         if not reply.done():
             return False
         kept_for = time.monotonic() - self._asked_at
-        return reply.result() is None or kept_for > _KEEP_SECONDS
+        settled = reply.result() in (_Can.YES, _Can.NO)
+        return not settled or kept_for > _KEEP_SECONDS
 
-    def _ask_on_a_thread(self) -> "Future[Optional[bool]]":
-        reply: "Future[Optional[bool]]" = Future()
+    def _ask_on_a_thread(self) -> "Future[Optional[_Can]]":
+        reply: "Future[Optional[_Can]]" = Future()
 
         def ask() -> None:
             try:
@@ -76,8 +84,8 @@ class _Question:
         return reply
 
 
-def _running_agent_can() -> Optional[bool]:
-    """What the running agent says; None when none runs."""
+def _running_agent_can() -> _Can:
+    """What the running agent says. Raises when it doesn't answer."""
     from gaia.ui._chat_helpers import (
         FLAGSHIP_AGENT_ID,
         _should_relay_to_sidecar,
@@ -87,18 +95,19 @@ def _running_agent_can() -> Optional[bool]:
     from gaia.ui.sidecar.profiles import image_consent_supported, profile_for
 
     if not _should_relay_to_sidecar(FLAGSHIP_AGENT_ID, get_agent_registry()):
-        return True
+        return _Can.YES
     handle = daemon_client.running_handle(FLAGSHIP_AGENT_ID)
     if handle is None:
-        return None
+        return _Can.NOT_RUNNING
     if image_consent_supported(profile_for(FLAGSHIP_AGENT_ID), handle.api_version):
-        return True
+        return _Can.YES
     told = handle.proxy().capabilities()
-    return told.get("image_consent") is True or told.get("vision_model") is True
+    can = told.get("image_consent") is True or told.get("vision_model") is True
+    return _Can.YES if can else _Can.NO
 
 
-def _installed_agent_can() -> Optional[bool]:
-    """Whether the installed agent's version can; None when it doesn't settle it."""
+def _installed_agent_can() -> _Can:
+    """Whether the installed agent's version can; no when it has none GAIA can read."""
     from gaia.daemon.sidecars import fetch, spec
     from gaia.hub.catalog import compare_versions
 
@@ -110,12 +119,12 @@ def _installed_agent_can() -> Optional[bool]:
         and spec.resolve_caller_mode(agent) == "dev"
         and spec.dev_mode_applies(agent)
     ):
-        return True  # it runs from this same source
+        return _Can.YES  # it runs from this same source
     version = fetch.installed_flagship_version(program)
     if not version or not re.match(r"\d+\.\d+\.\d+", version):
-        return None
+        return _Can.NO
     first = _FIRST_GAIAPY if python else _FIRST_GAIACPP
-    return True if compare_versions(version, first) >= 0 else None
+    return _Can.YES if compare_versions(version, first) >= 0 else _Can.NO
 
 
 _running = _Question(_running_agent_can)
@@ -123,14 +132,17 @@ _installed = _Question(_installed_agent_can)
 
 
 def agent_holds_images() -> bool:
-    """True when the agent can: the running one says so, or else its version does.
+    """True when the agent can: the running one says so, or, with none running, the
+    installed one's version does.
 
-    Never starts the agent. False while GAIA can't tell.
+    False while GAIA can't tell, as when a running agent is slow or fails to
+    answer. Starts no agent for a chat; to learn the version of a gaiacpp whose
+    download left no record, it runs it once with ``--version``.
     """
     can = _running.answer()
-    if can is None:
+    if can is _Can.NOT_RUNNING:
         can = _installed.answer()
-    return can is True
+    return can is _Can.YES
 
 
 def forget() -> None:

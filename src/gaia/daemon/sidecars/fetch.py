@@ -521,8 +521,9 @@ def _read_install_record(record: Path) -> "tuple[str, str]":
 
 
 def installed_flagship_version(program: str) -> Optional[str]:
-    """The version of the installed *program*, neither verified nor started.
+    """The version of the installed *program*, which is not verified.
 
+    A gaiacpp whose download left no record is run once with ``--version``.
     ``None`` when it isn't installed or its install doesn't record one.
     """
     if program == NATIVE_FLAGSHIP:

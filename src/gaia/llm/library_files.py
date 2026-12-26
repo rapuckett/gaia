@@ -12,6 +12,9 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import threading
+import time
+from collections import OrderedDict
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from gaia.llm.image_gate import ImageGate, in_gated_run, own_reading_gate
@@ -23,6 +26,13 @@ log = get_logger(__name__)
 THIS_PC = "this_pc"
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+
+#: The SHA-256 of files read before, each with what its file looked like then.
+_known_content: "OrderedDict[str, Tuple[Any, str]]" = OrderedDict()
+_known_lock = threading.Lock()
+_KNOWN_FILES = 4096
+#: A file changed this recently may change again without its times showing it.
+_SETTLED_NS = 2_000_000_000
 
 
 def network_of(provider: str) -> Optional[str]:
@@ -159,7 +169,7 @@ class LibraryFiles:
             entry = self._entry(path)
             if entry is None and self._by_content:
                 # The same bytes at another path; the library keeps one.
-                now = _sha256_of(path)
+                now = _content_of(path)
                 entry = self._by_content.get(now)
         except OSError as exc:
             log.warning("Can't tell whether the library has %s: %s", path, exc)
@@ -176,7 +186,7 @@ class LibraryFiles:
         if not (isinstance(sha256, str) and _SHA256.fullmatch(sha256)):
             return only_this_pc()
         try:
-            now = now or _sha256_of(path)
+            now = now or _content_of(path)
         except OSError as exc:
             log.warning("Can't tell whether %s changed: %s", path, exc)
             return only_this_pc()
@@ -230,6 +240,31 @@ def _stat_of(path: str) -> Optional[os.stat_result]:
 
 def _inode_of(stat: Optional[os.stat_result]) -> Optional[Tuple[int, int]]:
     return (stat.st_dev, stat.st_ino) if stat and stat.st_ino else None
+
+
+def _content_of(path: str) -> str:
+    """The SHA-256 of *path*, read again only once its size or times change."""
+    key = os.path.abspath(path)
+    look = _look_of(path)
+    with _known_lock:
+        known = _known_content.get(key)
+        if known is not None and known[0] == look:
+            _known_content.move_to_end(key)
+            return known[1]
+    digest = _sha256_of(path)
+    settled = time.time_ns() - max(look[-2:]) > _SETTLED_NS
+    if settled and _look_of(path) == look:
+        with _known_lock:
+            _known_content[key] = (look, digest)
+            _known_content.move_to_end(key)
+            while len(_known_content) > _KNOWN_FILES:
+                _known_content.popitem(last=False)
+    return digest
+
+
+def _look_of(path: str) -> Tuple[int, ...]:
+    now = os.stat(path)
+    return (now.st_dev, now.st_ino, now.st_size, now.st_mtime_ns, now.st_ctime_ns)
 
 
 def _sha256_of(path: str) -> str:

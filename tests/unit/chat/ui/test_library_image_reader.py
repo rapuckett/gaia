@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import shutil
+import threading
 import time
 from types import SimpleNamespace
 
@@ -772,6 +773,47 @@ def test_a_folder_watched_on_request_sends_no_images(sent, tmp_path, monkeypatch
     assert sent.to_cloud() == []
 
 
+def test_a_watched_folder_stops_being_read_when_the_run_is_stopped(tmp_path):
+    from gaia.agents.base import tools
+    from gaia.agents.tools.file_monitor_tools import FileToolsMixin
+    from gaia.tool_cancellation import ToolCancelled, set_tool_cancel_event
+
+    folder = tmp_path / "watched"
+    folder.mkdir()
+    for name in ("a.pdf", "b.pdf", "c.pdf"):
+        (folder / name).write_bytes(b"%PDF-")
+    stop, read, saved = threading.Event(), [], []
+
+    def index_document(path):
+        read.append(path)
+        stop.set()
+        return {"success": True}
+
+    agent = FileToolsMixin()
+    agent.rag = SimpleNamespace(index_document=index_document)
+    agent.indexed_files = set()
+    agent.watch_directories = []
+    agent.path_validator = SimpleNamespace(
+        validate_read=lambda _p: (True, ""), is_path_allowed=lambda *_a, **_k: True
+    )
+    agent._watch_directory = lambda _d: True
+    agent._auto_save_session = lambda: saved.append(set(agent.indexed_files))
+    before = dict(tools._TOOL_REGISTRY)
+    set_tool_cancel_event(stop)
+    try:
+        agent.register_file_tools()
+        watch = tools._TOOL_REGISTRY["add_watch_directory"]["function"]
+        with pytest.raises(ToolCancelled):
+            watch(str(folder))
+    finally:
+        set_tool_cancel_event(None)
+        tools._TOOL_REGISTRY.clear()
+        tools._TOOL_REGISTRY.update(before)
+
+    assert len(read) == 1
+    assert saved == [set(read)]
+
+
 def test_a_library_scan_attached_to_a_chat_is_not_sent(sent, tmp_path):
     path = str(pdf(tmp_path / "scan.pdf", text=""))
     index = rag(tmp_path)
@@ -1248,6 +1290,48 @@ def test_a_file_is_hashed_once_per_lookup(tmp_path, monkeypatch):
 
     assert library.gate_for(str(copy)) is not None
     assert hashed == [str(copy)]
+
+
+def test_a_file_that_did_not_change_is_read_once(tmp_path, monkeypatch):
+    library = told_library(tmp_path, 1)
+    path = tmp_path / "listed-0.txt"
+    monkeypatch.setattr(library_files, "_SETTLED_NS", -1)
+    hashed = counted(monkeypatch, library_files, "_sha256_of")
+
+    for _ in range(3):
+        kept = library.gate_for(str(path))
+    assert hashed == [str(path)]
+    assert kept.withheld_from(CLOUD_B)
+
+    # As long as before, with the old time put back.
+    before = os.stat(path)
+    while os.stat(path).st_ctime_ns == before.st_ctime_ns:
+        path.write_text("LISTED 0")
+        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    library.gate_for(str(path))
+    assert hashed == [str(path)] * 2
+
+
+def test_a_file_changed_a_moment_ago_is_read_again(tmp_path, monkeypatch):
+    library = told_library(tmp_path, 1)
+    path = str(tmp_path / "listed-0.txt")
+    monkeypatch.setattr(library_files, "_SETTLED_NS", 10**18)
+    hashed = counted(monkeypatch, library_files, "_sha256_of")
+
+    library.gate_for(path)
+    library.gate_for(path)
+
+    assert hashed == [path, path]
+
+
+def test_the_files_remembered_stay_few(tmp_path, monkeypatch):
+    library = told_library(tmp_path, 4)
+    monkeypatch.setattr(library_files, "_SETTLED_NS", -1)
+    monkeypatch.setattr(library_files, "_KNOWN_FILES", 2)
+    for number in range(4):
+        library.gate_for(str(tmp_path / f"listed-{number}.txt"))
+
+    assert len(library_files._known_content) == 2
 
 
 def test_a_file_looked_up_before_it_was_saved_into_the_library_is_found(tmp_path):
