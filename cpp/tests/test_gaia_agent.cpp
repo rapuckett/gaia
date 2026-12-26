@@ -18,10 +18,12 @@
 #include <set>
 #include <thread>
 
+#include "../src/sha256.h"
 #include "../src/text_util.h"
 #include "../agents/gaiacpp/auto_approve.h"
 #include "../agents/gaiacpp/cli_setup.h"
 #include "../agents/gaiacpp/gaia_agent.h"
+#include "../agents/gaiacpp/library_files.h"
 #include "../agents/gaiacpp/task_checks.h"
 #include "../agents/gaiacpp/document_summary.h"
 #include <gaia/approval_text.h>
