@@ -66,31 +66,45 @@
 
 /* Windows draws minimize, maximize and close over the top right: the tab row
    stops short of them and reaches below them, so the address row keeps its
-   width. A margin, not padding: the row scrolls, and overflow paints into padding.
-   The extra 8px keeps fractional layout from rounding the row's edge under the
-   controls when the last tab is partly scrolled. */
-:root[data-titlebar="overlay"]:not([dir="rtl"]) .bp-tabs {
+   width. The extra 8px keeps fractional layout from rounding the row's edge
+   under the controls. */
+:root[data-titlebar="overlay"] .bp-strip {
     min-height: calc(var(--titlebar-h) - 4px);
+}
+:root[data-titlebar="overlay"]:not([dir="rtl"]) .bp-strip {
     margin-right: calc(var(--titlebar-controls-w) + 8px);
+}
+/* Right to left the controls are over the pane only once it reaches across the window. */
+:root[data-titlebar="overlay"][dir="rtl"] .bp-strip {
+    margin-inline-start: max(0px, var(--titlebar-controls-w) + 16px - (100vw - 100%));
 }
 /* Right to left the pane sits at the window's left, under the macOS buttons. */
 :root[data-titlebar="mac"][dir="rtl"] .bp-toolbar {
     padding-left: 84px;
 }
 
-.bp-tabs {
+.bp-strip {
     display: flex;
     align-items: center;
     gap: 2px;
     min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
+}
+
+/* Only the tabs scroll, so the new-tab button after them stays in view. */
+.bp-tabs {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 1 auto;
+    min-width: 0;
 }
 
 .bp-tab {
     display: flex;
     align-items: center;
     flex: 0 1 180px;
+    /* Sizes the row by this, not by the title, so a short title keeps a full tab. */
+    width: 180px;
     min-width: 72px;
     height: 28px;
     border-radius: var(--radius-md);
@@ -100,14 +114,18 @@
 /* In a small window the pane can reach under the floating sidebar button. Percentages
    here are of the toolbar's width, so 100vw - 100% is how far the pane is from that edge. */
 @media (max-width: 768px) {
-    .bp-tabs {
+    .bp-strip {
         --bp-under-button: calc(var(--sidebar-toggle-clearance) + 8px - (100vw - 100%));
         margin-inline-start: max(0px, var(--bp-under-button));
         /* 8px or nothing: the address row drops below the button too. */
         margin-block-end: clamp(0px, calc(var(--bp-under-button) * 100), 8px);
     }
-    :root[data-titlebar="mac"][dir="rtl"] .bp-tabs {
+    :root[data-titlebar="mac"][dir="rtl"] .bp-strip {
         --bp-under-button: calc(var(--sidebar-toggle-clearance) + 84px - (100vw - 100%));
+    }
+    /* The window controls reach further than the button. */
+    :root[data-titlebar="overlay"][dir="rtl"] .bp-strip {
+        margin-inline-start: max(0px, var(--bp-under-button), var(--titlebar-controls-w) + 16px - (100vw - 100%));
     }
 }
 
@@ -132,6 +150,7 @@
 }
 
 .bp-tab-title > span:last-child {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
