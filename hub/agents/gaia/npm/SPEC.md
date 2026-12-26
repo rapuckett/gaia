@@ -534,7 +534,7 @@ saved session. Send the field on every turn. A null or malformed value is a
 `422`. Pre-2.37 binaries `422` the field.
 
 `unattended` (contract ≥ 2.38) says nobody can be asked during the turn: a
-schedule, a goal, or a message from a chat app. An image goes only to a model on
+schedule, an automation or a goal. An image goes only to a model on
 this PC or to `image_consent.allowed_model`, with no `send_image_to_cloud`
 question, and a library file's image only where the file's own `image_reader` lets
 it go too. Each image left out arrives as a `status` event with an empty `message`

@@ -512,8 +512,8 @@ class QueryRequest(_Strict):
     unattended: StrictBool = Field(
         default=False,
         description=(
-            "Nobody can be asked during this turn: a schedule, a goal, or a "
-            "message from a chat app (contract >= 2.38). An image goes only to a "
+            "Nobody can be asked during this turn: a schedule, an automation or a "
+            "goal (contract >= 2.38). An image goes only to a "
             "model on this PC or `image_consent.allowed_model`, without asking, "
             "and an image of a library file only where that file's own "
             "`image_reader` lets it go too. What was left out arrives as status "

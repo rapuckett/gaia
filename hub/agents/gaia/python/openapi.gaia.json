@@ -593,7 +593,7 @@
           },
           "unattended": {
             "default": false,
-            "description": "Nobody can be asked during this turn: a schedule, a goal, or a message from a chat app (contract >= 2.38). An image goes only to a model on this PC or `image_consent.allowed_model`, without asking, and an image of a library file only where that file's own `image_reader` lets it go too. What was left out arrives as status events with an empty message and `images_unread`: a list of {kind, file, provider}. kind is 'not_picked' (the model wasn't allowed), 'file_rule' (the file's own reader is another one) or 'maybe' (a document's images may be missing; no file). Other approvals work as without it. Send it on every such turn.",
+            "description": "Nobody can be asked during this turn: a schedule, an automation or a goal (contract >= 2.38). An image goes only to a model on this PC or `image_consent.allowed_model`, without asking, and an image of a library file only where that file's own `image_reader` lets it go too. What was left out arrives as status events with an empty message and `images_unread`: a list of {kind, file, provider}. kind is 'not_picked' (the model wasn't allowed), 'file_rule' (the file's own reader is another one) or 'maybe' (a document's images may be missing; no file). Other approvals work as without it. Send it on every such turn.",
             "title": "Unattended",
             "type": "boolean"
           },
