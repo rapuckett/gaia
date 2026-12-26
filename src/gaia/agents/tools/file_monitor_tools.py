@@ -17,6 +17,7 @@ from gaia.agents.base.verification import NOT_EXECUTED
 from gaia.agents.tools.rag_tools import note_read_before, own_reading
 from gaia.agents.tools.workspace_paths import _workspace_target
 from gaia.logger import get_logger
+from gaia.tool_cancellation import ToolCancelled, raise_if_cancelled, tool_cancelled
 from gaia.utils.thread_switching import fast_thread_switching
 
 logger = get_logger(__name__)
@@ -70,6 +71,8 @@ class FileToolsMixin:
                     indexed_count = 0
 
                     for pdf_file in pdf_files:
+                        if tool_cancelled():
+                            break
                         try:
                             note_read_before(self, [str(pdf_file)])
                             with (
@@ -92,6 +95,7 @@ class FileToolsMixin:
 
                     # Auto-save session after adding watch directory
                     self._auto_save_session()
+                    raise_if_cancelled()
 
                     return {
                         "status": "success",
@@ -104,6 +108,8 @@ class FileToolsMixin:
                         "status": "success",
                         "message": f"Already watching: {directory}",
                     }
+            except ToolCancelled:
+                raise
             except Exception as e:
                 logger.error(f"Error adding watch directory: {e}")
                 return {

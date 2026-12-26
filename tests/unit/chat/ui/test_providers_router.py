@@ -954,7 +954,7 @@ def test_a_stopped_agent_is_judged_by_its_installed_version(
     assert unattended_support.agent_holds_images() is holds
 
 
-def test_an_agent_slow_to_answer_is_judged_by_its_installed_version(
+def test_a_running_agent_slow_to_answer_is_not_judged_by_the_installed_one(
     stopped_agent, monkeypatch
 ):
     from gaia.ui import unattended_support
@@ -964,9 +964,26 @@ def test_an_agent_slow_to_answer_is_judged_by_its_installed_version(
     stopped_agent.installed = ("gaiacpp", "0.28.2")
     monkeypatch.setattr(unattended_support, "_WAIT_SECONDS", 0.5)
     try:
-        assert unattended_support.agent_holds_images() is True
+        assert unattended_support.agent_holds_images() is False
     finally:
         answer.set()
+
+
+@pytest.mark.parametrize("fails", ["the daemon", "the agent"])
+def test_a_running_agent_that_fails_to_answer_is_not_judged_by_the_installed_one(
+    stopped_agent, fails
+):
+    from gaia.ui import unattended_support
+
+    def broken():
+        raise RuntimeError("HTTP 503")
+
+    handle = SimpleNamespace(
+        api_version="2.27", proxy=lambda: SimpleNamespace(capabilities=broken)
+    )
+    stopped_agent.running = broken if fails == "the daemon" else lambda: handle
+    stopped_agent.installed = ("gaiacpp", "0.28.2")
+    assert unattended_support.agent_holds_images() is False
 
 
 def test_an_agent_gaia_could_not_ask_about_is_asked_about_again(stopped_agent):
