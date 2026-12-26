@@ -13,7 +13,7 @@ import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT, type Translate } from '@/i18n/useT';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 import { Button, Disclosure, IconButton, Notice, PathText, Pressable, Row, Stack, Text } from '@/ui';
-import { useLargeText } from '@/ui/theme/a11y';
+import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { CircleHelp, Cloud, Cpu, FileText, Folder, FolderLock, FolderPlus, GitBranch, Globe, Info, Monitor, ShieldAlert, ShieldCheck, ShieldHalf, Smartphone, X } from '@/ui/icons';
 import { formatWindow } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
@@ -266,7 +266,8 @@ function Project({ sessionId, live }: { sessionId: string; live: boolean }) {
                         key={repo.root}
                         icon={GitBranch}
                         accessibilityLabel={[`${name} ${repo.branch}`, uncommitted].filter(Boolean).join(', ')}
-                        end={uncommitted ? <RowText tone="muted">{uncommitted}</RowText> : null}
+                        // "uncommitted" alone is wider than a small phone's line at the largest sizes.
+                        end={uncommitted ? <RowText tone="muted" maxScale={TITLE_MAX_FONT_SCALE}>{uncommitted}</RowText> : null}
                         stackEnd
                         testID={`environment-repo-${repo.root}`}
                     >

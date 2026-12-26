@@ -53,9 +53,9 @@ export function CompactRow({ icon, accessibilityLabel, interactive, children, en
 }
 
 /** A row's label, in the panel's small muted text. */
-export function RowText({ children, tone = 'secondary', accessibilityLabel }: { children: ReactNode; tone?: 'secondary' | 'muted'; accessibilityLabel?: string }) {
+export function RowText({ children, tone = 'secondary', accessibilityLabel, maxScale }: { children: ReactNode; tone?: 'secondary' | 'muted'; accessibilityLabel?: string; maxScale?: number }) {
     return (
-        <Text role="label" tone={tone} numberOfLines={1} accessibilityLabel={accessibilityLabel}>
+        <Text role="label" tone={tone} numberOfLines={1} accessibilityLabel={accessibilityLabel} maxScale={maxScale}>
             {children}
         </Text>
     );
