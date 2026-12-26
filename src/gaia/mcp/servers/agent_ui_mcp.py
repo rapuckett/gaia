@@ -43,11 +43,11 @@ from gaia.mcp.servers.agent_ui_control import (
 from gaia.ports import AGENT_UI_PORT
 from gaia.ui.api_token import UITokenError, auth_headers
 from gaia.ui.sse_handler import (
-    _RAG_RESULT_JSON_SUB_RE,
     _THINK_TAG_SUB_RE,
-    _THOUGHT_JSON_SUB_RE,
-    _TOOL_CALL_JSON_SUB_RE,
     _TRAILING_CODE_FENCE_RE,
+    strip_rag_result_json,
+    strip_thought_json,
+    strip_tool_call_json,
 )
 
 if TYPE_CHECKING:  # import only for type checking; runtime import is lazy (#1750)
@@ -397,9 +397,9 @@ def _stream_chat(
     # Clean LLM noise from content using shared patterns from sse_handler.
     # The SSE handler already filters these during streaming, but the MCP
     # server reads the raw SSE stream so it needs to clean up as well.
-    full_content = _TOOL_CALL_JSON_SUB_RE.sub("", full_content)
-    full_content = _THOUGHT_JSON_SUB_RE.sub("", full_content)
-    full_content = _RAG_RESULT_JSON_SUB_RE.sub("", full_content)
+    full_content = strip_tool_call_json(full_content)
+    full_content = strip_thought_json(full_content)
+    full_content = strip_rag_result_json(full_content)
     full_content = _TRAILING_CODE_FENCE_RE.sub("", full_content)
     full_content = _THINK_TAG_SUB_RE.sub("", full_content)
     import re as _re
