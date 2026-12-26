@@ -13,6 +13,7 @@ import re
 import threading
 import time
 import weakref
+from contextlib import nullcontext
 from pathlib import Path
 from typing import (
     Any,
@@ -38,7 +39,7 @@ from gaia.agents.tools.path_access import (
     write_access_error,
 )
 from gaia.agents.tools.workspace_paths import _resolve_target, _workspace_default
-from gaia.llm.image_gate import current_gate
+from gaia.llm.image_gate import current_gate, reading_again
 from gaia.llm.lemonade_client import no_thinking_kwargs
 from gaia.logger import get_logger
 from gaia.rag.keyword_search import _MIN_SCORE as _KEYWORD_MIN_SCORE
@@ -55,6 +56,9 @@ from gaia.upload_names import display_file_name
 from gaia.utils.thread_switching import fast_thread_switching
 
 logger = get_logger(__name__)
+
+#: How many files with unread images one search result names.
+_MAX_UNREAD_NAMED = 5
 
 SummaryType = Literal["brief", "detailed", "bullets"]
 SUMMARY_TYPES: Tuple[str, ...] = get_args(SummaryType)
@@ -363,6 +367,30 @@ def _index_within_budget(
     return job.result, job
 
 
+def own_reading(host: Any, rag: Any, path: str) -> Any:
+    """Hold this over indexing *path*: a file GAIA read before is GAIA's own re-read.
+
+    Then its images go only to a reader on this PC or the image model picked in
+    Settings. A file read for the first time is one the person asked for.
+    """
+    here = str(Path(path).absolute())
+    names = {here, os.path.realpath(path)}
+    before = getattr(host, "documents_read_before", None)
+    held = getattr(rag, "indexed_files", None)
+    if (isinstance(before, set) and names & before) or (
+        isinstance(held, (set, list, tuple, dict)) and names & set(held)
+    ):
+        return reading_again()
+    return nullcontext()
+
+
+def note_read_before(host: Any, paths) -> None:
+    """Remember *paths* as files GAIA already read, for :func:`own_reading`."""
+    before = vars(host).setdefault("documents_read_before", set())
+    for path in paths:
+        before.update((str(Path(path).absolute()), os.path.realpath(path)))
+
+
 def documents_still_indexing(rag: Any) -> List[str]:
     """Paths *rag* is still indexing in the background; not searchable yet."""
     if rag is None:
@@ -465,6 +493,37 @@ def _note_not_searched(host: Any, rag: Any, result: Dict[str, Any]) -> None:
         )
 
 
+def _note_unread_images(rag: Any, result: Dict[str, Any], paths) -> None:
+    """Tell the model which searched files have images nobody agreed to send."""
+    metadata = getattr(rag, "file_metadata", None)
+    if not isinstance(metadata, dict):
+        return
+    unread = []
+    for path in dict.fromkeys(str(p) for p in paths):
+        held = metadata.get(path) or {}
+        if held.get("unread_image_pages") and held.get("images_withheld_from"):
+            unread.append(
+                {
+                    "file": display_file_name(path),
+                    "pages": held["unread_image_pages"],
+                    "reason": "its images and scanned pages would go to "
+                    f"{held['images_withheld_from']}, and nobody has agreed to that",
+                }
+            )
+    if not unread:
+        return
+    shown = unread[:_MAX_UNREAD_NAMED]
+    result["images_not_read"] = shown
+    names = "; ".join(f"{u['file']} ({u['reason']})" for u in shown)
+    more = len(unread) - len(shown)
+    result["instruction"] = (
+        f"Images and scanned pages were not read in: {names}"
+        + (f"; and {more} more" if more else "")
+        + ". Say so in your answer, and never present these files as complete. "
+        + result.get("instruction", "")
+    ).rstrip()
+
+
 def _indexing_in_progress(job: _IndexJob) -> Dict[str, Any]:
     """Tool result for a document that is still indexing in the background."""
     name = Path(job.path).name
@@ -562,15 +621,17 @@ def _bring_current(host: Any, rag: Any, paths) -> Dict[str, Dict[str, Any]]:
         return left_out
 
     deadline = time.monotonic() + QUERY_REINDEX_BUDGET_S
-    started = {path: _index_within_budget(rag, path, budget=0) for path in edited}
+    with reading_again():
+        started = {path: _index_within_budget(rag, path, budget=0) for path in edited}
     for path in edited:
         name = Path(path).name
         try:
             result, job = started[path]
             if result is None:
-                result, job = _index_within_budget(
-                    rag, path, max(0.0, deadline - time.monotonic())
-                )
+                with reading_again():
+                    result, job = _index_within_budget(
+                        rag, path, max(0.0, deadline - time.monotonic())
+                    )
         except Exception as e:  # pylint: disable=broad-exception-caught
             logger.warning(f"Re-indexing edited {path} failed: {e}")
             left_out[path] = _left_out(
@@ -1668,6 +1729,7 @@ class RAGToolsMixin:
                             _left_out_note(left_out) + result["instruction"]
                         )
                     _note_not_searched(self, rag, result)
+                    _note_unread_images(rag, result, rag.indexed_files)
                     if debug_info:
                         result["debug_info"] = debug_info
                     return result
@@ -1828,6 +1890,7 @@ class RAGToolsMixin:
                         _left_out_note(left_out) + result["instruction"]
                     )
                 _note_not_searched(self, rag, result)
+                _note_unread_images(rag, result, rag.indexed_files)
 
                 # Add debug info to result if debug mode is enabled
                 if debug_info:
@@ -1941,13 +2004,14 @@ class RAGToolsMixin:
                             )
                             # Recorded as index_document records it, so the
                             # session never lists one file under two spellings.
-                            idx_result, job = _index_within_budget(
-                                rag,
-                                resolved,
-                                on_indexed=functools.partial(
-                                    self._attach_indexed_document, disk_path
-                                ),
-                            )
+                            with own_reading(self, rag, resolved):
+                                idx_result, job = _index_within_budget(
+                                    rag,
+                                    resolved,
+                                    on_indexed=functools.partial(
+                                        self._attach_indexed_document, disk_path
+                                    ),
+                                )
                             if idx_result is None:
                                 return _indexing_in_progress(job)
                             if idx_result.get("success"):
@@ -2292,6 +2356,7 @@ class RAGToolsMixin:
                 if save_warning:
                     result["warning"] = save_warning
                     result["message"] += f". {save_warning}"
+                _note_unread_images(rag, result, [target_file])
 
                 # Add debug info to result if debug mode is enabled
                 if debug_info:
@@ -2420,6 +2485,7 @@ class RAGToolsMixin:
                     if left_out:
                         result["files_left_out"] = _public(list(left_out.values()))
                         result["instruction"] = _left_out_note(left_out)
+                    _note_unread_images(self.rag, result, indexed)
                     if debug_info:
                         result["debug_info"] = debug_info
                     return result
@@ -2479,6 +2545,7 @@ class RAGToolsMixin:
                     result["instruction"] = (
                         _left_out_note(left_out) + result["instruction"]
                     )
+                _note_unread_images(self.rag, result, indexed)
 
                 # Add debug info to result if debug mode is enabled
                 if debug_info:
@@ -2590,14 +2657,16 @@ class RAGToolsMixin:
                 # The hash-based RAG cache prevents re-processing across requests.
                 # A file edited since it was indexed falls through and re-indexes,
                 # as does one whose images went unread and can be read now.
-                if (
-                    (
-                        file_path in self.indexed_files
-                        or real_file_path in self.indexed_files
+                with own_reading(self, self.rag, real_file_path):
+                    nothing_new = (
+                        (
+                            file_path in self.indexed_files
+                            or real_file_path in self.indexed_files
+                        )
+                        and self.rag.is_current(real_file_path)
+                        and self.rag.unread_images_readable(real_file_path) is not True
                     )
-                    and self.rag.is_current(real_file_path)
-                    and self.rag.unread_images_readable(real_file_path) is not True
-                ):
+                if nothing_new:
                     logger.debug(
                         "Skipping re-index for already-indexed file: %s", file_path
                     )
@@ -2613,14 +2682,15 @@ class RAGToolsMixin:
 
                 # A document too big to index within the budget keeps indexing
                 # in the background; say so instead of running into the timeout.
-                result, job = _index_within_budget(
-                    self.rag,
-                    real_file_path,
-                    on_indexed=functools.partial(
-                        self._attach_indexed_document, file_path
-                    ),
-                    since=asked_at,
-                )
+                with own_reading(self, self.rag, real_file_path):
+                    result, job = _index_within_budget(
+                        self.rag,
+                        real_file_path,
+                        on_indexed=functools.partial(
+                            self._attach_indexed_document, file_path
+                        ),
+                        since=asked_at,
+                    )
                 if result is None:
                     return _indexing_in_progress(job)
 
@@ -3411,7 +3481,10 @@ references from the section summaries.
                     if skip_reason is None:
                         try:
                             # Use the RAG SDK to index the file
-                            with fast_thread_switching():
+                            with (
+                                own_reading(self, self.rag, str(file_path)),
+                                fast_thread_switching(),
+                            ):
                                 result = self.rag.index_document(str(file_path))
                             if result.get("success"):
                                 indexed_files.append(str(file_path))

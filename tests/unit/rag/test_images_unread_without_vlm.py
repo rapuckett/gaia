@@ -583,6 +583,8 @@ def test_an_image_file_after_a_yes_ended_says_there_was_no_permission(
     ):
         result = _sdk(tmp_path).index_document(str(picture))
     assert not result["success"]
-    assert "had no permission to send it to Fireworks AI" in result["error"]
+    assert (
+        "it would go to Fireworks AI, and nobody has agreed to that" in result["error"]
+    )
     assert "nobody allowed" not in result["error"]
     vlm.extract_from_page_images.assert_not_called()

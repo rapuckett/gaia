@@ -16,6 +16,14 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, Optional, Set
 
 from .database import ChatDatabase
+from .library_reading import (
+    ImagesWithheldError,
+    LibraryRead,
+    current_model,
+    may_read_held,
+    read_again,
+    read_by_gaia,
+)
 from .utils import compute_file_hash as _compute_file_hash
 
 logger = logging.getLogger(__name__)
@@ -79,6 +87,9 @@ class DocumentMonitor:
         self._active_tasks = active_tasks or {}
         self._task: Optional[asyncio.Task] = None
         self._reindexing: Set[str] = set()  # doc IDs currently being re-indexed
+        #: The reader each held document was last read again for, so one that
+        #: fails isn't tried every sweep.
+        self._held_tried: Dict[str, str] = {}
         self._stop_event = asyncio.Event()
         self._check_count = 0
         self._reindex_count = 0
@@ -148,6 +159,9 @@ class DocumentMonitor:
             doc_id = doc["id"]
             filepath = doc.get("filepath")
             status = doc.get("indexing_status", "complete")
+
+            if await self._read_held(doc):
+                continue
 
             # Skip docs that are not in a stable state
             if status not in ("complete", "missing"):
@@ -221,21 +235,64 @@ class DocumentMonitor:
             )
             await self._reindex_document(doc, new_hash, current_mtime, current_size)
 
+    async def _read_held(self, doc: Dict[str, Any]) -> bool:
+        """Read *doc* again if its held images may go to the reader set now."""
+        doc_id, filepath = doc["id"], doc.get("filepath")
+        if (
+            not doc.get("images_held")
+            or doc.get("indexing_status") not in ("complete", "failed")
+            or not filepath
+            or doc_id in self._reindexing
+            or doc_id in self._active_tasks
+        ):
+            return False
+        loop = asyncio.get_running_loop()
+        model = await loop.run_in_executor(None, current_model)
+        if model is None or self._held_tried.get(doc_id) == model:
+            return False
+        self._held_tried.pop(doc_id, None)
+        if not await loop.run_in_executor(None, may_read_held, doc, model):
+            return False
+        info = await loop.run_in_executor(None, _get_file_info, filepath)
+        if info is None:
+            return False
+        try:
+            new_hash = await loop.run_in_executor(
+                None, _compute_file_hash, Path(filepath)
+            )
+        except OSError as e:
+            logger.warning("Failed to hash file %s: %s", filepath, e)
+            return False
+        self._held_tried[doc_id] = model
+        logger.info("Reading the images of %s, held back until now", filepath)
+        changed = new_hash != doc.get("file_hash")
+        reading = await loop.run_in_executor(None, read_again, doc, None, changed)
+        await self._reindex_document(doc, new_hash, *info, reading=reading)
+        return True
+
     async def _reindex_document(
         self,
         doc: Dict[str, Any],
         new_hash: str,
         mtime: float,
         size: int,
+        reading: Optional[LibraryRead] = None,
     ) -> None:
-        """Re-index a single document whose file content has changed."""
+        """Re-index a single document whose file content has changed.
+
+        Its text is read; images go only where *reading* allows, by default a
+        reader on this PC or the one picked in Settings. The rest is held back
+        and shown on the document.
+        """
+        reading = reading or read_by_gaia(doc, changed=True)
         doc_id = doc["id"]
         filepath = doc["filepath"]
         self._reindexing.add(doc_id)
         self._db.update_document_status(doc_id, "indexing")
 
         try:
-            chunk_count = await self._index_fn(Path(filepath))
+            with reading.open():
+                chunk_count = await self._index_fn(Path(filepath))
             if chunk_count == 0:
                 self._db.update_document_status(
                     doc_id,
@@ -249,6 +306,19 @@ class DocumentMonitor:
                 )
             else:
                 self._save_reindex(doc, new_hash, mtime, chunk_count, size)
+                if reading.held_back or not reading.images_unread:
+                    self._db.set_document_images(doc_id, **reading.outcome(read=True))
+        except ImagesWithheldError as e:
+            # Nothing to index without its images: keep what the library had.
+            self._db.set_document_images(doc_id, **reading.outcome(read=False))
+            if doc.get("chunk_count"):
+                self._db.update_document_status(doc_id, "complete")
+            else:
+                self._db.update_document_status(
+                    doc_id, "failed", last_error=str(e), error_kind=e.kind
+                )
+            self._db.update_document_mtime(doc_id, mtime)
+            logger.info("Changed file %s waits: %s", filepath, e)
         except Exception as e:
             self._db.update_document_status(
                 doc_id, "failed", last_error=f"Re-indexing the edited file failed: {e}"

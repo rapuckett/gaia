@@ -85,6 +85,8 @@ from gaia.agents.tools.rag_tools import (
     index_limit,
     not_held,
     not_loaded_summary,
+    note_read_before,
+    own_reading,
 )
 from gaia.daemon.broker_client import interactive_turn, queue_status_event
 from gaia.listener_guard import keep_listening_after_client_resets
@@ -144,7 +146,9 @@ AGENT_ID = "gaia"
 #: the OS sandbox.
 #: 2.36 added ``/query``'s ``image_consent``: a turn started away from the PC
 #: asks before an image goes to a model not proven to run on it.
-API_VERSION = "2.36"
+#: 2.37 added ``/query``'s ``documents_read_before``: attached files the caller
+#: already read, whose images go only to a reader the user chose.
+API_VERSION = "2.37"
 
 #: ``/query`` fields that apply to one run only, so a request with a
 #: ``session_id`` may not carry them: they must never outlive that run.
@@ -290,6 +294,20 @@ class QueryRequest(_Strict):
             "attached mid-conversation is picked up on the next turn, and one "
             "sent before but left out now is removed from the session's index "
             "and can no longer be read."
+        ),
+    )
+
+    # Not Optional: a null is a 422, never read as "none of them".
+    documents_read_before: List[str] = Field(
+        default=None,
+        description=(
+            "Those of `documents` the caller already read for the user, such as "
+            "a library file (contract >= 2.37). The agent reads their text again "
+            "when they changed; their images and scanned pages go only to a model "
+            "on this PC or the image model picked in Settings, unless this "
+            "turn's `image_consent` covers them. Otherwise they are left unread "
+            "and the result says so. Omit it when the agent is the first to "
+            "read them all."
         ),
     )
 
@@ -1400,7 +1418,8 @@ def _index_attached_documents(
             continue
         agent.path_validator.add_allowed_path(doc)
         try:
-            result = rag.index_document(doc)
+            with own_reading(agent, rag, doc):
+                result = rag.index_document(doc)
         except Exception as exc:  # reported in the visible step below
             logger.exception("Indexing attached document %s failed", doc)
             unreadable.add(doc)
@@ -2562,6 +2581,7 @@ async def _start_turn(
 
     def _process() -> None:
         if request.documents is not None:
+            note_read_before(agent, request.documents_read_before or ())
             _index_attached_documents(agent, request.documents, handler, run)
         # Names the chat whose older turns a stored summary may stand in for.
         agent._history_scope = (

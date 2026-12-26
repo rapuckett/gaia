@@ -379,3 +379,36 @@ def test_a_full_index_is_not_reported_as_documents_stop_left(built, docs, monkey
 
     late = client.post(f"/v1/gaia/query/{run_id}/cancel").json()
     assert late["documents_left"] is None
+
+
+@pytest.mark.parametrize("read_before", [True, False])
+def test_a_document_the_caller_read_before_is_a_second_reading(
+    built, docs, monkeypatch, read_before
+):
+    """Without the field, as an older PC app sends it, nothing is assumed."""
+    from gaia.llm.image_gate import current_gate
+
+    client, agents = built
+    _, doc, sibling = docs
+    gates = {}
+    index = _Rag.index_document
+
+    def recording(self, path):
+        gates[path] = current_gate()
+        return index(self, path)
+
+    monkeypatch.setattr(_Rag, "index_document", recording)
+    fields = {"documents_read_before": [str(doc)]} if read_before else {}
+
+    response = _query(client, documents=[str(doc), str(sibling)], **fields)
+
+    assert response.status_code == 200, response.text
+    assert (gates[str(doc)] is not None) is read_before
+    assert gates[str(sibling)] is None
+
+
+def test_a_null_list_of_documents_read_before_is_refused(built, docs):
+    client, _ = built
+    _, doc, _ = docs
+    response = _query(client, documents=[str(doc)], documents_read_before=None)
+    assert response.status_code == 422

@@ -1201,6 +1201,7 @@ def relay_query(
     answers_confirmations: bool = False,
     offers_always: bool = False,
     documents: Optional[List[str]] = None,
+    documents_read_before: Optional[List[str]] = None,
     allowed_paths: Optional[List[str]] = None,
     working_directory: Optional[str] = None,
     memory: Optional[str] = None,
@@ -1270,6 +1271,10 @@ def relay_query(
 
     *documents* — absolute paths of the chat's attached files, for a sidecar
     the caller has established takes them (``profiles.documents_supported``).
+
+    *documents_read_before* — those of *documents* the library already read, for
+    a sidecar the caller has established takes them
+    (``profiles.read_before_supported``).
 
     *answers_confirmations* — the caller has established that this sidecar
     takes ``tool_decision`` answers (``profiles.confirmations_supported``), so
@@ -1355,6 +1360,8 @@ def relay_query(
         body["session_id"] = session_id
     if documents is not None:
         body["documents"] = list(documents)
+    if documents_read_before is not None:
+        body["documents_read_before"] = list(documents_read_before)
     if allowed_paths is not None:
         body["allowed_paths"] = list(allowed_paths)
     if working_directory is not None:

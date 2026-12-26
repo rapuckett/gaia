@@ -23,7 +23,16 @@ import uuid
 from pathlib import Path
 from typing import Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Body,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import FileResponse
 
 from gaia.disk_full import DISK_FULL, disk_full_message, full_drive, is_disk_full
@@ -39,7 +48,14 @@ from .._chat_helpers import (
 from ..database import ChatDatabase, is_waiting_hash
 from ..dependencies import get_db, get_index_jobs, get_indexing_tasks, get_upload_locks
 from ..index_jobs import IndexJob, IndexJobs, JobFile, from_earlier_run
+from ..library_reading import (
+    ImagesWithheldError,
+    LibraryRead,
+    add_by_person,
+    read_again,
+)
 from ..models import (
+    IMAGE_READER_DESCRIPTION,
     DocumentListResponse,
     DocumentResponse,
     DocumentUploadRequest,
@@ -47,6 +63,7 @@ from ..models import (
     IndexFolderRequest,
     IndexJobCancelResponse,
     IndexJobListResponse,
+    ReindexDocumentRequest,
     SkippedReason,
     WireModel,
 )
@@ -183,6 +200,15 @@ def _copy_fd_to_temp(fd: int, suffix: str) -> Path:
     finally:
         os.close(tmp_fd)
     return Path(tmp_path)
+
+
+def _save_reading(
+    db: ChatDatabase, doc_id: str, reading: LibraryRead, *, read: bool
+) -> None:
+    """Record on the document who may read its images and what was held back."""
+    db.set_document_images(
+        doc_id, image_reader=reading.reader, **reading.outcome(read=read)
+    )
 
 
 def _cleanup_temp(path: Path) -> None:
@@ -328,6 +354,7 @@ async def upload_by_path(
         # fd is auto-closed by context manager here
 
         _index_document = _server_mod()._index_document
+        reading = await asyncio.to_thread(add_by_person, request.image_reader)
 
         try:
             if file_size <= LARGE_FILE_THRESHOLD:
@@ -335,9 +362,10 @@ async def upload_by_path(
                 index_error = None
                 error_kind = None
                 try:
-                    chunk_count = await _index_document(
-                        temp_path, display_name=safe_filepath.name
-                    )
+                    with reading.open():
+                        chunk_count = await _index_document(
+                            temp_path, display_name=safe_filepath.name
+                        )
                 except Exception as e:
                     logger.error(
                         "Indexing failed for %s: %s",
@@ -365,10 +393,10 @@ async def upload_by_path(
                         last_error=error_text,
                         error_kind=error_kind,
                     )
-                    doc["indexing_status"] = "failed"
-                    doc["last_error"] = error_text
-                    doc["error_kind"] = error_kind
-                    return doc_to_response(doc, away=not is_local_pc(http_request))
+                    _save_reading(db, doc["id"], reading, read=False)
+                    return doc_to_response(
+                        db.get_document(doc["id"]), away=not is_local_pc(http_request)
+                    )
 
                 doc = db.add_document(
                     filename=safe_filepath.name,
@@ -378,7 +406,15 @@ async def upload_by_path(
                     chunk_count=chunk_count,
                     file_mtime=file_mtime,
                 )
-                return doc_to_response(doc, away=not is_local_pc(http_request))
+                _save_reading(db, doc["id"], reading, read=True)
+                if doc.get("images_held"):
+                    # A row that said its images were held back has them read now.
+                    db.update_document_status(
+                        doc["id"], "complete", chunk_count=chunk_count
+                    )
+                return doc_to_response(
+                    db.get_document(doc["id"]), away=not is_local_pc(http_request)
+                )
 
             # Large file: create placeholder and index in background
             doc = db.add_document(
@@ -391,6 +427,8 @@ async def upload_by_path(
             )
             doc_id = doc["id"]
             db.update_document_status(doc_id, "indexing")
+            # Before it is read, so it still holds if GAIA ends first.
+            db.set_document_images(doc_id, image_reader=reading.reader)
 
             # Transfer temp_path ownership to the background task
             bg_temp = temp_path
@@ -405,10 +443,12 @@ async def upload_by_path(
                         original_name,
                         doc_id,
                     )
-                    chunk_count = await _index_document(
-                        temp_file, display_name=original_name, progress_key=doc_id
-                    )
+                    with reading.open():
+                        chunk_count = await _index_document(
+                            temp_file, display_name=original_name, progress_key=doc_id
+                        )
                     if doc_id in indexing_tasks:
+                        _save_reading(db, doc_id, reading, read=chunk_count > 0)
                         if chunk_count == 0:
                             db.update_document_status(
                                 doc_id,
@@ -433,6 +473,7 @@ async def upload_by_path(
                     db.update_document_status(doc_id, "cancelled")
                     logger.info("Background indexing cancelled for %s", original_name)
                 except Exception as e:
+                    _save_reading(db, doc_id, reading, read=False)
                     db.update_document_status(
                         doc_id,
                         "failed",
@@ -475,6 +516,9 @@ async def upload_by_path(
 async def upload_document_blob(
     http_request: Request,
     file: UploadFile = File(...),
+    image_reader: str = Form(
+        default=None, max_length=512, description=IMAGE_READER_DESCRIPTION
+    ),
     db: ChatDatabase = Depends(get_db),
 ):
     """Index a document from an uploaded blob.
@@ -493,6 +537,10 @@ async def upload_document_blob(
     model server couldn't index it: the copy then stays as a failed row that
     is indexed again once the server is back.
     """
+    # An empty form field reads as a missing one, which would mean "nobody said".
+    if not image_reader and "image_reader" in await http_request.form():
+        raise HTTPException(status_code=422, detail="image_reader is empty")
+
     # 1. Validate filename
     if not file.filename:
         raise HTTPException(status_code=400, detail="No file provided")
@@ -607,10 +655,12 @@ async def upload_document_blob(
     # the final file (no orphan rows/files). The stat() call is also inside
     # the try so a rare filesystem hiccup post-rename doesn't leak the file.
     _index_document = _server_mod()._index_document
+    reading = await asyncio.to_thread(add_by_person, image_reader)
 
     try:
         file_mtime = final_path.stat().st_mtime
-        chunk_count = await _index_document(final_path, display_name=display_name)
+        with reading.open():
+            chunk_count = await _index_document(final_path, display_name=display_name)
         doc = db.add_document(
             filename=display_name,
             filepath=str(final_path),
@@ -619,6 +669,8 @@ async def upload_document_blob(
             chunk_count=chunk_count,
             file_mtime=file_mtime,
         )
+        _save_reading(db, doc["id"], reading, read=True)
+        doc = db.get_document(doc["id"]) or doc
     except HTTPException:
         _cleanup_temp(final_path)
         raise
@@ -628,12 +680,13 @@ async def upload_document_blob(
         raise HTTPException(
             status_code=422, detail={"status": e.kind, "message": str(e)}
         ) from e
-    except ModelServerIndexError as e:
-        # The file is fine: keep it as a row that waits for the server.
+    except (ModelServerIndexError, ImagesWithheldError) as e:
+        # The file is fine: keep it as a row that waits for the server, or for
+        # a yes to whoever reads its images.
         # The connection error stays in the log; the client words the reason.
         logger.warning("Could not index uploaded document %s: %s", display_name, e)
-        return _waiting_for_server(
-            db, final_path, display_name, file_hash, bytes_written, e
+        return _keep_unread(
+            db, final_path, display_name, file_hash, bytes_written, e, reading
         )
     except Exception as e:
         _cleanup_temp(final_path)
@@ -844,6 +897,7 @@ async def cancel_indexing(
 async def reindex_document(
     doc_id: str,
     http_request: Request,
+    request: Optional[ReindexDocumentRequest] = Body(default=None),
     db: ChatDatabase = Depends(get_db),
 ):
     """Re-run the RAG indexing pipeline for a document.
@@ -852,6 +906,10 @@ async def reindex_document(
     indexing pipeline, then marks the document 'complete' on success or
     'failed' (with last_error set) on failure.  Always raises loudly on
     error — never returns 200 while leaving the document in a bad state.
+
+    Its images go only to the ``image_reader`` named, or without one to the
+    reader it was added with. If another reader is in use, nothing is sent to
+    it: the answer is a 200 whose ``images_held`` names that reader.
     """
     doc = db.get_document(doc_id)
     if not doc:
@@ -866,26 +924,51 @@ async def reindex_document(
     if not _is_server_owned(filepath):
         _refuse_secret(Path(filepath))
 
+    before = doc
     db.update_document_status(doc_id, "indexing", last_error=None)
 
     _index_document = _server_mod()._index_document
     temp_path = None
+    reading = None
     try:
         # Index a process-controlled temp copy opened atomically with
         # O_NOFOLLOW + fstat -- the same TOCTOU/symlink hardening the upload
         # path uses, rather than re-reading the stored path directly.
         with safe_open_document(filepath) as (fd, file_stat, safe_filepath):
             temp_path = _copy_fd_to_temp(fd, safe_filepath.suffix)
-        chunk_count = await _index_document(
-            temp_path,
-            display_name=doc.get("filename") or safe_filepath.name,
-            progress_key=doc_id,
+        current_hash = await asyncio.to_thread(compute_file_hash, Path(temp_path))
+        never_read = is_waiting_hash(doc.get("file_hash"))
+        changed = not never_read and current_hash != doc.get("file_hash")
+        reading = await asyncio.to_thread(
+            read_again, doc, request.image_reader if request else None, changed
         )
-        # A folder file that was never reached gets its content key now.
-        content_hash = (
-            await asyncio.to_thread(compute_file_hash, Path(temp_path))
-            if is_waiting_hash(doc.get("file_hash"))
-            else None
+        with reading.open():
+            chunk_count = await _index_document(
+                temp_path,
+                display_name=doc.get("filename") or safe_filepath.name,
+                progress_key=doc_id,
+            )
+        # A folder file that was never reached gets its content key now, and an
+        # edited one the key of what was read.
+        content_hash = current_hash if never_read or changed else None
+    except ImagesWithheldError as exc:
+        # Nothing was sent. What the library had of the file stays as it was.
+        db.set_document_images(
+            doc_id, image_reader=reading.reader, **reading.outcome(read=False)
+        )
+        if before.get("chunk_count"):
+            db.update_document_status(doc_id, "complete")
+            db.update_document_mtime(doc_id, file_stat.st_mtime)
+        else:
+            db.update_document_status(
+                doc_id,
+                "failed",
+                last_error=_failure_text(exc),
+                error_kind=_failure_kind(exc),
+            )
+        logger.info("Images of %s were not sent to another reader", doc_id)
+        return doc_to_response(
+            db.get_document(doc_id), away=not is_local_pc(http_request)
         )
     except Exception as exc:
         error_msg = _failure_text(exc)
@@ -906,6 +989,14 @@ async def reindex_document(
 
     if content_hash is not None:
         holder = db.get_document_by_hash(content_hash)
+        if holder is not None and not never_read:
+            error_msg = (
+                f"{doc['filename']} now has the same content as "
+                f"{holder['filename']}, which is already in the library. "
+                "Remove one of them."
+            )
+            db.update_document_status(doc_id, "failed", last_error=error_msg)
+            raise HTTPException(status_code=409, detail=error_msg)
         if holder is not None:
             # The same bytes already have a row: one row per content, so this one goes.
             db.delete_document(doc_id)
@@ -923,6 +1014,8 @@ async def reindex_document(
             file_size=file_stat.st_size,
         )
     db.update_document_status(doc_id, "complete", chunk_count=chunk_count)
+    if reading.held_back or not (reading.images_unread and before.get("images_held")):
+        _save_reading(db, doc_id, reading, read=True)
     logger.info("Reindex complete for %s: %d chunks", doc_id, chunk_count)
 
     updated = db.get_document(doc_id)
@@ -1005,18 +1098,20 @@ def _failure_kind(error: BaseException) -> Optional[str]:
     return DISK_FULL if is_disk_full(error) else getattr(error, "kind", None)
 
 
-def _waiting_for_server(
+def _keep_unread(
     db: ChatDatabase,
     copy: Path,
     display_name: str,
     file_hash: str,
     file_size: int,
-    error: ModelServerIndexError,
+    error: ModelServerIndexError | ImagesWithheldError,
+    reading: LibraryRead,
 ) -> DocumentResponse:
-    """Record a dropped file the model server couldn't index as a failed row.
+    """Record a dropped file that couldn't be indexed yet as a failed row.
 
     The app retries a ``model_server_down`` row by itself once the server is
-    back; a ``model_server_busy`` one waits on the row's Retry. The copy stays.
+    back; a ``model_server_busy`` one waits on the row's Retry, and an
+    ``images_withheld`` one on Read again. The copy stays.
     """
     try:
         doc = db.add_document(
@@ -1043,11 +1138,16 @@ def _waiting_for_server(
         last_error=_failure_text(error),
         error_kind=error.kind,
     )
+    _save_reading(db, doc["id"], reading, read=False)
     return doc_to_response(db.get_document(doc["id"]))
 
 
 def _record_failed_document(
-    db: ChatDatabase, filepath: Path, file_hash: str, error: Exception
+    db: ChatDatabase,
+    filepath: Path,
+    file_hash: str,
+    error: Exception,
+    reading: LibraryRead,
 ) -> None:
     """Give a file that failed to index a library row saying why, to retry from."""
     try:
@@ -1073,6 +1173,7 @@ def _record_failed_document(
         last_error=_failure_text(error),
         error_kind=_failure_kind(error),
     )
+    _save_reading(db, doc["id"], reading, read=False)
 
 
 @router.post(
@@ -1226,8 +1327,11 @@ async def index_folder(
     waiting = db.add_waiting_documents(
         [(item.path.name, str(item.path), _size_of(item.path)) for item in job.files]
     )
+    reader = (await asyncio.to_thread(add_by_person, request.image_reader)).reader
     for item in job.files:
         item.row_id = waiting.get(str(item.path))
+        if item.row_id is not None:
+            db.set_document_images(item.row_id, image_reader=reader)
 
     logger.info(
         "Indexing %d files from %s (recursive=%s) as job %s",
@@ -1236,7 +1340,7 @@ async def index_folder(
         request.recursive,
         job.id,
     )
-    job.task = asyncio.create_task(_run_index_job(job, db))
+    job.task = asyncio.create_task(_run_index_job(job, db, request.image_reader))
     if job.away:
         # The job routes are closed to devices, so a device gets the finished job.
         await asyncio.shield(job.task)
@@ -1265,7 +1369,9 @@ def _drop_waiting_row(db: ChatDatabase, item: JobFile) -> None:
     item.row_id = None
 
 
-async def _run_index_job(job: IndexJob, db: ChatDatabase) -> None:
+async def _run_index_job(
+    job: IndexJob, db: ChatDatabase, image_reader: Optional[str] = None
+) -> None:
     """Index a job's files one at a time, recording each one's outcome on it.
 
     Each file new to the library already has a ``pending`` row (see
@@ -1276,6 +1382,7 @@ async def _run_index_job(job: IndexJob, db: ChatDatabase) -> None:
     Retry. The embedder is loaded once for the whole folder. An error outside
     any one file ends the job ``failed`` with its ``error``, and the files it
     never reached get ``failed`` rows with that reason, so they can be retried.
+    *image_reader* is who the person agreed may read images, for every file.
     """
     from .._chat_helpers import one_embedder_load
 
@@ -1291,14 +1398,16 @@ async def _run_index_job(job: IndexJob, db: ChatDatabase) -> None:
                     continue
                 item.state = "running"
                 file_hash = None
+                reading = await asyncio.to_thread(add_by_person, image_reader)
                 try:
                     file_hash = await loop.run_in_executor(
                         None, compute_file_hash, item.path
                     )
                     file_stat = item.path.stat()
-                    chunk_count = await _index_document(
-                        item.path, progress_key=job.progress_key(index)
-                    )
+                    with reading.open():
+                        chunk_count = await _index_document(
+                            item.path, progress_key=job.progress_key(index)
+                        )
                     if chunk_count == 0:
                         raise ValueError("indexing produced 0 chunks")
                     doc = db.add_document(
@@ -1309,12 +1418,13 @@ async def _run_index_job(job: IndexJob, db: ChatDatabase) -> None:
                         chunk_count=chunk_count,
                         file_mtime=file_stat.st_mtime,
                     )
+                    _save_reading(db, doc["id"], reading, read=True)
                     # A row an earlier failure or interruption left says failed until now.
                     if doc.get("indexing_status") != "complete":
                         db.update_document_status(
                             doc["id"], "complete", chunk_count=chunk_count
                         )
-                        doc = db.get_document(doc["id"])
+                    doc = db.get_document(doc["id"])
                     if doc["id"] != item.row_id:
                         _drop_waiting_row(db, item)
                     item.state = "done"
@@ -1335,7 +1445,9 @@ async def _run_index_job(job: IndexJob, db: ChatDatabase) -> None:
                     )
                     try:
                         if file_hash is not None:
-                            _record_failed_document(db, item.path, file_hash, e)
+                            _record_failed_document(
+                                db, item.path, file_hash, e, reading
+                            )
                             _drop_waiting_row(db, item)
                         elif item.row_id is not None:
                             # Unreadable, so no content key: its waiting row says why.

@@ -323,7 +323,7 @@ the header.
 | ------------------ | --------------------------------------- |
 | Default port       | `8141` (`DEFAULT_PORT` in `server.py`)  |
 | Reserved port      | `4001` — refused with a `RangeError`    |
-| Contract version   | `API_VERSION = "2.36"`                  |
+| Contract version   | `API_VERSION = "2.37"`                  |
 | Agent id / prefix  | `gaia` → `/v1/gaia/...`                 |
 
 ### 5.1 Endpoints
@@ -497,8 +497,7 @@ turn; a no, or no answer, leaves every later image in the turn unread. Full
 access, pre-approval and session grants never answer it. Document pages held as
 images never ask, the chat's saved documents read again as the agent is set up
 included: without a yes to that model they stay unread, the index result says
-so, and indexing the file again once a yes covers it, or in a turn without the
-field, reads them. Of the documents still being indexed when the reply ends, the
+so, and indexing the file again once a yes covers it reads them. Of the documents still being indexed when the reply ends, the
 one that started first keeps the turn's yes until it is done; no other does.
 Checked before each page, that yes ends when the turn is cancelled, the session
 ends, or the chat's model or `vision_model` changes; the pages left are unread
@@ -506,6 +505,18 @@ ones like any other. `provider_name` is accepted
 and unused, since the agent names the reader it picked. The field never carries
 into the next turn. A null or malformed one is a `422`. Pre-2.36 binaries `422`
 the field.
+
+`documents_read_before` (contract ≥ 2.37) lists those of `documents` the caller
+already read for the user, such as a library file. When one changed, the agent
+reads its new text; its images and scanned pages go only to a model on this PC
+or the image model picked in Settings (`vision_model`), unless the turn's
+`image_consent` covers the reader. Otherwise they stay unread: the index result,
+and every search result that includes the file, says which file and who the
+images would go to. A changed file with no text is not indexed, and its old text
+is not served. The same holds, with or without the field, for a file the agent
+itself read before: one edited during a conversation, one in a watched folder,
+and one restored with a saved session. A null or malformed value is a `422`.
+Pre-2.37 binaries `422` the field.
 
 `workspace_folders` (contract ≥ 2.35) is the chat's workspace: absolute folders
 turn workspace access on for them before the turn runs, so its first gated tool

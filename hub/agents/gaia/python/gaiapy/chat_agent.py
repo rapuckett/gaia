@@ -153,6 +153,8 @@ from gaia.agents.tools.rag_tools import (
     documents_failed_indexing,
     documents_still_indexing,
     not_loaded_note,
+    note_read_before,
+    own_reading,
 )
 
 # Re-exported: these moved to core with the tool, and callers import them here.
@@ -168,6 +170,7 @@ from gaia.agents.tools.workspace_paths import (
     _workspace_target,
 )
 from gaia.env import child_env
+from gaia.llm.image_gate import reading_again
 from gaia.llm.lemonade_client import (
     CONVERSATION_SLOT,
     FULL_TOOLS_SLOT,
@@ -1379,7 +1382,9 @@ class ChatAgent(
                                 doc_path, "path is not allowed"
                             )
                             continue
-                        result = self.rag.index_document(real)
+                        note_read_before(self, [real])
+                        with reading_again():
+                            result = self.rag.index_document(real)
                         if result.get("success"):
                             _forget_evicted(
                                 self.indexed_files, result.get("evicted", [])
@@ -4727,7 +4732,8 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
                     if self.rag.is_full():
                         continue
                     logger.info(f"Indexing document: {doc}")
-                    result = self.rag.index_document(doc)
+                    with own_reading(self, self.rag, doc):
+                        result = self.rag.index_document(doc)
 
                     if result.get("success"):
                         _forget_evicted(self.indexed_files, result.get("evicted", []))
@@ -4885,7 +4891,9 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
             logger.exception(f"Failed to reindex {real_file_path}")
             return
         try:
-            result = self.rag.reindex_document(real_file_path)
+            note_read_before(self, [real_file_path])
+            with reading_again():
+                result = self.rag.reindex_document(real_file_path)
         except Exception:
             # Runs on the file watcher's thread; nothing above it can report this.
             logger.exception(f"Failed to reindex {real_file_path}")
@@ -4964,7 +4972,9 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
                         )
                         continue
                     try:
-                        result = self.rag.index_document(doc_path)
+                        note_read_before(self, [doc_path])
+                        with reading_again():
+                            result = self.rag.index_document(doc_path)
                         if result.get("success"):
                             self.indexed_files.add(doc_path)
                             RAGToolsMixin._clear_document_restore_failure(

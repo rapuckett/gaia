@@ -341,6 +341,8 @@ def doc_to_response(doc: dict, *, away: bool = False) -> DocumentResponse:
     paths and raw exception text, so it gets a fixed sentence instead, and the
     path is shown home-relative.
     """
+    from .library_reading import held_for_response
+
     last_error = doc.get("last_error")
     if away and last_error:
         last_error = INDEX_FAILURE_AWAY
@@ -356,6 +358,7 @@ def doc_to_response(doc: dict, *, away: bool = False) -> DocumentResponse:
         indexing_status=doc.get("indexing_status", "complete"),
         last_error=last_error,
         error_kind=doc.get("error_kind"),
+        images_held=held_for_response(doc),
     )
 
 

@@ -270,6 +270,9 @@ class RelayProfile:
     #: Contract version from which ``/query`` takes ``image_consent`` for turns
     #: started away from the PC. ``None`` means the agent can't ask about images.
     min_image_consent_api_version: Optional[Tuple[int, int]] = None
+    #: Contract version from which ``/query`` takes ``documents_read_before``.
+    #: ``None`` means the agent can't be told which files the library read.
+    min_read_before_api_version: Optional[Tuple[int, int]] = None
     #: Shown in Agent info when the installed agent can't list its tools.
     tools_upgrade_message: str = ""
     #: Contract version from which ``DELETE /sessions/{id}`` ends a session and
@@ -604,6 +607,8 @@ GAIA_PROFILE = RelayProfile(
     min_reply_style_api_version=(2, 34),
     # 2.36 added /query's image_consent field.
     min_image_consent_api_version=(2, 36),
+    # 2.37 added /query's documents_read_before field.
+    min_read_before_api_version=(2, 37),
     # 2.21 added /query's final.context.
     min_context_api_version=(2, 21),
     context_upgrade_message=(
@@ -821,6 +826,15 @@ def image_consent_supported(profile: RelayProfile, api_version: Optional[str]) -
     Same evidence rule as :func:`api_version_supported`: no version, no claim.
     """
     floor = profile.min_image_consent_api_version
+    return floor is not None and _meets(api_version, floor)
+
+
+def read_before_supported(profile: RelayProfile, api_version: Optional[str]) -> bool:
+    """True when *api_version* takes ``/query``'s ``documents_read_before`` field.
+
+    Same evidence rule as :func:`api_version_supported`: no version, no claim.
+    """
+    floor = profile.min_read_before_api_version
     return floor is not None and _meets(api_version, floor)
 
 

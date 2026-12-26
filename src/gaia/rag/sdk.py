@@ -39,7 +39,7 @@ except ImportError:
 from gaia import config as gaia_config
 from gaia.chat.sdk import AgentConfig, AgentSDK
 from gaia.daemon.broker_client import LeaseWaitCancelled
-from gaia.llm.image_gate import images_withheld_from, reading_document
+from gaia.llm.image_gate import current_gate, images_withheld_from, reading_document
 from gaia.llm.lemonade_client import (
     DEFAULT_EMBEDDING_MODEL,
     EMBED_MAX_CHARS,
@@ -388,6 +388,25 @@ def _next_in_chain(error: BaseException) -> Optional[BaseException]:
     if error.__suppress_context__:
         return None
     return error.__context__
+
+
+def _withheld(error: Exception, withheld_from: Optional[str]) -> Exception:
+    """*error*, marked as a file unread because its images may not go to *withheld_from*."""
+    error.images_withheld_from = withheld_from
+    return error
+
+
+def _note_withheld(stats: Dict[str, Any], error: BaseException) -> None:
+    """Say in *stats* who a failed file's images would have gone to, if that is why."""
+    current: Optional[BaseException] = error
+    while current is not None:
+        withheld_from = getattr(current, "images_withheld_from", None)
+        if withheld_from is None and isinstance(current, ImageNotAllowedError):
+            withheld_from = current.withheld_from
+        if withheld_from:
+            stats["images_withheld_from"] = withheld_from
+            return
+        current = _next_in_chain(current)
 
 
 def name_file_for_user(text: str, file_path: str, display_name: str) -> str:
@@ -1166,8 +1185,8 @@ class RAGSDK:
         """How to get images read: a download, or why it can't happen on the NPU."""
         if withheld_from:
             return (
-                f"{lead}index it from a chat on the PC: a reply started from a "
-                f"phone had no permission to send its images to {withheld_from}"
+                f"{lead}press Read again on it in Documents: its images would go "
+                f"to {withheld_from}, and nobody has agreed to that"
             )
         if self.config.vlm_model is None:
             return f"{lead}images aren't read here: {self._vision_off()}"
@@ -1189,11 +1208,10 @@ class RAGSDK:
         pages = metadata["unread_image_pages"]
         if metadata.get("images_withheld_from"):
             return (
-                f"Text in images on {pages} page(s) was not read: a reply started "
-                "from a phone had no permission to send them to "
-                f"{metadata['images_withheld_from']}. Index this file again from a "
-                "chat on the PC, or once that is allowed in a new reply, and those "
-                "images are read."
+                f"Text in images on {pages} page(s) was not read: they would go "
+                f"to {metadata['images_withheld_from']}, and nobody has agreed to "
+                "that. Read this file again in Documents on the PC, or once that is "
+                "allowed in a new reply, and those images are read."
             )
         return (
             f"Text in images on {pages} page(s) was not read because the vision "
@@ -2295,7 +2313,7 @@ class RAGSDK:
                     + self._read_images_remedy("  2. Or ", withheld_from)
                 )
                 self.log.error(f"Empty PDF (no text): {pdf_path}")
-                raise EmptyPDFError(msg)
+                raise _withheld(EmptyPDFError(msg), withheld_from)
 
             # Build metadata
             metadata = {
@@ -2719,7 +2737,7 @@ class RAGSDK:
                     + "\n  3. Save as PDF and index the PDF instead"
                 )
                 self.log.error(f"Empty PPTX (no text): {pptx_path}")
-                raise ValueError(msg)
+                raise _withheld(ValueError(msg), withheld_from)
 
             metadata = {
                 "num_slides": total_slides,
@@ -3426,10 +3444,13 @@ These positions indicate where to split the text."""
         model = vlm.vlm_model
         withheld_from = images_withheld_from(model, vlm.base_url)
         if withheld_from:
-            raise ImageExtractionError(
-                f"Cannot index image {file_name}: a reply started from a phone had "
-                f"no permission to send it to {withheld_from}. Index it from a chat "
-                "on the PC, or once that is allowed in a new reply."
+            raise _withheld(
+                ImageExtractionError(
+                    f"Cannot index image {file_name}: it would go to "
+                    f"{withheld_from}, and nobody has agreed to that. Read it again "
+                    "in Documents on the PC, or once that is allowed in a new reply."
+                ),
+                withheld_from,
             )
 
         if self.config.show_stats:
@@ -3674,6 +3695,18 @@ These positions indicate where to split the text."""
         overlap_tokens = self.config.chunk_overlap
 
         if self.config.use_llm_chunking:
+            gate = current_gate()
+            withheld_from = gate and gate.text_withheld_from(
+                self.config.model, self.config.base_url
+            )
+            if withheld_from:
+                raise _withheld(
+                    ValueError(
+                        "This file's text would go to "
+                        f"{withheld_from} to be split, and nobody has agreed to that."
+                    ),
+                    withheld_from,
+                )
             if self.llm_client is None:
                 from gaia.llm.lemonade_client import LemonadeClient
 
@@ -4579,6 +4612,12 @@ These positions indicate where to split the text."""
                 )
         finally:
             _HEARTBEAT.fn = previous
+        gate = current_gate()
+        if gate is not None:
+            read_in_part = stats["success"] and bool(stats.get("unread_image_pages"))
+            gate.images_unread = gate.images_unread or read_in_part
+            if gate.refused and (read_in_part or stats.get("images_withheld_from")):
+                gate.left_unread = True
         if display_name:
             stats["file_name"] = display_name
             if stats.get("error"):
@@ -5188,6 +5227,7 @@ These positions indicate where to split the text."""
             self.log.error(f"PDF extraction failed for {file_path}: {e.status}")
             stats["error"] = str(e)
             stats["pdf_status"] = e.status
+            _note_withheld(stats, e)
             return stats
         except WordReadError as e:
             if self.config.show_stats:
@@ -5270,6 +5310,7 @@ These positions indicate where to split the text."""
             exc_info=True,
         )
         stats["error"] = str(e)
+        _note_withheld(stats, e)
         return stats
 
     def _cache_lock_failed(

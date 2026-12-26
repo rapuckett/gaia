@@ -493,6 +493,9 @@ _CHAT_SCHEMA_COLUMNS = {
     "documents": {
         "error_kind",
         "file_mtime",
+        "image_reader",
+        "images_held",
+        "images_held_model",
         "indexing_owner",
         "indexing_status",
         "last_error",
@@ -794,6 +797,11 @@ class ChatDatabase:
         ).fetchone():
             self._add_column("unfinished_turns", "steps", "TEXT")
         self._add_column("documents", "indexing_status", "TEXT DEFAULT 'complete'")
+        # Who may read its images (library_reading.py); NULL when never recorded.
+        self._add_column("documents", "image_reader", "TEXT")
+        # Set while images are held back: how, and the model they would go to.
+        self._add_column("documents", "images_held", "TEXT")
+        self._add_column("documents", "images_held_model", "TEXT")
         self._add_column("documents", "file_mtime", "REAL")
         self._add_column("documents", "last_error", "TEXT")
         # Why a failure is permanent (corrupted, encrypted, empty, empty_file,
@@ -2928,6 +2936,25 @@ class ChatDatabase:
                     self._now(),
                     doc_id,
                 ),
+            )
+            return cursor.rowcount > 0
+
+    def set_document_images(self, doc_id: str, **values: Optional[str]) -> bool:
+        """Record who may read a document's images, or what was held back.
+
+        Takes ``image_reader``, ``images_held`` and ``images_held_model``; one
+        left out keeps its value.
+        """
+        unknown = set(values) - {"image_reader", "images_held", "images_held_model"}
+        if unknown:
+            raise ValueError(f"not a document image column: {sorted(unknown)}")
+        if not values:
+            return False
+        with self._transaction():
+            cursor = self._conn.execute(
+                f"UPDATE documents SET {', '.join(f'{c} = ?' for c in values)} "
+                "WHERE id = ?",
+                (*values.values(), doc_id),
             )
             return cursor.rowcount > 0
 

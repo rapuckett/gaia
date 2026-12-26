@@ -287,6 +287,11 @@ can't run on this PC. See [`SPEC.md` §5.1](./SPEC.md#51-endpoints).
 before an image it opens goes to a model not proven to run on this PC. See
 [`SPEC.md` §5.1](./SPEC.md#51-endpoints).
 
+**Attaching a file you already read for the user? Name it in
+`documents_read_before`** (contract ≥ 2.37), beside `documents`. When it changed,
+the agent reads the new text, and its images go only to a model on this PC or
+the image model picked in Settings. The result says which images went unread.
+
 **A scripted one-shot run? It takes the `gaia -p` flags** (contract ≥ 2.32):
 `time_limit`, `disallowed_tools`, `no_web`, `no_skills`, `skip_permissions`
 and `full_access`, on a request with no `session_id`. They apply to that run

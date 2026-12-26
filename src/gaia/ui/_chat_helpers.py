@@ -54,6 +54,7 @@ from gaia.llm.hybrid import (
     is_hybrid_model,
     reading_models,
 )
+from gaia.llm.image_gate import current_gate, image_gate
 from gaia.llm.inference_location import (
     InferenceLocation,
     known_cloud_provider,
@@ -102,6 +103,7 @@ from gaia.ui.sidecar.profiles import (
     internet_supported,
     memory_supported,
     profile_for,
+    read_before_supported,
     reasoning_supported,
     reply_style_supported,
     scope_supported,
@@ -124,6 +126,7 @@ from .database import PLACEHOLDER_TITLES, SESSION_DEFAULT_MODEL, ChatDatabase
 from .devices import push
 from .generated_media import media_card
 from .image_consent import ImageConsent, is_agreed, provider_name
+from .library_reading import ImagesWithheldError
 from .models import ChatRequest
 from .session_environment import apply_environment, folders_refusal, held_internet_off
 from .session_environment import load as load_environment
@@ -2300,6 +2303,7 @@ def _index_rag_with_progress(
         index_limit,
         not_held,
         not_loaded_summary,
+        own_reading,
     )
 
     n = len(fpath_list)
@@ -2337,7 +2341,7 @@ def _index_rag_with_progress(
             }
         )
         try:
-            with fast_thread_switching():
+            with own_reading(agent, agent.rag, fpath), fast_thread_switching():
                 result = agent.rag.index_document(fpath)
             n_chunks = result.get("num_chunks", 0)
             error = result.get("error")
@@ -2770,6 +2774,14 @@ def _with_attachments(allowed: list, attached: list) -> list:
     working-directory scope a session without documents has.
     """
     return sorted(set(allowed) | set(attached))
+
+
+def _read_before(db: ChatDatabase, document_ids: list) -> list:
+    """Paths of the chat's library documents GAIA already read."""
+    from .library_reading import read_before
+
+    docs = [db.get_document(doc_id) for doc_id in document_ids or ()]
+    return read_before([doc for doc in docs if doc])
 
 
 def _relayed_documents(rag_file_paths: list, attached: list) -> list:
@@ -3915,6 +3927,7 @@ def _dispatch_sidecar_query(
     agent_type: str,
     session_id: str | None = None,
     documents: list | None = None,
+    documents_read_before: list | None = None,
     allowed_paths: list | None = None,
     folders: list | None = None,
     withheld: list | None = None,
@@ -3944,6 +3957,8 @@ def _dispatch_sidecar_query(
     *documents* are the session's attached file paths. A sidecar that takes
     them gets them on every turn; one that should but is too old to stops
     the turn with an upgrade message rather than answer without them.
+    *documents_read_before* are those the library already read, so the agent
+    treats reading them again as GAIA's own.
 
     *allowed_paths* is the chat's computed file scope. A sidecar that takes it
     gets it with ``GAIA_ALLOWED_PATHS`` already applied — the sidecar process
@@ -4456,6 +4471,12 @@ def _dispatch_sidecar_query(
             answers_confirmations=answers_confirmations,
             offers_always=offers_always,
             documents=relayed_documents,
+            documents_read_before=(
+                [str(Path(p).resolve()) for p in documents_read_before or ()]
+                if relayed_documents is not None
+                and read_before_supported(profile, handle.api_version)
+                else None
+            ),
             allowed_paths=relayed_scope,
             working_directory=relayed_working_directory,
             memory=relayed_memory,
@@ -4695,7 +4716,7 @@ def _asking_about_images(
         return run
 
     def _run():
-        from gaia.llm.image_gate import ImageGate, image_gate
+        from gaia.llm.image_gate import ImageGate
 
         allowed = request.images_allowed
         gate = ImageGate(
@@ -6072,11 +6093,16 @@ async def _get_chat_response(
             if hasattr(agent, "config"):
                 agent.config.working_directory = working_directory
             if rag_file_paths and hasattr(agent, "rag") and agent.rag:
-                from gaia.agents.tools.rag_tools import _forget_evicted
+                from gaia.agents.tools.rag_tools import (
+                    _forget_evicted,
+                    note_read_before,
+                    own_reading,
+                )
 
                 from .agent_documents import not_yet_indexed
 
                 agent.attached_documents = list(rag_file_paths)
+                note_read_before(agent, _read_before(db, document_ids))
                 new_paths = not_yet_indexed(rag_file_paths, agent.indexed_files)
                 for fpath in new_paths:
                     # Named to the model as not searched; it loads one on request.
@@ -6084,7 +6110,10 @@ async def _get_chat_response(
                         break
                     doc_name = Path(fpath).name
                     try:
-                        with fast_thread_switching():
+                        with (
+                            own_reading(agent, agent.rag, fpath),
+                            fast_thread_switching(),
+                        ):
                             result_idx = agent.rag.index_document(fpath)
                         if result_idx.get("success"):
                             _forget_evicted(
@@ -6178,6 +6207,9 @@ async def _get_chat_response(
                         mail_provider=_session_mail_provider(session),
                     )
                 if rag_file_paths and hasattr(agent, "_index_documents") and agent.rag:
+                    from gaia.agents.tools.rag_tools import note_read_before
+
+                    note_read_before(agent, _read_before(db, document_ids))
                     agent_failures = agent._index_documents(rag_file_paths) or []
                     index_failures.extend(agent_failures)
                     failed_docs.extend(
@@ -6639,6 +6671,8 @@ async def _stream_chat_impl(
 
                     _extend_cached_scope(agent, allowed)
                     # Index any session docs newly attached since last turn.
+                    from gaia.agents.tools.rag_tools import note_read_before
+
                     from .agent_documents import not_yet_indexed
 
                     new_rag_paths = not_yet_indexed(rag_file_paths, agent.indexed_files)
@@ -6648,6 +6682,7 @@ async def _stream_chat_impl(
                             # Named to the model as not searched; it loads one on request.
                             new_rag_paths = []
                     if new_rag_paths and hasattr(agent, "rag") and agent.rag:
+                        note_read_before(agent, _read_before(db, document_ids))
                         _index_rag_with_progress(
                             agent,
                             new_rag_paths,
@@ -6699,6 +6734,7 @@ async def _stream_chat_impl(
                             rag_file_paths,
                             _chat_upload_paths(db, session_id, attached),
                         ),
+                        documents_read_before=_read_before(db, document_ids),
                         allowed_paths=allowed,
                         folders=relayed_env["folders"],
                         withheld=relayed_env["withheld"],
@@ -6805,7 +6841,10 @@ async def _stream_chat_impl(
 
                         # Index session-attached RAG docs (single pass, with SSE progress).
                         if rag_file_paths and hasattr(agent, "rag") and agent.rag:
+                            from gaia.agents.tools.rag_tools import note_read_before
+
                             agent.attached_documents = list(rag_file_paths)
+                            note_read_before(agent, _read_before(db, document_ids))
                             _index_rag_with_progress(agent, rag_file_paths, sse_handler)
 
                         _store_agent(
@@ -8479,6 +8518,9 @@ PERMANENT_INDEX_FAILURES = frozenset(
 
 def index_failure_kind(result: dict) -> Optional[str]:
     """The document ``error_kind`` of a failed ``index_document`` result, if named."""
+    if result.get("images_withheld_from"):
+        # Not an empty or broken file; the error says who its images would go to.
+        return None
     kind = (
         "empty_file"
         if result.get("empty_file")
@@ -8590,9 +8632,12 @@ async def _index_document(
     Note: A return value of 0 means RAG reported success but produced
     no chunks. Callers must treat 0 chunks as a failure condition.
 
+    An ``image_gate`` the caller holds covers the images read here.
+
     Raises:
         RuntimeError: If indexing fails or stops making progress;
-            ``UnreadableDocumentError`` when the file itself is the problem.
+            ``UnreadableDocumentError`` when the file itself is the problem,
+            ``ImagesWithheldError`` when it holds only images the gate kept back.
         asyncio.CancelledError: If the awaiting task was cancelled.
     """
     from gaia.rag.sdk import IndexingStopped, name_file_for_user
@@ -8702,6 +8747,8 @@ async def _index_document(
         error = result.get("error")
         if error:
             message = f"RAG indexing failed for {name}: {error}"
+            if result.get("images_withheld_from"):
+                raise ImagesWithheldError(message)
             kind = index_failure_kind(result)
             if kind in PERMANENT_INDEX_FAILURES:
                 raise UnreadableDocumentError(message, kind)
@@ -8734,8 +8781,11 @@ async def _index_document(
         small = False
     pool = _INDEX_SMALL_EXECUTOR if small else _INDEX_EXECUTOR
 
+    # A pool thread starts without this context, so the gate goes along by hand.
+    gate = current_gate()
+
     def _do_index_responsively():
-        with fast_thread_switching():
+        with image_gate(gate), fast_thread_switching():
             return _do_index()
 
     future = asyncio.get_running_loop().run_in_executor(pool, _do_index_responsively)
