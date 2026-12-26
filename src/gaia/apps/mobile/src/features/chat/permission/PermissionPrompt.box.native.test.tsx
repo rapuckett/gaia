@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Alert, AppState, Dimensions, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -370,6 +370,22 @@ describeNative('a finger held down while the wait runs out', () => {
         await hold(id, async () => undefined);
         expect(answered.mock.calls).toEqual([[choice]]);
     });
+    it('waits again once Keep under More choices is ticked', async () => {
+        function Ticked() {
+            const [everywhere, setEverywhere] = useState(false);
+            // Keep sits under More choices where Always allow covers this chat only.
+            return <PermissionPrompt prompt={{ ...p, alwaysScope: 'new files in /Users/Shared' }} maxHeight={560} onAnswer={answered} everywhere={everywhere} onEverywhere={setEverywhere} />;
+        }
+        await render(app(<Ticked />));
+        await fireEvent.press(within(screen.getByTestId('perm-more', HIDDEN)).getByRole('button', HIDDEN));
+        await still();
+        await fireEvent.press(within(screen.getByTestId('perm-more', HIDDEN)).getByRole('checkbox', HIDDEN));
+        await fireEvent.press(screen.getByTestId('perm-always-changes', HIDDEN));
+        expect(answered).not.toHaveBeenCalled();
+        await still();
+        await fireEvent.press(screen.getByTestId('perm-always-changes', HIDDEN));
+        expect(answered.mock.calls).toEqual([['always_changes']]);
+    });
     it('still denies', async () => {
         await render(app(card(p)));
         await hold('perm-deny', still);
@@ -597,18 +613,20 @@ describeNative('the box on the full-screen page', () => {
         expect(sticks()).toBeUndefined();
     });
 
-    it('gives short pages the room of what the countdown says, and keeps the time with Deny', async () => {
+    it('puts what the countdown says on the page once the answers are measured, and keeps the time with Deny', async () => {
         await open(300);
         const inBar = (id: string) => within(screen.getByTestId('perm-modal-bar')).queryByTestId(id);
         expect(screen.queryByTestId('perm-timer-note')).toBeNull();
         expect(inBar('perm-timer')).toHaveTextContent(/Denied automatically/);
-        await at('perm-page-answer-once', 0, 280);
-        expect(within(screen.getByTestId('perm-page-notes')).getByTestId('perm-timer-note')).toHaveTextContent(/Denied automatically/);
+        await at('perm-page-answer-once', 0, 50);
+        await at('perm-page-answer-deny', 0, 50);
+        expect(within(screen.getByTestId('perm-page-answers')).getByTestId('perm-timer-note')).toHaveTextContent(/Denied automatically/);
         expect(inBar('perm-timer')).toHaveTextContent(/left$/);
         expect(inBar('perm-deny')).toBeTruthy();
-        // The room it frees doesn't bring it back.
+        // The room it frees doesn't bring the sentence back into the bar.
         await at('perm-modal-scroll', 0, 400);
         expect(screen.getByTestId('perm-timer-note')).toBeTruthy();
+        expect(inBar('perm-timer')).toHaveTextContent(/left$/);
     });
 
     it('says to scroll while anything is below, which holds nothing back', async () => {

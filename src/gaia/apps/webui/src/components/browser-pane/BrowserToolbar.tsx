@@ -1,10 +1,12 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type FocusEvent, type FormEvent, type RefObject } from 'react';
 import { ArrowLeft, ArrowRight, Download, Ellipsis, Eraser, ExternalLink, Lock, LockOpen, MonitorSmartphone, PanelRight, Plus, RotateCcwSquare, RotateCw, SquareCode, SquareDashedMousePointer, X } from 'lucide-react';
 import { Popover } from '../Popover';
 import { CLAIMS_ESCAPE, useEscapeToClose } from '../../hooks/useEscapeToClose';
+import { useRevealInRow } from '../../hooks/useRevealInRow';
+import { useSidewaysWheel } from '../../hooks/useSidewaysWheel';
 import { log } from '../../utils/logger';
 import { formatShortcut } from '../../utils/platform';
 import { normalizeAddress } from './address';
@@ -27,41 +29,52 @@ interface BrowserToolbarProps {
     importSupported?: boolean;
 }
 
+/** The browser only scrolls a focused control that is wholly out of view, not one under a fade. */
+function revealFocused(e: FocusEvent<HTMLDivElement>): void {
+    // Not on a click: a row that moved under the pointer would lose it.
+    if (e.target.matches(':focus-visible')) e.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
 export function BrowserToolbar({ pane, api, onClosePane, addressRef, onOpenChromeImport, importSupported }: BrowserToolbarProps) {
     const active = pane.tabs.find((tab) => tab.id === pane.activeTabId) as TabState;
     const hasPage = active.url !== null;
     const t = useT();
+    const tabsRef = useRef<HTMLDivElement>(null);
+    useSidewaysWheel(tabsRef, true);
+    useRevealInRow(tabsRef, '.bp-tab.is-active', `${pane.activeTabId} ${pane.tabs.length}`, true);
     return (
         <div className="bp-toolbar">
-            <div className="bp-tabs" role="tablist" aria-label={t('browserPane.tabs')}>
-                {pane.tabs.map((tab) => {
-                    const selected = tab.id === pane.activeTabId;
-                    return (
-                        <div key={tab.id} className={`bp-tab${selected ? ' is-active' : ''}`}>
-                            <button
-                                type="button"
-                                role="tab"
-                                aria-selected={selected}
-                                className="bp-tab-title"
-                                title={tab.url ?? tab.title}
-                                onClick={() => run('select tab', api.selectTab(tab.id))}
-                            >
-                                {tab.loading && <span className="bp-tab-spinner" aria-hidden="true" />}
-                                {tab.control === 'private' && <Lock size={11} aria-label={t('browserPane.private')} />}
-                                <span data-cut="name">{tab.title || tab.url || t('browserPane.newTab')}</span>
-                            </button>
-                            <button
-                                type="button"
-                                className="bp-tab-close"
-                                aria-label={t('browserPane.closeTabNamed', { name: tab.title })}
-                                title={t('browserPane.closeTab')}
-                                onClick={() => run('close tab', api.closeTab(tab.id))}
-                            >
-                                <X size={12} />
-                            </button>
-                        </div>
-                    );
-                })}
+            <div className="bp-strip">
+                <div ref={tabsRef} className="bp-tabs" role="tablist" aria-label={t('browserPane.tabs')}>
+                    {pane.tabs.map((tab) => {
+                        const selected = tab.id === pane.activeTabId;
+                        return (
+                            <div key={tab.id} className={`bp-tab${selected ? ' is-active' : ''}`} onFocus={revealFocused}>
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={selected}
+                                    className="bp-tab-title"
+                                    title={tab.url ?? tab.title}
+                                    onClick={() => run('select tab', api.selectTab(tab.id))}
+                                >
+                                    {tab.loading && <span className="bp-tab-spinner" aria-hidden="true" />}
+                                    {tab.control === 'private' && <Lock size={11} aria-label={t('browserPane.private')} />}
+                                    <span data-cut="name" dir="auto">{tab.title || tab.url || t('browserPane.newTab')}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="bp-tab-close"
+                                    aria-label={t('browserPane.closeTabNamed', { name: tab.title })}
+                                    title={t('browserPane.closeTab')}
+                                    onClick={() => run('close tab', api.closeTab(tab.id))}
+                                >
+                                    <X size={12} />
+                                </button>
+                            </div>
+                        );
+                    })}
+                </div>
                 <button
                     type="button"
                     className="btn-icon-sm bp-new-tab"
