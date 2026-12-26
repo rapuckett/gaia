@@ -15,6 +15,8 @@ interface ChipFit {
     room?: number;
     /** What is left of it for the model chip, for a name that is cut rather than scrolled. */
     modelRoom?: number;
+    /** And what the folder chip may take, for a long name to be cut to. */
+    folderRoom?: number;
 }
 
 /** What the composer's chip row tells its chips: who shows an icon alone, and where to report full widths. */
@@ -22,6 +24,10 @@ export const ChipFitContext = createContext<ChipFit>({ collapsed: [], report: ()
 
 export function useModelRoom(): number | undefined {
     return useContext(ChipFitContext).modelRoom;
+}
+
+export function useFolderRoom(): number | undefined {
+    return useContext(ChipFitContext).folderRoom;
 }
 
 /** The width the chip row has, for a chip that must fit whole rather than scroll. */

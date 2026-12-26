@@ -10,6 +10,7 @@ import { useSessionEnvironment } from '../hooks/useSessionEnvironment';
 import { useChatStore } from '../stores/chatStore';
 import { useT } from '../i18n/useT';
 import type { StartScreen } from '../types';
+import { chipFolders } from '../utils/chatFolders.core';
 import './FolderChip.css';
 
 type WorkingFolder = StartScreen['working_folder'];
@@ -79,9 +80,7 @@ export function useDraftFolder(folder: WorkingFolder | undefined, disabled?: boo
 export function SessionFolderChip({ sessionId, onOpen }: { sessionId: string; onOpen: () => void }) {
     const t = useT();
     const { env } = useSessionEnvironment(sessionId);
-    const added = env?.folders.filter((f) => f.source === 'added' && f.kind === 'folder') ?? [];
-    const working = env?.folders.filter((f) => f.source === 'working_folder') ?? [];
-    const [folder, ...others] = [...added, ...working];
+    const [folder, ...others] = chipFolders(env?.folders ?? []);
     if (!folder) return null;
     const name = baseName(folder.path);
     const describe = (f: typeof folder) =>

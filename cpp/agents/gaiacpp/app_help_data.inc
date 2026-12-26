@@ -1802,7 +1802,7 @@ constexpr SectionEntry kSections[] = {
          "  folder or a protected folder in `GAIA_WORKING_DIR` stops GAIA at startup with\n"
          "  a message saying what to change.\n"
          "\n"
-         "In a chat, the folder chip beside **+** names the folder GAIA works in; click it to see and manage the chat's folders in the session panel.",
+         "In a chat, the folder chip in the message box names the first folder you gave the chat, else the folder GAIA works in, with **+N** when there are more; click it to see and manage the chat's folders in the session panel.",
      "",
      ""},
     {"agent_ui",
