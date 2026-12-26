@@ -144,4 +144,17 @@ const answer = async (go: boolean) => {
         expect(asks()).toEqual([]);
         expect([byPath.mock.calls.length, folder.mock.calls.length]).toEqual([1, 1]);
     });
+
+    it('asks about a typed folder as a folder, with its subfolders when chosen, for a cloud provider too', async () => {
+        const { browse, active } = await mount();
+        active.mockResolvedValue({ provider: 'fireworks', model: 'fireworks.glm', provider_name: 'Fireworks AI', remote: true, inference_remote: true } as never);
+        browse.mockResolvedValue({ entries: [] } as never);
+        await fireEvent.press(await screen.findByTestId('docs-add-path'));
+        await fireEvent.press(await screen.findByTestId('docs-path-subfolders'));
+        await fireEvent.changeText(await screen.findByTestId('docs-path'), '/Users/Shared/reports');
+        await fireEvent.press(await screen.findByTestId('docs-path-add'));
+        await settle();
+        expect(asks()[0]).toMatchObject({ adding: 'folder', byPath: true, subfolders: true });
+        await answer(false);
+    });
 });

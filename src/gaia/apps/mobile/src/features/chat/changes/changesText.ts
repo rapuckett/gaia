@@ -6,6 +6,8 @@ import { GaiaApiError } from '@/api/errors';
 import { pluralCategory } from '@/i18n/plural';
 import { describeFailureWith, type Translate } from '@/i18n/useT';
 import { isMessageKey, isolate, ref, type MessageKey, type Say } from '@webui/i18n/registry';
+import { ApiError } from '@webui/services/apiErrors';
+import { undoRefusalRef } from '@webui/utils/requestErrors.core';
 import type { UntrackedGroup } from '@webui/utils/untrackedWork';
 
 /** "4 files" as a message param, so each language words its own count. */
@@ -23,10 +25,36 @@ export function loadFailure(error: unknown, t: Translate, keys: { withReason: 't
 }
 
 /** `base.<CLDR plural form>` in one language half, so Arabic agrees with 2, 3-10 and 11+. */
-function countedKey(base: string, n: number, code: string): MessageKey {
+export function countedKey(base: string, n: number, code: string): MessageKey {
     const key = `${base}.${pluralCategory(code, n)}`;
     if (!isMessageKey(key)) throw new Error(`No "${key}" message for ${n} in ${code}; add every plural form to locales/${code}.ts.`);
     return key;
+}
+
+/** An undo the PC refused with nothing changed, worded by its status; null for any other failure. */
+export function undoRefusalText(err: unknown, t: Translate): string | null {
+    if (!(err instanceof GaiaApiError)) return null;
+    const status = err.body?.status;
+    const refusal = undoRefusalRef(new ApiError(err.message, err.status, err.detail, typeof status === 'string' ? status : null));
+    if (!refusal) return null;
+    // The longer sentence points at a button by name; this one stands on its own.
+    return t(refusal.ref === 'changes.undoUnsafeRecord' ? 'changes.undoUnsafeRecordShort' : refusal.ref);
+}
+
+/** A conflict's sentence followed by where to finish the undo, with one gloss. */
+export function conflictText(t: Translate, key: 'mobileApp.changes.undoTurnConflict' | 'mobileApp.changes.undoConflict'): string {
+    return t.compose((say) => `${say(key)} ${say('changes.undoForceOnPc')}`);
+}
+
+/** The paths a conflict names; undefined when it carries no list of them. */
+export function conflictFiles(err: GaiaApiError): string[] | undefined {
+    const list = err.body?.conflicts;
+    if (!Array.isArray(list)) return undefined;
+    const paths = list.flatMap((entry: unknown) => {
+        const path = (entry as { path?: unknown } | null)?.path;
+        return typeof path === 'string' && path ? [path] : [];
+    });
+    return paths.length ? paths : undefined;
 }
 
 /** The done line after an undo, composed once per language so the English gloss appears once; the counts agree per half. */

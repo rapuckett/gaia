@@ -2367,6 +2367,30 @@ for (const width of [1440, 390]) {
     }
 }
 
+test('390 px: the English hint under an amber undo refusal stays gray (ar, dark)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, `#${ANSWER_SESSION}`, 'ar', async (p) => {
+        await withFullAccessWrite(p);
+        await p.route((url) => /\/changes\/[^/]+\/undo$/.test(url.pathname), (route) =>
+            route.fulfill({ status: 403, json: { detail: { status: 'undo_outside_folders', message: 'raw' } } }));
+    }, 'dark');
+    const answer = page.locator('.msg-assistant');
+    await answer.locator('.turn-changes-btn').nth(1).click();
+    await answer.locator('.turn-changes-btn.is-primary').click();
+    const message = answer.locator('.turn-changes-message.is-warning');
+    await expect(message).toBeVisible();
+    const gloss = message.locator('.i18n-gloss');
+    expect(await gloss.count(), 'the refusal carries an English gloss').toBeGreaterThan(0);
+    const tone = await message.evaluate((el) => {
+        const probe = (v: string) => { const p = document.createElement('i'); p.style.color = `var(${v})`; el.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+        return { line: getComputedStyle(el).color, amber: probe('--accent-yellow'), glosses: [...el.querySelectorAll('.i18n-gloss')].map((g) => getComputedStyle(g).color) };
+    });
+    expect(tone.line, 'the refusal line is amber').toBe(tone.amber);
+    for (const c of tone.glosses) expect(c, 'its gloss is not amber').not.toBe(tone.amber);
+    await message.scrollIntoViewIfNeeded();
+    await shot(page, 'undo-gloss-gray-ar-390');
+});
+
 const UNDO_CONFLICT_DETAIL = '3 file(s) changed after this turn: C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\budget-forecast-final-v7-reviewed.xlsx, C:\\Users\\me\\Documents\\Quarterly planning\\2026-Q4\\notes.txt. Undoing it would overwrite those changes. Nothing was restored.';
 
 test('undo conflict: the raw server text waits behind Details (en, dark)', async ({ page }) => {

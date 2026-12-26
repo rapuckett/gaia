@@ -452,7 +452,7 @@ export interface FakeClientData {
     sessionGit?: Record<string, SessionGit>;
     /** What getTurnDiff answers, by turn. */
     turnDiffs?: Record<string, FileDiff[]>;
-    /** Answers undoTurn with this unless forced, as the PC does for a file changed since. */
+    /** Thrown by undoTurn and undoAllChanges, as the PC's refusals and conflicts are. */
     undoConflict?: GaiaApiError;
     /** What getLogSources answers; an Error is thrown. */
     logSources?: LogSourcesResponse | Error;
@@ -536,8 +536,8 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly cancelled: string[];
     readonly deleted: { sessionId: string; messageId: number }[];
     readonly pinned: { sessionId: string; pinned: boolean }[];
-    /** Each undoTurn call, in order. */
-    readonly undone: { sessionId: string; turnId: string; force: boolean }[];
+    /** Each undoTurn call, in order; Undo all is turn `*`. */
+    readonly undone: { sessionId: string; turnId: string }[];
     readonly deletedSessions: string[];
     readonly read: string[];
     readonly deletedOne: { sessionId: string; messageId: number }[];
@@ -1379,9 +1379,9 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async getSessionChanges(sessionId) {
             return data.sessionChanges?.[sessionId] ?? { files: [], totals: { files: 0, additions: 0, deletions: 0, uncounted: 0 }, turns: 0, pending: false, untracked: [], incomplete: false };
         },
-        async undoAllChanges(sessionId, force = false) {
-            undone.push({ sessionId, turnId: '*', force });
-            if (data.undoConflict && !force) throw data.undoConflict;
+        async undoAllChanges(sessionId) {
+            undone.push({ sessionId, turnId: '*' });
+            if (data.undoConflict) throw data.undoConflict;
             const found = data.sessionChanges?.[sessionId];
             if (!found) throw new GaiaApiError(404, 'Nothing to undo in this chat.');
             data.sessionChanges = { ...data.sessionChanges, [sessionId]: { ...found, files: [], totals: { files: 0, additions: 0, deletions: 0, uncounted: 0 } } };
@@ -1410,9 +1410,9 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async getTurnDiff(_sessionId, turnId) {
             return { turn_id: turnId, files: data.turnDiffs?.[turnId] ?? [] };
         },
-        async undoTurn(sessionId, turnId, force = false): Promise<UndoResult> {
-            undone.push({ sessionId, turnId, force });
-            if (data.undoConflict && !force) throw data.undoConflict;
+        async undoTurn(sessionId, turnId): Promise<UndoResult> {
+            undone.push({ sessionId, turnId });
+            if (data.undoConflict) throw data.undoConflict;
             const turn = data.turnChanges?.[sessionId]?.find((t) => t.turn_id === turnId);
             if (!turn) throw new GaiaApiError(404, `No turn '${turnId}' in this chat.`);
             data.turnChanges = {
