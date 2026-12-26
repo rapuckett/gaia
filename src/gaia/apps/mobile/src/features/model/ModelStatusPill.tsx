@@ -12,6 +12,7 @@ import { View } from 'react-native';
 
 import { FirstLine, Icon, Pressable, useTheme, Row, Stack, StatusDot, Text, type StatusTone } from '@/ui';
 import { CircleHelp, Cloud, Cpu } from '@/ui/icons';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
 import { ModelStatusSheet } from './ModelStatusSheet';
 import { pillText, type ModelDot } from './modelStatusText';
@@ -55,7 +56,7 @@ export function ModelStatusPill({ onOpenSettings, compact }: ModelStatusPillProp
                         <Row gap="sm">
                             <Icon icon={icon} size="sm" tone={lost ? 'warning' : 'secondary'} />
                             <Stack flex={1}>
-                                <Text role="label" tone="secondary" numberOfLines={1} ellipsize="tail" dir={pill.name ? 'ltr' : 'auto'}>
+                                <Text role="label" tone="secondary" numberOfLines={1} ellipsize="tail" maxScale={TITLE_MAX_FONT_SCALE} dir={pill.name ? 'ltr' : 'auto'}>
                                     {pill.name ?? pill.text}
                                 </Text>
                             </Stack>

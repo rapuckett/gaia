@@ -8,6 +8,7 @@ import { LockBox, LockReason, useLockable, type Locked } from '../controls/locke
 import { Pressable } from '../controls/Pressable';
 import { Check } from '../icons';
 import { Row } from '../layout/layout';
+import { useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 
@@ -32,8 +33,10 @@ export interface ChipProps {
 export function Chip({ label, accessibilityLabel, hint, selected, role, onPress, icon, iconOnly, locked, testID }: ChipProps) {
     const { colors, radius } = useTheme();
     const lock = useLockable(locked);
+    // A long label takes a second line at large text instead of running off the screen.
+    const lines = useLargeText() ? 2 : 1;
     return (
-        <View>
+        <View style={{ maxWidth: '100%' }}>
             <Pressable inline hugHeight shape={{ radius: radius.full, hug: true }} onPress={() => (lock.held ? lock.press() : onPress?.())} locked={lock.held} dimmed={false} accessibilityRole={role} accessibilityLabel={accessibilityLabel ?? label} accessibilityHint={lock.held ? locked?.reason : hint} aria-selected={role === 'checkbox' ? undefined : !!selected} aria-checked={role === 'checkbox' ? !!selected : undefined} testID={testID}>
                 <View style={{ alignSelf: 'flex-start', maxWidth: '100%', minHeight: 32, paddingHorizontal: iconOnly ? 9 : 13, justifyContent: 'center' }}>
                     <LockBox
@@ -46,7 +49,7 @@ export function Chip({ label, accessibilityLabel, hint, selected, role, onPress,
                         {selected ? <Icon icon={Check} size="sm" tone="accent" /> : icon && !iconOnly ? <Icon icon={icon} size="sm" tone="secondary" /> : null}
                         {iconOnly && icon ? null : (
                             <View style={{ flexShrink: 1 }}>
-                                <Text role="label" weight="medium" tone={lock.away ? 'muted' : selected ? 'accent' : 'primary'} numberOfLines={1} compact>
+                                <Text role="label" weight="medium" tone={lock.away ? 'muted' : selected ? 'accent' : 'primary'} numberOfLines={lines} compact>
                                     {label}
                                 </Text>
                             </View>

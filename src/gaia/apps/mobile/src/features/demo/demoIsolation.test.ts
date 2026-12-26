@@ -160,6 +160,8 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'ui/overlays/covers.ts': ['windows listeners', 'the native windows open now, gone as each closes'],
     'ui/overlays/sheetDrafts.ts': ['drafts', 'reset, both ways'],
     'ui/overlays/sheetStore.ts': ['state listeners', 'reset, both ways'],
+    'ui/text/catalogForms.ts': ['forms', 'drawn forms, found only by the very same line'],
+    'ui/text/germanBreaks.ts': ['BY_WORD', 'a fixed word list, the same in both'],
 };
 
 /** At the top of a file: `let x`, or a list, object, Map or Set. */

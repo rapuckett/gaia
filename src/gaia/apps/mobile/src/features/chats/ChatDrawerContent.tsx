@@ -197,7 +197,8 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const runsLine = chips.length ? (
         <Presence show kind="height">
             <Stack paddingX="lg" paddingY="xs" testID="drawer-runs">
-                <Row gap="sm" wrap>
+                {/* One under another at large text, so a long chip has the row to wrap in. */}
+                <Row gap="sm" wrap stack>
                     {chips.map((c) => (
                         <Presence key={c.dot} show>
                             <Chip label={c.label} accessibilityLabel={c.label} onPress={() => jumpTo(c)} testID={`drawer-runs-${c.dot}`} />
@@ -585,6 +586,8 @@ const ChatListRow = memo(function ChatListRow({ row, onSelect, onMore }: { row: 
         <ListRow
             title={row.title}
             titleLargeLines={2}
+            wideTitle
+            statusText={row.word && row.dot && !detail ? (run?.word ?? t.bare(row.word)) : undefined}
             emphasized={row.unread}
             selected={row.active}
             accessibilityLabel={text.aria}

@@ -120,7 +120,7 @@ describeNative('Settings > Voice', () => {
         const { calls, queryClient } = await mount('voice-settings');
         await fireEvent.press(await screen.findByTestId('voice-language-option-ar-SA'));
         await waitFor(() => expect(useVoicePrefs.getState().language).toBe('ar-SA'));
-        expect((await screen.findByTestId('voice-language-fix')).props.children).toBe(t('mobileApp.voice.missing.ios'));
+        expect((await screen.findByTestId('voice-language-fix')).props.children).toBe(t('mobileApp.voice.missing.ios').replace(/ ›/g, '\u00A0›'));
         expect(await screen.findByText('Maged')).toBeTruthy();
         expect(calls.filter((c) => c.name === 'updateVoiceSettings')).toEqual([]);
         queryClient.clear();
@@ -164,7 +164,7 @@ describeNative('Settings > Voice', () => {
         const speech = new FakeSpeech();
         speech.voiceList = [];
         const { queryClient } = await mount('voice-settings', {}, speech);
-        expect((await screen.findByTestId('voice-no-voice')).props.children).toBe(t('mobileApp.voice.noVoice.ios', { language: keepTogether('English (United States)') }));
+        expect((await screen.findByTestId('voice-no-voice')).props.children).toBe(t('mobileApp.voice.noVoice.ios', { language: keepTogether('English (United States)') }).replace(/ ›/g, '\u00A0›'));
         queryClient.clear();
     });
 

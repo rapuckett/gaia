@@ -125,7 +125,8 @@ describeNative('the cloud question', () => {
         useLocaleStore.getState().setLocale(locale);
         await mount();
         await act(async () => void askConsent(FIREWORKS));
-        expect(all()).toContain(path);
+        // The › is drawn with a no-break space before it.
+        expect(all().replace(/\u00A0›/g, ' ›')).toContain(path);
         await act(async () => useLocaleStore.getState().setLocale(null));
     });
 
