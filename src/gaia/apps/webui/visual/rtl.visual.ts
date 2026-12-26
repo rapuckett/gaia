@@ -12682,11 +12682,11 @@ for (const locale of ['ar', 'en'] as const) {
         await expect(card).toBeVisible();
         const always = card.getByTestId('perm-always');
         if (locale === 'en') {
-            await expect(always).toHaveAttribute('title', `changing files in ${FOLDER}`);
+            expect(stripIsolates((await always.getAttribute('title'))!)).toBe(`changing files in ${FOLDER}`);
             await expect(always.locator('.perm-steady > :first-child')).toHaveText(`Always allow changing files in ${FOLDER} in this chat`);
         } else {
             const title = await always.getAttribute('title');
-            expect(title?.replace(/[\u2066-\u2069]/g, '')).toBe(`تغيير الملفات في ${FOLDER}`);
+            expect(stripIsolates(title!)).toBe(`تغيير الملفات في ${FOLDER}`);
             await expect(always).toContainText(FOLDER);
             expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
         }
