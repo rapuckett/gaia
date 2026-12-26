@@ -323,7 +323,7 @@ the header.
 | ------------------ | --------------------------------------- |
 | Default port       | `8141` (`DEFAULT_PORT` in `server.py`)  |
 | Reserved port      | `4001` — refused with a `RangeError`    |
-| Contract version   | `API_VERSION = "2.36"`                  |
+| Contract version   | `API_VERSION = "2.37"`                  |
 | Agent id / prefix  | `gaia` → `/v1/gaia/...`                 |
 
 ### 5.1 Endpoints
@@ -497,8 +497,7 @@ turn; a no, or no answer, leaves every later image in the turn unread. Full
 access, pre-approval and session grants never answer it. Document pages held as
 images never ask, the chat's saved documents read again as the agent is set up
 included: without a yes to that model they stay unread, the index result says
-so, and indexing the file again once a yes covers it, or in a turn without the
-field, reads them. Of the documents still being indexed when the reply ends, the
+so, and indexing the file again once a yes covers it reads them. Of the documents still being indexed when the reply ends, the
 one that started first keeps the turn's yes until it is done; no other does.
 Checked before each page, that yes ends when the turn is cancelled, the session
 ends, or the chat's model or `vision_model` changes; the pages left are unread
@@ -506,6 +505,32 @@ ones like any other. `provider_name` is accepted
 and unused, since the agent names the reader it picked. The field never carries
 into the next turn. A null or malformed one is a `422`. Pre-2.36 binaries `422`
 the field.
+
+`library_files` (contract ≥ 2.37) says who may read the images and scanned pages
+of each file in the user's document library, attached to the chat or not:
+`{"complete": bool, "files": [{"path", "image_reader", "sha256"}]}`.
+
+| Entry | Images may go to |
+|-------|------------------|
+| `image_reader` named, content matches `sha256` | that reader, or a model on this PC |
+| `image_reader: null`, or the content differs | a model on this PC, or the image model picked in Settings (`vision_model`) |
+| `image_reader` left out, empty or unknown; or named without a valid `sha256` | a model on this PC |
+| not listed, but in `documents` | read as a file the user has just attached |
+| not listed, `complete: true` | read as a file new to the user's library |
+| not listed, `complete: false` | a model on this PC |
+
+`image_reader` is a provider's key, `model:<id>` or `this_pc`. Files are matched
+by path, through links, and by content, so a copy counts as the listed file. When
+the turn's `image_consent` is required, that question decides instead. Text is
+read either way. Images that may go nowhere stay unread: the index result, and
+every search result, summary or dump that includes the file, says which file and
+who the images would go to, and the tool result lists it in `images_held` as
+`{"path", "text_read"}`. A scan with no text of its own is not indexed until its
+images may be read, and a changed one's old text is not served. The rule for a
+changed file also holds, with or without the field, for one the agent itself read
+before: edited during a conversation, in a watched folder, or restored with a
+saved session. Send the field on every turn. A null or malformed value is a
+`422`. Pre-2.37 binaries `422` the field.
 
 `workspace_folders` (contract ≥ 2.35) is the chat's workspace: absolute folders
 turn workspace access on for them before the turn runs, so its first gated tool

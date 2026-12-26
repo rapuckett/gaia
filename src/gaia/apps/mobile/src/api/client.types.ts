@@ -591,6 +591,13 @@ export interface AddFileOptions extends RequestOptions {
     batch?: { files?: number; subfolders?: boolean };
     /** The chat the files are for; left out when they only go to the library. */
     forChat?: string;
+    /** Who may read the files' images, as the PC named them when the person was asked (`ActiveModel.image_reader`). `withCloudConsent` fills it in; an older PC names nobody. */
+    imageReader?: string;
+}
+
+export interface ReindexOptions extends AddFileOptions {
+    /** Read again: its images wait for a yes, so the person is asked even about a provider allowed before. */
+    held?: boolean;
 }
 
 export interface UploadOptions extends AddFileOptions {
@@ -1016,7 +1023,7 @@ export interface GaiaClient {
     /** Where a document's indexing has got, with its progress while it runs. */
     getDocumentStatus(docId: string, options?: RequestOptions): Promise<DocumentStatus>;
     /** Indexes a document again; rejects with the reason when it fails once more. */
-    reindexDocument(docId: string, options?: RequestOptions): Promise<DocumentResponse>;
+    reindexDocument(docId: string, options?: ReindexOptions): Promise<DocumentResponse>;
     /** A PC file's first lines (or its columns, or just its details) as the chat's folders allow; rejects with 403 for a file this chat may not read. */
     getFilePreview(path: string, sessionId: string, options?: RequestOptions): Promise<FilePreviewResponse>;
     /** Whether each path still exists on the PC and when it last changed; unchecked outside the PC user's home folder. */

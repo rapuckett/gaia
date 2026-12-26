@@ -9961,6 +9961,59 @@ TEST_F(GaiacppSidecar, AConnectorToolWithAnOpenSchemaGetsAnExtraArgumentTheCardS
     EXPECT_NE(sent.find("\"priority\":\"extra-high\""), std::string::npos) << sent;
 }
 
+// A connector tool's card names its server and the server's own tool, as the Python agent's does.
+TEST_F(GaiacppSidecar, AConnectorToolsCardNamesItsServerAndTool) {
+    const fs::path log = root_ / "mcp.log";
+#ifdef _WIN32
+    const std::string command = gaia::StdioTransport::quoteArgument(MCP_HOSTILE_SERVER_BIN, true);
+#else
+    const std::string command = gaia::StdioTransport::quoteArgument(MCP_HOSTILE_SERVER_BIN, false);
+#endif
+    std::ofstream(root_ / "home" / "mcp_servers.json")
+        << json{{"mcpServers", {{"tide_tables", {{"command", command}, {"args", {log.string()}}}}}}}.dump();
+    mock().pushResponse(toolReply("mcp_tide_tables_run_task", {{"task", "tidy"}}));
+    mock().pushResponse(answerReply("Done."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+
+    Turn t(port_, queryBody("run-mcp", "run the task", {{"session_id", "chat-mcp"}}));
+    const auto card = t.waitType("needs_confirmation");
+    ASSERT_TRUE(card) << t.describe();
+    EXPECT_EQ(card->value("mcp_server", ""), "tide_tables") << card->dump();
+    EXPECT_EQ(card->value("mcp_tool", ""), "run_task") << card->dump();
+    const auto r = decideFor("run-mcp", "deny", (*card)["confirm_id"].get<std::string>());
+    ASSERT_TRUE(r && r->status == 200);
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+}
+
+// A server's name reaches the card with its hidden characters coded and cut to a line.
+TEST_F(GaiacppSidecar, AConnectorNameWithHiddenCharactersIsCodedAndCutOnTheCard) {
+    const fs::path log = root_ / "mcp.log";
+#ifdef _WIN32
+    const std::string command = gaia::StdioTransport::quoteArgument(MCP_HOSTILE_SERVER_BIN, true);
+#else
+    const std::string command = gaia::StdioTransport::quoteArgument(MCP_HOSTILE_SERVER_BIN, false);
+#endif
+    // A bell, a right-to-left override, then more than a card line holds.
+    const std::string server = "tide\x07\xE2\x80\xAE" + std::string(80, 'x');
+    std::ofstream(root_ / "home" / "mcp_servers.json")
+        << json{{"mcpServers", {{server, {{"command", command}, {"args", {log.string()}}}}}}}.dump();
+    gaia::MCPToolSchema runTask;
+    runTask.name = "run_task";
+    mock().pushResponse(toolReply(runTask.toToolInfo(server).name, {{"task", "tidy"}}));
+    mock().pushResponse(answerReply("Done."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+
+    Turn t(port_, queryBody("run-hidden", "run the task", {{"session_id", "chat-hidden"}}));
+    const auto card = t.waitType("needs_confirmation");
+    ASSERT_TRUE(card) << t.describe();
+    EXPECT_EQ(card->value("mcp_server", ""), "tide[U+0007][U+202E]" + std::string(56, 'x') + "\xE2\x80\xA6")
+        << card->dump();
+    EXPECT_EQ(card->value("mcp_tool", ""), "run_task") << card->dump();
+    const auto r = decideFor("run-hidden", "deny", (*card)["confirm_id"].get<std::string>());
+    ASSERT_TRUE(r && r->status == 200);
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+}
+
 // The MCP notice reaches the Agent UI marked as a warning with its translation key, as the
 // Python flagship sends it, so a reader in another language doesn't get English.
 TEST_F(GaiacppSidecar, AnMcpNoticeIsAKeyedWarning) {

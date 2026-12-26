@@ -8,6 +8,7 @@ import { notifyManager } from '@tanstack/react-query';
 
 import { isolate, isolateUnit, translateDraw } from '@webui/i18n/registry';
 import { FILTER_AFTER, filterNeedle, matchesName } from '@webui/utils/documentLibrary.core';
+import { heldImagesOf, heldImagesText, readHere } from '@webui/utils/heldImages';
 
 import type { DocumentListResponse } from '@/api/client.types';
 import { GaiaConsentDeclinedError } from '@/api/errors';
@@ -25,6 +26,7 @@ import { AddButton, AddDocuments, type AddStart, type StartMessage } from './Add
 import { DocumentRow } from './DocumentRow';
 import { libraryStats } from './libraryStats';
 import { loadFailedText } from './loadFailedText';
+import { useAnnounceHeldChange } from './useAnnounceHeldChange';
 import { useNextChatDocs } from './nextChatDocs';
 import { TargetChooser, type LibraryTarget } from './TargetChooser';
 
@@ -124,6 +126,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     const all = query.data?.documents ?? [];
     const documents = all.filter((d) => d.id !== removal.pending?.id);
     const view = useIndexingView(all, initial?.indexing);
+    useAnnounceHeldChange(documents);
     const stats = libraryStats(documents, t);
     const [menuOpen, setMenuOpen] = useState(false);
     const [filter, setFilter] = useState(initial?.filter ?? '');
@@ -136,7 +139,19 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     };
     const onRetry = (id: string) => {
         action.dismiss();
-        reindex.mutate(id, { onError: (e) => action.report(e instanceof GaiaConsentDeclinedError ? t('mobileApp.cloudConsent.jobStopped') : plainOr(t, 'docs.retryFailed', { name: nameOf(id) }, e)) });
+        const doc = all.find((d) => d.id === id);
+        const waits = heldImagesOf(doc);
+        reindex.mutate(
+            // A row that says the images stay on the PC keeps to it, whoever reads them by the time of the tap.
+            { id, ...(waits && readHere(waits) ? { imageReader: waits.reader } : doc?.images_held ? { held: true } : {}) },
+            {
+                onSuccess: (read) => {
+                    const held = heldImagesOf(read);
+                    if (held) action.report(heldImagesText(held, t));
+                },
+                onError: (e) => action.report(e instanceof GaiaConsentDeclinedError ? t('mobileApp.cloudConsent.jobStopped') : plainOr(t, 'docs.retryFailed', { name: nameOf(id) }, e)),
+            },
+        );
     };
     const onRemove = (id: string) => {
         action.dismiss();
@@ -292,7 +307,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                         progress={view.progress[item.id]}
                         startedAt={view.startedAt[item.id]}
                         now={view.now}
-                        retrying={reindex.isPending && reindex.variables === item.id}
+                        retrying={reindex.isPending && reindex.variables.id === item.id}
                         inChat={!!targetChat?.documentIds.includes(item.id)}
                         inNextChat={nextIds.includes(item.id)}
                         hasChat={!!targetChat}

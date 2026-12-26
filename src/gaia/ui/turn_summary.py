@@ -186,6 +186,11 @@ class TurnLedger:
 
     def __init__(self) -> None:
         self._calls: List[Dict[str, Any]] = []
+        self._held: List[Dict[str, Any]] = []
+
+    def note_images_held(self, entries: List[Dict[str, Any]]) -> None:
+        """Note files indexed by the PC itself, outside a tool call."""
+        self._held.extend(entries)
 
     def tool_started(self, tool: str) -> None:
         self._calls.append({"tool": tool, "args": {}, "done": False})
@@ -369,6 +374,21 @@ class TurnLedger:
                 for entry in data:
                     if isinstance(entry, dict):
                         self._collect_indexed_result(entry.get("result"), found)
+        return list(found.items())
+
+    def held_images(self) -> List[Tuple[str, bool]]:
+        """``(path, text was read)`` for each file indexed without its images,
+        because nobody agreed to who would get them."""
+        entries = list(self._held)
+        for call in self._finished():
+            data = call["data"]
+            named = data.get("images_held") if isinstance(data, dict) else None
+            entries += named if isinstance(named, list) else []
+        found: Dict[str, bool] = {}
+        for entry in entries:
+            path = entry.get("path") if isinstance(entry, dict) else None
+            if isinstance(path, str) and os.path.isabs(path):
+                found[path] = entry.get("text_read") is True
         return list(found.items())
 
     def unreadable_documents(self) -> List[Tuple[str, str]]:

@@ -113,7 +113,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
                 ) : null}
                 <Text role="body">{forImages ? imagesLead(forImages.answeredHere) : answersLead()}</Text>
                 {where ? <Text role="body">{where}</Text> : null}
-                {ask.byPath ? <Text role="body">{t('mobileApp.cloudConsent.readAgain')}</Text> : null}
+                {ask.rereads ? <Text role="body">{t('mobileApp.cloudConsent.readAgain')}</Text> : null}
                 {!forImages && about !== 'file' ? (
                     <Stack gap="xs">
                         {GETS.map((what) => (

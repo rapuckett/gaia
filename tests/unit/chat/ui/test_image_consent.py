@@ -21,8 +21,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import gaia.llm.lemonade_client as lemonade_client
+import gaia.llm.library_files as library_files
 import gaia.ui._chat_helpers as helpers
-import gaia.ui.routers.providers as providers
 from gaia.config import GaiaConfig
 from gaia.llm.inference_location import InferenceLocation
 from gaia.llm.lemonade_client import (
@@ -493,7 +493,7 @@ _KEYS = json.loads(
 @pytest.mark.parametrize("case", _KEYS, ids=lambda c: c["name"])
 def test_the_key_is_the_one_the_phone_keeps(monkeypatch, case):
     provider, key = case["provider"] or "", case["key"]
-    monkeypatch.setattr(providers, "provider_network", lambda _p: case["network"])
+    monkeypatch.setattr(library_files, "network_of", lambda _p: case["network"])
     place = (
         None
         if case["remote"] is None

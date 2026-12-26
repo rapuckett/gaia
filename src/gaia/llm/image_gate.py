@@ -1,8 +1,9 @@
 # Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
-"""Whether an image may go to a model outside this PC, in a turn started on a phone.
+"""Whether an image may go to a model outside this PC.
 
-The host opens a gate around such a turn. With none open, nothing here refuses
+A gate is held over a turn started on a phone, over a library file being indexed,
+and over a file GAIA reads again by itself. With none open, nothing here refuses
 or asks. The check sits in ``VLMClient``, where an image is about to be sent, so
 every reader passes it; only the image tools ask, through :meth:`ImageGate.ask`.
 """
@@ -54,8 +55,21 @@ def reader_choice(chat_model: Optional[str] = None) -> Hashable:
     return (chat_model, config.last_model, config.default_model, config.vision_model)
 
 
+def picked_in_settings(model: str) -> bool:
+    """Whether the user chose *model* as the image model (``vision_model``)."""
+    from gaia.config import GaiaConfig, GaiaConfigError
+    from gaia.llm.lemonade_client import _model_ids_match
+
+    try:
+        picked = GaiaConfig.load().vision_model
+    except GaiaConfigError as exc:
+        log.warning("Can't tell which image model is chosen: %s", exc)
+        return False
+    return bool(picked) and _model_ids_match(picked, model)
+
+
 class ImageGate:
-    """The user's say over images for one turn.
+    """The user's say over images for one turn, or for one library file.
 
     Work that outlives the turn, such as indexing a long document, keeps the
     gate and passes it before each image. So a yes stops counting once the
@@ -70,12 +84,24 @@ class ImageGate:
         *,
         choice: Callable[[], Hashable] = reader_choice,
         ended: Callable[[], bool] = lambda: False,
+        standing: Callable[[str], bool] = lambda _model: False,
+        text_stays: bool = False,
     ):
         """*allowed_model*, and any model *agreed* says yes to, are not asked about.
 
         *choice* identifies who reads images now; *ended* turns true when no
-        more images may leave this PC.
+        more images may leave this PC. *standing* is a rule that holds without a
+        question; it is asked before every image, so its answer is never kept.
+        *text_stays* keeps the document's text on this PC too.
         """
+        self._standing = standing
+        self._text_stays = text_stays
+        #: The model that last asked for an image and didn't get it.
+        self.refused: Optional[str] = None
+        #: A document was indexed, or failed, with images this gate held back.
+        self.left_unread = False
+        #: A document was indexed with images unread, for whatever reason.
+        self.images_unread = False
         self._agreed = agreed or (lambda _model: False)
         self._choice = choice
         self._ended = ended
@@ -168,10 +194,20 @@ class ImageGate:
         configured one.
         """
         if model and (
-            (not self._has_ended() and self._said_yes(model))
+            (not self._has_ended() and (self._standing(model) or self._said_yes(model)))
             or self._is_here(model, base_url)
         ):
             return None
+        self.refused = model
+        return (_provider_of(model) if model else None) or UNPLACED_READER
+
+    def text_withheld_from(
+        self, model: Optional[str], base_url: Optional[str] = None
+    ) -> Optional[str]:
+        """Who would get text sent to *model* that has to stay here, or None."""
+        if not self._text_stays or (model and self._is_here(model, base_url)):
+            return None
+        self.refused = model
         return (_provider_of(model) if model else None) or UNPLACED_READER
 
     def ask(
@@ -232,6 +268,15 @@ def image_gate(gate: Optional[ImageGate]) -> Iterator[None]:
 
 def current_gate() -> Optional[ImageGate]:
     return _GATE.get()
+
+
+def own_reading_gate() -> ImageGate:
+    """The gate for a file GAIA reads by itself, with nobody asked.
+
+    Its images go only to a reader on this PC or the image model the user
+    picked in Settings.
+    """
+    return ImageGate(standing=picked_in_settings, text_stays=True)
 
 
 def images_withheld_from(
