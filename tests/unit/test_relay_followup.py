@@ -395,6 +395,8 @@ def chat(monkeypatch, tmp_path):
 
 def _point_ui_at(monkeypatch, base_url, api_version):
     class _Handle:
+        program = None
+
         def __init__(self):
             self.api_version = api_version
 
@@ -486,6 +488,7 @@ def test_gaiacpp_enables_followups_like_python_flagship(monkeypatch):
 
     class _Handle:
         api_version = "2.27"
+        program = None
 
         def proxy(self):
             return _Proxy()
@@ -549,6 +552,7 @@ def test_dispatch_sidecar_query_returns_unread_followup_on_tracked_sidecar(monke
 
     class _Handle:
         api_version = "2.27"
+        program = None
 
         def proxy(self):
             return _Proxy()
