@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-// Keeps a break point only in a word that can't fit a line by itself; the browser and Android would otherwise use one to fill a line.
+// Where drawn text may break: a break point stays only in a word that can't fit a line by itself (the browser and Android would
+// otherwise use one to fill a line), and a model's or provider's name that fits a line moves to the next one whole.
 import { glossParts } from '@webui/i18n/registry';
 
 // Inter's advance widths per 1000 units of text size, so a word is sized before it is drawn (native text can't measure a word).
@@ -29,14 +30,33 @@ export function wordWidth(word: string, { size, heavy }: WordFont): number {
 // What moves to the next line whole: up to a space or a hyphen, with its punctuation and any no-break space.
 const PIECE = /[^ \n\t-]+-?/g;
 
-function fit(text: string, room: number, font: WordFont): string {
-    // The margin covers a box measured in whole points.
-    return text.replace(PIECE, (piece) => (piece.includes('\u00AD') && wordWidth(piece, font) <= room - 1 ? piece.replace(/\u00AD/g, '') : piece));
+// Private-use characters round a name in a drawn form; they never reach the screen.
+const OPEN = '\uE000';
+const CLOSE = '\uE001';
+const MARKS = /[\uE000\uE001]/g;
+// A name with the punctuation that touches it.
+const NAMED = /[^ \n\t\uE000\uE001]*\uE000[^\uE000\uE001]*\uE001[^ \n\t\uE000\uE001]*/g;
+
+export const markName = (name: string) => `${OPEN}${name}${CLOSE}`;
+
+export const unmarked = (text: string) => text.replace(MARKS, '');
+
+/** Each marked name that fits `room` with its punctuation, with its spaces and hyphens made unbreakable; a wider one stays as it is. */
+function keepNames(text: string, room: number, font: WordFont): string {
+    return text.replace(NAMED, (run) => {
+        const unit = unmarked(run);
+        return wordWidth(unit, font) <= room - 1 ? unit.replace(/ /g, '\u00A0').replace(/-/g, '\u2011') : unit;
+    });
 }
 
-/** `line` without the break points of the words that fit `room`; an English gloss in it is drawn in `gloss`, its own size. */
+function fit(text: string, room: number, font: WordFont): string {
+    // The margin covers a box measured in whole points.
+    return keepNames(text, room, font).replace(PIECE, (piece) => (piece.includes('\u00AD') && wordWidth(piece, font) <= room - 1 ? piece.replace(/\u00AD/g, '') : piece));
+}
+
+/** `line` without the break points of the words that fit `room`, and with its names kept whole; an English gloss in it is drawn in `gloss`, its own size. */
 export function fitBreaks(line: string, room: number, font: WordFont, gloss: WordFont): string {
     const parts = glossParts(line);
-    if (!parts) return fit(line, room, font);
-    return parts.map((part) => fit(part.text, room, part.gloss ? gloss : font)).join('');
+    if (!parts) return unmarked(fit(line, room, font));
+    return unmarked(parts.map((part) => fit(part.text, room, part.gloss ? gloss : font)).join(''));
 }

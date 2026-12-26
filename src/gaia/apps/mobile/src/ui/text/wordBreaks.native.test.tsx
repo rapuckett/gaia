@@ -15,6 +15,7 @@ import { ListRow } from '../lists/ListRow';
 import { ThemeProvider } from '../theme/ThemeProvider';
 import { joinLines } from './catalogForms';
 import { englishBreaks, germanBreaks } from './wordBreaks';
+import { ExactText } from './exactText';
 import { Text } from './Text';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
@@ -131,5 +132,44 @@ describeNative('GAIA’s own messages as they are drawn', () => {
     it('leaves words that are not GAIA’s whole', async () => {
         await show(<Text testID="t">Meine Benachrichtigungen › Archiv</Text>);
         expect(props().children).toBe('Meine Benachrichtigungen › Archiv');
+    });
+});
+
+describeNative('a model’s or a provider’s name as it is drawn', () => {
+    beforeEach(() => Object.defineProperty(RNText.prototype, 'offsetWidth', { configurable: true, get: () => 2000 }));
+    afterEach(() => delete (RNText.prototype as unknown as { offsetWidth?: number }).offsetWidth);
+
+    const lead = (code = 'en') => translate(code, 'mobileApp.cloudConsent.lead', { model: 'glm-5p2', provider: 'Fireworks AI' });
+    const show = async (node: ReactElement, scale = 3.1) => {
+        atFontScale(scale);
+        await render(node, { wrapper: wrap });
+    };
+    const drawn = () => [screen.getByTestId('t').props.children].flat().join('');
+    const HELD = /[\u00A0\u2011\uE000\uE001]/;
+
+    it.each([1, 3.1])('is held together at %sx, and read plain', async (scale) => {
+        const line = lead();
+        expect(line).not.toMatch(HELD);
+        await show(<Text testID="t">{line}</Text>, scale);
+        expect(drawn()).toContain('glm\u20115p2');
+        expect(drawn()).toContain('Fireworks\u00A0AI');
+        expect(screen.getByTestId('t').props.accessibilityLabel).toBe(line);
+    });
+
+    it('is left alone under ExactText, as on an approval card', async () => {
+        const line = lead();
+        await show(
+            <ExactText.Provider value>
+                <Text testID="t">{line}</Text>
+            </ExactText.Provider>,
+        );
+        expect(drawn()).toBe(line);
+    });
+
+    it('is only what the message names as one: not a title, a path or a person’s words', async () => {
+        const line = translate('en', 'model.lost.not_offered', { provider: 'Fireworks AI', name: 'my-own model' });
+        await show(<Text testID="t">{line}</Text>);
+        expect(drawn()).toContain('my-own model');
+        expect(drawn()).toContain('Fireworks\u00A0AI');
     });
 });

@@ -3,7 +3,7 @@
 
 import { translate } from '@webui/i18n/registry';
 
-import { fitBreaks, wordWidth } from './fitBreaks';
+import { fitBreaks, markName, wordWidth } from './fitBreaks';
 import { englishBreaks, germanBreaks } from './wordBreaks';
 
 const BODY = { size: 16 * 3.1, heavy: false };
@@ -34,5 +34,21 @@ describe('fitBreaks', () => {
         const room = wordWidth('(Notifications)', gloss) + 8;
         expect(wordWidth('(Notifications)', BODY)).toBeGreaterThan(room);
         expect(fitBreaks(line, room, BODY, gloss).includes(`fi${SHY}ca`)).toBe(false);
+    });
+});
+
+describe('a model’s or a provider’s name', () => {
+    const font = { size: 20, heavy: false };
+    const line = `Send to ${markName('Fireworks AI')}? It runs ${markName('glm-5p2')}.`;
+
+    it('moves to the next line whole when it fits one, with its punctuation', () => {
+        expect(fitBreaks(line, 2000, font, font)).toBe('Send to Fireworks\u00A0AI? It runs glm\u20115p2.');
+    });
+
+    it('breaks at its own space and hyphen when it is wider than the line', () => {
+        expect(fitBreaks(line, 40, font, font)).toBe('Send to Fireworks AI? It runs glm-5p2.');
+        const room = wordWidth('Fireworks AI', font) + 1;
+        expect(fitBreaks(markName('Fireworks AI'), room, font, font)).toBe('Fireworks\u00A0AI');
+        expect(fitBreaks(`${markName('Fireworks AI')}?`, room, font, font)).toBe('Fireworks AI?');
     });
 });

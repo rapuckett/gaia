@@ -14,7 +14,7 @@ import { ForcedDirection } from './ForcedDirection';
 import { breakEmails } from './breakEmail';
 import { breakPath } from './breakPath';
 import { drawnForms } from './catalogForms';
-import { fitBreaks } from './fitBreaks';
+import { fitBreaks, unmarked } from './fitBreaks';
 import { ExactText } from './exactText';
 import { contentDir, isolateMisleads, physicalAlign } from './direction';
 import { readLeading, type TypeRole } from '../tokens/type';
@@ -162,6 +162,12 @@ function withGlosses(children: ReactNode, size: number, color: string, blocks: s
     return changed ? mapped : children;
 }
 
+/** `line` less the English glosses that moved to `blocks`, which are read on their own. */
+function withoutMoved(line: string, blocks: readonly string[] | null): string {
+    const parts = blocks?.length ? glossParts(line) : null;
+    return parts ? parts.filter((part) => !part.gloss).map((part) => part.text).join('').trimEnd() : line;
+}
+
 /** The string children joined, ignoring elements. */
 function stringsOf(children: ReactNode): string {
     let text = '';
@@ -228,11 +234,13 @@ export function Text({
     const exact = useContext(ExactText);
     const ours = !exact && !nested && !selectable && !mono && !code && !path && !unjoined;
     const forms = ours && typeof emails === 'string' ? drawnForms(emails) : undefined;
-    const children = forms && largeText && !wholeWords && forms.broken !== forms.glued ? forms.broken : emails;
+    const form = forms && (largeText && !wholeWords && forms.broken !== forms.glued ? forms.broken : forms.glued);
+    const broken = !!forms && form === forms.broken && forms.broken !== forms.glued;
+    const children = broken ? unmarked(forms.broken) : emails;
     const accessibilityLabel = labelProp ?? (children !== given && !nested ? (given as string).replace(/\u00AD/g, '') : undefined);
     const plain = plainText(children);
     // No line of GAIA's own starts with the › between a path's steps.
-    const drawn = children === emails && forms ? forms.glued : children;
+    const drawn = form ? unmarked(form) : children;
     // An isolated value (a size) must not set the line's direction, but the browser's dir="auto" lets it.
     const isolatePinned = !nested && !dirProp && !forced && plain !== null && isolateMisleads(plain, uiDir);
     const dir = dirProp === 'auto' ? (typeof children === 'string' ? contentDir(children, uiDir) : uiDir) : isolatePinned ? contentDir(plain, uiDir) : dirProp;
@@ -246,8 +254,8 @@ export function Text({
     const [cutFor, setCutFor] = useState<string | null>(null);
     const cut = glossText !== null && cutFor === glossText;
 
-    // Large text with break points: they stay only in words too wide for the box, which is read before the first paint.
-    const soft = ours && largeText && !wholeWords && role !== 'display' && typeof drawn === 'string' && drawn.includes('\u00AD') ? drawn : null;
+    // Break points stay only in words too wide for the box, and names that fit it are kept whole; the box is read before the first paint.
+    const soft = !wholeWords && role !== 'display' && form && (form !== unmarked(form) || (largeText && form.includes('\u00AD'))) ? form : null;
     const softKey = soft === null ? null : `${width}|${fontScale}|${soft}`;
     const [room, setRoom] = useState<{ key: string; width: number } | null>(null);
     const softNode = useRef<ComponentRef<typeof RNText> | null>(null);
@@ -341,10 +349,12 @@ export function Text({
     // Muted vanishes on a filled button, so there a gloss takes the label's own color.
     const glossColor = toneColor(colors, tone === 'onAction' || tone === 'onAccent' ? tone : 'muted');
     let shown = drawn;
+    let namesKept = false;
     if (soft !== null && room?.key === softKey) {
         const scale = Math.min(fontScale, cap ?? fontScale);
         const heavy = !!weight && weight !== 'regular';
         shown = fitBreaks(soft, room.width, { size: baseSize * scale, heavy }, { size: Math.max(baseSize * 0.8, GLOSS_MIN_SIZE) * scale, heavy: false });
+        namesKept = shown.includes('\u2011') || shown.split('\u00A0').length > unmarked(soft).split('\u00A0').length;
     }
     const body = withGlosses(shown, baseSize, glossColor, blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined, webScale);
     const glossLayout =
@@ -399,7 +409,8 @@ export function Text({
                 textBreakStrategy={softened !== null ? 'simple' : undefined}
                 selectable={selectable}
                 onPress={onPress}
-                accessibilityLabel={spoken(accessibilityLabel ?? softened?.replace(/\u00AD/g, ''))}
+                // A screen reader gets the plain name, not the no-break characters that hold it together.
+                accessibilityLabel={spoken(accessibilityLabel ?? (namesKept ? withoutMoved(unmarked(soft!), blocks) : softened)?.replace(/\u00AD/g, ''))}
                 accessibilityHint={accessibilityHint}
                 accessibilityRole={accessibilityRole}
                 testID={testID}
