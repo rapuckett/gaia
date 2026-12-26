@@ -41,7 +41,7 @@ import { useInDemo } from '@/state/demo';
 import { openLinkFromPress } from '@/platform/openLink';
 import { ActionSheet, Button, Disclosure, EmptyState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Rules, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine, LockGroup } from '@/ui';
 import { lineHeightOf } from '@/ui/text/Text';
-import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
+import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { ChevronDown, ChevronRight, CircleCheck, Ellipsis, ExternalLink, Pause, Play, Plug, Trash2 } from '@/ui/icons';
 
 import {
@@ -305,6 +305,7 @@ function Tile({ header, open, children, overlays }: { header: ReactNode; open?: 
 /** `plain`: a header that stands in for a pressable one, read as one piece of text and kept at the pressable's height. */
 function TileHeader({ name, label, account, trailing, onPress, open, menu, plain }: { name: string; label?: string; account?: string | null; trailing?: ReactNode; onPress?: () => void; open?: boolean; menu?: ReactNode; plain?: boolean }) {
     const { space } = useTheme();
+    const largeText = useLargeText();
     const body = (
         <View
             accessible={plain || undefined}
@@ -332,6 +333,15 @@ function TileHeader({ name, label, account, trailing, onPress, open, menu, plain
         body
     );
     if (!menu) return main;
+    // At large text the menu goes under the header, so a status word keeps the card's width.
+    if (largeText) {
+        return (
+            <View>
+                {main}
+                <View style={{ alignSelf: 'flex-end', paddingEnd: space.sm }}>{menu}</View>
+            </View>
+        );
+    }
     return (
         <Row>
             <View style={{ flex: 1 }}>{main}</View>
@@ -424,10 +434,12 @@ function StatusText({ connector, check, t }: { connector: ConnectorRow; check?: 
         case 'connected':
             return (
                 <View style={{ flexShrink: 1, minWidth: 0, maxWidth: '100%' }}>
-                    <Row gap="xs">
-                        <Icon icon={CircleCheck} size="sm" tone="success" />
+                    <Row gap="xs" align="start">
+                        <FirstLine role="label" maxScale={TITLE_MAX_FONT_SCALE}>
+                            <Icon icon={CircleCheck} size="sm" tone="success" />
+                        </FirstLine>
                         <View style={{ flexShrink: 1, minWidth: 0 }}>
-                            <Text role="label" tone="success" numberOfLines={1}>{t('settings.connectors.connected')}</Text>
+                            <Text role="label" tone="success" numberOfLines={1} maxScale={TITLE_MAX_FONT_SCALE}>{t('settings.connectors.connected')}</Text>
                         </View>
                     </Row>
                 </View>
