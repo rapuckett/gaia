@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View, type ViewProps } from 'react-native';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
@@ -135,6 +135,37 @@ export function Lead({ row, own, whole, name, children }: { row?: boolean; own?:
             testID={report ? `perm-lead-${name ?? (own ? 'own' : row ? 'row' : 'part')}` : undefined}
         >
             <LeadTextContext.Provider value={row || own ? onText : null}>{row || own ? children : <InPartContext.Provider value>{children}</InPartContext.Provider>}</LeadTextContext.Provider>
+        </Measured>
+    );
+}
+
+/** A box around some of what is marked: each `Lead` in it is placed by where the box is, and unknown until the box is laid out. */
+export function LeadBox({ children, ...view }: ViewProps & { children: ReactNode }) {
+    const report = useContext(LeadContext);
+    const box = useRef<Span | null>(null);
+    const inside = useRef(new Map<string, LeadSpan | null>());
+    const tell = useCallback((which: string, at: LeadSpan | null) => report?.(which, at && box.current ? { ...at, y: box.current.y + at.y } : null), [report]);
+    const onInside = useCallback(
+        (which: string, at: LeadSpan | null | undefined) => {
+            if (at === undefined) {
+                inside.current.delete(which);
+                report?.(which, undefined);
+                return;
+            }
+            inside.current.set(which, at);
+            tell(which, at);
+        },
+        [report, tell],
+    );
+    return (
+        <Measured
+            {...view}
+            onMeasured={(now) => {
+                box.current = now;
+                inside.current.forEach((at, which) => tell(which, at));
+            }}
+        >
+            <LeadContext.Provider value={report ? onInside : null}>{children}</LeadContext.Provider>
         </Measured>
     );
 }

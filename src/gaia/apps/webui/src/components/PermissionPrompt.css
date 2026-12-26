@@ -108,6 +108,14 @@
     text-align: start;
 }
 
+/* Whole on a line of its own, so a hyphen in a name never ends one. */
+.path-part {
+    display: inline-block;
+    max-width: 100%;
+    text-indent: 0;
+    word-break: break-all;
+}
+
 /* Paths and commands keep their spaces exactly: "Team Docs  -  AMD" is not "Team Docs - AMD". */
 .perm-card code,
 .perm-card bdi[dir="ltr"] {
@@ -168,10 +176,32 @@
     font-size: 13px;
 }
 
-/* Names the caller chose: in the code font and set apart, so one called "From" isn't read as the card's own label.
-   A long one wraps, and never takes the values' room. */
+/* What the call hands its tool, in a box from the card's start edge: the card's own rows stay outside it. */
+.perm-card-box {
+    margin-block-start: 10px;
+    margin-inline-start: -26px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+}
+
+.perm-card-box-title {
+    margin: 0 0 4px;
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.perm-card-box-title .i18n-gloss.i18n-gloss {
+    display: inline;
+}
+
+/* Shorter by the box's heading and frame, so the rows under a long text stay in view. */
+.perm-card-box .perm-card-run {
+    max-height: calc(40vh - 48px);
+}
+
+/* Names the caller chose, in the code font. A long one wraps, and never takes the values' room. */
 .perm-card-listed {
-    margin-top: 14px;
     grid-template-columns: fit-content(40%) minmax(0, 1fr);
 }
 
@@ -183,10 +213,6 @@
 .perm-card-listed dt,
 .perm-card-argname {
     font-family: var(--font-mono);
-}
-
-.perm-card-listed + .perm-card-listed {
-    margin-top: 4px;
 }
 
 .perm-card-facts dt {
@@ -550,11 +576,6 @@
     line-height: 1.35;
 }
 
-.perm-card[data-compact] .perm-card-text {
-    display: flex;
-    flex-direction: column;
-}
-
 .perm-card[data-compact] .perm-card-rest,
 .perm-card[data-compact] .perm-card-pair {
     margin-inline-start: 0;
@@ -564,13 +585,16 @@
     padding-inline-start: 0;
 }
 
-/* GAIA's rows stay well apart from the names a caller chose. */
-.perm-card[data-compact] .perm-card-listed {
-    margin-top: 14px;
+.perm-card[data-compact] .perm-card-box {
+    margin-block-start: 2px;
+    margin-inline-start: 0;
+    padding-block: 4px;
 }
 
-.perm-card[data-compact] .perm-card-listed + .perm-card-listed {
-    margin-top: 4px;
+.perm-card[data-compact] .perm-card-box-title {
+    margin-block-end: 0;
+    font-size: 12px;
+    line-height: 1.2;
 }
 
 /* Too short to pin both answers: Deny keeps the row, beside the way down to Allow at the body's end. */
@@ -588,6 +612,11 @@
     flex: none;
 }
 
+.perm-card[data-short] .perm-card-head .perm-btn.is-primary {
+    justify-content: center;
+    text-align: center;
+}
+
 .perm-card-down {
     margin: 0;
     color: var(--text-secondary);
@@ -595,7 +624,7 @@
     line-height: 1.2;
     visibility: hidden;
     opacity: 0;
-    transition: opacity var(--duration) var(--ease), visibility var(--duration);
+    transition: opacity var(--duration-fast) var(--ease), visibility var(--duration-fast);
     display: grid;
 }
 
@@ -627,6 +656,8 @@
 
 /* Too short even for that: the card scrolls as one, its heading and the way down staying put. */
 .perm-card[data-scrolls] {
+    /* Its heading's line and the way down, where the composer leaves it no room. */
+    min-height: 48px;
     overflow-y: auto;
 }
 
@@ -637,7 +668,9 @@
 
 .perm-card[data-scrolls] > .perm-card-down {
     position: sticky;
-    bottom: 0;
+    /* Down over the card's padding, where text would show under it. */
+    bottom: -3px;
+    padding-block-end: 3px;
     z-index: 2;
     background: var(--bg-card);
     pointer-events: none;
