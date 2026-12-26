@@ -22,6 +22,10 @@ const marker: Message = {
 
 afterEach(resetUiLocale);
 
+const NOTICE = "Images GAIA didn't read: chart.png. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.";
+const CONTENT = `Two orders came in.\n\n${NOTICE}`;
+const UNREAD: NonNullable<Message['unread_images']> = { text: NOTICE, items: [{ kind: 'not_picked', files: ['chart.png'], more: false, provider: 'Fireworks AI' }] };
+
 describe('MessageBubble scheduled-run divider', () => {
     it('shows a plain label in English', () => {
         const { container } = render(<MessageBubble message={marker} />);
@@ -31,8 +35,7 @@ describe('MessageBubble scheduled-run divider', () => {
 
     it('ends an answer with the images it left out, in German', () => {
         setUiLocale('de');
-        const content = `Two orders came in.\n\n${"Images GAIA didn't read: chart.png. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images."}`;
-        const { container } = render(<MessageBubble message={{ ...marker, role: 'assistant', content }} />);
+        const { container } = render(<MessageBubble message={{ ...marker, role: 'assistant', content: CONTENT, unread_images: UNREAD }} />);
         const said = stripIsolates(container.textContent ?? '');
         expect(said).toContain('Two orders came in.');
         const notice = container.querySelector('.unread-images-notice')!;
@@ -46,11 +49,27 @@ describe('MessageBubble scheduled-run divider', () => {
         ['an automation', { automation: { kind: 'summary', name: 'Inbox digest' } as unknown as Message['automation'] }],
     ])('opens the setting from the notice under %s', (_what, over) => {
         useChatStore.setState({ settingsSection: null, settingsJump: null });
-        const { container } = render(<MessageBubble message={{ ...marker, ...over, content: 'Two orders came in.\n\nImages GAIA didn\'t read: chart.png. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.' }} />);
+        const { container } = render(<MessageBubble message={{ ...marker, ...over, content: CONTENT, unread_images: UNREAD }} />);
         expect(container.textContent).toContain('Two orders came in.');
         expect(container.textContent!.match(/Images GAIA didn't read/g)).toHaveLength(1);
         fireEvent.click(screen.getByRole('button', { name: 'Open “Reading images” in Settings' }));
         expect(useChatStore.getState().settingsJump).toEqual({ section: 'images', target: '#vision-model' });
+    });
+
+    it.each([
+        ['an answer', { role: 'assistant' as const }],
+        ['an automation', { automation: { kind: 'summary', name: 'Inbox digest' } as unknown as Message['automation'] }],
+    ])('leaves the same words in the text of %s as text', (_what, over) => {
+        const { container } = render(<MessageBubble message={{ ...marker, ...over, content: CONTENT, unread_images: null }} />);
+        expect(container.querySelector('.unread-images-notice')).toBeNull();
+        expect(container.textContent).toContain("Images GAIA didn't read: chart.png.");
+    });
+
+    it('offers no setting for a file added for another model', () => {
+        const items: typeof UNREAD.items = [{ kind: 'file_rule', files: ['chart.png'], more: false, provider: null }];
+        const { container } = render(<MessageBubble message={{ ...marker, role: 'assistant', content: CONTENT, unread_images: { text: NOTICE, items } }} />);
+        expect(container.querySelector('.unread-images-notice')?.textContent).toContain('added for another model to read');
+        expect(container.querySelector('.unread-images-notice button')).toBeNull();
     });
 
     it('shows the label in Arabic', () => {

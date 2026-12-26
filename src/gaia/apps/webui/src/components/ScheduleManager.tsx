@@ -19,7 +19,7 @@ import { everyPhrase, kindLabel } from './settings/AutomationsSettings';
 import { automationRepeatPhrase } from '../utils/automationSchedule';
 import type { Automation } from '../services/automationsApi';
 import { REMOVE_UNDO_MS } from '../utils/undo';
-import { localizeUnreadImages, splitUnreadImages } from '../utils/unreadImages.core';
+import { splitUnreadImages } from '../utils/unreadImages.core';
 import { UnreadImagesNotice } from './UnreadImagesNotice';
 import './ScheduleManager.css';
 import { NeedLine, useFormNeeds } from './FormNeed';
@@ -94,7 +94,7 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
     // Flash effect when a run just completed (within last 5 seconds)
     const justRan = schedule.last_run_at && (Date.now() - new Date(schedule.last_run_at).getTime()) < 5000;
 
-    const lastUnread = schedule.last_error ? splitUnreadImages(t, schedule.last_error) : null;
+    const lastUnread = schedule.last_error ? splitUnreadImages(t, schedule.last_error, schedule.last_unread_images) : null;
 
     const togglingRef = useRef(false);
     const handleToggleStatus = useCallback(async (e: React.MouseEvent) => {
@@ -179,8 +179,8 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
             </div>
             {schedule.last_error && !(isSelected && !resultsLoading && results.some((r) => r.error)) && (
                 <>
-                    <div className="schedule-card-error">{t('schedules.card.lastFailed', { error: lastUnread ? lastUnread.body : localizeUnreadImages(t, schedule.last_error) })}</div>
-                    {lastUnread && <UnreadImagesNotice note={lastUnread.note} />}
+                    <div className="schedule-card-error">{t('schedules.card.lastFailed', { error: lastUnread ? lastUnread.body : schedule.last_error })}</div>
+                    {lastUnread && <UnreadImagesNotice note={lastUnread.note} setting={lastUnread.setting} />}
                 </>
             )}
             <div className="schedule-card-actions">
@@ -241,8 +241,8 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
 function RunOutcome({ run }: { run: ScheduleResult }) {
     const t = useT();
     const said = run.error || run.result || '';
-    const unread = splitUnreadImages(t, said);
-    const body = unread ? unread.body : localizeUnreadImages(t, said);
+    const unread = splitUnreadImages(t, said, run.unread_images);
+    const body = unread ? unread.body : said;
     return (
         <>
             {body ? (
@@ -250,7 +250,7 @@ function RunOutcome({ run }: { run: ScheduleResult }) {
             ) : !unread && (
                 <div className="schedule-result-content">{t('schedules.noOutput')}</div>
             )}
-            {unread && <UnreadImagesNotice note={unread.note} />}
+            {unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} />}
         </>
     );
 }

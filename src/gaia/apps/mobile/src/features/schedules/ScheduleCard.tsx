@@ -15,7 +15,7 @@ import { Clock, Ellipsis, Pause, Pencil, Play, Trash2, Zap } from '@/ui/icons';
 
 import { dateLocale, translator } from '@webui/i18n/translator';
 import { describeSchedule, formatTime, nextRunLine } from '@webui/utils/scheduleText.core';
-import { localizeUnreadImages, splitUnreadImages } from '@webui/utils/unreadImages.core';
+import { splitUnreadImages } from '@webui/utils/unreadImages.core';
 import { UnreadImagesNotice } from '@/features/states/UnreadImagesNotice';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 
@@ -29,8 +29,8 @@ const STATUS: Record<Schedule['status'], { label: MessageKey; tone: 'success' | 
 function RunOutcome({ run }: { run: ScheduleResult }) {
     const t = useT();
     const text = run.error || run.result || '';
-    const unread = splitUnreadImages(t, text);
-    const body = unread ? unread.body : localizeUnreadImages(t, text) || t('schedules.noOutput');
+    const unread = splitUnreadImages(t, text, run.unread_images);
+    const body = unread ? unread.body : text || t('schedules.noOutput');
     return (
         <>
             {body ? (
@@ -38,7 +38,7 @@ function RunOutcome({ run }: { run: ScheduleResult }) {
                     {body}
                 </Text>
             ) : null}
-            {unread ? <UnreadImagesNotice note={unread.note} /> : null}
+            {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} /> : null}
         </>
     );
 }
@@ -93,7 +93,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
     const history = useScheduleResults(schedule.name, schedule.last_run_at, historyOpen);
     const runs = history.data?.results ?? [];
     const historyShowsFailure = historyOpen && runs.some((r) => r.error);
-    const lastUnread = schedule.last_error ? splitUnreadImages(t, schedule.last_error) : null;
+    const lastUnread = schedule.last_error ? splitUnreadImages(t, schedule.last_error, schedule.last_unread_images) : null;
 
     const described = describeSchedule(schedule.description_parts, t);
     const running = schedule.running === true || runPending;
@@ -162,13 +162,13 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                             <ErrorStrip>
                                 <Stack gap="xs">
                                     <Text role="label">{t('mobileApp.schedules.card.lastFailedLabel')}</Text>
-                                    <Text role="label" dir="ltr">{lastUnread ? lastUnread.body : localizeUnreadImages(t, schedule.last_error)}</Text>
+                                    <Text role="label" dir="ltr">{lastUnread ? lastUnread.body : schedule.last_error}</Text>
                                 </Stack>
                             </ErrorStrip>
                         ) : null}
                     </Stack>
                 </Pressable>
-                {lastUnread && !historyShowsFailure ? <UnreadImagesNotice note={lastUnread.note} /> : null}
+                {lastUnread && !historyShowsFailure ? <UnreadImagesNotice note={lastUnread.note} setting={lastUnread.setting} /> : null}
                 <LockGroup locked={pc}>
                     <Row gap="xs" wrap>
                         <Button locked={pc} size="sm"

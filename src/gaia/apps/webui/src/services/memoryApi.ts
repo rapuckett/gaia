@@ -4,6 +4,7 @@
 /** API client for the GAIA memory dashboard endpoints. */
 
 import { ApiError, apiFetch } from './apiFetch';
+import type { UnreadImages } from '../types';
 import { getApiBase } from '../utils/apiBase';
 
 function toQuery(params: Record<string, unknown>): string {
@@ -416,6 +417,8 @@ export interface Goal {
     approved_for_auto: boolean;
     priority: Priority;
     progress_notes: string;
+    /** The images its last run left out; absent from an older PC. */
+    unread_images?: UnreadImages | null;
     created_at: string;
     updated_at: string;
     tasks: GoalTask[];

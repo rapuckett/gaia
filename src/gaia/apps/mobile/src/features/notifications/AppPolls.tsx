@@ -24,7 +24,7 @@ type Translate = ReturnType<typeof useT>;
 
 function raiseScheduleFailure(failed: Schedule, t: Translate): void {
     const title = t('schedules.failed', { name: failed.name });
-    const message = localizeUnreadImages(t, failed.last_error ?? '');
+    const message = localizeUnreadImages(t, failed.last_error ?? '', failed.last_unread_images);
     const notification: GaiaNotification = {
         id: `schedule-error-${failed.id}-${failed.error_count}`,
         type: 'error',
@@ -51,7 +51,7 @@ function raiseScheduleFinished(done: Schedule, t: Translate): void {
         agentId: 'scheduler',
         agentName: 'GAIA',
         title: t('schedules.finished', { name: done.name }),
-        message: plainPreview(localizeUnreadImages(t, done.last_result ?? '')),
+        message: plainPreview(localizeUnreadImages(t, done.last_result ?? '', done.last_unread_images)),
         timestamp: Date.now(),
         read: false,
         dismissed: false,

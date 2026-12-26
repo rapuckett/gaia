@@ -5,8 +5,8 @@ import { useT } from '../i18n/useT';
 import { useChatStore } from '../stores/chatStore';
 import { openVisionSettingText } from '../utils/heldImages';
 
-/** The images a run GAIA did on its own left out, and the way to the setting that decides about them. */
-export function UnreadImagesNotice({ note }: { note: string }) {
+/** The images a run GAIA did on its own left out, and the way to the setting where that one decides. */
+export function UnreadImagesNotice({ note, setting }: { note: string; setting: boolean }) {
     const t = useT();
     const open = () => {
         const { setShowSchedules, setShowMemoryDashboard, jumpToSetting } = useChatStore.getState();
@@ -18,9 +18,11 @@ export function UnreadImagesNotice({ note }: { note: string }) {
     return (
         <div className="app-notice is-warning unread-images-notice" role="note">
             <span>{note}</span>
-            <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); open(); }}>
-                {openVisionSettingText(t)}
-            </button>
+            {setting && (
+                <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); open(); }}>
+                    {openVisionSettingText(t)}
+                </button>
+            )}
         </div>
     );
 }

@@ -173,7 +173,7 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
                                 </Text>
                                 {schedule.last_error ? (
                                     <Text role="caption" tone="danger" dir="ltr">
-                                        {t('schedules.card.lastFailed', { error: isolate(localizeUnreadImages(t, schedule.last_error), 'ltr') })}
+                                        {t('schedules.card.lastFailed', { error: isolate(localizeUnreadImages(t, schedule.last_error, schedule.last_unread_images), 'ltr') })}
                                     </Text>
                                 ) : null}
                             </Stack>

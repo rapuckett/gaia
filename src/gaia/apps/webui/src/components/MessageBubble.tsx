@@ -344,8 +344,8 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     useModelNames();
     // The images a run GAIA did on its own left out, shown apart from its answer.
     const unread = useMemo(
-        () => ((message.role === 'assistant' && !isStreaming) || message.automation ? splitUnreadImages(t, message.content) : null),
-        [message.automation, message.content, message.role, isStreaming, t],
+        () => ((message.role === 'assistant' && !isStreaming) || message.automation ? splitUnreadImages(t, message.content, message.unread_images) : null),
+        [message.automation, message.content, message.role, message.unread_images, isStreaming, t],
     );
     const written = unread ? unread.body : message.content;
     const echo = useMemo(() => {
@@ -389,10 +389,9 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
             const body = cutOff ?? replyCut
                 ? (cutOff ?? replyCut)!.body
                 : endedBy ? written.trimEnd().slice(0, -endedBy.length) : written;
-            const cleaned = cleanToolCallContent(body, Boolean(isStreaming));
-            return message.role === 'assistant' && !isStreaming ? localizeUnreadImages(t, cleaned) : cleaned;
+            return cleanToolCallContent(body, Boolean(isStreaming));
         },
-        [written, message.role, userParts, isStreaming, cutOff, replyCut, endedBy, t],
+        [written, userParts, isStreaming, cutOff, replyCut, endedBy],
     );
     // A reply the model server's outage ended reads in the interface language;
     // unmatched wording stays as the backend sent it.
@@ -475,8 +474,8 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     }, []);
 
     const handleCopy = useCallback(() => {
-        copy(message.role === 'assistant' ? plainAnswerText(hasAnswerText || unread ? readText : stoppedNotes) : message.automation ? localizeUnreadImages(t, message.content) : message.content);
-    }, [copy, readText, hasAnswerText, unread, stoppedNotes, message.automation, message.content, message.role, t]);
+        copy(message.role === 'assistant' ? plainAnswerText(hasAnswerText || unread ? readText : stoppedNotes) : message.automation ? localizeUnreadImages(t, message.content, message.unread_images) : message.content);
+    }, [copy, readText, hasAnswerText, unread, stoppedNotes, message.automation, message.content, message.role, message.unread_images, t]);
 
     const [replyingHint, setReplyingHint] = useState<'delete' | 'resend' | null>(null);
     const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -564,8 +563,8 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                         </div>
                     )}
                 >
-                    <RenderedContent content={unread ? unread.body : localizeUnreadImages(t, message.content)} sessionId={message.session_id} />
-                    {unread && <UnreadImagesNotice note={unread.note} />}
+                    <RenderedContent content={unread ? unread.body : message.content} sessionId={message.session_id} />
+                    {unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} />}
                 </AutomationNote>
             </div>
         );
@@ -780,7 +779,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                     {endedBy && (
                         <p className="msg-cut-off" role="note" dir="auto">{replyCut ? localizeReplyCut(t, endedBy) : serverMessageText(t, endedBy)}</p>
                     )}
-                    {message.role === 'assistant' && unread && <UnreadImagesNotice note={unread.note} />}
+                    {message.role === 'assistant' && unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} />}
                     {message.notSaved && !isError && (
                         <p className="msg-cut-off is-error" role="alert" dir="auto">
                             {serverMessageText(t, message.notSaved)}

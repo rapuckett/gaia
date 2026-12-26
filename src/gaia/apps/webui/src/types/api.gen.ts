@@ -429,6 +429,8 @@ export interface ApiSchemas {
   UndoSettingsResponse: UndoSettingsResponse;
   UnloadModelRequest: UnloadModelRequest;
   UnloadModelResponse: UnloadModelResponse;
+  UnreadImagesItem: UnreadImagesItem;
+  UnreadImagesNotice: UnreadImagesNotice;
   UntrackedWork: UntrackedWork;
   UpdateScheduleRequest: UpdateScheduleRequest;
   UpdateSessionRequest: UpdateSessionRequest;
@@ -2273,6 +2275,7 @@ export interface GoalResponse {
   status: "pending_approval" | "queued" | "in_progress" | "completed" | "failed" | "rejected" | "cancelled";
   tasks: GoalTaskResponse[];
   title: string;
+  unread_images?: UnreadImagesNotice | null;
   updated_at: string;
   [k: string]: unknown | undefined;
 }
@@ -2289,6 +2292,22 @@ export interface GoalTaskResponse {
   status: "queued" | "in_progress" | "completed" | "failed" | "blocked" | "cancelled";
   updated_at: string;
   [k: string]: unknown | undefined;
+}
+/**
+ * The images an unattended run left out, for the apps to word and draw.
+ */
+export interface UnreadImagesNotice {
+  items: UnreadImagesItem[];
+  text: string;
+}
+/**
+ * Images left out for one reason.
+ */
+export interface UnreadImagesItem {
+  files: string[];
+  kind: "not_picked" | "file_rule" | "update" | "maybe";
+  more: boolean;
+  provider: string | null;
 }
 /**
  * How many goals and tasks are in each status.
@@ -3271,6 +3290,7 @@ export interface MessageResponse {
   stats?: InferenceStatsResponse | null;
   stopped?: boolean;
   turn_summary?: TurnSummaryResponse | null;
+  unread_images?: UnreadImagesNotice | null;
 }
 /**
  * Sources, files and data flow of one turn, for the side rail (#5222).
@@ -4018,6 +4038,7 @@ export interface ScheduleResponse {
   last_error?: string | null;
   last_result?: string | null;
   last_run_at?: string | null;
+  last_unread_images?: UnreadImagesNotice | null;
   name: string;
   next_run_at?: string | null;
   prompt: string;

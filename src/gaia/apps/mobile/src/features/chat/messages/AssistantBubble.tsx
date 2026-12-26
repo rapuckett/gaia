@@ -7,7 +7,7 @@ import { cardsFromSteps } from '@webui/utils/renderCards.core';
 import { cleanToolCallContent } from '@webui/utils/toolCallContent';
 import { localizeServerDownReply } from '@webui/utils/serverDownReply';
 import { SERVER_CANCELLED_TEXT, splitCutOff } from '@webui/utils/turnEnding.core';
-import { localizeUnreadImages, splitUnreadImages } from '@webui/utils/unreadImages.core';
+import { splitUnreadImages } from '@webui/utils/unreadImages.core';
 
 import type { Message } from '@/api/client.types';
 import { memo, useEffect, useMemo, useState } from 'react';
@@ -84,8 +84,8 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
     const t = useT();
     const documents = useLibraryDocs();
     // The images a run GAIA did on its own left out, shown apart from its answer.
-    const unread = useMemo(() => (streaming ? null : splitUnreadImages(t, message.content)), [streaming, message.content, t]);
-    const sent = useMemo(() => (unread ? unread.body : streaming ? message.content : localizeUnreadImages(t, message.content)), [unread, streaming, message.content, t]);
+    const unread = useMemo(() => (streaming ? null : splitUnreadImages(t, message.content, message.unread_images)), [streaming, message.content, message.unread_images, t]);
+    const sent = unread ? unread.body : message.content;
     // A reply the model server's outage ended reads in the interface language; other wording stays as sent.
     const content = useMemo(
         () => (streaming ? sent : localizeServerDownReply(t, sent, message.failure)),
@@ -195,7 +195,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                 </Text>
             ) : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}
-            {unread ? <UnreadImagesNotice note={unread.note} /> : null}
+            {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} /> : null}
             <Presence show={!!message.notSaved && !activity.isError}>
                 {message.notSaved && !activity.isError ? (
                     <Notice tone="danger" message={serverMessageText(t, message.notSaved)} testID="not-saved">

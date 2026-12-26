@@ -23819,11 +23819,11 @@ for (const locale of ['en', 'ar']) {
 }
 
 for (const locale of ['en', 'ar'] as const) {
-    for (const names of ['one', 'many'] as const) {
-        test(`images a run left out show in an amber notice that opens the setting (${names}, ${locale}, dark)`, async ({ page }, info) => {
+    for (const names of ['one', 'many', 'kept'] as const) {
+        test(`images a run left out show in an amber notice (${names}, ${locale}, dark)`, async ({ page }, info) => {
             await open(page, `#${ANSWER_SESSION}`, locale, (p) => withUnreadImages(p, names), 'dark');
             const notice = page.locator('.unread-images-notice');
-            await expect(notice).toContainText(names === 'one' ? 'chart.png' : 'team-photo.jpg');
+            await expect(notice).toContainText(names === 'many' ? 'team-photo.jpg' : 'chart.png');
             await shotAt(page, info, `unread-images-${names}-${locale}`);
             expect(await audit(page)).toEqual([]);
 
@@ -23834,7 +23834,13 @@ for (const locale of ['en', 'ar'] as const) {
             await shotAt(page, info, `unread-images-run-${names}-${locale}`);
             expect(await audit(page)).toEqual([]);
 
-            await card.locator('.unread-images-notice .link-btn').click();
+            const link = card.locator('.unread-images-notice .link-btn');
+            if (names === 'kept') {
+                // The setting doesn't decide about a file added for another model.
+                await expect(link).toHaveCount(0);
+                return;
+            }
+            await link.click();
             await expect(page.locator('.schedule-card')).toHaveCount(0);
             await expect(page.locator('#vision-model')).toBeVisible();
         });

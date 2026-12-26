@@ -1040,6 +1040,27 @@ class AutomationOrigin(BaseModel):
     late: bool
 
 
+class UnreadImagesItem(BaseModel):
+    """Images left out for one reason."""
+
+    # not_picked: *provider*'s model isn't the image model chosen in Settings;
+    # null is a model GAIA can't place. file_rule: the files were added for another
+    # model. update: the agent is too old to tell. maybe: GAIA can't name any.
+    kind: Literal["not_picked", "file_rule", "update", "maybe"]
+    files: List[str]
+    # There were more than *files* lists.
+    more: bool
+    provider: Optional[str]
+
+
+class UnreadImagesNotice(BaseModel):
+    """The images an unattended run left out, for the apps to word and draw."""
+
+    # The sentences the run's text ends with, for whatever shows plain text.
+    text: str
+    items: List[UnreadImagesItem]
+
+
 class MessageResponse(BaseModel):
     """A single message."""
 
@@ -1073,6 +1094,8 @@ class MessageResponse(BaseModel):
     retry_of: Optional[int] = None
     # This reply holds only the reason its question got no answer.
     no_answer: bool = False
+    # The images the unattended run behind this message left out.
+    unread_images: Optional[UnreadImagesNotice] = None
     # Set when an automation delivered this message rather than a turn.
     automation: Optional[AutomationOrigin] = None
 

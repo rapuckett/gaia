@@ -3,25 +3,59 @@
 """What the result of an unattended run says of the images it left out.
 
 A run nobody is asked about sends images only to a reader on this PC or the
-image model picked in Settings. The agent hears why an image was not read; this
-finds those images in the run's events and names them in its result.
+image model picked in Settings, and a library file's images only to the reader
+it was added for. The gate, or the agent's own program, reports each image left
+out in a field of its own. Nothing here searches a page, a command's output or
+the model's answer for one.
+
+A result carries them twice: as sentences at its end, for whatever shows plain
+text, and as a field (:func:`notice_of`) the apps draw their notice from.
 """
 
 from __future__ import annotations
 
+import asyncio
 import re
-from typing import Any, Dict, Iterable, List, Optional
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Tuple
 
 from gaia.agents.base.person_approval import visible_line
-from gaia.llm.image_gate import UNPLACED_READER
+from gaia.llm.image_gate import (
+    FILE_RULE,
+    MAYBE,
+    NOT_PICKED,
+    UNPLACED_READER,
+    ImageGate,
+    UnreadImage,
+)
 from gaia.upload_names import display_file_name
 
-#: How both agents, and :func:`not_picked`, word a refused image.
-_REFUSED = re.compile(r"Nobody allowed sending images to (.+?), so this image was")
-#: The line a tool's summary ends with (``unread_images_line``).
-_UNREAD_LINE = re.compile(r"^Images not sent to (.+?): (.+)$", re.MULTILINE)
+#: The agent's program is too old to keep a library file's images from a reader.
+UPDATE = "update"
+_KINDS = (NOT_PICKED, FILE_RULE, UPDATE, MAYBE)
 
 _MAX_NAMED = 10
+_MAX_PROVIDER = 80
+
+#: The tools that open a picture, in either program.
+_IMAGE_TOOLS = frozenset({"analyze_image", "answer_question_about_image"})
+#: The tools that may read a document's images.
+_DOCUMENT_TOOLS = frozenset(
+    {
+        "add_watch_directory",
+        "dump_document",
+        "index_directory",
+        "index_document",
+        "index_documents",
+        "query_documents",
+        "query_specific_file",
+        "search_indexed_chunks",
+        "summarize_document",
+    }
+)
+#: How an image tool's error starts when nobody allowed the image, from a
+#: program too old to say so in a field.
+_REFUSED = re.compile(r"(?:error: )?Nobody allowed sending images to ")
 
 
 def not_picked(who: Optional[str]) -> str:
@@ -33,98 +67,229 @@ def not_picked(who: Optional[str]) -> str:
     )
 
 
-def unread_images_line(data: Dict[str, Any]) -> str:
-    """The summary line naming the files *data* says went without their images."""
-    who = data.get("unread_images_wait_for") or data.get("images_withheld_from")
-    names = [
-        display_file_name(held["path"])
-        for held in data.get("images_held") or ()
-        if isinstance(held, dict) and isinstance(held.get("path"), str)
-    ]
-    for unread in data.get("images_not_read") or ():
-        waits = (
-            re.search(r"would go to (.+?), and nobody", str(unread.get("reason")))
-            if isinstance(unread, dict)
-            else None
-        )
-        if waits:
-            who = waits.group(1)
-            names.append(str(unread.get("file")))
-    if not names:
-        return ""
-    return f"Images not sent to {who or UNPLACED_READER}: " + ", ".join(
-        visible_line(name) for name in dict.fromkeys(names)
+def library_rule_unheld(who: Optional[str]) -> str:
+    """The same for an agent that can't tell which library files may go to *who*."""
+    return (
+        f"Nobody allowed sending images to {who or UNPLACED_READER}, so this image "
+        "was not read. Some of the user's library files were added for another model "
+        "to read, and this GAIA agent can't tell which."
     )
 
 
+@dataclass(frozen=True)
+class ToldAgent:
+    """What a relayed run's agent was told of its image reader."""
+
+    #: Why an image it refuses stays unread, and who would have got it.
+    kind: str
+    provider: Optional[str]
+    #: The program reports what it leaves out in fields; else only an image
+    #: tool's own error says so.
+    reports: bool
+    #: Its reader gets no images, and it can't name the documents that had some.
+    unnamed_documents: bool = False
+    #: It holds the images of some documents back.
+    withholds: bool = False
+
+
+class RunText(str):
+    """A run's result as text, with the field the apps draw the notice from."""
+
+    unread_images: Optional[Dict[str, Any]] = None
+
+
+class RunFailedError(RuntimeError):
+    """A run failed after leaving images out; its text says both."""
+
+    unread_images: Optional[Dict[str, Any]] = None
+
+
+class RunTimedOutError(asyncio.TimeoutError):
+    """The same for a run stopped for taking too long."""
+
+    unread_images: Optional[Dict[str, Any]] = None
+
+
+def notice_of(result: Any) -> Optional[Dict[str, Any]]:
+    """The images *result* (a run's text or its error) left out, for the apps.
+
+    ``{"text": the sentences result ends with, "items": [{"kind", "files",
+    "more", "provider"}]}``.
+    """
+    return getattr(result, "unread_images", None)
+
+
 class UnreadImages:
-    """The images one run left out, and who would have got them."""
+    """The images one run left out, and why."""
 
     def __init__(self) -> None:
-        self._names: List[str] = []
-        self._who: Optional[str] = None
+        self._groups: Dict[Tuple[str, Optional[str]], List[str]] = {}
+        self._gate: Optional[ImageGate] = None
+        self._told: Optional[ToldAgent] = None
+        self._tool = ""
+        self._args: Dict[str, Any] = {}
 
-    def collect(self, events: Iterable[Any]) -> None:
-        """Add what a finished run's *events* say was not read."""
-        args: Dict[str, Any] = {}
-        for event in events:
-            kind = event.get("type") if isinstance(event, dict) else None
-            if kind == "tool_start":
-                args = {}
-            elif kind == "tool_args":
-                args = event["args"] if isinstance(event.get("args"), dict) else {}
-            elif kind == "tool_result":
-                self._collect_result(event, args)
+    def follow(self, gate: ImageGate) -> None:
+        """Take what *gate* holds back, from the start of its run to the end."""
+        self._gate = gate
+        gate.tell(self.add)
 
-    def _collect_result(self, event: Dict[str, Any], args: Dict[str, Any]) -> None:
-        data = event.get("data") if isinstance(event.get("data"), dict) else {}
-        for text in (data.get("error"), data.get("summary"), event.get("summary")):
-            refused = _REFUSED.search(text) if isinstance(text, str) else None
-            if refused:
-                path = args.get("image_path") or args.get("path")
-                path = path or data.get("image_path")
-                self._add(refused.group(1), display_file_name(str(path or "?")))
-                return
-            unread = _UNREAD_LINE.search(text) if isinstance(text, str) else None
-            if unread:
-                for name in unread.group(2).split(", "):
-                    self._add(unread.group(1), name)
-                return
+    def add(self, unread: UnreadImage) -> None:
+        kind, file, provider = unread
+        if kind not in _KINDS:
+            return
+        if kind != MAYBE and not file:
+            kind = MAYBE
+        if kind == MAYBE:
+            self._groups.setdefault((MAYBE, None), [])
+            return
+        # Only the sentence for an unpicked reader names one.
+        who = _shown_provider(provider) if kind == NOT_PICKED else None
+        names = self._groups.setdefault((kind, who), [])
+        name = visible_line(display_file_name(str(file)))
+        if name not in names:
+            names.append(name)
 
-    def _add(self, who: str, name: str) -> None:
-        self._who = who
-        name = visible_line(name)
-        if name not in self._names:
-            self._names.append(name)
+    # -- a run relayed to the agent's own program -----------------------------
+
+    def agent_told(self, told: Optional[ToldAgent]) -> None:
+        self._told = told
+
+    def reported(self, items: Any) -> None:
+        """The ``images_unread`` field of a status event from the agent."""
+        for item in items if isinstance(items, list) else ():
+            if not isinstance(item, dict):
+                continue
+            file, provider = item.get("file"), item.get("provider")
+            self.add(
+                UnreadImage(
+                    str(item.get("kind")),
+                    file if isinstance(file, str) else None,
+                    provider if isinstance(provider, str) else None,
+                )
+            )
+
+    def tool_called(self, tool: str, args: Any) -> None:
+        self._tool = tool
+        self._args = args if isinstance(args, dict) else {}
+
+    def tool_returned(self, tool: str, data: Any) -> None:
+        self._tool = ""
+        told = self._told
+        if told is None or not isinstance(data, dict):
+            return
+        if tool in _IMAGE_TOOLS:
+            kind = data.get("images_unread")
+            if kind == FILE_RULE or (kind == NOT_PICKED and told.reports):
+                self._add_picture(kind if kind == FILE_RULE else told.kind, data)
+            elif not told.reports and _refused_in_text(data):
+                self._add_picture(told.kind, data)
+        elif told.unnamed_documents and tool in _DOCUMENT_TOOLS:
+            self.add(UnreadImage(MAYBE))
+
+    def _add_picture(self, kind: str, data: Dict[str, Any]) -> None:
+        path = (
+            data.get("image_path")
+            or self._args.get("image_path")
+            or self._args.get("path")
+        )
+        provider = self._told.provider if self._told else None
+        self.add(UnreadImage(kind, str(path) if path else None, provider))
+
+    # -- the result -------------------------------------------------------------
 
     @property
-    def note(self) -> str:
-        """The sentences the run's result ends with; empty when every image was read.
+    def notice(self) -> Optional[Dict[str, Any]]:
+        """See :func:`notice_of`; None when every image was read."""
+        groups = {key: list(names) for key, names in list(self._groups.items())}
+        if self._in_doubt():
+            groups.setdefault((MAYBE, None), [])
+        if not groups:
+            return None
+        items = [
+            {
+                "kind": kind,
+                "files": names[:_MAX_NAMED],
+                "more": len(names) > _MAX_NAMED,
+                "provider": provider,
+            }
+            for (kind, provider), names in groups.items()
+        ]
+        return {"text": " ".join(map(_sentence, items)), "items": items}
 
-        The apps show it in the user's language: ``unreadImages.core.ts`` matches
-        these words.
-        """
-        if not self._names:
-            return ""
-        names = ", ".join(self._names[:_MAX_NAMED])
-        if len(self._names) > _MAX_NAMED:
-            names += ", …"
-        if self._who == UNPLACED_READER:
-            return (
-                f"Images GAIA didn't read: {names}. When GAIA works on its own, it "
-                "sends images to a model it can't place only if you choose that model "
-                "in Settings › Models › Reading images."
-            )
-        return (
-            f"Images GAIA didn't read: {names}. When GAIA works on its own, it sends "
-            f"images to {self._who} only if you choose a model from {self._who} in "
-            "Settings › Models › Reading images."
-        )
+    def _in_doubt(self) -> bool:
+        """Whether a document is being read whose images may be held back."""
+        if self._gate is not None and self._gate.in_doubt():
+            return True
+        told = self._told
+        return told is not None and told.withholds and self._tool in _DOCUMENT_TOOLS
 
     def added_to(self, result: str) -> str:
-        """*result* ending with :attr:`note`, which alone replaces a silent one."""
+        """*result* ending with the notice, which alone replaces a silent one."""
         from gaia.automations.runner import is_silent
 
-        if not self.note:
+        notice = self.notice
+        if notice is None:
             return result
-        return self.note if is_silent(result) else f"{result.rstrip()}\n\n{self.note}"
+        text = notice["text"]
+        said = RunText(text if is_silent(result) else f"{result.rstrip()}\n\n{text}")
+        said.unread_images = notice
+        return said
+
+    def added_to_error(self, error: Exception) -> Exception:
+        """*error* itself, or one that also says what was left out."""
+        text = self.added_to(str(error) or type(error).__name__)
+        if notice_of(text) is None:
+            return error
+        late = isinstance(error, asyncio.TimeoutError)
+        failed = (RunTimedOutError if late else RunFailedError)(str(text))
+        failed.unread_images = notice_of(text)
+        return failed
+
+
+def _shown_provider(provider: Optional[str]) -> Optional[str]:
+    if not provider or provider == UNPLACED_READER:
+        return None
+    shown = visible_line(provider).strip()
+    return shown if len(shown) <= _MAX_PROVIDER else f"{shown[:_MAX_PROVIDER]}…"
+
+
+def _refused_in_text(data: Dict[str, Any]) -> bool:
+    if data.get("success") is not False and data.get("status") != "error":
+        return False
+    return any(
+        isinstance(text, str) and _REFUSED.match(text)
+        for text in (data.get("error"), data.get("summary"))
+    )
+
+
+def _sentence(item: Dict[str, Any]) -> str:
+    """One item in words; ``unreadImages.*`` in the apps' catalogs says the same."""
+    kind, who = item["kind"], item["provider"]
+    if kind == MAYBE:
+        return (
+            "GAIA may have left out images in documents. When GAIA works on its "
+            "own, it sends images only to a model on this PC or the one you choose "
+            "in Settings › Models › Reading images."
+        )
+    names = ", ".join(item["files"]) + (", …" if item["more"] else "")
+    said = f"Images GAIA didn't read: {names}. "
+    if kind == FILE_RULE:
+        return said + (
+            "They were added for another model to read. To have the model you use "
+            "now read them, read them again in Documents."
+        )
+    if kind == UPDATE:
+        return said + (
+            "The GAIA agent on this PC is too old to read them when GAIA works on "
+            "its own. Update GAIA."
+        )
+    if who is None:
+        return said + (
+            "When GAIA works on its own, it sends images to a model it can't place "
+            "only if you choose that model in Settings › Models › Reading images."
+        )
+    return said + (
+        f"When GAIA works on its own, it sends images to {who} only if you choose a "
+        f"model from {who} in Settings › Models › Reading images."
+    )

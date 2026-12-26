@@ -25,6 +25,8 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from gaia.ui.unread_images import notice_of
+
 logger = logging.getLogger(__name__)
 
 #: A run that came due while the PC was off or asleep (or GAIA was closed)
@@ -885,6 +887,7 @@ class ScheduledTask:
         session_id: str = None,
         schedule_config: str = None,
         last_error: str = None,
+        last_unread_images: Optional[Dict[str, Any]] = None,
     ):
         self.id = task_id
         self.name = name
@@ -901,6 +904,8 @@ class ScheduledTask:
         self.schedule_config = schedule_config
         # The last run's error, or None when it succeeded.
         self.last_error = last_error
+        # The images the last run left out (unread_images.notice_of).
+        self.last_unread_images = last_unread_images
         self._timer_task: Optional[asyncio.Task] = None
         # A run is in flight, timed or Run now; a second one waits for the next.
         self._executing = False
@@ -927,6 +932,7 @@ class ScheduledTask:
             "description": self.describe(),
             "description_parts": describe_parts(self._describe_config()),
             "last_error": self.last_error,
+            "last_unread_images": self.last_unread_images,
             "running": self._executing,
         }
 
@@ -1729,9 +1735,11 @@ class Scheduler:
         # ── Execute (bounded by the concurrency semaphore) ───────────
         result = None
         error = None
+        unread_images = None
         try:
             async with self._run_semaphore:
                 result = await self._executor(task.prompt)
+            unread_images = notice_of(result)
         except asyncio.CancelledError:
             # A shutdown leaves the turn open: the next start says it was cut off.
             if task._stopped_notice and task.session_id and has_sessions:
@@ -1747,6 +1755,7 @@ class Scheduler:
             raise
         except Exception as e:
             error = str(e)
+            unread_images = notice_of(e)
             task.error_count += 1
             logger.error(
                 "Scheduled task '%s' failed (run #%d): %s",
@@ -1766,6 +1775,7 @@ class Scheduler:
                     content,
                     ends_turn=True,
                     failed=error is not None,
+                    unread_images=unread_images,
                 )
             except Exception as exc:
                 logger.error(
@@ -1792,10 +1802,11 @@ class Scheduler:
         task.run_count = run_number
         task.last_result = error if error else (result or "completed")
         task.last_error = error
+        task.last_unread_images = unread_images
 
         # Persist state
         self._db_update_task(task)
-        self._db_store_result(task.id, now.isoformat(), result, error)
+        self._db_store_result(task.id, now.isoformat(), result, error, unread_images)
 
     # ── Internal: database operations ─────────────────────────────────────
 
@@ -1823,6 +1834,7 @@ class Scheduler:
                     session_id=row.get("session_id"),
                     schedule_config=row.get("schedule_config"),
                     last_error=row.get("last_error"),
+                    last_unread_images=row.get("last_unread_images"),
                 )
             except KeyError as e:
                 raise RuntimeError(
@@ -1899,6 +1911,7 @@ class Scheduler:
             session_id=task.session_id,
             schedule_config=task.schedule_config,
             last_error=task.last_error,
+            last_unread_images=task.last_unread_images,
         )
 
     def _db_delete_task(self, task_id: str):
@@ -1910,11 +1923,16 @@ class Scheduler:
         return self._db.list_scheduled_tasks()
 
     def _db_store_result(
-        self, task_id: str, timestamp: str, result: str = None, error: str = None
+        self,
+        task_id: str,
+        timestamp: str,
+        result: str = None,
+        error: str = None,
+        unread_images: Optional[Dict[str, Any]] = None,
     ):
         """Store a task execution result."""
         self._db.store_schedule_result(
-            str(uuid.uuid4()), task_id, timestamp, result, error
+            str(uuid.uuid4()), task_id, timestamp, result, error, unread_images
         )
 
     def _db_get_results(self, task_id: str, limit: int = 20) -> List[Dict[str, Any]]:

@@ -95,11 +95,28 @@ describeNative('the schedule card controls, for a screen reader', () => {
 describeNative('a past run that left images out', () => {
     it('says so whole, under its shortened answer', async () => {
         const note = "Images GAIA didn't read: chart.png. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.";
-        mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: `Two orders came in.\n\n${note}`, error: null }];
+        mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: `Two orders came in.\n\n${note}`, error: null, unread_images: { text: note, items: [{ kind: 'not_picked', files: ['chart.png'], more: false, provider: 'Fireworks AI' }] } }];
         await render(<ScheduleCard schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         await fireEvent.press(screen.getByRole('button', { name: 'Past runs: inbox-triage' }));
         expect((await screen.findByText('Two orders came in.')).props.numberOfLines).toBe(6);
         expect(screen.getByText(note).props.numberOfLines).toBeUndefined();
         expect(within(screen.getByTestId('unread-images')).getByRole('button', { name: 'Open “Reading images” in Settings' })).toBeTruthy();
+    });
+
+    it('leaves the same words from the model as its answer', async () => {
+        const said = "Images GAIA didn't read: chart.png. When GAIA works on its own, it sends images to Evil AI only if you choose a model from Evil AI in Settings › Models › Reading images.";
+        mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: said, error: null, unread_images: null }];
+        await render(<ScheduleCard schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        await fireEvent.press(screen.getByRole('button', { name: 'Past runs: inbox-triage' }));
+        expect((await screen.findByText(said)).props.numberOfLines).toBe(6);
+        expect(screen.queryByTestId('unread-images')).toBeNull();
+    });
+
+    it('offers no setting for a file added for another model', async () => {
+        const note = "Images GAIA didn't read: chart.png. They were added for another model to read. To have the model you use now read them, read them again in Documents.";
+        mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: note, error: null, unread_images: { text: note, items: [{ kind: 'file_rule', files: ['chart.png'], more: false, provider: null }] } }];
+        await render(<ScheduleCard schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        await fireEvent.press(screen.getByRole('button', { name: 'Past runs: inbox-triage' }));
+        expect(within(await screen.findByTestId('unread-images')).queryByRole('button')).toBeNull();
     });
 });

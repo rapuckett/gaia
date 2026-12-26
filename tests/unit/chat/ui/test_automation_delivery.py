@@ -278,3 +278,33 @@ def test_asking_again_keeps_the_reminder(db):
     assert db.latest_message_id(chat) == answered
     db.delete_messages_from(chat, asked)
     assert [m["content"] for m in db.get_messages(chat)] == ["Stretch"]
+
+
+def test_a_summarys_unread_images_are_kept_beside_its_text(db):
+    from gaia.llm.image_gate import NOT_PICKED, UnreadImage
+    from gaia.ui.unread_images import UnreadImages
+
+    left_out = UnreadImages()
+    left_out.add(UnreadImage(NOT_PICKED, "a.png", "Fireworks AI"))
+    chat = db.create_session(title="Work")["id"]
+    for answer in (
+        left_out.added_to("3 new"),
+        left_out.added_to_error(RuntimeError("It broke.")),
+    ):
+        _summary(time.time() - 1, session_id=chat)
+        _run(_delivery(db, answer=answer))
+    rows = _automation_rows(db, chat)
+    assert [row["unread_images"] for row in rows] == [left_out.notice] * 2
+    assert all(row["content"].endswith(left_out.notice["text"]) for row in rows)
+
+
+def test_a_notification_keeps_the_sentence_as_text(db):
+    from gaia.llm.image_gate import MAYBE, UnreadImage
+    from gaia.ui.unread_images import UnreadImages
+
+    left_out = UnreadImages()
+    left_out.add(UnreadImage(MAYBE))
+    _summary(time.time() - 1)
+    _run(_delivery(db, answer=left_out.added_to("3 new")))
+    (row,) = db.automation_deliveries()
+    assert row["text"].endswith(left_out.notice["text"])

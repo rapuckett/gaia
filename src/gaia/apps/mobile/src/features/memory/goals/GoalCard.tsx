@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 
-import { localizeUnreadImages, splitUnreadImages } from '@webui/utils/unreadImages.core';
+import { splitUnreadImages } from '@webui/utils/unreadImages.core';
 
 import type { Goal } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
@@ -28,8 +28,8 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
     const t = useT();
     const [open, setOpen] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
-    const unread = splitUnreadImages(t, goal.progress_notes ?? '');
-    const notes = unread ? unread.body : localizeUnreadImages(t, goal.progress_notes ?? '');
+    const unread = splitUnreadImages(t, goal.progress_notes ?? '', goal.unread_images);
+    const notes = unread ? unread.body : (goal.progress_notes ?? '');
     const done = goal.tasks.filter((task) => task.status === 'completed').length;
 
     return (
@@ -92,7 +92,7 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
                                 {notes}
                             </Text>
                         ) : null}
-                        {unread ? <UnreadImagesNotice note={unread.note} /> : null}
+                        {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} /> : null}
                         {goal.tasks.length > 0 ? (
                             <Stack gap="sm">
                                 {goal.tasks.map((task) => (

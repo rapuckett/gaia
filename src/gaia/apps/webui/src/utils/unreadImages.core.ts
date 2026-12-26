@@ -1,39 +1,72 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-/** What a run GAIA did on its own says of the images it left out (`gaia/ui/unread_images.py`), in the app's language; a test pins the English. */
+/** The images a run GAIA did on its own left out, from the result's own field (`gaia/ui/unread_images.py`), in the app's language. */
 
-import { ref, type MessageRef } from '../i18n/registry';
+import { ref, type MessageRef, type Say } from '../i18n/registry';
 import type { Translate } from '../i18n/translator';
-
-const TO_PROVIDER = /Images GAIA didn't read: (.+?)\. When GAIA works on its own, it sends images to (.+?) only if you choose a model from \2 in Settings › Models › Reading images\./;
-const UNPLACED = /Images GAIA didn't read: (.+?)\. When GAIA works on its own, it sends images to a model it can't place only if you choose that model in Settings › Models › Reading images\./;
+import type { UnreadImages, UnreadImagesItem } from '../types';
 
 /** Where the PC's image model is picked, by the settings' own names. */
 export const readingImagesPath = (): MessageRef => ref('unreadImages.path', { settings: ref('settings.title'), group: ref('settings.group.models'), page: ref('setup.job.vision') });
 
-function find(t: Translate, text: string): { at: number; said: string; note: string } | null {
-    const placed = TO_PROVIDER.exec(text);
-    const hit = placed ?? UNPLACED.exec(text);
-    if (!hit) return null;
+const KINDS = ['not_picked', 'file_rule', 'update', 'maybe'];
+
+function sentence(item: UnreadImagesItem, say: Say, code: string): string {
+    const names = item.files.join(', ') + (item.more ? ', …' : '');
     const path = readingImagesPath();
-    const note = t.compose((say, code) => placed
-        // "the AMD LLM Gateway" keeps its article in English only.
-        ? say('unreadImages.toProvider', { names: placed[1], provider: code === 'en' ? placed[2] : placed[2].replace(/^the /, ''), path })
-        : say('unreadImages.unplaced', { names: hit[1], path }));
+    switch (item.kind) {
+        case 'maybe':
+            return say('unreadImages.maybe', { path });
+        case 'file_rule':
+            return say('unreadImages.fileRule', { names });
+        case 'update':
+            return say('unreadImages.update', { names });
+        default:
+            return item.provider
+                // "the AMD LLM Gateway" keeps its article in English only.
+                ? say('unreadImages.toProvider', { names, provider: code === 'en' ? item.provider : item.provider.replace(/^the /, ''), path })
+                : say('unreadImages.unplaced', { names, path });
+    }
+}
+
+function noteOf(t: Translate, notice: UnreadImages): string {
+    // A newer PC's reason this app has no words for: the PC's own.
+    if (notice.items.some((item) => !KINDS.includes(item.kind))) return notice.text;
+    const note = t.compose((say, code) => notice.items.map((item) => sentence(item, say, code)).join(' '));
     // A label's soft hyphens have no place in a sentence that is also copied and read aloud.
-    return { at: hit.index, said: hit[0], note: note.replace(/\u00AD/g, '') };
+    return note.replace(/\u00AD/g, '');
 }
 
-/** *text* with its sentences about unread images in the app's language; any other text comes back as written. */
-export function localizeUnreadImages(t: Translate, text: string): string {
-    const hit = find(t, text);
-    return hit ? text.slice(0, hit.at) + hit.note + text.slice(hit.at + hit.said.length) : text;
+export interface SplitUnreadImages {
+    /** The result without the PC's sentences. */
+    body: string;
+    note: string;
+    /** The reading-images setting decides about at least one of them. */
+    setting: boolean;
 }
 
-/** A result ending in those sentences, apart from them, so an app can show them as a notice; null when it has none. */
-export function splitUnreadImages(t: Translate, text: string): { body: string; note: string } | null {
-    const hit = find(t, text);
-    if (!hit || text.slice(hit.at + hit.said.length).trim()) return null;
-    return { body: text.slice(0, hit.at).trimEnd(), note: hit.note };
+/** *text* around the PC's sentences; all of it before them when it doesn't hold them. */
+function around(text: string, said: string): [string, string] {
+    const at = said ? text.lastIndexOf(said) : -1;
+    return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + said.length)];
+}
+
+/** A result and its notice apart. Null without the field, whatever the text says: only the PC's own report is a notice. */
+export function splitUnreadImages(t: Translate, text: string, notice: UnreadImages | null | undefined): SplitUnreadImages | null {
+    if (!notice?.items.length) return null;
+    const [before, after] = around(text, notice.text);
+    return {
+        body: [before.trimEnd(), after.trim()].filter(Boolean).join(' '),
+        note: noteOf(t, notice),
+        setting: notice.items.some((item) => item.kind !== 'file_rule' && item.kind !== 'update'),
+    };
+}
+
+/** *text* with the PC's sentences in the app's language, for a place that shows plain text. */
+export function localizeUnreadImages(t: Translate, text: string, notice: UnreadImages | null | undefined): string {
+    if (!notice?.items.length) return text;
+    const [before, after] = around(text, notice.text);
+    const note = noteOf(t, notice);
+    return text.includes(notice.text) ? `${before}${note}${after}` : [text.trimEnd(), note].filter(Boolean).join('\n\n');
 }

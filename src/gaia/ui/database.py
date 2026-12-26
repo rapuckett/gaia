@@ -518,8 +518,10 @@ _CHAT_SCHEMA_COLUMNS = {
         "search_text",
         "stopped",
         "turn_summary",
+        "unread_images",
     },
-    "scheduled_tasks": {"last_error"},
+    "schedule_results": {"unread_images"},
+    "scheduled_tasks": {"last_error", "last_unread_images"},
     "unfinished_turns": {"steps"},
     "sessions": {
         "agent_type",
@@ -560,6 +562,28 @@ def _without_empty_tries(
         ):
             dropped |= {asked["id"], reply["id"]}
     return [row for row in rows if row["id"] not in dropped]
+
+
+def _json_or_null(value: Any) -> Optional[str]:
+    return json.dumps(value) if value else None
+
+
+def _json_or_none(text: Optional[str], what: str) -> Any:
+    """A JSON column's value; None, with a warning, when it no longer parses."""
+    if not text:
+        return None
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, TypeError) as exc:
+        logger.warning("%s has unreadable saved details: %s", what, exc)
+        return None
+
+
+def _with_notice(row: Any, column: str) -> Dict[str, Any]:
+    """*row* with the images its run left out, read from *column*."""
+    out = dict(row)
+    out[column] = _json_or_none(out.get(column), f"Schedule row {out.get('id')}")
+    return out
 
 
 class ChatDatabase:
@@ -855,6 +879,10 @@ class ChatDatabase:
         self._add_column("sessions", "last_run_status", "TEXT")
         # The last run's error text, or NULL when it succeeded.
         self._add_column("scheduled_tasks", "last_error", "TEXT")
+        # JSON {text, items}: the images an unattended run left out, or NULL.
+        self._add_column("scheduled_tasks", "last_unread_images", "TEXT")
+        self._add_column("schedule_results", "unread_images", "TEXT")
+        self._add_column("messages", "unread_images", "TEXT")
         self._add_column(
             "sessions",
             "kind",
@@ -1521,6 +1549,7 @@ class ChatDatabase:
         retryable: bool | None = None,
         answered: bool = True,
         no_answer: bool = False,
+        unread_images: Dict | None = None,
     ) -> int:
         """Add a message to a session. Returns message ID.
 
@@ -1528,7 +1557,8 @@ class ChatDatabase:
         the session, whose unfinished-turn row is deleted with it. If that
         turn resent a question, *answered* says whether this reply takes the
         place of the old turns or they come back. *no_answer* marks a reply
-        that holds only the reason there is none.
+        that holds only the reason there is none. *unread_images* is what an
+        unattended run left out (:func:`gaia.ui.unread_images.notice_of`).
         """
         sources_json = json.dumps(rag_sources) if rag_sources else None
         steps_json = json.dumps(agent_steps) if agent_steps else None
@@ -1544,8 +1574,8 @@ class ChatDatabase:
                    (session_id, role, content, created_at, rag_sources,
                     agent_steps, tokens_prompt, tokens_completion, inference_stats, model_messages,
                     turn_summary, library_notices, index_failures, stopped, failed,
-                    agent_program, failure, retryable, no_answer)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    agent_program, failure, retryable, no_answer, unread_images)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     session_id,
                     role,
@@ -1566,6 +1596,7 @@ class ChatDatabase:
                     failure if failed else None,
                     int(retryable) if failed and retryable is not None else None,
                     int(no_answer),
+                    _json_or_null(unread_images),
                 ),
             )
 
@@ -1738,6 +1769,9 @@ class ChatDatabase:
                         exc,
                     )
                     msg["library_notices"] = None
+            msg["unread_images"] = _json_or_none(
+                msg.get("unread_images"), f"Message {msg.get('id')}"
+            )
             if msg.get("index_failures"):
                 try:
                     msg["index_failures"] = json.loads(msg["index_failures"])
@@ -3214,11 +3248,13 @@ class ChatDatabase:
         late: bool,
         failed: bool,
         session_id: str,
+        unread_images: Dict | None = None,
     ) -> bool:
         """Show the user what an automation says, once per *delivery_id*.
 
         It becomes a message in chat *session_id* while that chat exists, and a
         notification otherwise. False when it was already delivered.
+        *unread_images* goes with the message; a notification is plain text.
         """
         with self._transaction():
             if self._conn.execute(
@@ -3232,7 +3268,8 @@ class ChatDatabase:
             if chat is not None:
                 self._conn.execute(
                     "INSERT INTO messages (session_id, role, content, created_at, "
-                    "failed, automation) VALUES (?, 'system', ?, ?, ?, ?)",
+                    "failed, automation, unread_images) "
+                    "VALUES (?, 'system', ?, ?, ?, ?, ?)",
                     (
                         session_id,
                         text,
@@ -3241,6 +3278,7 @@ class ChatDatabase:
                         json.dumps(
                             {"name": name, "kind": kind, "due_at": due_at, "late": late}
                         ),
+                        _json_or_null(unread_images),
                     ),
                 )
                 self._conn.execute(
@@ -3344,6 +3382,7 @@ class ChatDatabase:
         session_id: str | None = None,
         schedule_config: str | None = None,
         last_error: str | None = None,
+        last_unread_images: Dict | None = None,
     ) -> None:
         """Update the mutable fields of a scheduled task row."""
         with self._transaction():
@@ -3351,7 +3390,7 @@ class ChatDatabase:
                 """UPDATE scheduled_tasks
                    SET status = ?, last_run_at = ?, next_run_at = ?, last_result = ?,
                        run_count = ?, error_count = ?, session_id = ?, schedule_config = ?,
-                       last_error = ?
+                       last_error = ?, last_unread_images = ?
                    WHERE id = ?""",
                 (
                     status,
@@ -3363,6 +3402,7 @@ class ChatDatabase:
                     session_id,
                     schedule_config,
                     last_error,
+                    _json_or_null(last_unread_images),
                     task_id,
                 ),
             )
@@ -3433,7 +3473,7 @@ class ChatDatabase:
         """Load all scheduled task rows."""
         with self._lock:
             rows = self._conn.execute("SELECT * FROM scheduled_tasks").fetchall()
-            return [dict(r) for r in rows]
+        return [_with_notice(r, "last_unread_images") for r in rows]
 
     def store_schedule_result(
         self,
@@ -3442,13 +3482,22 @@ class ChatDatabase:
         executed_at: str,
         result: str | None,
         error: str | None,
+        unread_images: Dict | None = None,
     ) -> None:
         """Store one schedule execution result."""
         with self._transaction():
             self._conn.execute(
-                """INSERT INTO schedule_results (id, task_id, executed_at, result, error)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (result_id, task_id, executed_at, result, error),
+                """INSERT INTO schedule_results
+                   (id, task_id, executed_at, result, error, unread_images)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    result_id,
+                    task_id,
+                    executed_at,
+                    result,
+                    error,
+                    _json_or_null(unread_images),
+                ),
             )
 
     def get_schedule_results(
@@ -3461,7 +3510,7 @@ class ChatDatabase:
                    ORDER BY executed_at DESC LIMIT ?""",
                 (task_id, limit),
             ).fetchall()
-            return [dict(r) for r in rows]
+        return [_with_notice(r, "unread_images") for r in rows]
 
     # ── Stats ───────────────────────────────────────────────────────────
 
