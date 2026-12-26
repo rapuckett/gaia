@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, renderHook, screen, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { Schedule } from '@/api/client.types';
-import { ThemeProvider } from '@/ui';
+import { ThemeProvider, useTheme } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { ScheduleCard } from './ScheduleCard';
@@ -95,12 +95,22 @@ describeNative('the schedule card controls, for a screen reader', () => {
     });
 });
 
+describeNative('a run that never started', () => {
+    const text = "This job didn't run: it could have sent images to Fireworks AI, and the GAIA agent on your PC is too old to leave them out. Update GAIA on your PC in Settings › General › Updates.";
+    const refused = { ...failed, last_error: text, last_unread_images: { text, items: [{ kind: 'not_run', files: [], more: 0, provider: 'Fireworks AI', fixes: ['update'] }] } } as Schedule;
+    it('says what to change on its card, not that it failed', async () => {
+        await render(<ScheduleCard onOpenUnreadImages={() => undefined} schedule={refused} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        expect(screen.getByText(text, asRead)).toBeTruthy();
+        expect(screen.queryByText('Last run failed')).toBeNull();
+    });
+});
+
 describeNative('a past run that left images out', () => {
     const onOpenUnreadImages = jest.fn();
     beforeEach(() => onOpenUnreadImages.mockClear());
     it('says so whole, under its shortened answer', async () => {
         const note = "Images GAIA didn't read: chart.png. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.";
-        mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: `Two orders came in.\n\n${note}`, error: null, unread_images: { text: note, items: [{ kind: 'not_picked', files: ['chart.png'], more: false, provider: 'Fireworks AI' }] } }];
+        mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: `Two orders came in.\n\n${note}`, error: null, unread_images: { text: note, items: [{ kind: 'not_picked', files: ['chart.png'], more: 0, provider: 'Fireworks AI' }] } }];
         await render(<ScheduleCard onOpenUnreadImages={onOpenUnreadImages} schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         await fireEvent.press(screen.getByRole('button', { name: 'Past runs: inbox-triage' }));
         expect((await screen.findByText('Two orders came in.')).props.numberOfLines).toBe(6);
@@ -119,8 +129,8 @@ describeNative('a past run that left images out', () => {
     });
 
     it('opens Documents, not the setting, for a file added for a different model', async () => {
-        const note = "Images GAIA didn't read: chart.png. They were added for a different model. To have the model you use now read them, open Documents and read them again.";
-        mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: note, error: null, unread_images: { text: note, items: [{ kind: 'file_rule', files: ['chart.png'], more: false, provider: null }] } }];
+        const note = "Images GAIA didn't read: chart.png. It was added for a different model. To have the model you use now read it, open Documents and read it again.";
+        mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: note, error: null, unread_images: { text: note, items: [{ kind: 'file_rule', files: ['chart.png'], more: 0, provider: null }] } }];
         await render(<ScheduleCard onOpenUnreadImages={onOpenUnreadImages} schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         await fireEvent.press(screen.getByRole('button', { name: 'Past runs: inbox-triage' }));
         const notice = within(await screen.findByTestId('unread-images'));
@@ -130,11 +140,13 @@ describeNative('a past run that left images out', () => {
     });
 
     it('shows a run that never started as its error, with no notice beside it', async () => {
-        const text = "This job didn't run. The GAIA agent on your PC is too old to leave images unread, and a model from Fireworks AI would read them. Update GAIA on your PC in Settings › General › Updates.";
-        mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: null, error: text, unread_images: { text, items: [{ kind: 'not_run', files: [], more: false, provider: 'Fireworks AI', fixes: ['update'] }] } }];
+        const text = "This job didn't run: it could have sent images to Fireworks AI, and the GAIA agent on your PC is too old to leave them out. Update GAIA on your PC in Settings › General › Updates.";
+        mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: null, error: text, unread_images: { text, items: [{ kind: 'not_run', files: [], more: 0, provider: 'Fireworks AI', fixes: ['update'] }] } }];
         await render(<ScheduleCard onOpenUnreadImages={onOpenUnreadImages} schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         await fireEvent.press(screen.getByRole('button', { name: 'Past runs: inbox-triage' }));
-        expect(await screen.findByText(/^This job didn't run\./)).toBeTruthy();
+        const line = await screen.findByText(/^This job didn't run: it could have sent/);
+        const { colors } = (await renderHook(() => useTheme(), { wrapper: wrap })).result.current;
+        expect(StyleSheet.flatten(line.props.style).color).toBe(colors.accentYellow);
         expect(screen.queryByTestId('unread-images')).toBeNull();
     });
 });

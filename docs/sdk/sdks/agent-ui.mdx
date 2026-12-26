@@ -3850,10 +3850,9 @@ paired device, and mobile access gets a `403`.
     (images may be missing, and GAIA can't name them). A run that never started,
     because its agent is too old to leave images unread, has one item, `not_run`
     or, over a library file's own rule, `not_run_files`; `text` is then its error,
-    and `fixes` lists what helps: `update`, `local_model` (an image model on this
-    PC) and `pick_model` (choosing the reader in Settings). For any other `kind`, from
-    a newer GAIA, show `text`. `files` holds up to 10 names and `more`
-    says there were others. The result ends with `text`, the same in words. Draw
+    and `fixes` lists what helps: `update` and `local_model` (an image model on this
+    PC). For any other `kind`, from a newer GAIA, show `text`. `files` holds up to
+    three names, and `more` is how many images they leave out, `0` for none. The result ends with `text`, the same in words. Draw
     a notice from this field only: the model can write such a sentence too. A past
     run, a chat message and a goal carry the same as `unread_images`.
   </Accordion>

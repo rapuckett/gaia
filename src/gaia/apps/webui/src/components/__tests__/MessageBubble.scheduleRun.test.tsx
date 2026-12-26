@@ -24,7 +24,7 @@ afterEach(resetUiLocale);
 
 const NOTICE = "Images GAIA didn't read: chart.png. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.";
 const CONTENT = `Two orders came in.\n\n${NOTICE}`;
-const UNREAD: NonNullable<Message['unread_images']> = { text: NOTICE, items: [{ kind: 'not_picked', files: ['chart.png'], more: false, provider: 'Fireworks AI' }] };
+const UNREAD: NonNullable<Message['unread_images']> = { text: NOTICE, items: [{ kind: 'not_picked', files: ['chart.png'], more: 0, provider: 'Fireworks AI' }] };
 const DIGEST: NonNullable<Message['automation']> = { kind: 'summary', name: 'Inbox digest', due_at: 1_793_000_000, late: false };
 
 describe('MessageBubble scheduled-run divider', () => {
@@ -67,7 +67,7 @@ describe('MessageBubble scheduled-run divider', () => {
     });
 
     it('opens Documents, not the setting, for a file added for a different model', () => {
-        const items: typeof UNREAD.items = [{ kind: 'file_rule', files: ['chart.png'], more: false, provider: null }];
+        const items: typeof UNREAD.items = [{ kind: 'file_rule', files: ['chart.png'], more: 0, provider: null }];
         const { container } = render(<MessageBubble message={{ ...marker, role: 'assistant', content: CONTENT, unread_images: { text: NOTICE, items } }} />);
         expect(container.querySelector('.unread-images-notice')?.textContent).toContain('added for a different model');
         expect(container.querySelectorAll('.unread-images-notice button')).toHaveLength(1);

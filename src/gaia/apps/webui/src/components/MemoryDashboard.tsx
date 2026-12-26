@@ -24,6 +24,7 @@ import {
 } from '../utils/memoryFormat.core';
 import { MEMORY_SOURCE_KEYS, MemoryDashboardAboutYou } from './MemoryDashboardAboutYou';
 import { splitUnreadImages } from '../utils/unreadImages.core';
+import { markLtr } from './MarkedText';
 import { UnreadImagesNotice } from './UnreadImagesNotice';
 import { ConfirmSheet } from './setup/ConfirmSheet';
 import { NeedLine, needProps, useFormNeeds } from './FormNeed';
@@ -175,12 +176,12 @@ function activateOnKey(fn: () => void) {
 /** What GAIA noted on a goal; the images it left out show under it. */
 function GoalNotes({ goal }: { goal: Goal }) {
     const t = useT();
-    const unread = splitUnreadImages(t, goal.progress_notes, goal.unread_images);
+    const unread = splitUnreadImages(t, goal.progress_notes, goal.unread_images, markLtr);
     const notes = unread ? unread.body : goal.progress_notes;
     return (
         <>
             {notes && <p className="mem-goal-progress"><bdi>{notes}</bdi></p>}
-            {unread && <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} />}
+            {unread && <UnreadImagesNotice note={unread.drawn} setting={unread.setting} documents={unread.documents} />}
         </>
     );
 }

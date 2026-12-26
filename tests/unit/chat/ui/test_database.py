@@ -264,7 +264,7 @@ class TestUnreadImagesMigration:
     @pytest.mark.parametrize(
         "saved, kept",
         [
-            ({"kind": "resting", "files": [], "more": False, "provider": None}, True),
+            ({"kind": "resting", "files": [], "more": 0, "provider": None}, True),
             ({"kind": "resting"}, False),
         ],
     )

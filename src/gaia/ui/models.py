@@ -1047,15 +1047,15 @@ class UnreadImagesItem(BaseModel):
     # null is a model GAIA can't place. file_rule: the files were added for another
     # model. update: the agent is too old to tell. maybe: GAIA can't name any.
     # not_run: the run never started, as the agent is too old to leave images
-    # unread and *provider*'s model would read them. not_run_files: the same, for
-    # library files added for another model.
+    # unread and they could have gone to *provider*'s model. not_run_files: the
+    # same, for library files added for another model.
     # Another one is from a newer GAIA: show the notice's text.
     kind: str
+    # At most three names, and how many images they leave out.
     files: List[str]
-    # There were more than *files* lists.
-    more: bool
+    more: int
     provider: Optional[str]
-    # What lets a run that never started run: update, local_model, pick_model.
+    # What lets a run that never started run: update, local_model.
     fixes: Optional[List[str]] = None
 
 

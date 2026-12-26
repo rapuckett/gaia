@@ -162,8 +162,8 @@ function missingMessage(locale: Locale, key: string): string {
 export type Rewrite = (template: string) => string;
 
 let rewrite: Rewrite | null = null;
-/** The params that hold a model's or a provider's name, which a drawn line may want to keep whole. */
-const NAME_PARAMS: ReadonlySet<string> = new Set(['model', 'provider']);
+/** The params that hold a model's, a provider's or an image file's name, which a drawn line may want to keep whole. */
+const NAME_PARAMS: ReadonlySet<string> = new Set(['model', 'provider', 'image1', 'image2', 'image3']);
 
 /** A rewrite of such a name for drawing. */
 export type NameRewrite = (name: string) => string;

@@ -2308,7 +2308,7 @@ export interface UnreadImagesItem {
   files: string[];
   fixes?: string[] | null;
   kind: string;
-  more: boolean;
+  more: number;
   provider: string | null;
 }
 /**

@@ -60,7 +60,7 @@ def test_a_newer_versions_notice_never_stops_the_goals_loading(
     goal = _create_goal(client)
     item = {"kind": "resting"}
     if complete:
-        item.update(files=[], more=False, provider=None)
+        item.update(files=[], more=0, provider=None)
     notice = {"text": "Images are resting.", "items": [item]}
     goal_store.update_goal_status(
         goal["id"], "failed", progress_notes="Half.", unread_images=notice

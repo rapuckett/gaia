@@ -147,7 +147,6 @@ from .turn_insights import with_timed_speeds
 from .turn_summary import upload_display_names
 from .unread_images import (
     FIX_LOCAL,
-    FIX_PICK,
     FIX_UPDATE,
     NOT_RUN,
     NOT_RUN_FILES,
@@ -4083,11 +4082,8 @@ def _unattended_images(
         if program == fetch.PYTHON_FLAGSHIP:
             # An older gaiacpp reads with the chat's model, whatever is picked.
             fixes.append(FIX_LOCAL)
-        by_files = kind != NOT_PICKED
-        if not by_files and reader:
-            if library_files is None or kept_from(library_files, reader) == []:
-                fixes.append(FIX_PICK)
-        raise RunRefusedError(NOT_RUN_FILES if by_files else NOT_RUN, name, fixes)
+        refused = NOT_RUN if kind == NOT_PICKED else NOT_RUN_FILES
+        raise RunRefusedError(refused, name, fixes)
     images.vision_model = vision_model
     if can_ask:
         images.consent = ImageConsent(
