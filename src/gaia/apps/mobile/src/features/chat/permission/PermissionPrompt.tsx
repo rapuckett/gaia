@@ -7,7 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isForwardedNote, riskNoteText, splitSummaryNote } from '@webui/components/riskNote';
+import { isForwardedNote, relayedNoteText, riskNoteText, splitSummaryNote } from '@webui/components/riskNote';
 import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
 import { bracketParts, isolate, pluralKey, stripIsolates, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
@@ -1017,7 +1017,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     if (hidden) warnings.push({ key: 'hidden', testID: 'perm-hidden-note', text: t('prompt.hiddenChars') });
     if (relayed?.note) {
         const written = shownNote(relayed.note);
-        const said = riskNoteText(written, t);
+        const said = relayedNoteText(written, t);
         warnings.push(said === written ? { key: 'relayed', text: written, pc: true } : { key: 'relayed', text: said });
     }
     if (calendarUnseen) warnings.push({ key: 'calendar-unseen', testID: 'perm-calendar-unseen', text: calendarUnseen });

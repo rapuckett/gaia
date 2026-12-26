@@ -107,6 +107,13 @@ describe('the box of what a call sends', () => {
         expect(screen.getByRole('alertdialog')).toHaveTextContent(line);
     });
 
+    it.each(['en', 'ar', 'de'] as const)('shows every line of a command that arrives as text (%s)', (locale) => {
+        useChatStore.setState({ locale });
+        const line = "GAIA can't check where this command reads or writes: 'tide --station whitby'. It can reach files outside the folders this chat may use.";
+        show('run_shell_command', {}, { toolArgs: undefined, summary: `git status\n${line}` });
+        expect(screen.getByRole('alertdialog')).toHaveTextContent('tide --station whitby');
+    });
+
     it('is titled in Arabic with the English beside it, and leaves the names alone', () => {
         useChatStore.setState({ locale: 'ar' });
         show('frob_widget', { From: 'Whitby', in: 'metres' });

@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { stripIsolates } from '../../i18n/registry';
 import { translator } from '../../i18n/useT';
-import { riskNoteText, splitSummaryNote } from '../riskNote';
+import { relayedNoteText, riskNoteText, splitSummaryNote } from '../riskNote';
 
 const en = translator('en');
 const ar = translator('ar');
@@ -27,6 +27,12 @@ describe('riskNoteText', () => {
         const odd = NOTE.replace('python3 runs code, which can read and write anywhere you can', 'git is pointed at another folder');
         expect(stripIsolates(riskNoteText(odd, en))).toBe(odd);
         expect(stripIsolates(riskNoteText(odd, ar))).toMatch(/^لا يستطيع GAIA التحقق[^:]*\./);
+    });
+
+    it('keeps a relayed note as written where it does not know the reason', () => {
+        const odd = NOTE.replace('python3 runs code, which can read and write anywhere you can', 'git is pointed at another folder');
+        for (const t of [en, ar, translator('de')]) expect(relayedNoteText(odd, t)).toBe(odd);
+        expect(relayedNoteText(NOTE, ar)).toBe(riskNoteText(NOTE, ar));
     });
 
     it('says in each language that a web read sends an address to another site', () => {

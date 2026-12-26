@@ -107,6 +107,13 @@ describeNative('the box of what a call sends', () => {
         expect(textOf(screen.getByTestId('perm-card'))).toContain('Allowing it once covers only');
     });
 
+    it.each(['en', 'ar', 'de'] as const)('shows every line of a command that arrives as text (%s)', async (locale) => {
+        await act(async () => useLocaleStore.getState().setLocale(locale));
+        const line = "GAIA can't check where this command reads or writes: 'tide --station whitby'. It can reach files outside the folders this chat may use.";
+        await show(prompt('run_shell_command', {}, { toolArgs: undefined, summary: `git status\n${line}` }));
+        expect(textOf(screen.getByTestId('perm-card'))).toContain('tide --station whitby');
+    });
+
     it('is titled in Arabic with the English beside it, and leaves the names alone', async () => {
         await act(async () => useLocaleStore.getState().setLocale('ar'));
         await show(prompt('frob_widget', { From: 'Whitby' }));

@@ -90,6 +90,12 @@ export function riskNoteText(note: string, t: Translate, mark: (s: string) => st
     return t(online ? 'prompt.unchecked.plainOffline' : 'prompt.unchecked.plain');
 }
 
+/** The note on a command that arrives as text. One whose reason the UI doesn't know stays as written, in any language. */
+export function relayedNoteText(note: string, t: Translate): string {
+    const match = UNCHECKED.exec(note.trim());
+    return match && !reason(match[1]) ? note : riskNoteText(note, t);
+}
+
 /** A tool's summary, with the fixed note GAIA ends it with taken off and put in the UI's language. */
 export function splitSummaryNote(summary: string, t: Translate, denyOnly = false): { text: string; note: string } {
     const at = summary.lastIndexOf('\n');

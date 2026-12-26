@@ -81,7 +81,7 @@ import { ChangePreview, changeUnseen, fileChange } from './PermissionChangePrevi
 import { changeArgs } from '../utils/permissionChange.core';
 import { FilesApproval, FilesCover, FilesExists, PathList } from './PermissionFiles';
 import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths } from '../utils/permissionFiles.core';
-import { isForwardedNote, riskNoteText, splitSummaryNote } from './riskNote';
+import { isForwardedNote, relayedNoteText, riskNoteText, splitSummaryNote } from './riskNote';
 import { Presence, Swap } from './motion';
 import './PermissionPrompt.css';
 
@@ -645,7 +645,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const summaryParts = splitSummaryNote(summaryText, t, cut);
     const oddBlanks = (text: string) => visibleBlankRuns(text) !== text;
     const hidden = detailCoded || automationHidden || runOnly.some(([, value]) => unseenCommand(value) || oddBlanks(value)) || [command, decoded].some(unseenCommand)
-        || [code, relayed?.extras, rerunQuestion, !forwarded && rawNote, summaryOnly && summaryText].some(unseenCode)
+        || [code, relayed?.extras, relayed?.note, rerunQuestion, !forwarded && rawNote, summaryOnly && summaryText].some(unseenCode)
         || (hasArgs && !exactText && unseenCode(argsText(detailArgs)))
         || otherRows.some(({ coded }) => coded)
         || [args.path, args.file_path, folder, added.realPath, addedSite, relayed?.folder].some(unseenStrict) || recipients.some(([, value]) => unseenStrict(value) || oddBlanks(value))
@@ -999,7 +999,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             {relayed?.extras && <p className="perm-card-detail"><bdi><IsolatedRuns text={visibleCode(relayed.extras, false)} /></bdi></p>}
         </>
     );
-    const relayedRisk = relayed?.note && !cut && <p className="perm-card-risk" role="note"><bdi>{riskNoteText(relayed.note, t)}</bdi></p>;
+    const relayedNote = visibleCode(relayed?.note ?? '', true);
+    const relayedSaid = relayedNoteText(relayedNote, t);
+    const relayedRisk = relayedNote && !cut && <p className="perm-card-risk" role="note"><bdi>{relayedSaid === relayedNote ? <IsolatedRuns text={relayedNote} /> : relayedSaid}</bdi></p>;
     const factBlock = (
         <>
             {calendar && hasArgs && <CalendarApproval tool={notification.tool!} args={args} />}
