@@ -14,6 +14,7 @@ import { GaiaConsentDeclinedError } from '@/api/errors';
 import { GaiaClientProvider } from '@/data';
 import { ThemeProvider } from '@/ui';
 
+import { atFontScale } from '@/test-support/fontScale';
 import { fileBrowserScene, FILE_BROWSER_START } from './devScenes';
 import { FileBrowserScreen } from './FileBrowserScreen';
 import { Platform } from 'react-native';
@@ -97,5 +98,27 @@ describeNative('FileBrowserScreen taps that cannot act', () => {
         await mount(() => true);
         fireEvent.press(await screen.findByText('holiday.mov'));
         expect(await screen.findByText(t('mobileApp.files.cantAdd', { name: isolate('holiday.mov', 'ltr') }))).toBeTruthy();
+    });
+});
+
+describeNative('FileBrowserScreen at large text', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('pins no hint or buttons over the list, and still adds a picked file', async () => {
+        atFontScale(3.1);
+        const onAsk = jest.fn(() => true);
+        await mount(onAsk);
+        fireEvent.press(await screen.findByLabelText(t('fileBrowser.selectAria', { name: 'q3-board.pdf' })));
+        expect(screen.queryByTestId('screen-footer')).toBeNull();
+        await waitFor(() => expect(screen.getByLabelText(t('fileBrowser.askGaia'))).toBeEnabled());
+        fireEvent.press(screen.getByLabelText(t('fileBrowser.askGaia')));
+        await waitFor(() => expect(onAsk).toHaveBeenCalled());
+    });
+
+    it('keeps the answer to a tap in view under the list', async () => {
+        atFontScale(3.1);
+        await mount(() => true);
+        fireEvent.press(await screen.findByText('holiday.mov'));
+        expect(await screen.findByTestId('screen-footer')).toBeTruthy();
     });
 });
