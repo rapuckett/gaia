@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Icon } from '../controls/Icon';
 import { Pressable, PRESSABLE_MIN_SIZE } from '../controls/Pressable';
 import { Check } from '../icons';
@@ -40,6 +40,8 @@ export interface ListRowProps {
     titleLargeLines?: number;
     /** For a title in the person's own words: at large text it takes the row's whole width, and the leading mark and the trailing control go on a line under the text. */
     wideTitle?: boolean;
+    /** The words of the row's status, on a `wideTitle` row at large text: where they fit on one line, the leading mark goes before them and the trailing control after. */
+    statusText?: string;
     /** Where a clipped title loses its characters: `middle` keeps a file's extension visible. */
     titleEllipsize?: 'tail' | 'middle';
     /** Where the title stops growing with the person's text size: for navigation labels. */
@@ -53,6 +55,10 @@ export interface ListRowProps {
 }
 
 const MIN_HEIGHT = 48;
+/** A character's average width as a share of the type size, rounded up. */
+const CHARACTER_WIDTH = 0.55;
+/** The leading mark and the gap after it. */
+const MARK_WIDTH = 28;
 
 /** Reports the pressable's pressed look up to the row, so the highlight covers the trailing control too. */
 function PressMirror({ highlight, onChange }: { highlight: boolean; onChange: (held: boolean) => void }) {
@@ -81,6 +87,7 @@ export function ListRow({
     titleLines = 1,
     titleLargeLines,
     wideTitle,
+    statusText,
     titleEllipsize,
     titleMaxScale,
     subtitleLines = 1,
@@ -88,7 +95,10 @@ export function ListRow({
     accessibilityLabel,
     testID,
 }: ListRowProps) {
-    const { colors, space } = useTheme();
+    const { colors, space, type } = useTheme();
+    const { width, fontScale } = useWindowDimensions();
+    // What sits under an inline status line, which the trailing control stands above.
+    const [underStatus, setUnderStatus] = useState(0);
     const [held, setHeld] = useState(false);
     // The whole row height stays tappable: the pressable grows to the trailing control's height.
     const [trailingHeight, setTrailingHeight] = useState(0);
@@ -96,6 +106,10 @@ export function ListRow({
     const pressable = !!onPress || !!onLongPress;
     const largeText = useLargeText();
     const below = !!wideTitle && largeText;
+    // Room the trailing control takes at the end of the status line.
+    const reserve = trailing ? PRESSABLE_MIN_SIZE + space.sm : 0;
+    // Judged from the length, so a row never changes height once it is drawn.
+    const inline = below && !!statusText && statusText.length * type.caption * fontScale * CHARACTER_WIDTH <= width - 2 * space.lg - MARK_WIDTH - reserve;
     const split = pressable && !!trailing;
     // A control taller than the title's line overflows it evenly, so it stays centered on the first line.
     const tail = trailing && below ? (
@@ -106,6 +120,22 @@ export function ListRow({
         </FirstLine>
     ) : null;
     const rowHeight = Math.max(MIN_HEIGHT, (trailing && !below ? trailingHeight : 0) + 2 * space.sm);
+    const status = statusLine ? <Presence kind="height" show>{statusLine}</Presence> : null;
+    const subtitleLine = subtitle ? (
+        <Text role="caption" tone={subtitleTone} numberOfLines={subtitleLines}>
+            {subtitle}
+        </Text>
+    ) : null;
+    const notes = (
+        <>
+            {statusLine || !inline ? subtitleLine : null}
+            {detail ? (
+                <Text role="caption" tone={detailTone}>
+                    {detail}
+                </Text>
+            ) : null}
+        </>
+    );
     const text = (
         // A row that isn't pressable keeps its label on the text block, so a trailing control stays a stop of its own.
         <View
@@ -115,24 +145,23 @@ export function ListRow({
             <Text role="ui" weight={selected || emphasized ? 'semibold' : 'medium'} numberOfLines={titleLines} largeLines={titleLargeLines} wholeWords={titleLargeLines !== undefined} ellipsize={titleEllipsize} maxScale={titleMaxScale}>
                 {title}
             </Text>
-            {statusLine ? <Presence kind="height" show>{statusLine}</Presence> : null}
-            {subtitle ? (
-                <Text role="caption" tone={subtitleTone} numberOfLines={subtitleLines}>
-                    {subtitle}
-                </Text>
-            ) : null}
-            {detail ? (
-                <Text role="caption" tone={detailTone}>
-                    {detail}
-                </Text>
-            ) : null}
+            {inline ? null : status}
+            {inline ? null : notes}
         </View>
     );
     const content = below ? (
         <View testID="list-row-wide">
             {text}
             {/* As tall as the trailing control, which lies over its end. */}
-            {leading || trailing ? (
+            {inline ? (
+                <>
+                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, minHeight: PRESSABLE_MIN_SIZE, paddingEnd: reserve }} testID="list-row-status">
+                        {leading ? <FirstLine role="caption">{leading}</FirstLine> : null}
+                        <View style={{ flex: 1, minWidth: 0 }}>{status ?? subtitleLine}</View>
+                    </View>
+                    <View onLayout={(e) => setUnderStatus(e.nativeEvent.layout.height)}>{notes}</View>
+                </>
+            ) : leading || trailing ? (
                 <View style={{ minHeight: PRESSABLE_MIN_SIZE, justifyContent: 'center', alignItems: 'flex-start' }}>{leading}</View>
             ) : null}
         </View>
@@ -209,7 +238,7 @@ export function ListRow({
                 <View
                     style={[
                         { flexShrink: 0, paddingBottom: space.sm, opacity: held ? 0.72 : 1 },
-                        below ? { position: 'absolute', end: space.lg, bottom: 0 } : { paddingTop: space.sm + slack },
+                        below ? { position: 'absolute', end: space.lg, bottom: inline ? underStatus : 0 } : { paddingTop: space.sm + slack },
                     ]}
                 >
                     {tail}

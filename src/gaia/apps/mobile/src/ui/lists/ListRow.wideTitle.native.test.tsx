@@ -49,4 +49,15 @@ describeNative('a row whose title is in the person’s own words', () => {
         await show(1);
         expect(screen.queryByTestId('list-row-wide')).toBeNull();
     });
+
+    it.each([
+        ['that fit on one line', 'Ready', true],
+        ['too long for one', 'Has a question and then a great many more words about it than one line can hold', false],
+    ])('puts the mark before status words %s', async (_what, word, inline) => {
+        atFontScale(2);
+        await render(<ListRow title="Trip" wideTitle onPress={open} statusText={word} statusLine={<RNText>{word}</RNText>} leading={<RNText>mark</RNText>} trailing={<IconButton icon={Ellipsis} label="More" onPress={more} />} />, { wrapper: wrap });
+        expect(screen.queryByTestId('list-row-status') !== null).toBe(inline);
+        expect(screen.getByRole('button', { name: 'More' })).toBeTruthy();
+        if (inline) expect(within(screen.getByTestId('list-row-status')).getByText('mark')).toBeTruthy();
+    });
 });
