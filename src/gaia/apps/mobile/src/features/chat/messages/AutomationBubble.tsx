@@ -6,6 +6,7 @@ import { automationDue, automationKind, automationName } from '@webui/utils/auto
 import type { Message } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
 import { Card, Stack, Text } from '@/ui';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { Markdown } from '../markdown/Markdown';
 
@@ -19,7 +20,7 @@ export function AutomationBubble({ message, origin }: { message: Message; origin
             <Card>
                 <Stack gap="xs">
                     <Text role="label" tone="muted">
-                        {[...head, automationDue(origin, t)].join(' · ')}
+                        {joinLines([...head, automationDue(origin, t)], ' · ')}
                     </Text>
                     <Markdown text={message.content} streaming={false} />
                 </Stack>

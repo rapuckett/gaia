@@ -29,6 +29,7 @@ import { useTypeFirst } from '../states/useTypeFirst';
 import { useNextChatDocs } from './nextChatDocs';
 import { phonePathExample } from './phonePathExample';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
+import { joinLines } from '@/ui/text/catalogForms';
 
 // One line at a time: the indexing status, the result of the last add, or why it failed.
 export type AddLine =
@@ -168,7 +169,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         const attached = chatId ? t('docs.attached', { name, chat: chatName ?? '' }) : t('docs.willAttach', { name });
         // The PC matches by content, so a renamed copy comes back as the file already in the library.
         const sameAs = document.filename && document.filename !== filename && queryClient.getQueryData<DocumentListResponse>(queryKeys.documents)?.documents.some((d) => d.id === document.id) ? document.filename : null;
-        return { kind: 'done', message: sameAs ? `${t('docs.sameContents', { name: isolateUnit(filename), existing: isolateUnit(sameAs) })} ${attached}` : attached };
+        return { kind: 'done', message: sameAs ? joinLines([t('docs.sameContents', { name: isolateUnit(filename), existing: isolateUnit(sameAs) }), attached], ' ') : attached };
     }
 
     // The PC's answer as it sent it, through the same formatting as a picked file's.

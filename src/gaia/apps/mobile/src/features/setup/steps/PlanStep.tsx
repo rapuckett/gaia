@@ -15,6 +15,7 @@ import { useAgentPrograms, useApplyTestedBackend, useCloudProviders, useSetupPla
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, useLocaleCode, useT, type Translate } from '@/i18n/useT';
 import { Button, Card, Disclosure, Ltr, Notice, Pressable, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { planHead } from '../heads';
 import { SetupFooter } from '../SetupFooter';
@@ -121,7 +122,7 @@ export function Contents({ plan, run, models }: { plan: SetupPlan; run: SetupRun
     const modelRow = (e: SetupCatalogEntry) => (
         <Stack key={e.id} gap="xs">
             <Text role="ui" weight="medium" dir="ltr">{e.name}</Text>
-            <Text role="caption" tone="secondary">{e.roles.map((role) => t(`setup.purpose.${role}`)).join(' · ')}</Text>
+            <Text role="caption" tone="secondary">{joinLines(e.roles.map((role) => t(`setup.purpose.${role}`)), ' · ')}</Text>
             {e.source ? <Text role="caption" tone="muted">{`${t('setup.contents.from')} ${e.source}`}</Text> : null}
             {sizeLine(e.size_gb, t)}
         </Stack>

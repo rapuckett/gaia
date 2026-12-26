@@ -18,6 +18,7 @@ import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { ExperimentalBackendsSwitch } from './ExperimentalBackendsSwitch';
 import { ActionError, LoadAnywaySheet, RawDetails } from './errors';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
+import { joinLines } from '@/ui/text/catalogForms';
 
 function InfoRow({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -146,8 +147,7 @@ export function ModelServerPanel() {
                             testID="advanced-backend"
                         />
                         <Text role="caption" tone="muted">
-                            {t(info.experimental_backends ? 'mobileApp.settings.serverBackendHintExperimental' : 'mobileApp.settings.serverBackendHint')}
-                            {installable.length > 0 ? ` ${t('settings.server.installable', { names: installable.join(', ') })}` : ''}
+                            {joinLines([t(info.experimental_backends ? 'mobileApp.settings.serverBackendHintExperimental' : 'mobileApp.settings.serverBackendHint'), ...(installable.length > 0 ? [t('settings.server.installable', { names: installable.join(', ') })] : [])], ' ')}
                         </Text>
                     </>
                 )}

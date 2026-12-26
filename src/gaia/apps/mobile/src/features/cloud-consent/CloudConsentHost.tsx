@@ -14,6 +14,7 @@ import { useAppActivity } from '@/state/appActivity';
 import { answerConsent, isUnplacedServer, useCloudConsentPrompt, type ConsentAsk } from '@/state/cloudConsentPrompt';
 import { Button, Notice, Presence, Row, Sheet, Stack, Text } from '@/ui';
 import { ExternalLink } from '@/ui/icons';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { rememberedAs } from './guard';
 import { PRIVACY_POLICIES } from './privacyPolicies';
@@ -127,7 +128,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
             <Stack gap="md">
                 {chat ? (
                     <Text role="label" tone="secondary" testID="cloud-consent-chat">
-                        {`${t('mobileApp.cloudConsent.chatLabel')}: ${chat.title ? isolateUnit(chat.title) : t('docs.untitledChat')}`}
+                        {joinLines([t('mobileApp.cloudConsent.chatLabel'), chat.title ? isolateUnit(chat.title) : t('docs.untitledChat')], ': ')}
                     </Text>
                 ) : null}
                 <Text role="body">{forImages ? imagesLead(forImages.answeredHere) : answersLead()}</Text>

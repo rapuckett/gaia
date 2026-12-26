@@ -15,6 +15,7 @@ import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
 import { useScreenFocused } from '@/platform/useScreenFocused';
 import { useFeaturesChangedStore } from '@/state/featuresChanged';
 import { Notice, Presence, Row, SmallButton, Stack, Text } from '@/ui';
+import { joinLines } from '@/ui/text/catalogForms';
 
 /** Whether the lighter-mode notice (or its failed read) is showing, so a pinned stack can queue its other notices behind it. */
 export function useLighterNoticeShown(): boolean {
@@ -51,7 +52,7 @@ export function FeaturesChangedNotice() {
                     tone="info"
                     role="status"
                     title={t('harnessNotice.changed', { model: nameOf(changed.model), mode: ref(`features.mode.${changed.mode}.name`) })}
-                    message={[on.length ? partsText('harnessNotice.on', on, t) : '', off.length ? partsText('harnessNotice.off', off, t) : ''].filter(Boolean).join(' ')}
+                    message={joinLines([on.length ? partsText('harnessNotice.on', on, t) : '', off.length ? partsText('harnessNotice.off', off, t) : ''].filter(Boolean), ' ')}
                     action={{ label: t('settings.section.features'), onPress: () => openSettings('features') }}
                     onDismiss={dismiss}
                     dismissLabel={t('banner.dismiss')}

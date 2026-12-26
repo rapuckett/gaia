@@ -11,6 +11,7 @@ import type { PreflightReport, SetupPlan } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
 import { Badge, Button, Card, Disclosure, Icon, IconButton, Ltr, Row, Stack, Text } from '@/ui';
 import { Check, Copy, TriangleAlert } from '@/ui/icons';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { findingWarnings } from './checkRows';
 import { onDiskKey } from './modelsView';
@@ -131,7 +132,7 @@ export function CheckFound({ plan, hardware, onChangeMemory }: {
                                 <Stack key={e.id} gap="xs">
                                     <Text weight="medium">{e.name}</Text>
                                     <Row gap="sm" wrap align="center">
-                                        <Text role="caption" tone="secondary">{e.roles.map((r) => t(JOB_KEYS[r])).join(' · ')}</Text>
+                                        <Text role="caption" tone="secondary">{joinLines(e.roles.map((r) => t(JOB_KEYS[r])), ' · ')}</Text>
                                         {e.support === 'verified' ? <Badge tone="success" label={t('setup.label.verified')} /> : null}
                                         {e.support === 'untested' ? <Badge tone="warning" label={t('setup.label.untested')} /> : null}
                                         {size ? <Ltr>{formatSize(size)}</Ltr> : null}

@@ -6,6 +6,7 @@ import { isMessageKey, isolate, type MessageKey } from '@webui/i18n/registry';
 
 import { pluralCategory } from '@/i18n/plural';
 import type { Translate } from '@/i18n/useT';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
 import type { NotifyAnswer } from './downloadNotify';
@@ -87,7 +88,7 @@ export function statusLine(state: OfflineDownloadState, eta: number | null, t: T
             if (stalled) return { text: t('mobileApp.offline.download.stalled'), tone: 'warning' };
             if (state.refetching) return { text: t('mobileApp.offline.download.refetch', { file: isolate(state.refetching, 'ltr') }), tone: 'secondary' };
             const progress = t('mobileApp.offline.download.progress', { done, total });
-            return { text: eta === null ? progress : `${progress} · ${t('mobileApp.offline.download.eta', { eta: etaText(eta, t) })}`, tone: 'secondary' };
+            return { text: eta === null ? progress : joinLines([progress, t('mobileApp.offline.download.eta', { eta: etaText(eta, t) })], ' · '), tone: 'secondary' };
         }
         case 'waitingWifi':
             return { text: t('mobileApp.offline.download.waitingWifi'), tone: 'secondary' };

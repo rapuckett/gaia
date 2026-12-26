@@ -22,6 +22,7 @@ import { describeHttpFailure, technicalDetail, useT, type Translate } from '@/i1
 import { Badge, Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Text, useTheme, FirstLine, Presence } from '@/ui';
 import { hueColor } from '@/ui/lists/ChatIcon';
 import { Check, ChevronDown, ChevronRight, Info, KeyRound, SlidersHorizontal } from '@/ui/icons';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { missedPoll, newStartWatch } from './downloadStart.core';
 import { modelDetails } from './modelDetails';
@@ -352,9 +353,10 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     const downloadNotice = (m: ProviderModel, pick: boolean) => (
         <Notice
             tone="info"
-            message={`${
-                m.size_gb ? t('modelMenu.downloadConfirm', { name: modelLabel(m), size: isolate(`${m.size_gb} GB`, 'ltr') }) : t('modelMenu.downloadConfirmNoSize', { name: modelLabel(m) })
-            }${pick ? ` ${t('modelMenu.switchWhenDone')}` : ''}`}
+            message={joinLines([
+                m.size_gb ? t('modelMenu.downloadConfirm', { name: modelLabel(m), size: isolate(`${m.size_gb} GB`, 'ltr') }) : t('modelMenu.downloadConfirmNoSize', { name: modelLabel(m) }),
+                ...(pick ? [t('modelMenu.switchWhenDone')] : []),
+            ], ' ')}
             action={{ label: t('modelMenu.download'), onPress: () => startDownload(m, pick) }}
             onDismiss={() => setAskDownload(null)}
             dismissLabel={t('modelMenu.cancel')}
