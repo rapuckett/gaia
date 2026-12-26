@@ -91,6 +91,13 @@ export function ListRow({
     const [contentHeight, setContentHeight] = useState(0);
     const pressable = !!onPress || !!onLongPress;
     const split = pressable && !!trailing;
+    // A control taller than the title's line overflows it evenly, so it stays centered on the first line.
+    const tail = trailing ? (
+        <FirstLine role="ui" maxScale={titleMaxScale} markHeight={trailingHeight}>
+            <View testID="list-row-trailing" onLayout={(e) => setTrailingHeight(e.nativeEvent.layout.height)}>{trailing}</View>
+        </FirstLine>
+    ) : null;
+    const rowHeight = Math.max(MIN_HEIGHT, (trailing ? trailingHeight : 0) + 2 * space.sm);
     const content = (
         <Row gap="md" align="start">
             {checked !== undefined ? (
@@ -127,14 +134,13 @@ export function ListRow({
                 ) : null}
             </View>
             {accessory ? <View style={{ flexShrink: 0 }}><FirstLine role="ui" maxScale={titleMaxScale}>{accessory}</FirstLine></View> : null}
-            {trailing && !split ? <View style={{ flexShrink: 0 }}><FirstLine role="ui" maxScale={titleMaxScale}>{trailing}</FirstLine></View> : null}
+            {tail && !split ? <View style={{ flexShrink: 0 }}>{tail}</View> : null}
         </Row>
     );
     // A split row's content is centered in the surface, so the trailing control drops by the same slack to meet its first line.
-    const rowHeight = Math.max(MIN_HEIGHT, trailingHeight + 2 * space.sm);
     const slack = contentHeight > 0 ? Math.max(0, (rowHeight - 2 * space.sm - contentHeight) / 2) : 0;
     const surface = {
-        minHeight: MIN_HEIGHT,
+        minHeight: rowHeight,
         paddingHorizontal: space.lg,
         paddingVertical: space.sm,
         backgroundColor: selected ? colors.bgActive : 'transparent',
@@ -173,19 +179,16 @@ export function ListRow({
                         {({ highlight }) => (
                             <>
                                 <PressMirror highlight={highlight} onChange={setHeld} />
-                                <View style={{ ...surface, minHeight: rowHeight, backgroundColor: 'transparent', paddingEnd: 0 }}>
+                                <View style={{ ...surface, backgroundColor: 'transparent', paddingEnd: 0 }}>
                                     <View onLayout={(e) => setContentHeight(e.nativeEvent.layout.height)}>{content}</View>
                                 </View>
                             </>
                         )}
                     </Pressable>
                 </View>
-                <View
-                    style={{ flexShrink: 0, paddingTop: space.sm + slack, paddingBottom: space.sm, alignSelf: 'flex-start', opacity: held ? 0.72 : 1 }}
-                >
-                    <View onLayout={(e) => setTrailingHeight(e.nativeEvent.layout.height)}>
-                        <FirstLine role="ui" maxScale={titleMaxScale}>{trailing}</FirstLine>
-                    </View>
+                {/* Full height, so a control that overflows the line stays inside its parent's touch bounds below. */}
+                <View style={{ flexShrink: 0, paddingTop: space.sm + slack, paddingBottom: space.sm, opacity: held ? 0.72 : 1 }}>
+                    {tail}
                 </View>
                 {ring}
             </View>
