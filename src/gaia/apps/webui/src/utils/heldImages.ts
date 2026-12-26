@@ -34,7 +34,7 @@ export function heldImagesText(held: ImagesHeld, t: Translate): string {
 }
 
 /** The most of a provider's name a button shows; its title and the sentence above have it whole. */
-const BUTTON_NAME_CHARS = 40;
+export const BUTTON_NAME_CHARS = 40;
 
 /** Whether the button is the first yes to that provider for this file, rather than reading it again. */
 export const asksToSend = (held: ImagesHeld): boolean =>

@@ -59,6 +59,42 @@ describeNative('the cloud question', () => {
         expect(all()).not.toMatch(/add/i);
     });
 
+    const NOBODY = { where: 'cloud', provider: null, name: null, model: null, network: null } as const;
+    const LONG_NAME = 'The Northern Regional Shared Inference Gateway for Partners';
+    it.each([
+        ['names the provider', FIREWORKS.place, true, 'Send to Fireworks\u00A0AI', 'Send to Fireworks AI'],
+        ['cuts a long name at its end, and speaks it whole', { ...NOBODY, provider: 'north', name: LONG_NAME }, true, 'Send to The Northern Regional Shared Inference…', `Send to ${LONG_NAME}`],
+        ['says a cloud provider when it has no name', NOBODY, true, 'Send to a cloud provider', undefined],
+        ['only reads again when nobody can say who reads images', { where: 'unknown' } as const, true, 'Read again', undefined],
+        ['stays Continue for a file being added', FIREWORKS.place, false, 'Continue', undefined],
+    ])('the yes to reading a document again %s', async (_what, place, again, label, spoken) => {
+        await mount();
+        let go: boolean | undefined;
+        await act(async () => void askConsent({ key: 'yes', about: 'file', adding: 'file', byPath: true, again, place } as ConsentAsk).then((v) => (go = v)));
+        const button = screen.getByTestId('cloud-consent-continue', HIDDEN);
+        expect(all().split('\n')).toContain(label);
+        expect(bare(button.props.accessibilityLabel)).toBe(spoken ?? label);
+        await armed();
+        await fireEvent.press(button);
+        expect(go).toBe(true);
+    });
+
+    it.each([
+        ['de', 'An Fireworks AI senden', 'An einen Cloud-Anbieter senden'],
+        ['es-419', 'Enviar a Fireworks AI', 'Enviar a un proveedor en la nube'],
+        ['pt-BR', 'Enviar para Fireworks AI', 'Enviar para um provedor na nuvem'],
+        ['ar', 'إرسال إلى Fireworks AI', 'إرسال إلى مزوّد سحابي'],
+    ] as const)('says it in %s', async (locale, named, unnamed) => {
+        useLocaleStore.getState().setLocale(locale);
+        await mount();
+        for (const [key, place, label] of [['named', FIREWORKS.place, named], ['unnamed', NOBODY, unnamed]] as const) {
+            await act(async () => void askConsent({ key, about: 'file', adding: 'file', byPath: true, again: true, place }));
+            expect(bare(screen.getByTestId('cloud-consent-continue', HIDDEN).props.accessibilityLabel)).toContain(label);
+            await act(async () => cancelConsentAsks());
+        }
+        useLocaleStore.getState().setLocale(null);
+    });
+
     it('names the provider and model, links the policy, and Continue answers yes', async () => {
         await mount();
         let go: boolean | undefined;

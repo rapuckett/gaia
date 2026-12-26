@@ -256,7 +256,7 @@ describe('the wording', () => {
     const states = SENTENCES.map(([state]) => state);
 
     it('says "a cloud provider" in every language when the provider has no name', () => {
-        const some = { en: 'a cloud provider', de: 'einen Cloud-Anbieter', 'es-419': 'un proveedor en la nube', 'pt-BR': 'um provedor de nuvem', ar: 'مزوّد سحابي' };
+        const some = { en: 'a cloud provider', de: 'einen Cloud-Anbieter', 'es-419': 'un proveedor en la nube', 'pt-BR': 'um provedor na nuvem', ar: 'مزوّد سحابي' };
         for (const [locale, name] of Object.entries(some)) {
             for (const state of states) {
                 const text = heldImagesText({ state, reader: 'unknown', provider: null }, translator(locale));

@@ -1991,7 +1991,7 @@ const messages: Messages = {
     'docs.held.soon': "O GAIA vai ler em breve as imagens e as páginas digitalizadas no seu PC.",
     'docs.held.failed': "O GAIA não conseguiu ler algumas das imagens e páginas digitalizadas.",
     'docs.held.failedCloud': "O GAIA não conseguiu ler algumas das imagens e páginas digitalizadas. Ao ler novamente, elas vão para {provider}.",
-    'docs.held.someCloud': "um provedor de nuvem",
+    'docs.held.someCloud': "um provedor na nuvem",
     'docs.held.readAgain': "Ler novamente",
     'docs.held.sendTo': "Enviar para {provider}",
     'docs.held.openSetting': "Abrir “{setting}” em Configurações",

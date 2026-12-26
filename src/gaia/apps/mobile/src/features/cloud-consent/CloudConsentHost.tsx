@@ -4,6 +4,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { isolate, isolateUnit, ref } from '@webui/i18n/registry';
+import { cutAtEnd } from '@webui/utils/format';
+import { BUTTON_NAME_CHARS } from '@webui/utils/heldImages';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import { useT } from '@/i18n/useT';
@@ -28,16 +30,19 @@ export function CloudConsentHost({ inVoice = false }: { inVoice?: boolean }) {
 }
 
 /** Counts a tap only once its own question has been on screen for APPROVAL_ARM_MS, as the approval card does: the second tap of a double tap must not answer the next question. */
-function ContinueButton({ onPress }: { onPress: () => void }) {
-    const t = useT();
+function ContinueButton({ label, full, onPress }: { label: string; full: string; onPress: () => void }) {
     const armed = useRef(false);
     useEffect(() => {
         // The sheet's host mounts this when the question shows, not while it waits its turn.
         const timer = setTimeout(() => (armed.current = true), APPROVAL_ARM_MS);
         return () => clearTimeout(timer);
     }, []);
-    return <Button full variant="primary" label={t('mobileApp.cloudConsent.continue')} onPress={() => armed.current && onPress()} testID="cloud-consent-continue" />;
+    return <Button full variant="primary" label={label} accessibilityLabel={full} onPress={() => armed.current && onPress()} testID="cloud-consent-continue" />;
 }
+
+/** A name this short fits one line of the button at any text size, so it never breaks between its words. */
+const WHOLE_NAME_CHARS = 16;
+const onOneLine = (name: string) => (name.length <= WHOLE_NAME_CHARS ? name.replace(/ /g, '\u00A0') : name);
 
 const GETS = ['messages', 'memories', 'reads'] as const;
 
@@ -92,6 +97,15 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
         return t(`mobileApp.cloudConsent.${remembered ? 'images.chatOnly' : 'messageOnly'}`);
     };
     const covers = lasts();
+    /** What the yes does: a document read again is sent to the provider the title names, and only read when nobody can say who reads it. */
+    const yes = (): { label: string; full: string } => {
+        const same = (label: string) => ({ label, full: label });
+        if (!ask.again) return same(t('mobileApp.cloudConsent.continue'));
+        if (!cloud) return same(t('docs.held.readAgain'));
+        if (!cloud.name) return same(t.compose((say) => say('docs.held.sendTo', { provider: say('docs.held.someCloud') })));
+        const sendTo = (name: string) => t('docs.held.sendTo', { provider: isolate(name, 'ltr') });
+        return { label: sendTo(onOneLine(cutAtEnd(cloud.name, BUTTON_NAME_CHARS))), full: sendTo(cloud.name) };
+    };
     return (
         <Sheet
             open
@@ -100,7 +114,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
             title={cloud ? (cloud.name ? t('mobileApp.cloudConsent.title', { provider }) : t('mobileApp.cloudConsent.titleUnnamed')) : t(`mobileApp.cloudConsent.${unknownTitle}`)}
             footer={
                 <Stack gap="sm">
-                    <ContinueButton key={ask.key} onPress={() => onAnswer(true)} />
+                    <ContinueButton key={ask.key} {...yes()} onPress={() => onAnswer(true)} />
                     <Button full label={t('msg.editCancel')} onPress={() => onAnswer(false)} testID="cloud-consent-cancel" />
                 </Stack>
             }
