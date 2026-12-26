@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { stripIsolates } from '@webui/i18n/registry';
+import { keepTogether, stripIsolates, type MessageKey } from '@webui/i18n/registry';
 
 import { translator } from '@/i18n/useT';
 
@@ -95,6 +95,36 @@ describe('changeText', () => {
     it('reads a kind it has no label for as a generic change', () => {
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
         expect(text('someFutureKind')).toBe('Changed a setting');
+        warn.mockRestore();
+    });
+});
+
+describe('changeText, undone from this device', () => {
+    const forms = [
+        [0, 'zero', 'other'],
+        [1, 'one', 'one'],
+        [2, 'two', 'other'],
+        [3, 'few', 'other'],
+        [11, 'many', 'other'],
+        [100, 'other', 'other'],
+    ] as const;
+    const cases = (['turnUndone', 'chatUndone'] as const).flatMap((kind) =>
+        forms.flatMap(([files, arabic, english]) => [
+            { kind, files, code: 'en', form: english, arabic },
+            { kind, files, code: 'ar', form: arabic, arabic },
+        ]),
+    );
+
+    it.each(cases)('$kind of $files files reads in $code', ({ kind, files, code, arabic }) => {
+        const to = translator(code);
+        const english = forms.find((f) => f[0] === files)![2];
+        const expected = to.compose((say, half) => say(`settings.devices.change.${kind}.${half === 'ar' ? arabic : english}` as MessageKey, { n: keepTogether(String(files)) }));
+        expect(changeText({ id: 'x', kind, params: { files, session: 's1' }, at: '2026-11-18T00:00:00Z' }, to).title).toBe(expected);
+    });
+
+    it('reads a change without its file count as a generic change', () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        expect(text('turnUndone', { session: 's1' })).toBe('Changed a setting');
         warn.mockRestore();
     });
 });

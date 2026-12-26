@@ -36,7 +36,7 @@ interface PanelState {
     contextScope: 'turn' | 'chat';
     setContextScope(scope: 'turn' | 'chat'): void;
     /** Dev gallery only: where the Changes section starts, so its confirm, conflict and review states can be shot. */
-    changesSeed: { phase: 'confirm' | 'conflict'; detail?: string } | null;
+    changesSeed: { phase: 'confirm' | 'conflict'; detail?: string; files?: string[] } | null;
     setChangesSeed(seed: PanelState['changesSeed']): void;
     /** Dev gallery only: the size picker starts at its warning for a smaller size, or on the reload line. */
     contextSeed: { phase: 'warn' | 'reloading'; size: number } | null;
