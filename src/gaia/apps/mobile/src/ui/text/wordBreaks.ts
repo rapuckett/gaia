@@ -65,6 +65,7 @@ const GERMAN = `
     zu|rück|set|zen zu|rück|setzt zu|rück|stel|len zu|rück|zu|ho|len zu|rück|zu|set|zen zu|rück|zu|wech|seln zu|sam|men zu|stim|men Zu|stim|mung
     zu|ver|läs|sig Än|de|rung Än|de|run|gen ÜBER|FÄL|LIG über|las|tet Über|neh|men über|nom|men über|schrei|ben über|schrit|ten Über|sprun|gen
     über|ste|hen
+    Be|reit Da|tei|en En|dung er|neut For|mat Gren|ze Of|fice Power|Point spei|chere ver|su|che
 `;
 
 // US English, divided as Merriam-Webster divides them.
@@ -94,7 +95,18 @@ const ENGLISH = `
     net|work open|ing oth|er|wise over|due OVER|DUE over|view pack|ag|es pas|sag|es pass|word pre|served prob|lems pro|ces|sor pro|duced pro|grams
     pro|vid|er reach|able re|ac|tions read|ing re|build|ing rec|og|nize re|cov|ered re|freshed re|in|forced re|mind|ed re|mind|ers re|moved
     re|pos|i|to|ry re|quired re|search re|spons|es re|start|ing re|try|ing run|ning sched|ule sched|uled send|ing set|tings short|ened
+    at|tach for|mat Of|fice Power|Point tran|scribe
     some|thing spend|ing stop|ping sup|port|ed switch|ing to|ken|iz|er trun|cat|ed un|do|ing un|fin|ished up|load|ing week|days work|flow work|flows
+`;
+
+// Spanish and Portuguese have the words of the attachment chips' statuses so far.
+const SPANISH = `
+    Ábre|lo Ad|jun|ta Agré|ga|le an|ti|guo ar|chi|vo ar|chi|vos có|di|go ex|ten|sión for|ma|to guár|da|lo ima|gen in|tén|ta|lo lí|mi|te
+    Su|bien|do trans|cri|bir
+`;
+const PORTUGUESE = `
+    Adi|cio|ne an|ti|go ar|qui|vo ar|qui|vos có|di|go con|se|gue En|vi|an|do ex|ten|são for|ma|to ima|gem li|mi|te no|va|men|te Pron|to
+    trans|cre|ver
 `;
 
 function breaker(words: string): (text: string) => string {
@@ -113,3 +125,9 @@ export const germanBreaks = breaker(GERMAN);
 
 /** `germanBreaks` for US English. */
 export const englishBreaks = breaker(ENGLISH);
+
+/** `englishBreaks`, for the English it shows, and Spanish words. */
+export const spanishBreaks = breaker(ENGLISH + SPANISH);
+
+/** `englishBreaks`, for the English it shows, and Portuguese words. */
+export const portugueseBreaks = breaker(ENGLISH + PORTUGUESE);

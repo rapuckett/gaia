@@ -8,6 +8,7 @@ import type { SetupPlan } from '../../../types';
 import { JobModels } from '../JobModels';
 import { initialSelection, pendingDownloads, savedImage, type Selection } from '../selection';
 import { EMBED, GEMMA, GEMMA_CHAT, GPT_OSS, KOKORO, QWEN, QWEN_READS, SDXL, WHISPER, entry, optional, plan } from './fixtures';
+import { readsWhole } from '../../../test/readsAs';
 
 let current: Selection;
 
@@ -146,7 +147,7 @@ describe('models by job: reading images', () => {
         const p = REAL();
         render(<Harness plan={p} />);
         fireEvent.click(chat(/gpt-oss 20B/));
-        expect(screen.getByText("gpt-oss 20B can't read images, so we picked a model for that job.")).toBeInTheDocument();
+        expect(screen.getByText(readsWhole("gpt-oss 20B can't read images, so we picked a model for that job."))).toBeInTheDocument();
         expect(vision(/Gemma-4-E4B-it/)).toBeChecked();
         expect(vision(/Gemma-4-E4B-it/).closest('li')).toHaveTextContent('Recommended for this PC');
         expect(pending(p)).toEqual(expect.arrayContaining([GPT_OSS.id, GEMMA.id]));
@@ -188,7 +189,7 @@ describe('models by job: reading images', () => {
 
         const p = plan([loom, GEMMA_CHAT, EMBED], { experimental_backends: true });
         render(<Harness plan={p} />);
-        expect(screen.getByText("My vision model hasn't been tested for reading images, so we picked a tested model for that job.")).toBeInTheDocument();
+        expect(screen.getByText(readsWhole("My vision model hasn't been tested for reading images, so we picked a tested model for that job."))).toBeInTheDocument();
         expect(screen.queryByText(/can't read images/)).not.toBeInTheDocument();
         expect(vision(/Gemma-4-E4B-it/)).toBeChecked();
         expect(vision(/My vision model/).closest('li')).toHaveTextContent('Untested');

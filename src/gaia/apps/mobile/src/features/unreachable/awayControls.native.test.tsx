@@ -119,7 +119,7 @@ describeNative('controls that need the PC', () => {
         skills: /^(How this works|Built into GAIA|Try it|Yours)$/,
         permissions: /^(How this works|Chats with extra access)$/,
         memory: /^(Back|memory-tab-|memory-about-(more|reveal)-)/,
-        documents: /^(Open sidebar|docs-filter)$/,
+        documents: /^(Open sidebar|docs-filter|doc-row-main)$/,
         'skills-library': /^(Open sidebar|How this works|Built into GAIA|Try it|Yours)$/,
         scheduled: /^(Open sidebar|schedules-automations-link|schedule-card-|Past runs: )/,
         connectors: /^(Open sidebar|connectors-group-connected|GitHub, |Slack, |connectors-mcp-guide)/,
