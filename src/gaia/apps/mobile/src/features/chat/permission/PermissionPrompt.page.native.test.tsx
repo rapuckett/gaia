@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
-import { Dimensions, Platform } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { AccessibilityInfo, Dimensions, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { GaiaNotification } from '@webui/types/agent';
@@ -84,8 +84,8 @@ async function measureRequest(pinned: number) {
     await at('perm-page-hint', 20);
     await at('perm-page-answer-once', 50);
     await at('perm-page-answer-deny', 50);
-    await at('perm-timer-note', 30);
-    await at('perm-timer', 20);
+    if (screen.queryByTestId('perm-timer-note')) await at('perm-timer-note', 30);
+    if (screen.queryByTestId('perm-timer')) await at('perm-timer', 20);
 }
 
 const press = async (id: string) => {
@@ -221,6 +221,177 @@ describeNative('an early tap on the full-screen page', () => {
         expect(line()).not.toBeNull();
         expect(inBar()).toBe(bar);
         expect(onAnswer).not.toHaveBeenCalled();
+    });
+});
+
+/** Heights fed to the page, so the place of each part can be added up. */
+const HEIGHTS: Record<string, number> = { 'perm-page-hint': 20, 'perm-page-answer-once': 50, 'perm-page-answer-always': 90, 'perm-everywhere': 40, 'perm-page-answer-deny': 50, 'perm-timer-note': 30 };
+
+describeNative('the order of the answers on the full-screen page', () => {
+    const LASTING = prompt('run_shell_command', { command: 'git status --short' }, { alwaysScope: 'run_shell_command:cmd:git status --short' });
+    beforeEach(() => {
+        jest.useFakeTimers();
+        onAnswer.mockClear();
+    });
+    afterEach(() => {
+        jest.restoreAllMocks();
+        jest.useRealTimers();
+    });
+
+    function Kept({ p, more }: { p: GaiaNotification; more?: object }) {
+        const [everywhere, setEverywhere] = useState(false);
+        return <PermissionPrompt prompt={p} maxHeight={120} onAnswer={onAnswer} everywhere={everywhere} onEverywhere={setEverywhere} {...more} />;
+    }
+    const tree = (p: GaiaNotification, height: number, more?: object, scale = 2) => (
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+            <ThemeProvider key={scale}>
+                <SheetHost>
+                    <Kept p={p} more={more} />
+                </SheetHost>
+            </ThemeProvider>
+        </SafeAreaProvider>
+    );
+    const answersLaidOut = async (note = true) => {
+        await at('perm-page-hint', 20);
+        await at('perm-page-answer-once', 50);
+        await at('perm-page-answer-always', 90);
+        await fireEvent(screen.getByTestId('perm-everywhere').parent!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 40 } } });
+        await at('perm-page-answer-deny', 50);
+        if (note) {
+            await at('perm-timer-note', 30);
+            await at('perm-timer', 20);
+        }
+    };
+    const show = async (p: GaiaNotification, height: number, pinned: number, more?: object, note = true) => {
+        await act(async () => Dimensions.set({ window: { width: 390, height, fontScale: 2, scale: 2 } }));
+        await render(tree(p, height, more));
+        await at('perm-head', 48);
+        await at('perm-answers', 400);
+        await fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 300, 1200);
+        await wait(FULL_SCREEN_SETTLE_MS);
+        await window(height);
+        await at('perm-modal-scroll', height - 60);
+        await at('perm-page-heading', 40);
+        await measureRequest(pinned);
+        await answersLaidOut(note);
+    };
+    const IDS = /"testID":"(perm-page-hint|perm-page-answer-once|perm-page-answer-always|perm-everywhere|perm-page-answer-deny|perm-timer-note)"/g;
+    /** What the page holds under the notes, in order, and whether Deny is in the bar. */
+    const onPage = () => {
+        const json = JSON.stringify(screen.toJSON());
+        const page = json.slice(json.indexOf('"testID":"perm-page-answers"'), json.indexOf('"testID":"perm-modal-bar"'));
+        return [...page.matchAll(IDS)].map((m) => m[1]);
+    };
+    /** Each part's top and bottom, from the top of the answers. */
+    const places = () => {
+        let y = 0;
+        return Object.fromEntries(onPage().map((id) => [id, [y, (y += HEIGHTS[id])]]));
+    };
+    const ONE = ['perm-page-hint', 'perm-page-answer-once', 'perm-page-answer-always', 'perm-everywhere', 'perm-page-answer-deny', 'perm-timer-note'];
+    const SCROLLING = ONE.filter((id) => id !== 'perm-page-answer-deny');
+    const ALLOWING = ['perm-page-answer-once', 'perm-page-answer-always', 'perm-everywhere'];
+    /** Nothing that allows, nor Keep, is where Deny was on the page. */
+    const nothingWhereDenyWas = (was: number[]) => {
+        const now = places();
+        for (const id of ALLOWING) expect(now[id][1] <= was[0] || now[id][0] >= was[1]).toBe(true);
+    };
+
+    it('is Allow once, Always allow, Keep, Deny, then the sentence, fitting or scrolling', async () => {
+        await show(LASTING, 900, 100);
+        expect(onPage()).toEqual(ONE);
+        await window(320);
+        await at('perm-modal-scroll', 260);
+        expect(onPage()).toEqual(SCROLLING);
+        expect(inBar()).toBe(true);
+    });
+
+    it('keeps what allows clear of where Deny was when an error after Deny forces the switch', async () => {
+        await show(LASTING, 620, 100);
+        expect(onPage()).toEqual(ONE);
+        const was = places()['perm-page-answer-deny'];
+        await screen.rerender(tree(LASTING, 620, { error: 'The PC did not take it.' }));
+        await fireEvent(screen.getByText('The PC did not take it.').parent!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 200 } } });
+        await at('perm-modal-scroll', 560);
+        expect(inBar()).toBe(true);
+        expect(onPage()).toEqual(SCROLLING);
+        nothingWhereDenyWas(was);
+    });
+
+    it('keeps the order when new content under the same id makes it scroll', async () => {
+        await show(LASTING, 900, 100);
+        const was = places()['perm-page-answer-deny'];
+        await screen.rerender(tree({ ...LASTING, toolArgs: { command: 'git log\n'.repeat(60) } }, 900));
+        await at('perm-modal-pinned', 700);
+        expect(inBar()).toBe(true);
+        nothingWhereDenyWas(was);
+    });
+
+    it('keeps the order when larger text makes it scroll', async () => {
+        await show(LASTING, 900, 100);
+        const was = places()['perm-page-answer-deny'];
+        await act(async () => Dimensions.set({ window: { width: 390, height: 900, fontScale: 3.1, scale: 2 } }));
+        await at('perm-page-heading', 700);
+        expect(inBar()).toBe(true);
+        nothingWhereDenyWas(was);
+    });
+
+    it('moves no button when Keep is ticked, and waits again before what it changes counts', async () => {
+        await show(LASTING, 900, 100);
+        await wait();
+        await wait();
+        const before = places();
+        await fireEvent.press(screen.getByTestId('perm-everywhere'));
+        expect(places()).toEqual(before);
+        expect(await press('perm-always')).toBe(false);
+        await wait();
+        expect(await press('perm-always')).toBe(true);
+    });
+
+    it('takes the one-screen layout without a deadline too', async () => {
+        await show({ ...LASTING, timeoutSeconds: undefined }, 900, 100, undefined, false);
+        expect(inBar()).toBe(false);
+        expect(onPage()).toEqual(ONE.filter((id) => id !== 'perm-timer-note'));
+    });
+
+    it('stays as it is once the page has scrolled without a finger, until it is back at its top', async () => {
+        await show(LASTING, 320, 100);
+        const scrolled = (y: number) => fireEvent.scroll(screen.getByTestId('perm-modal-scroll'), { nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 300, height: 900 }, layoutMeasurement: { width: 300, height: 260 } } });
+        await scrolled(50);
+        await window(900);
+        await at('perm-modal-scroll', 840);
+        await at('perm-modal-pinned', 100);
+        expect(inBar()).toBe(true);
+        await scrolled(0);
+        expect(inBar()).toBe(false);
+    });
+
+    it('keeps Deny in the bar while a screen reader is on', async () => {
+        const reader = jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(true);
+        await show(LASTING, 900, 100);
+        expect(inBar()).toBe(true);
+        expect(onPage()).toEqual(SCROLLING);
+        // Restoring leaves a preset mock's answer in place.
+        reader.mockResolvedValue(false);
+    });
+
+    it('gives a keyboard its focus back on Deny where it goes', async () => {
+        const sent = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
+        await show(LASTING, 900, 100);
+        sent.mockClear();
+        // Focus elsewhere: a switch moves no focus by itself.
+        await window(320);
+        await at('perm-modal-scroll', 260);
+        expect(sent).not.toHaveBeenCalled();
+        await window(900);
+        await at('perm-modal-scroll', 840);
+        await at('perm-modal-pinned', 100);
+        expect(inBar()).toBe(false);
+        await fireEvent(screen.getByTestId('perm-page-answer-deny').parent!, 'focus');
+        sent.mockClear();
+        await window(320);
+        await at('perm-modal-scroll', 260);
+        expect(inBar()).toBe(true);
+        expect(sent).toHaveBeenCalledWith(expect.anything(), 'focus');
     });
 });
 

@@ -81,67 +81,50 @@ describeNative.each([
     });
 });
 
-describeNative('permission card, where Keep for every chat sits', () => {
-    it('is inside Show details on a compact window, and Deny stays in the card', async () => {
-        setHeight(568);
-        await mount(false);
-        const box = screen.getByTestId('perm-everywhere');
-        expect(within(box as never, 'perm-details-body')).toBe(true);
-        expect(screen.queryByTestId('perm-modal')).toBeNull();
-        expect(within(screen.getByTestId('perm-deny') as never, 'perm-card')).toBe(true);
-        expect(within(screen.getByTestId('perm-deny') as never, 'perm-modal-bar')).toBe(false);
-    });
-
-    it('stays beside the answers on a regular window', async () => {
-        setHeight(844);
-        await mount(false);
-        const box = screen.getByTestId('perm-everywhere');
-        expect(within(box as never, 'perm-details-body')).toBe(false);
-        expect(within(box as never, 'perm-answers')).toBe(true);
-    });
-});
-
 function Stateful() {
     const [everywhere, setEverywhere] = useState(false);
     return <PermissionPrompt prompt={PROMPT} repeats={1} everywhere={everywhere} onEverywhere={setEverywhere} onAnswer={() => {}} />;
 }
 
-describeNative('permission card, the cue for a ticked Keep for every chat', () => {
+describeNative.each([
+    ['regular height', 844],
+    ['compact height', 568],
+])('permission card, where Keep for every chat sits, at %s', (_name, height) => {
     const wrapper = ({ children }: { children: ReactNode }) => (
-        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 375, height: 667 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 375, height }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
             <ThemeProvider>
                 <SheetHost>{children}</SheetHost>
             </ThemeProvider>
         </SafeAreaProvider>
     );
+    const order = () => [...JSON.stringify(screen.toJSON()).matchAll(/"testID":"(perm-allow|perm-always|perm-everywhere|perm-deny)"/g)].map((m) => m[1]);
 
-    it('shows above Allow once on a compact window once it is ticked, and hides when unticked', async () => {
-        setHeight(568);
+    it('is directly under Always allow, before Deny, ticked or not', async () => {
+        setHeight(height);
         await render(<Stateful />, { wrapper });
-        expect(screen.queryByTestId('perm-kept-cue')).toBeNull();
+        const wanted = ['perm-allow', 'perm-always', 'perm-everywhere', 'perm-deny'];
+        expect(order()).toEqual(wanted);
+        expect(within(screen.getByTestId('perm-everywhere') as never, 'perm-answers')).toBe(true);
         await fireEvent.press(screen.getByTestId('perm-everywhere'));
-        const cue = screen.getByTestId('perm-kept-cue');
-        expect(JSON.stringify(screen.toJSON())).toContain(enMessages['mobileApp.approval.keptEverywhere']);
-        expect(within(cue as never, 'perm-answers')).toBe(true);
-        const json = JSON.stringify(screen.toJSON());
-        expect(json.indexOf('perm-kept-cue')).toBeLessThan(json.indexOf('perm-allow'));
-        await fireEvent.press(screen.getByTestId('perm-everywhere'));
-        expect(screen.queryByTestId('perm-kept-cue')).toBeNull();
+        expect(order()).toEqual(wanted);
     });
 
-    it("never renders for a connector's tool, whose answer stays in this chat", async () => {
-        setHeight(568);
+    it('holds the room of both wordings of Always allow, so ticking it adds no line', async () => {
+        setHeight(height);
+        await render(<Stateful />, { wrapper });
+        const room = () => JSON.stringify(screen.getByTestId('perm-always-room', { includeHiddenElements: true }), (key, value) => (key === 'parent' || key === '_fiber' ? undefined : value));
+        const words = () => screen.getByTestId('perm-always-room', { includeHiddenElements: true }).children.length;
+        expect(words()).toBe(2);
+        const before = room();
+        await fireEvent.press(screen.getByTestId('perm-everywhere'));
+        expect(room()).toBe(before);
+    });
+
+    it("is not there for a connector's tool, whose answer stays in this chat", async () => {
+        setHeight(height);
         const connector = { ...PROMPT, tool: 'mcp_tides_tide_height', mcpServer: 'tides', mcpTool: 'tide_height', alwaysScope: 'tide_height (tides)' };
         await render(<PermissionPrompt prompt={connector} everywhere onEverywhere={() => {}} onAnswer={() => {}} />, { wrapper });
         expect(screen.getByTestId('perm-always')).toBeTruthy();
-        expect(screen.queryByTestId('perm-kept-cue')).toBeNull();
         expect(screen.queryByTestId('perm-everywhere')).toBeNull();
-    });
-
-    it('never renders on a regular window, where Keep sits in the card', async () => {
-        setHeight(844);
-        await render(<Stateful />, { wrapper });
-        await fireEvent.press(screen.getByTestId('perm-everywhere'));
-        expect(screen.queryByTestId('perm-kept-cue')).toBeNull();
     });
 });

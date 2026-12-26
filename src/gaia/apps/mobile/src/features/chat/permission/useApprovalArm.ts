@@ -22,6 +22,8 @@ export interface ApprovalArm {
     denyArmed(): boolean;
     /** The buttons just moved: start the wait again. */
     rearm(): void;
+    /** Deny moved too, so it waits again even when it was already let through. */
+    rearmDeny(): void;
     /** The same as `armed()`, as state: the buttons render disabled until it is true. */
     ready: boolean;
     /** The same as `denyArmed()`, as state. */
@@ -58,11 +60,11 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
     const denyDue = useRef(Infinity);
     const denyOn = useCallback(() => denyReady.current || Date.now() >= denyDue.current, []);
     const turns = useRef(0);
-    const start = useCallback(() => {
+    const start = useCallback((denyMoved?: boolean) => {
         turns.current += 1;
         // Live while Allow still waits means the cap let Deny through a card that keeps moving: it then stays live until the card settles.
         const denyWasOn = denyOn();
-        const denyKept = denyWasOn && !ready.current;
+        const denyKept = denyWasOn && !ready.current && !denyMoved;
         ready.current = false;
         opacity.set(withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: APPROVAL_ARM_MS })));
         clearTimeout(timer.current);
@@ -88,6 +90,10 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         setShown(false);
         start();
     }, [start]);
+    const rearmDeny = useCallback(() => {
+        setShown(false);
+        start(true);
+    }, [start]);
     // Before paint, so no tap lands between the hold and its effect.
     useLayoutEffect(() => {
         if (holding.current === hold) return;
@@ -110,10 +116,11 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
                 const now = { left, top, width, height };
                 seen.current.set(key, now);
                 // The first box is where the buttons mounted, which the wait already covers.
-                if (was && buttonsMoved(was, now)) rearm();
+                // 'bar' holds Deny, and 'card' all the answers.
+                if (was && buttonsMoved(was, now)) (key === 'bar' || key === 'card' ? rearmDeny : rearm)();
             });
         },
-        [rearm],
+        [rearm, rearmDeny],
     );
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
     // At the commit, so the wait never starts later than the buttons show.
@@ -132,5 +139,5 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
             subs.forEach((sub) => sub.remove());
         };
     }, [keyboard, rearm, start]);
-    return useMemo(() => ({ armed: () => ready.current, turn: () => turns.current, denyArmed: denyOn, rearm, buttonsLaidOut, ready: shown && !hold && !held, denyReady: denyShown, fadeStyle }), [denyOn, rearm, buttonsLaidOut, shown, hold, held, denyShown, fadeStyle]);
+    return useMemo(() => ({ armed: () => ready.current, turn: () => turns.current, denyArmed: denyOn, rearm, rearmDeny, buttonsLaidOut, ready: shown && !hold && !held, denyReady: denyShown, fadeStyle }), [denyOn, rearm, rearmDeny, buttonsLaidOut, shown, hold, held, denyShown, fadeStyle]);
 }

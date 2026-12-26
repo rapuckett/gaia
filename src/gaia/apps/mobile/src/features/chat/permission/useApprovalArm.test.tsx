@@ -116,3 +116,45 @@ describe('useApprovalArm cap', () => {
         expect(arm().armed()).toBe(true);
     });
 });
+
+describe('useApprovalArm when Deny moves before Allow is ready', () => {
+    function Held() {
+        const value = useApprovalArm({ hold: true });
+        useEffect(() => {
+            seen.arm = value;
+        });
+        return null;
+    }
+    const mountHeld = async () => {
+        const r = createRoot();
+        await act(async () => r.render(<Held />));
+        act(() => jest.advanceTimersByTime(APPROVAL_ARM_CAP_MS));
+        expect(arm().denyArmed()).toBe(true);
+        expect(arm().armed()).toBe(false);
+    };
+
+    it('starts Deny over, and opens it again within the cap', async () => {
+        await mountHeld();
+        act(() => arm().rearmDeny());
+        expect(arm().denyArmed()).toBe(false);
+        act(() => jest.advanceTimersByTime(APPROVAL_ARM_MS));
+        expect(arm().denyArmed()).toBe(true);
+    });
+
+    it('starts Deny over when its own box moved', async () => {
+        await mountHeld();
+        act(() => arm().buttonsLaidOut('bar', box(400)));
+        act(() => arm().buttonsLaidOut('bar', box(300)));
+        expect(arm().denyArmed()).toBe(false);
+        act(() => jest.advanceTimersByTime(APPROVAL_ARM_CAP_MS));
+        expect(arm().denyArmed()).toBe(true);
+    });
+
+    it('leaves it live when only something else moved', async () => {
+        await mountHeld();
+        act(() => arm().rearm());
+        act(() => arm().buttonsLaidOut('page', box(400)));
+        act(() => arm().buttonsLaidOut('page', box(300)));
+        expect(arm().denyArmed()).toBe(true);
+    });
+});

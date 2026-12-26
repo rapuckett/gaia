@@ -7305,7 +7305,6 @@ const messages: Messages = {
     'mobileApp.server.confirm.cancel': 'Cancelar',
     'mobileApp.settings.permissionsWarning': 'El acceso total permite que GAIA cambie o elimine archivos y ejecute comandos en tu PC sin preguntarte antes, en cada chat nuevo, hasta que lo desactives. Un error o una instrucción mala en un documento que lee puede causar daños reales.',
     'mobileApp.permission.showDetails': 'Mostrar detalles',
-    'mobileApp.approval.keptEverywhere': 'Se mantiene para todos los chats, incluso después de que GAIA se reinicie. Muestra los detalles para cambiarlo.',
     'mobileApp.approval.linesLeftOut': '{n} líneas sin mostrar',
     'mobileApp.approval.grantFolder': 'La respuesta permanente abarca esta carpeta:',
     'mobileApp.approval.realPath': 'Esta ruta lleva en realidad a:',

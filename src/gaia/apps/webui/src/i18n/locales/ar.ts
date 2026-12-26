@@ -7138,7 +7138,6 @@ const messages: Messages = {
     'mobileApp.server.confirm.cancel': 'إلغاء',
     'mobileApp.settings.permissionsWarning': 'يتيح الوصول الكامل لـ GAIA تغيير الملفات أو حذفها وتشغيل الأوامر على الكمبيوتر الذي يشغّله دون سؤالك أولًا، في كل محادثة جديدة، حتى توقفه. قد يُحدث خطأ أو تعليمات ضارة في مستند يقرأه ضررًا حقيقيًا.',
     'mobileApp.permission.showDetails': 'عرض التفاصيل',
-    'mobileApp.approval.keptEverywhere': 'تم الإبقاء عليه لكل المحادثات، حتى بعد إعادة تشغيل GAIA. اعرض التفاصيل لتغييره.',
     'mobileApp.approval.linesLeftOut': 'أسطر غير معروضة: {n}',
     'mobileApp.approval.grantFolder': 'الإجابة الدائمة تشمل هذا المجلد:',
     'mobileApp.approval.realPath': 'يؤدي هذا المسار فعليًا إلى:',

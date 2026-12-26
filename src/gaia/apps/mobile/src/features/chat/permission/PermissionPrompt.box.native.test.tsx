@@ -607,6 +607,10 @@ describeNative('the box on the full-screen page', () => {
         expect(within(screen.getByTestId('perm-page-answers')).getByTestId('perm-timer-note')).toHaveTextContent(/Denied automatically/);
         expect(inBar('perm-timer')).toHaveTextContent(/left$/);
         expect(inBar('perm-deny')).toBeTruthy();
+        // The room it frees doesn't bring the sentence back into the bar.
+        await at('perm-modal-scroll', 0, 400);
+        expect(screen.getByTestId('perm-timer-note')).toBeTruthy();
+        expect(inBar('perm-timer')).toHaveTextContent(/left$/);
     });
 
     it('says to scroll while anything is below, which holds nothing back', async () => {
