@@ -22,7 +22,7 @@ describe('German settings paths', () => {
 
     it('names the real Connectors and Setup tabs', () => {
         const connectors = messages['settings.section.connectors'];
-        const setup = messages['settings.section.setup'];
+        const setup = messages['settings.section.setup'].replace(/\u00AD/g, '');
         expect(connectors).toBe('Connectors');
         for (const key of ['chat.mcpOverLimit', 'chat.mcpFailedConnectors', 'chat.mcpFailedBothOne', 'chat.mcpFailedBothMany']) {
             expect(messages[key]).toContain(`Einstellungen › ${connectors}`);

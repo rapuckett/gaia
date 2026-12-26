@@ -7,7 +7,7 @@ import { isolateUnit } from '@webui/i18n/registry';
 
 import { useT } from '@/i18n/useT';
 import { ActionSheet, Pressable, Row, Stack, Text } from '@/ui';
-import { useLargeText } from '@/ui/theme/a11y';
+import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 
 export type LibraryTarget = 'chat' | 'next';
 
@@ -26,14 +26,14 @@ export function TargetChooser({ chatTitle, target, onChange }: TargetChooserProp
     const largeText = useLargeText();
     if (chatTitle === null) {
         return (
-            <Text tone="secondary" testID="docs-target">
+            <Text tone="secondary" testID="docs-target" maxScale={TITLE_MAX_FONT_SCALE}>
                 {t('mobileApp.docs.addsToNext')}
             </Text>
         );
     }
     const quoted = `“${chatTitle}”`;
     const value = (
-        <Text weight="semibold" numberOfLines={1} testID="docs-target-value">
+        <Text weight="semibold" numberOfLines={1} testID="docs-target-value" maxScale={TITLE_MAX_FONT_SCALE}>
             {target === 'chat' ? t('mobileApp.docs.addsTo', { title: isolateUnit(chatTitle) }) : t('mobileApp.docs.addsToNext')}
         </Text>
     );
@@ -41,7 +41,7 @@ export function TargetChooser({ chatTitle, target, onChange }: TargetChooserProp
         <Row gap="sm" align="center" wrap={largeText} justify={largeText ? 'between' : undefined} testID="docs-target">
             {largeText ? value : <Stack flex={1}>{value}</Stack>}
             <Pressable accessibilityLabel={t('mobileApp.docs.targetChangeAria')} testID="docs-target-change" onPress={() => setOpen(true)}>
-                <Text tone="accent">{t('mobileApp.docs.targetChange')}</Text>
+                <Text tone="accent" maxScale={TITLE_MAX_FONT_SCALE}>{t('mobileApp.docs.targetChange')}</Text>
             </Pressable>
             <ActionSheet
                 open={open}

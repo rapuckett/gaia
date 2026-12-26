@@ -43,3 +43,10 @@ describeNative('memory stats with figures gaiacpp does not track', () => {
         }
     });
 });
+
+describeNative('memory stat labels at the largest text sizes', () => {
+    it('stop at 2x, so a word stays whole in its tile', async () => {
+        await wrap(<StatCards stats={NULLS} activity={[]} />);
+        for (const label of ['Stored', 'Success rate']) expect(screen.getByText(label).props.maxFontSizeMultiplier).toBe(2);
+    });
+});

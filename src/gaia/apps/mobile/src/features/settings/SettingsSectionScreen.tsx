@@ -7,6 +7,8 @@ import { useRef } from 'react';
 import type { ComponentRef } from 'react';
 import type { ScrollView } from 'react-native';
 
+import { translateDraw } from '@webui/i18n/registry';
+
 import { leaveSettings } from '@/features/nav/settingsReturn';
 import { NeedsPcPage, usePcMissing } from '@/features/pairing/NeedsPc';
 import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
@@ -65,7 +67,7 @@ export function SettingsSectionScreen() {
     };
     if (!isSectionId(params.section)) {
         return (
-            <Screen header={<SettingsHeader title={t('settings.title')} backLabel={t('setup.back')} onBack={goBack} />}>
+            <Screen header={<SettingsHeader title={translateDraw(t.locale, 'settings.title')} backLabel={t('setup.back')} onBack={goBack} />}>
                 <ErrorState title={t('errorBoundary.title')} message={String(params.section)} />
             </Screen>
         );
@@ -82,7 +84,7 @@ export function SettingsSectionScreen() {
     const header = (
         <>
             <SettingsHeader
-                title={t(SETTINGS_SECTIONS[section].titleKey)}
+                title={translateDraw(t.locale, SETTINGS_SECTIONS[section].titleKey)}
                 backLabel={t('setup.back')}
                 onBack={goBack}
                 end={params.inside ? null : <IconButton icon={X} label={t('settings.close')} onPress={close} testID="settings-section-close" />}

@@ -3,6 +3,8 @@
 
 import { useState } from 'react';
 
+import { translateDraw } from '@webui/i18n/registry';
+
 import { useLogSources, type LogSource } from '@/data';
 import { formatSize } from '@webui/utils/format';
 import { useReadError } from '@/features/states/WaitsForPc';
@@ -40,7 +42,7 @@ export function LogsScreen({ onBack, active = true, initialSource, initialFollow
     const sourcesError = useReadError(sources.error);
     const files = sources.data?.sources.find((s) => s.id === source)?.files ?? [];
     const file = picked?.source === source ? picked.file : (files[0]?.name ?? null);
-    const header = <SettingsHeader title={t('logs.title')} backLabel={t('setup.back')} onBack={onBack} />;
+    const header = <SettingsHeader title={translateDraw(t.locale, 'logs.title')} backLabel={t('setup.back')} onBack={onBack} />;
     if (demo) {
         return (
             <Screen header={header}>
