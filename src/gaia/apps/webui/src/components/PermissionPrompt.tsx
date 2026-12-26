@@ -735,7 +735,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         }
     }, [notification.id, respond]);
 
-    // Esc denies. Enter is deliberately unbound — only a focused button approves.
+    // Esc denies, unless something that can be closed lies over the card. Enter is deliberately unbound — only a focused button approves.
     // Capture phase, so this runs before ChatView's Escape-stops-the-reply.
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -744,7 +744,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             if (cardRef.current?.closest('[aria-hidden="true"]')) return;
             // Claimed even mid-answer: a second Esc would otherwise stop the whole reply.
             e.preventDefault();
-            if (!busy) void answer('deny');
+            // A held key answers nothing: its first press may have closed what lay over the card.
+            if (busy || e.repeat) return;
+            const card = cardRef.current;
+            if (card && approvalCardHidden(card) === 'covered') {
+                setCovered(coverOf(card) === 'leaving' ? null : 'covered');
+                return;
+            }
+            void answer('deny');
         };
         window.addEventListener('keydown', onKey, true);
         return () => window.removeEventListener('keydown', onKey, true);

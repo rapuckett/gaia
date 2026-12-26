@@ -146,6 +146,7 @@ export function VoiceScreen({ phone, prompt }: { phone: boolean; prompt?: ReactN
     const screenRef = useRef<HTMLDivElement>(null);
 
     useEscapeToClose(true, () => closeVoice());
+    useEscapeToClose(phone && sheet, () => setSheet(false));
     useFocusTrap(screenRef, true);
     useEffect(() => { bigRef.current?.focus(); }, []);
 
