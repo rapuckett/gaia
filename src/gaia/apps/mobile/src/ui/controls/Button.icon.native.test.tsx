@@ -1,0 +1,52 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { render, screen } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+
+import { atFontScale } from '@/test-support/fontScale';
+import { Button, Icon, ThemeProvider } from '@/ui';
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+const wrap = ({ children }: { children: ReactNode }) => <ThemeProvider>{children}</ThemeProvider>;
+
+type Node = { parent: Node | null; props: Record<string, unknown> };
+
+// Stands in for a drawn glyph, so the size it is asked for can be read.
+const Bell = ((props: { size: number }) => <View testID="glyph" hitSlop={props.size} />) as unknown as LucideIcon;
+const sizeOf = () => screen.getByTestId('glyph', { includeHiddenElements: true }).props.hitSlop;
+
+afterEach(() => jest.restoreAllMocks());
+
+describeNative('Icon that grows with the text', () => {
+    it.each([
+        [1, 16],
+        [1.25, 20],
+        [3.1, 24],
+    ])('at text size %s is %s pt, and no larger than 1.5x', async (scale, size) => {
+        atFontScale(scale);
+        await render(<Icon icon={Bell} size="sm" scaled />, { wrapper: wrap });
+        expect(sizeOf()).toBe(size);
+    });
+
+    it('keeps its size unless asked to grow', async () => {
+        atFontScale(3.1);
+        await render(<Icon icon={Bell} size="sm" />, { wrapper: wrap });
+        expect(sizeOf()).toBe(16);
+    });
+});
+
+describeNative('a button icon beside a label that wraps', () => {
+    it.each(['icon', 'iconEnd'] as const)('%s sits on the first line, not the middle of the block', async (side) => {
+        atFontScale(3.1);
+        await render(<Button {...{ [side]: Bell }} label="Read the provider's privacy policy" />, { wrapper: wrap });
+        const box = screen.getByTestId('first-line') as unknown as Node;
+        // The label's own top padding, so the icon drops by as much.
+        expect(StyleSheet.flatten(box.props.style as never)).toMatchObject({ marginTop: 10 });
+        let row = box.parent;
+        while (row && StyleSheet.flatten(row.props.style as never)?.flexDirection !== 'row') row = row.parent;
+        expect(StyleSheet.flatten(row!.props.style as never)?.alignItems).toBe('flex-start');
+    });
+});
