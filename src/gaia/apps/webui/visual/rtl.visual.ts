@@ -7178,7 +7178,7 @@ for (const locale of ['ar', 'en']) {
         await search.fill('zzzz');
         // Not a blank pane (#7410).
         await expect(page.locator('[data-pane="skills"] .settings-pane [role="status"]')).toBeVisible();
-        await expect(page.locator('.settings-pane .link-btn')).toBeVisible();
+        await expect(page.locator('[data-pane="skills"] .settings-pane .link-btn')).toBeVisible();
         await shot(page, `skills-search-none-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
