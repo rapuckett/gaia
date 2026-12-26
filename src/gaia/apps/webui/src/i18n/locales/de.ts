@@ -2521,6 +2521,7 @@ const messages: Messages = {
     'prompt.cutShort': 'Ein Teil dieser Anfrage ist zu lang zum Anzeigen, daher kann sie nicht erlaubt werden. Lehne sie ab und bitte GAIA, es in kleineren Schritten zu tun.',
     'prompt.scriptCantRead': 'Dieses Skript kann nicht gelesen werden, daher kann es nicht erlaubt werden. Lehne es ab und bitte GAIA, die Datei zu prüfen.',
     'prompt.coveredFirst': 'Erlauben geht nur, solange diese Anfrage zu sehen ist. Schließe zuerst, was sie verdeckt.',
+    'prompt.coveredPassing': 'Eine Meldung verdeckt diese Anfrage. Versuche es noch einmal, sobald sie weg ist.',
     'prompt.windowTooSmall': 'Vergrößere das Fenster, um zu antworten.',
     'prompt.linesBelow.one': 'Noch 1 Zeile darunter. Scrolle, um sie zu lesen.',
     'prompt.linesBelow.other': 'Noch {n} Zeilen darunter. Scrolle, um sie zu lesen.',

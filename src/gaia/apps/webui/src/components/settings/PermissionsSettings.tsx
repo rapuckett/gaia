@@ -16,6 +16,7 @@ import { SettingsDisclosure } from './SettingsDisclosure';
 import { visibleStrict } from '../CalendarApproval';
 import type { MessageKey } from '../../i18n/registry';
 import { breakableAtFolders } from '../../utils/breakableAtFolders';
+import { afterShown } from '../../utils/toastClock';
 
 /** The mode new chats start in, each with what it means for them. */
 /** The button that takes a chat back to Ask, named for the mode it leaves. */
@@ -44,8 +45,9 @@ export function PermissionsSettings() {
     const [confirming, setConfirming] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [revokedAll, setRevokedAll] = useState(false);
-    const revokedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    useEffect(() => () => { if (revokedTimer.current) clearTimeout(revokedTimer.current); }, []);
+    const revokedToast = useRef<HTMLDivElement>(null);
+    const stopRevoked = useRef<(() => void) | null>(null);
+    useEffect(() => () => stopRevoked.current?.(), []);
 
     const load = useCallback(async () => {
         setError(null);
@@ -76,11 +78,11 @@ export function PermissionsSettings() {
 
     const revokeAll = useCallback(async (sessionId: string) => {
         if (!(await act(() => api.revokeGrants(sessionId)))) return;
-        if (revokedTimer.current) clearTimeout(revokedTimer.current);
+        stopRevoked.current?.();
         setRevokedAll(true);
         // Every success is read, even a second one while the first toast still shows.
         announce(t('settings.permissions.revokedAll'));
-        revokedTimer.current = setTimeout(() => setRevokedAll(false), 4000);
+        stopRevoked.current = afterShown(() => revokedToast.current, 4000, () => setRevokedAll(false));
     }, [act, t]);
 
     const saveDefault = useCallback(async (mode: DefaultPermissionMode) => {
@@ -222,7 +224,7 @@ export function PermissionsSettings() {
                 ))}
                 </SettingsDisclosure>
             )}
-            {revokedAll && <InToastDock><div className="toast app-restore-toast">{t('settings.permissions.revokedAll')}</div></InToastDock>}
+            {revokedAll && <InToastDock><div ref={revokedToast} className="toast app-restore-toast">{t('settings.permissions.revokedAll')}</div></InToastDock>}
         </div>
     );
 }
