@@ -97,6 +97,20 @@
     color: var(--text-secondary);
 }
 
+/* In a small window the pane can reach under the floating sidebar button. Percentages
+   here are of the toolbar's width, so 100vw - 100% is how far the pane is from that edge. */
+@media (max-width: 768px) {
+    .bp-tabs {
+        --bp-under-button: calc(var(--sidebar-toggle-clearance) + 8px - (100vw - 100%));
+        margin-inline-start: max(0px, var(--bp-under-button));
+        /* 8px or nothing: the address row drops below the button too. */
+        margin-block-end: clamp(0px, calc(var(--bp-under-button) * 100), 8px);
+    }
+    :root[data-titlebar="mac"][dir="rtl"] .bp-tabs {
+        --bp-under-button: calc(var(--sidebar-toggle-clearance) + 84px - (100vw - 100%));
+    }
+}
+
 .bp-tab:hover { background: var(--bg-hover); }
 
 .bp-tab.is-active {
