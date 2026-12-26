@@ -156,7 +156,7 @@ async function inTime<T>(read: (options: RequestOptions) => Promise<T>, signal?:
 
 /**
  * The PC's client with one rule in front of every call that hands a model something: a provider outside GAIA
- * gets it only once the person allowed that provider for this PC. Every such call goes through here, whatever screen,
+ * gets it only once the person allowed that provider for this PC, or those very files. Every such call goes through here, whatever screen,
  * queue or voice turn it comes from, so a new way to send needs no check of its own. `pc` is the PC's key (`pcOf`).
  */
 export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
@@ -177,6 +177,7 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         batch: Omit<BatchAnswer, 'key'> = { agreed: {}, declined: false },
         whatIsAdded?: () => Promise<Adding | undefined>,
         chatAsking?: () => AskingChat,
+        onPc?: Pick<ConsentAsk, 'byPath' | 'subfolders'>,
     ): Promise<void> {
         const declined = () => new GaiaConsentDeclinedError(about);
         if (batch.declined) throw declined();
@@ -185,7 +186,11 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         // Read again after every yes: the model may have changed on the PC while the sheet was open.
         for (;;) {
             const needs = await inTime(read, signal);
-            const adding = needs.some((n) => n.place.where === 'unknown') ? await whatIsAdded?.() : undefined;
+            const mayAsk = needs.some(({ place }) => {
+                const saved = rememberedAs(place);
+                return place.where !== 'local' && !(saved && isCloudAllowed(pc, saved));
+            });
+            const adding = mayAsk ? await whatIsAdded?.() : undefined;
             if (signal?.aborted || pcOf(useConnectionStore.getState().connection) !== pc) throw declined();
             const chat = chatAsking?.();
             const open = needs.find(({ place, forImages }) => {
@@ -193,7 +198,8 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
                 const saved = rememberedAs(place);
                 if (saved && isCloudAllowed(pc, saved)) return false;
                 if (saved && forImages && chat) return !isImagesYesInChat(pc, chat.id, saved);
-                if (saved && !forImages) return true;
+                // A yes to adding files is for those files alone, so only a saved one spares that question.
+                if (saved && !forImages && about !== 'file') return true;
                 return batch.agreed[forImages ? 'images' : 'answers'] !== identity(place) || (batch.adding === 'file' && adding === 'folder');
             });
             if (!open || open.place.where === 'local') return;
@@ -210,13 +216,13 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
                 continue;
             }
             try {
-                if (!(await askConsent({ key, about, place, adding, chat, forImages }, signal))) {
+                if (!(await askConsent({ key, about, place, adding, chat, forImages, ...onPc }, signal))) {
                     batch.declined = true;
                     throw declined();
                 }
                 batch.agreed[forImages ? 'images' : 'answers'] = id;
                 batch.adding = adding;
-                if (!remembered || place.where !== 'cloud') continue;
+                if (!remembered || place.where !== 'cloud' || about === 'file') continue;
                 // A yes to reading images is no yes to answering: it counts for this chat, or this one job, and is never saved.
                 if (!forImages) await allowCloud(pc, remembered, place.name ?? remembered);
                 else if (chat) allowImagesInChat(pc, chat.id, remembered);
@@ -278,14 +284,14 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             return null;
         }
     };
-    const forFile = (options: AddFileOptions | undefined, adding: () => Promise<Adding | undefined>) => {
+    const forFile = (options: AddFileOptions | undefined, adding: () => Promise<Adding | undefined>, onPc?: Pick<ConsentAsk, 'byPath' | 'subfolders'>) => {
         const batch = batchAnswer(options?.batch);
         const read = async (o: RequestOptions): Promise<Need[]> => {
             const active = await readActive(o);
             const model = options?.forChat && saidForNpuOnly(active, null) ? await modelOfChat(options.forChat, o) : null;
             return [{ place: model && saidForNpuOnly(active, model) ? { where: 'unknown' } : placeOfImages(active) }];
         };
-        return clear('file', batch.key, read, options?.signal, batch, adding);
+        return clear('file', batch.key, read, options?.signal, batch, adding, undefined, onPc);
     };
     const picked = (options?: AddFileOptions) => async (): Promise<Adding | undefined> => {
         const files = options?.batch?.files;
@@ -354,15 +360,15 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             return client.uploadDocument(file, options);
         },
         async uploadDocumentByPath(filepath, sessionId, options) {
-            await forFile(options, typed(filepath, sessionId, options));
+            await forFile(options, typed(filepath, sessionId, options), { byPath: true, subfolders: options?.batch?.subfolders });
             return client.uploadDocumentByPath(filepath, sessionId, options);
         },
         async indexFolder(folderPath, recursive, sessionId, options) {
-            await forFile(options, async () => 'folder');
+            await forFile(options, async () => 'folder', { byPath: true, subfolders: recursive });
             return client.indexFolder(folderPath, recursive, sessionId, options);
         },
         async reindexDocument(docId, options) {
-            await forFile(options, async () => 'file');
+            await forFile(options, async () => 'file', { byPath: true });
             return client.reindexDocument(docId, options);
         },
         async createSchedule(request, options) {
