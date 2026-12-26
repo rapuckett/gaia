@@ -1,8 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState, type ReactNode } from 'react';
-import { Pressable as ChartPress, View } from 'react-native';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Pressable as ChartPress, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
 
 import { isolate } from '@webui/i18n/registry';
@@ -12,7 +12,9 @@ import { shortModelName } from '@webui/utils/modelList.core';
 
 import { useT } from '@/i18n/useT';
 import { FirstLine, Row, Stack, Text, useTheme } from '@/ui';
-import { a11yVisibility } from '@/ui/theme/a11y';
+import { a11yVisibility, LARGE_TEXT_SCALE } from '@/ui/theme/a11y';
+import { wordWidth } from '@/ui/text/fitBreaks';
+import { maxScaleFor } from '@/ui/text/Text';
 
 import { dayLabel, dayTotals, indexAt, TIME_PARTS, timeTotal, tokenTickFractions, tokensSummary } from './usageView';
 
@@ -42,6 +44,35 @@ export function LegendItem({ color, label }: { color: string; label: string }) {
                 <View style={{ flexShrink: 1 }}>
                     <Text role="caption" tone="secondary">{label}</Text>
                 </View>
+            </Row>
+        </View>
+    );
+}
+
+/** The dates under a chart, never wrapped: the middle one goes first, and two that still don't fit are drawn smaller. */
+export function DateAxis({ dates }: { dates: string[] }) {
+    const { type, space } = useTheme();
+    const { fontScale } = useWindowDimensions();
+    const [width, setWidth] = useState(0);
+    const row = useRef<View>(null);
+    // Read before the first paint, so no date is seen to come or go.
+    useLayoutEffect(() => {
+        const measured = (row.current as unknown as { offsetWidth?: number } | null)?.offsetWidth;
+        if (measured && measured !== width) setWidth(measured);
+    });
+    const size = type.caption * Math.min(fontScale, maxScaleFor('caption') ?? fontScale);
+    const fits = (shown: string[]) => shown.reduce((sum, date) => sum + wordWidth(date, { size, heavy: false }), space.sm * (shown.length - 1)) <= width;
+    const ends = dates.length > 1 ? [dates[0]!, dates[dates.length - 1]!] : dates;
+    const all = dates.length > 2 ? [dates[0]!, dates[Math.floor((dates.length - 1) / 2)]!, dates[dates.length - 1]!] : ends;
+    // Unmeasured, large text keeps to the two ends.
+    const three = width ? fits(all) : fontScale < LARGE_TEXT_SCALE;
+    const small = width > 0 && !three && !fits(ends);
+    return (
+        <View ref={row}>
+            <Row justify="between" dir="ltr">
+                {(three ? all : ends).map((date) => (
+                    <Text key={date} role="caption" tone="muted" numberOfLines={1} compact={small}>{date}</Text>
+                ))}
             </Row>
         </View>
     );
@@ -93,6 +124,8 @@ function YTicks({ top, height, bottom }: { top: number; height: number; bottom: 
 }
 
 const CHART_HEIGHT = 168;
+/** Room for the speed chart's "Slower" in any language, on one line. */
+const SLOWER_W = 110;
 
 /** Stacked bars, one per day: this PC under the cloud. A tap picks a day; the screen shows its numbers. */
 export function TokensChart({ report, picked, onPick }: { report: UsageReport; picked: number | null; onPick: (index: number | null) => void }) {
@@ -138,11 +171,7 @@ export function TokensChart({ report, picked, onPick }: { report: UsageReport; p
                     );
                 }}
             </ChartFrame>
-            <Row justify="between" dir="ltr">
-                <Text role="caption" tone="muted">{dayLabel(days[0]!.date, t)}</Text>
-                {days.length > 2 ? <Text role="caption" tone="muted">{dayLabel(days[Math.floor((days.length - 1) / 2)]!.date, t)}</Text> : null}
-                {days.length > 1 ? <Text role="caption" tone="muted">{dayLabel(days[days.length - 1]!.date, t)}</Text> : null}
-            </Row>
+            <DateAxis dates={days.map((d) => dayLabel(d.date, t))} />
         </Stack>
     );
 }
@@ -258,18 +287,16 @@ export function SpeedChart({ report, series, summary }: { report: UsageReport; s
                                 </View>
                             ))}
                             {bands.map((b) => (
-                                <View key={b.key} pointerEvents="none" style={{ position: 'absolute', left: Math.max(LEFT, b.x0), top: 0, width: Math.max(48, Math.min(width - RIGHT, b.x1) - Math.max(LEFT, b.x0)) }}>
-                                    <Text role="caption" tone="warning" weight="semibold" numberOfLines={1}>{t('usage.speed.slower')}</Text>
+                                // Starts at its band, and moves in from the chart's edge rather than being cut there.
+                                <View key={b.key} pointerEvents="none" style={{ position: 'absolute', left: Math.max(0, Math.min(Math.max(LEFT, b.x0), width - RIGHT - SLOWER_W)), top: 0, width: SLOWER_W }}>
+                                    <Text role="caption" tone="warning" weight="semibold" align="ltr" compact numberOfLines={1}>{t('usage.speed.slower')}</Text>
                                 </View>
                             ))}
                         </>
                     );
                 }}
             </ChartFrame>
-            <Row justify="between" dir="ltr">
-                <Text role="caption" tone="muted">{dayLabel(dates[0]!, t)}</Text>
-                {dates.length > 1 ? <Text role="caption" tone="muted">{dayLabel(dates[dates.length - 1]!, t)}</Text> : null}
-            </Row>
+            <DateAxis dates={(dates.length > 1 ? [dates[0]!, dates[dates.length - 1]!] : dates).map((d) => dayLabel(d, t))} />
         </Stack>
     );
 }
