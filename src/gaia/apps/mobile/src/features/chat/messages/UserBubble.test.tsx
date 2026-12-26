@@ -4,6 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
+import { StyleSheet } from 'react-native';
 
 import { middleTruncate } from '@webui/utils/format';
 import { USER_COLLAPSE_LINES } from '@webui/utils/longContent';
@@ -11,6 +12,7 @@ import type { Message } from '@/api/client.types';
 import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
+import { atFontScale } from '@/test-support/fontScale';
 
 import { UserBubble } from './UserBubble';
 
@@ -52,6 +54,22 @@ describe('UserBubble', () => {
         expect(screen.getByText(/^Sent /)).toBeTruthy();
         await fireEvent.press(screen.getByLabelText(t('msg.copy')));
         expect(Clipboard.setStringAsync).toHaveBeenCalledWith(content);
+    });
+
+    it('takes the whole width at large text, so a word is not split in a narrow bubble', async () => {
+        atFontScale(3.1);
+        await render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ThemeProvider>
+                    <SheetHost>
+                        <UserBubble message={{ ...message, content: 'Summarize this' }} />
+                    </SheetHost>
+                </ThemeProvider>
+            </QueryClientProvider>,
+        );
+        expect(StyleSheet.flatten(screen.getByTestId('user-bubble').props.style).maxWidth).toBe('100%');
+        expect(screen.getByText('Summarize this').props.android_hyphenationFrequency).toBe('normal');
+        jest.restoreAllMocks();
     });
 
     it('shows an uploaded file as a chip, not as its markdown link', async () => {
