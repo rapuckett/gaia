@@ -1,35 +1,82 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform, StyleSheet } from 'react-native';
 
 import { atFontScale } from '@/test-support/fontScale';
-import { Switch, ThemeProvider } from '@/ui';
+import { Switch, ThemeProvider, type SwitchProps } from '@/ui';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
-type Node = { parent: Node | null; props: { style?: unknown } };
-const styleOf = (node: Node) => StyleSheet.flatten(node.props.style as never) as { flexDirection?: string; flexWrap?: string; flex?: number } | undefined;
+type Node = { parent: Node | null; props: Record<string, unknown> };
+const styleOf = (node: Node) => StyleSheet.flatten(node.props.style as never) as { flexDirection?: string; flexWrap?: string; flex?: number; width?: string; minHeight?: number } | undefined;
 
 /** The row holding the label and the switch, and the label's own column. */
-function layout() {
-    let column = screen.getByText('Include subfolders') as unknown as Node;
+function layout(label = 'Include subfolders') {
+    let column = screen.getByText(label) as unknown as Node;
     while (styleOf(column.parent!)?.flexDirection !== 'row') column = column.parent!;
     return { row: styleOf(column.parent!)!, column: styleOf(column)! };
 }
 
-describeNative('a switch whose label needs the width', () => {
+const sized = (width: number) => ({ nativeEvent: { layout: { width, height: 0, x: 0, y: 0 } } });
+
+/** The row is 288 pt wide (320 less the margins) and the longest word `word` pt. */
+async function show(scale: number, word: number, props: Partial<SwitchProps> = {}) {
+    atFontScale(scale);
+    await render(<Switch label="Include subfolders" value={false} onValueChange={() => {}} {...props} />, { wrapper: ThemeProvider });
+    const ruler = screen.queryByTestId('switch-word-ruler', { includeHiddenElements: true });
+    if (!ruler) return null;
+    await act(async () => {
+        fireEvent(screen.getByTestId('switch-row'), 'layout', sized(288));
+        fireEvent(ruler, 'layout', sized(word));
+    });
+    return ruler;
+}
+
+describeNative('a switch at large text', () => {
     afterEach(() => jest.restoreAllMocks());
 
-    it.each([
-        [1, true, undefined, 1],
-        [3.1, false, undefined, 1],
-        [3.1, true, 'wrap', undefined],
-    ] as const)('at text size %s with wrapAtLargeText=%s', async (scale, asked, wrapping, flex) => {
-        atFontScale(scale);
-        await render(<Switch label="Include subfolders" value={false} onValueChange={() => {}} wrapAtLargeText={asked} />, { wrapper: ThemeProvider });
-        expect(layout().row.flexWrap).toBe(wrapping);
-        expect(layout().column.flex).toBe(flex);
+    it('goes under a label with a word too long to share the line', async () => {
+        await show(3.1, 250);
+        expect(layout().row.flexWrap).toBe('wrap');
+        expect(layout().column.width).toBe('100%');
+    });
+
+    it('stays beside a label whose words all fit', async () => {
+        await show(3.1, 150);
+        expect(layout().row.flexWrap).toBeUndefined();
+        expect(layout().column.flex).toBe(1);
+    });
+
+    it('counts the lock mark as taking room', async () => {
+        await show(3.1, 215);
+        expect(layout().column.flex).toBe(1);
+    });
+
+    it('goes under a locked switch sooner, the lock mark beside it', async () => {
+        await show(3.1, 215, { locked: { reason: 'Set by your PC' } });
+        expect(layout().column.width).toBe('100%');
+        fireEvent.press(screen.getByRole('switch'));
+        expect(await screen.findByText('Set by your PC')).toBeTruthy();
+    });
+
+    it.each([false, true])('takes its description along (descriptionBelow=%s)', async (descriptionBelow) => {
+        await show(3.1, 250, { description: 'Folders inside the one you pick.', descriptionBelow });
+        expect(layout().column.width).toBe('100%');
+        expect(screen.getByText('Folders inside the one you pick.')).toBeTruthy();
+    });
+
+    it('measures each word of a label and of its English, one to a line', async () => {
+        await show(3.1, 250, { label: '\u2067تضمين المجلدات\u2069 \u2066(Include subfolders)\u2069' });
+        for (const words of ['تضمين\nالمجلدات', '(Include\nsubfolders)']) {
+            expect(screen.getByText(words, { includeHiddenElements: true, normalizer: (text) => text })).toBeTruthy();
+        }
+    });
+
+    it('is untouched at the usual text size', async () => {
+        expect(await show(1, 250)).toBeNull();
+        expect(layout().row.flexWrap).toBeUndefined();
+        expect(layout().column.flex).toBe(1);
     });
 });
