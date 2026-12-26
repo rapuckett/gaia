@@ -10,7 +10,7 @@ import { isolate, isolateUnit } from '@webui/i18n/registry';
 import { Icon, Pressable, Row, Text, useTheme } from '@/ui';
 import { ChevronDown } from '@/ui/icons';
 
-import { ChipMeasure, useChipCollapsed, useModelRoom } from './ChipFitContext';
+import { ChipMeasure, useChipCollapsed, useFolderRoom, useModelRoom } from './ChipFitContext';
 import { ICON_ONLY_WIDTH, type ChipId } from './chipRoom';
 
 export interface ControlChipProps {
@@ -32,6 +32,8 @@ export interface ControlChipProps {
     chip: ChipId;
     /** The label is a value, not UI copy: a model id stays `ltr`, a folder name follows its own script (`auto`). */
     value?: 'ltr' | 'auto';
+    /** How many more the chip stands for ("+2"), after its label; a long label is cut before it. */
+    count?: string;
     disabled?: boolean;
     /** A long model name is cut with "…" to the room the other chips leave, instead of scrolling the row. */
     truncate?: boolean;
@@ -46,13 +48,16 @@ export interface ControlChipProps {
 
 const MODEL_CHIP_MIN = 44;
 const TRUNCATED_MIN = 64;
+/** A folder's name is cut past this, as the desktop caps its folder chip. */
+const FOLDER_NAME_MAX = 140;
 
 /** A flat control in the message box's bottom row, as the desktop's composer chips: an icon, a short label and a chevron. */
-export function ControlChip({ label, icon, onPress, menu, expanded, warning, iconColor, active, toggle, chip, disabled, place, shortLabel, accessibilityLabel, accessibilityHint, testID, value, truncate }: ControlChipProps) {
+export function ControlChip({ label, icon, onPress, menu, expanded, warning, iconColor, active, toggle, chip, disabled, place, shortLabel, accessibilityLabel, accessibilityHint, testID, value, truncate, count }: ControlChipProps) {
     const { colors, radius } = useTheme();
     const tone = warning ? 'warning' : active ? 'accent' : 'secondary';
     const collapsed = useChipCollapsed(chip);
     const room = useModelRoom();
+    const folderCap = useFolderRoom();
     // Icon, two or three letters, "…" and the chevron.
     const cap = truncate && room !== undefined ? Math.max(TRUNCATED_MIN, Math.floor(room)) : undefined;
     const placeHidden = useChipCollapsed('place');
@@ -71,12 +76,19 @@ export function ControlChip({ label, icon, onPress, menu, expanded, warning, ico
                 <Icon icon={icon} size="sm" tone={tone} color={warning || active ? undefined : iconColor} />
             </View>
             {compact ? null : (
-                <View style={{ flexShrink: chip === 'model' ? 1 : 0 }}>
-                    <Text role="label" tone={tone} numberOfLines={1} compact dir={placed && place ? undefined : value}>
+                <View style={chip === 'folder' ? { flexShrink: 1, maxWidth: FOLDER_NAME_MAX } : { flexShrink: chip === 'model' ? 1 : 0 }}>
+                    <Text role="label" tone={tone} numberOfLines={1} compact dir={placed && place ? undefined : value} ellipsize={chip === 'folder' ? 'middle' : undefined}>
                         {text(placed, of)}
                     </Text>
                 </View>
             )}
+            {count && !compact ? (
+                <View style={{ flexShrink: 0 }}>
+                    <Text role="label" tone={tone} compact dir="ltr" testID={testID ? `${testID}-count` : undefined}>
+                        {count}
+                    </Text>
+                </View>
+            ) : null}
             {menu && !compact ? (
                 <View style={{ flexShrink: 0 }}>
                     <Icon icon={ChevronDown} size="sm" tone="muted" />
@@ -85,7 +97,7 @@ export function ControlChip({ label, icon, onPress, menu, expanded, warning, ico
         </Row>
     );
     return (
-        <View style={{ flexShrink: chip === 'model' ? 1 : 0, minWidth: chip === 'model' ? MODEL_CHIP_MIN : 0, maxWidth: cap ?? '100%' }}>
+        <View style={{ flexShrink: chip === 'model' ? 1 : 0, minWidth: chip === 'model' ? MODEL_CHIP_MIN : 0, maxWidth: cap ?? (chip === 'folder' && folderCap !== undefined ? folderCap : '100%') }}>
             <ChipMeasure id={chip}>{content(false)}</ChipMeasure>
             {shortLabel !== undefined ? <ChipMeasure id="internetOffShort">{content(false, false, shortLabel)}</ChipMeasure> : null}
             {place ? <ChipMeasure id="place">{content(false, true)}</ChipMeasure> : null}

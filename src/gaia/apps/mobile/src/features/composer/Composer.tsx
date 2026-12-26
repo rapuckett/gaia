@@ -33,7 +33,7 @@ import { AttachButton } from './AttachButton';
 import { AttachmentChips } from './AttachmentChips';
 import { ChipFitContext } from './ChipFitContext';
 import type { ComposerOptions } from './composerOptions';
-import { CHIP_GAP, collapsedChips, type RoomId, modelRoom } from './chipRoom';
+import { CHIP_GAP, collapsedChips, type RoomId, modelRoom, folderRoom } from './chipRoom';
 import { actionKind, actionWordKey } from './actionWord';
 import { hasOptionChips, OptionChips, TARGET_PAD } from './OptionChips';
 import { pickedFromPaste } from './pickFiles';
@@ -211,7 +211,7 @@ export function Composer({
         (id: RoomId, width: number) => setFullWidths((prev) => (prev[id] === width ? prev : { ...prev, [id]: width })),
         [],
     );
-    const chipFit = useMemo(() => ({ collapsed: collapsedChips(fullWidths, chipsWidth - 2 * HIT_SLOP), report, room: chipsWidth > 0 ? chipsWidth - 2 * HIT_SLOP : undefined, modelRoom: modelRoom(fullWidths, chipsWidth - 2 * HIT_SLOP) }), [fullWidths, chipsWidth, report]);
+    const chipFit = useMemo(() => ({ collapsed: collapsedChips(fullWidths, chipsWidth - 2 * HIT_SLOP), report, room: chipsWidth > 0 ? chipsWidth - 2 * HIT_SLOP : undefined, modelRoom: modelRoom(fullWidths, chipsWidth - 2 * HIT_SLOP), folderRoom: folderRoom(fullWidths, chipsWidth - 2 * HIT_SLOP) }), [fullWidths, chipsWidth, report]);
 
     // The web box takes pasted files of any type, as the desktop's does; a phone pastes through the attach menu.
     const addPicked = attachments?.add;
