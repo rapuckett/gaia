@@ -29,7 +29,8 @@ const FIREWORKS: ConsentAsk = { key: 'provider:fireworks', about: 'chat', place:
 const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, '');
 const all = () => screen.queryAllByText(/./, HIDDEN).map((n) => bare([n.props.children].flat(9).join(''))).join('\n');
 
-const armed = () => act(async () => new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50)));
+/** The yes has waited long enough; the test runs on fake timers. */
+const armed = () => act(async () => { jest.advanceTimersByTime(APPROVAL_ARM_MS + 50); });
 
 const mount = (extra?: React.ReactNode) =>
     render(
@@ -97,6 +98,7 @@ describeNative('the cloud question', () => {
         ['a document read again, the PC cannot tell', readAgain, UNKNOWN, 'Read this document again anyway?', 'Read again anyway', undefined],
         ['a schedule or goal, the PC cannot tell', job, UNKNOWN, 'Go ahead anyway?', 'Go ahead anyway', undefined],
     ] as const)('the yes says what it does: %s', async (_what, what, place, title, label, spoken) => {
+        jest.useFakeTimers();
         await mount();
         let go: boolean | undefined;
         await act(async () => void askConsent({ key: 'yes', ...what, place } as ConsentAsk).then((v) => (go = v)));
@@ -150,6 +152,7 @@ describeNative('the cloud question', () => {
     });
 
     it('names the provider and model, links the policy, and the yes answers', async () => {
+        jest.useFakeTimers();
         await mount();
         let go: boolean | undefined;
         await act(async () => void askConsent(FIREWORKS).then((v) => (go = v)));
@@ -415,7 +418,7 @@ describeNative('the cloud question', () => {
         const tap = () => fireEvent.press(screen.getAllByTestId('cloud-consent-continue', HIDDEN).at(-1)!);
         await tap();
         expect(answers).toEqual({});
-        await act(async () => { jest.advanceTimersByTime(APPROVAL_ARM_MS); });
+        await armed();
         await tap();
         expect(answers).toEqual({ first: true });
         await waitFor(() => expect(all()).toContain('Send this chat anyway?'), { interval: 5 });
