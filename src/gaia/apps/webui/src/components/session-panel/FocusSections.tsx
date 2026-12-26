@@ -32,6 +32,7 @@ import type { Message, Schedule } from '../../types';
 import type { MessageKey } from '../../i18n/registry';
 import { dateLocale, translator, useT } from '../../i18n/useT';
 import { StatusEyes } from '../StatusEyes';
+import { heldImagesOf, heldImagesText } from '../../utils/heldImages';
 
 const ICON = 14;
 
@@ -297,7 +298,8 @@ export function DocumentsSection({ documents, messages }: { documents: ChatDocum
                     const name = entry.name || doc?.filename || entry.path.split(/[\\/]/).pop() || entry.path;
                     const status = doc?.indexing_status;
                     const indexing = status === 'indexing' || status === 'pending';
-                    const failed = status === 'failed' || status === 'missing';
+                    const held = heldImagesOf(doc);
+                    const failed = (status === 'failed' && !held) || status === 'missing';
                     const used = passagesUsed(messages, entry.path);
                     return (
                         <li key={entry.path} className="sp-row">
@@ -319,6 +321,7 @@ export function DocumentsSection({ documents, messages }: { documents: ChatDocum
                                     )}
                                 </span>
                             </div>
+                            {held && <span className="sp-row-sub">{heldImagesText(held, t)}</span>}
                             {failed && doc?.last_error && <span className="sp-row-sub sp-error">{localizeDiskFull(t, doc.last_error)}</span>}
                         </li>
                     );

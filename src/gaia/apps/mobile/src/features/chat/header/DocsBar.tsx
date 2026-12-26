@@ -9,6 +9,7 @@ import { dateLocale } from '@webui/i18n/translator';
 import { needsRetry, waitsForServerReturn } from '@webui/utils/documentFailure';
 import { indexLimitHit, PASSAGES_AT_ONCE, SEARCHED_AT_ONCE } from '@webui/utils/docsLimits.core';
 import { middleTruncate } from '@webui/utils/format';
+import { heldImagesOf, heldImagesText } from '@webui/utils/heldImages';
 
 import type { DocumentListResponse } from '@/api/client.types';
 import { useDetachDocument, useDocuments, useSession } from '@/data';
@@ -102,6 +103,7 @@ export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; 
                 {visible.map((doc) => {
                     const failed = doc.indexing_status === 'failed';
                     const busy = removing.has(doc.id);
+                    const held = heldImagesOf(doc);
                     return (
                         <Presence key={doc.id} show>
                         <View testID={`doc-pill-${doc.id}`} style={busy ? DIMMED : undefined}>
@@ -110,7 +112,7 @@ export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; 
                                 <Icon icon={failed ? CircleAlert : FileText} size="sm" tone={failed ? (waitsForServerReturn(doc.error_kind) ? 'warning' : 'danger') : 'secondary'} />
                                 <Pressable
                                     accessibilityRole="text"
-                                    accessibilityLabel={failed ? t(waitsForServerReturn(doc.error_kind) ? 'docsBar.serverTitle' : needsRetry(doc.error_kind) ? 'docsBar.busyTitle' : 'docsBar.failedTitle', { name: doc.filename }) : doc.filename}
+                                    accessibilityLabel={held ? `${doc.filename}. ${heldImagesText(held, t)}` : failed ? t(waitsForServerReturn(doc.error_kind) ? 'docsBar.serverTitle' : needsRetry(doc.error_kind) ? 'docsBar.busyTitle' : 'docsBar.failedTitle', { name: doc.filename }) : doc.filename}
                                     minSize={32}
                                 >
                                     <Ltr>{middleTruncate(doc.filename, 24)}</Ltr>

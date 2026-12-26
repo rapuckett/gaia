@@ -13,10 +13,12 @@ import re
 import threading
 import time
 import weakref
+from contextlib import nullcontext
 from pathlib import Path
 from typing import (
     Any,
     Callable,
+    ContextManager,
     Dict,
     List,
     Literal,
@@ -38,8 +40,9 @@ from gaia.agents.tools.path_access import (
     write_access_error,
 )
 from gaia.agents.tools.workspace_paths import _resolve_target, _workspace_default
-from gaia.llm.image_gate import current_gate
+from gaia.llm.image_gate import current_gate, image_gate, own_reading_gate
 from gaia.llm.lemonade_client import no_thinking_kwargs
+from gaia.llm.library_files import LibraryFiles
 from gaia.logger import get_logger
 from gaia.rag.keyword_search import _MIN_SCORE as _KEYWORD_MIN_SCORE
 from gaia.rag.keyword_search import keyword_index
@@ -55,6 +58,9 @@ from gaia.upload_names import display_file_name
 from gaia.utils.thread_switching import fast_thread_switching
 
 logger = get_logger(__name__)
+
+#: How many files with unread images one search result names.
+_MAX_UNREAD_NAMED = 5
 
 SummaryType = Literal["brief", "detailed", "bullets"]
 SUMMARY_TYPES: Tuple[str, ...] = get_args(SummaryType)
@@ -363,6 +369,48 @@ def _index_within_budget(
     return job.result, job
 
 
+def own_reading(host: Any, rag: Any, path: str) -> ContextManager[None]:
+    """Hold this over indexing *path*: who gets its images with nobody asked.
+
+    A turn's own question decides where there is one, then what the PC app said
+    of the user's library (:class:`LibraryFiles`). A file GAIA read before is its
+    own re-read: images go to a reader on this PC or the image model picked in
+    Settings. A file read for the first time is one the person asked for.
+    """
+    if current_gate() is not None:
+        return nullcontext()
+    library = getattr(host, "library_files", None)
+    attached = getattr(host, "attached_documents", None)
+    gate = (
+        library.gate_for(path, first_read=path in (attached or ()))
+        if isinstance(library, LibraryFiles)
+        else None
+    )
+    if gate is None and _read_already(host, rag, path):
+        gate = own_reading_gate()
+    return nullcontext() if gate is None else image_gate(gate)
+
+
+def _read_already(host: Any, rag: Any, path: str) -> bool:
+    names = {str(Path(path).absolute()), os.path.realpath(path)}
+    before = getattr(host, "documents_read_before", None)
+    # Kept past an eviction, unlike indexed_files.
+    read = getattr(rag, "files_read", None)
+    return any(isinstance(known, set) and names & known for known in (before, read))
+
+
+def note_library(host: Any, told: Any) -> None:
+    """Keep what the PC app said of the user's library, for :func:`own_reading`."""
+    host.library_files = LibraryFiles(told)
+
+
+def note_read_before(host: Any, paths) -> None:
+    """Remember *paths* as files GAIA already read, for :func:`own_reading`."""
+    before = vars(host).setdefault("documents_read_before", set())
+    for path in paths:
+        before.update((str(Path(path).absolute()), os.path.realpath(path)))
+
+
 def documents_still_indexing(rag: Any) -> List[str]:
     """Paths *rag* is still indexing in the background; not searchable yet."""
     if rag is None:
@@ -465,6 +513,58 @@ def _note_not_searched(host: Any, rag: Any, result: Dict[str, Any]) -> None:
         )
 
 
+def _note_unread_images(
+    rag: Any, result: Dict[str, Any], paths, host: Any = None
+) -> None:
+    """Tell the model which of *paths* have images nobody agreed to send."""
+    metadata = getattr(rag, "file_metadata", None)
+    if not isinstance(metadata, dict):
+        return
+    unread = []
+    for path in dict.fromkeys(str(p) for p in paths):
+        held = metadata.get(path) or {}
+        if held.get("unread_image_pages") and held.get("images_withheld_from"):
+            unread.append((path, held["unread_image_pages"]))
+    if not unread:
+        return
+    shown = []
+    for path, pages in unread[:_MAX_UNREAD_NAMED]:
+        # Asked now: the reader may be another one than when they were held back.
+        with own_reading(host, rag, path):
+            who = rag.images_would_go_to()
+        reason = (
+            f"its images and scanned pages would go to {who}, and nobody has "
+            "agreed to that"
+            if who
+            else "its images and scanned pages have not been read yet"
+        )
+        shown.append(
+            {"file": display_file_name(path), "pages": pages, "reason": reason}
+        )
+    result["images_not_read"] = shown
+    names = "; ".join(f"{u['file']} ({u['reason']})" for u in shown)
+    more = len(unread) - len(shown)
+    result["instruction"] = (
+        f"Images and scanned pages were not read in: {names}"
+        + (f"; and {more} more" if more else "")
+        + ". Say so in your answer, and never present these files as complete. "
+        + result.get("instruction", "")
+    ).rstrip()
+
+
+def images_held(result: Dict[str, Any], path: str) -> List[Dict[str, Any]]:
+    """What an index *result* says of images nobody agreed to send, for the
+    Agent UI's Document library: the file, and whether its text was read."""
+    if not (result.get("unread_images_wait_for") or result.get("images_withheld_from")):
+        return []
+    return [{"path": path, "text_read": bool(result.get("success"))}]
+
+
+def _held_field(result: Dict[str, Any], path: str) -> Dict[str, Any]:
+    held = images_held(result, path)
+    return {"images_held": held} if held else {}
+
+
 def _indexing_in_progress(job: _IndexJob) -> Dict[str, Any]:
     """Tool result for a document that is still indexing in the background."""
     name = Path(job.path).name
@@ -549,10 +649,15 @@ def _bring_current(host: Any, rag: Any, paths) -> Dict[str, Dict[str, Any]]:
     """
     left_out: Dict[str, Dict[str, Any]] = {}
     edited = []
+    # Its text is current; only the images read since are missing from it.
+    images_only = set()
     for path in paths:
         state = rag.freshness(path)
         if state == "changed":
             edited.append(path)
+        elif state == "current" and rag.images_read_since(path) is True:
+            edited.append(path)
+            images_only.add(path)
         elif state in _UNSERVABLE:
             name = Path(path).name
             left_out[path] = _left_out(
@@ -562,23 +667,31 @@ def _bring_current(host: Any, rag: Any, paths) -> Dict[str, Dict[str, Any]]:
         return left_out
 
     deadline = time.monotonic() + QUERY_REINDEX_BUDGET_S
-    started = {path: _index_within_budget(rag, path, budget=0) for path in edited}
+    started = {}
+    for path in edited:
+        with own_reading(host, rag, path):
+            started[path] = _index_within_budget(rag, path, budget=0)
     for path in edited:
         name = Path(path).name
         try:
             result, job = started[path]
             if result is None:
-                result, job = _index_within_budget(
-                    rag, path, max(0.0, deadline - time.monotonic())
-                )
+                with own_reading(host, rag, path):
+                    result, job = _index_within_budget(
+                        rag, path, max(0.0, deadline - time.monotonic())
+                    )
         except Exception as e:  # pylint: disable=broad-exception-caught
-            logger.warning(f"Re-indexing edited {path} failed: {e}")
+            logger.warning(f"Re-indexing {path} failed: {e}")
+            if path in images_only:
+                continue
             left_out[path] = _left_out(
                 path,
                 "reindex_failed",
                 f"{name} changed since it was indexed, and re-indexing it failed "
                 f"({type(e).__name__}: {e})",
             )
+            continue
+        if path in images_only and not (result and result.get("success")):
             continue
         if result is None:
             left_out[path] = _left_out(
@@ -1668,6 +1781,7 @@ class RAGToolsMixin:
                             _left_out_note(left_out) + result["instruction"]
                         )
                     _note_not_searched(self, rag, result)
+                    _note_unread_images(rag, result, rag.indexed_files, self)
                     if debug_info:
                         result["debug_info"] = debug_info
                     return result
@@ -1828,6 +1942,7 @@ class RAGToolsMixin:
                         _left_out_note(left_out) + result["instruction"]
                     )
                 _note_not_searched(self, rag, result)
+                _note_unread_images(rag, result, rag.indexed_files, self)
 
                 # Add debug info to result if debug mode is enabled
                 if debug_info:
@@ -1941,13 +2056,14 @@ class RAGToolsMixin:
                             )
                             # Recorded as index_document records it, so the
                             # session never lists one file under two spellings.
-                            idx_result, job = _index_within_budget(
-                                rag,
-                                resolved,
-                                on_indexed=functools.partial(
-                                    self._attach_indexed_document, disk_path
-                                ),
-                            )
+                            with own_reading(self, rag, resolved):
+                                idx_result, job = _index_within_budget(
+                                    rag,
+                                    resolved,
+                                    on_indexed=functools.partial(
+                                        self._attach_indexed_document, disk_path
+                                    ),
+                                )
                             if idx_result is None:
                                 return _indexing_in_progress(job)
                             if idx_result.get("success"):
@@ -2292,6 +2408,7 @@ class RAGToolsMixin:
                 if save_warning:
                     result["warning"] = save_warning
                     result["message"] += f". {save_warning}"
+                _note_unread_images(rag, result, [target_file])
 
                 # Add debug info to result if debug mode is enabled
                 if debug_info:
@@ -2420,6 +2537,7 @@ class RAGToolsMixin:
                     if left_out:
                         result["files_left_out"] = _public(list(left_out.values()))
                         result["instruction"] = _left_out_note(left_out)
+                    _note_unread_images(self.rag, result, indexed)
                     if debug_info:
                         result["debug_info"] = debug_info
                     return result
@@ -2479,6 +2597,7 @@ class RAGToolsMixin:
                     result["instruction"] = (
                         _left_out_note(left_out) + result["instruction"]
                     )
+                _note_unread_images(self.rag, result, indexed)
 
                 # Add debug info to result if debug mode is enabled
                 if debug_info:
@@ -2590,18 +2709,20 @@ class RAGToolsMixin:
                 # The hash-based RAG cache prevents re-processing across requests.
                 # A file edited since it was indexed falls through and re-indexes,
                 # as does one whose images went unread and can be read now.
-                if (
-                    (
-                        file_path in self.indexed_files
-                        or real_file_path in self.indexed_files
+                with own_reading(self, self.rag, real_file_path):
+                    nothing_new = (
+                        (
+                            file_path in self.indexed_files
+                            or real_file_path in self.indexed_files
+                        )
+                        and self.rag.is_current(real_file_path)
+                        and self.rag.unread_images_readable(real_file_path) is not True
                     )
-                    and self.rag.is_current(real_file_path)
-                    and self.rag.unread_images_readable(real_file_path) is not True
-                ):
+                if nothing_new:
                     logger.debug(
                         "Skipping re-index for already-indexed file: %s", file_path
                     )
-                    return {
+                    known = {
                         "status": "success",
                         "message": f"Already indexed: {Path(file_path).name}",
                         "file_name": Path(file_path).name,
@@ -2610,17 +2731,20 @@ class RAGToolsMixin:
                         "from_cache": True,
                         "total_indexed_files": len(self.indexed_files),
                     }
+                    _note_unread_images(self.rag, known, [real_file_path], self)
+                    return known
 
                 # A document too big to index within the budget keeps indexing
                 # in the background; say so instead of running into the timeout.
-                result, job = _index_within_budget(
-                    self.rag,
-                    real_file_path,
-                    on_indexed=functools.partial(
-                        self._attach_indexed_document, file_path
-                    ),
-                    since=asked_at,
-                )
+                with own_reading(self, self.rag, real_file_path):
+                    result, job = _index_within_budget(
+                        self.rag,
+                        real_file_path,
+                        on_indexed=functools.partial(
+                            self._attach_indexed_document, file_path
+                        ),
+                        since=asked_at,
+                    )
                 if result is None:
                     return _indexing_in_progress(job)
 
@@ -2669,6 +2793,7 @@ class RAGToolsMixin:
                             if unread
                             else {}
                         ),
+                        **_held_field(result, real_file_path),
                     }
                 else:
                     if result.get("error_type") == "embedding_unavailable":
@@ -2700,6 +2825,7 @@ class RAGToolsMixin:
                         "error": err,
                         "file_name": result.get("file_name", Path(file_path).name),
                         "hint": hint,
+                        **_held_field(result, real_file_path),
                     }
             except Exception as e:
                 logger.error(f"Error indexing document: {e}")
@@ -2872,12 +2998,20 @@ class RAGToolsMixin:
 
                 target_file = matching_files[0]
 
+                def noted(result: Dict[str, Any]) -> Dict[str, Any]:
+                    _note_unread_images(self.rag, result, [target_file], self)
+                    return result
+
                 # Validate summary type
                 if summary_type not in SUMMARY_TYPES:
                     return {
                         "status": "error",
                         "error": f"Invalid summary_type '{summary_type}'. Valid types: {', '.join(SUMMARY_TYPES)}",
                     }
+
+                left_out = _bring_current(self, self.rag, [target_file])
+                if left_out:
+                    return _left_out_result(left_out)
 
                 # Keep the tool's real styles aligned with summarize/SKILL.md.
                 # The caller may reshape this draft for other named styles.
@@ -3056,20 +3190,22 @@ heading/template that conflicts with the requested style.
                     try:
                         summary_text = _summary_text(self.rag.chat, prompt)
 
-                        return {
-                            "status": "success",
-                            "summary": summary_text,
-                            "summary_type": summary_type,
-                            "document": str(Path(target_file).name),
-                            "total_words": total_words,
-                            "sections_processed": 1,
-                            **planted,
-                            "instruction": (
-                                "Present this as a draft in the requested summary style. "
-                                "If the user asked for an unsupported shape such as executive "
-                                "or action items, reshape the draft before replying."
-                            ),
-                        }
+                        return noted(
+                            {
+                                "status": "success",
+                                "summary": summary_text,
+                                "summary_type": summary_type,
+                                "document": str(Path(target_file).name),
+                                "total_words": total_words,
+                                "sections_processed": 1,
+                                **planted,
+                                "instruction": (
+                                    "Present this as a draft in the requested summary style. "
+                                    "If the user asked for an unsupported shape such as executive "
+                                    "or action items, reshape the draft before replying."
+                                ),
+                            }
+                        )
                     except Exception as e:
                         logger.error(f"Error generating summary: {e}")
                         return {
@@ -3093,14 +3229,16 @@ heading/template that conflicts with the requested style.
                         elapsed + elapsed / len(section_summaries)
                         > SUMMARY_TIME_BUDGET_S
                     ):
-                        return _partial_summary(
-                            target_file,
-                            summary_type,
-                            total_words,
-                            sections,
-                            section_summaries,
-                            f"out of time after {elapsed:.0f}s",
-                            planted,
+                        return noted(
+                            _partial_summary(
+                                target_file,
+                                summary_type,
+                                total_words,
+                                sections,
+                                section_summaries,
+                                f"out of time after {elapsed:.0f}s",
+                                planted,
+                            )
                         )
                     logger.info(
                         f"Summarizing section {section_num}/{num_sections} ({count_units(section_text)} words)"
@@ -3130,14 +3268,16 @@ Generate a summary of this section:"""
                         logger.error(
                             "Section %d/%d failed: %s", section_num, num_sections, e
                         )
-                        return _partial_summary(
-                            target_file,
-                            summary_type,
-                            total_words,
-                            sections,
-                            section_summaries,
-                            f"section {section_num} failed: {e}",
-                            planted,
+                        return noted(
+                            _partial_summary(
+                                target_file,
+                                summary_type,
+                                total_words,
+                                sections,
+                                section_summaries,
+                                f"section {section_num} failed: {e}",
+                                planted,
+                            )
                         )
                     section_summaries.append(
                         {"section": section_num, "summary": segment_summary}
@@ -3176,34 +3316,38 @@ references from the section summaries.
                 try:
                     final_summary = _summary_text(self.rag.chat, final_prompt)
 
-                    return {
-                        "status": "success",
-                        "summary": final_summary,
-                        "summary_type": summary_type,
-                        "document": str(Path(target_file).name),
-                        "total_words": total_words,
-                        "sections_processed": len(section_summaries),
-                        "section_summaries": section_summaries,
-                        **planted,
-                        "instruction": (
-                            "Present this as a draft in the requested summary style. "
-                            "If the user asked for an unsupported shape such as executive "
-                            "or action items, reshape the draft before replying."
-                        ),
-                    }
+                    return noted(
+                        {
+                            "status": "success",
+                            "summary": final_summary,
+                            "summary_type": summary_type,
+                            "document": str(Path(target_file).name),
+                            "total_words": total_words,
+                            "sections_processed": len(section_summaries),
+                            "section_summaries": section_summaries,
+                            **planted,
+                            "instruction": (
+                                "Present this as a draft in the requested summary style. "
+                                "If the user asked for an unsupported shape such as executive "
+                                "or action items, reshape the draft before replying."
+                            ),
+                        }
+                    )
                 except Exception as e:
                     logger.error(f"Error synthesizing final summary: {e}")
                     # Return segment summaries as fallback
-                    return {
-                        "status": "partial",
-                        "message": "Could not synthesize final summary, returning segment summaries",
-                        "summary_style": summary_type,
-                        "document": str(Path(target_file).name),
-                        "total_words": total_words,
-                        "iterations": len(section_summaries),
-                        "segment_summaries": section_summaries,
-                        **planted,
-                    }
+                    return noted(
+                        {
+                            "status": "partial",
+                            "message": "Could not synthesize final summary, returning segment summaries",
+                            "summary_style": summary_type,
+                            "document": str(Path(target_file).name),
+                            "total_words": total_words,
+                            "iterations": len(section_summaries),
+                            "segment_summaries": section_summaries,
+                            **planted,
+                        }
+                    )
 
             except Exception as e:
                 logger.error(f"Error in summarize_document: {e}")
@@ -3248,6 +3392,9 @@ references from the section summaries.
                     return _ambiguous_file_error(file_name, matching_files)
 
                 target_file = matching_files[0]
+                left_out = _bring_current(self, self.rag, [target_file])
+                if left_out:
+                    return _left_out_result(left_out)
 
                 # Get cached text from metadata
                 if target_file not in self.rag.file_metadata:
@@ -3308,7 +3455,7 @@ references from the section summaries.
                 with open(output_path, "w", encoding="utf-8") as f:
                     f.write(markdown_content)
 
-                return {
+                result = {
                     "status": "success",
                     "output_path": output_path,
                     "text_length": len(full_text),
@@ -3316,6 +3463,8 @@ references from the section summaries.
                     "vlm_pages": metadata.get("vlm_pages", 0),
                     "message": f"Exported extracted text to {output_path}",
                 }
+                _note_unread_images(self.rag, result, [target_file], self)
+                return result
 
             except Exception as e:
                 logger.error(f"Error dumping document: {e}")
@@ -3411,7 +3560,10 @@ references from the section summaries.
                     if skip_reason is None:
                         try:
                             # Use the RAG SDK to index the file
-                            with fast_thread_switching():
+                            with (
+                                own_reading(self, self.rag, str(file_path)),
+                                fast_thread_switching(),
+                            ):
                                 result = self.rag.index_document(str(file_path))
                             if result.get("success"):
                                 indexed_files.append(str(file_path))
