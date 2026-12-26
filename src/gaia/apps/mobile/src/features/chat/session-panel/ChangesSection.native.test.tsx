@@ -263,6 +263,25 @@ async function undoAllAgainst(error: GaiaApiError) {
         await screen.findByText('Put back 3 files: 2 restored, 1 deleted.');
     });
 
+    it('passes on how many files already matched, outside the number put back', async () => {
+        const restored = ['/work/a.txt', '/work/b.txt'];
+        const unchanged = 1;
+        const client = createFakeClient({ sessionChanges: { s1: three } });
+        const result = { turn_ids: [], restored, removed: [], unchanged, kept_folders: [], untracked: [], incomplete: false };
+        await undoAll({ ...client, undoAllChanges: async () => result });
+        await screen.findByText('Put back 2 files: 2 restored. 1 already matched.');
+    });
+
+    it('words an undo that found every file already matching', async () => {
+        const restored: string[] = [];
+        const unchanged = 3;
+        const client = createFakeClient({ sessionChanges: { s1: three } });
+        const result = { turn_ids: [], restored, removed: [], unchanged, kept_folders: [], untracked: [], incomplete: false };
+        await undoAll({ ...client, undoAllChanges: async () => result });
+        await screen.findByTestId('changes-undone');
+        expect(screen.queryByText(/files?: ?\./)).toBeNull();
+    });
+
     it('lists the files left unchanged and re-reads the changes', async () => {
         const body = { status: 'undo_partial', message: 'Undo failed on /work/new.txt.', put_back: 1, total: 3, not_changed: ['/work/new.txt', '/work/gone.txt'] };
         const client = createFakeClient({ sessionChanges: { s1: three }, undoConflict: new GaiaApiError(409, body.message, undefined, undefined, body) });

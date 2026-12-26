@@ -168,6 +168,23 @@ async function undo(client: ReturnType<typeof createFakeClient>) {
         await screen.findByText('Put back 3 files: 1 restored, 1 deleted, 1 brought back.');
     });
 
+    it('passes on how many files already matched, outside the number put back', async () => {
+        const restored = ['/work/a.txt', '/work/b.txt'];
+        const unchanged = 1;
+        const client = createFakeClient({ turnChanges: { s1: [three] } });
+        await undo({ ...client, undoTurn: async () => ({ turn_id: 't1', restored, removed: [], unchanged, kept_folders: [], untracked: [], incomplete: false }) });
+        await screen.findByText('Put back 2 files: 2 restored. 1 already matched.');
+    });
+
+    it('words an undo that found every file already matching', async () => {
+        const restored: string[] = [];
+        const unchanged = 3;
+        const client = createFakeClient({ turnChanges: { s1: [three] } });
+        await undo({ ...client, undoTurn: async () => ({ turn_id: 't1', restored, removed: [], unchanged, kept_folders: [], untracked: [], incomplete: false }) });
+        await screen.findByTestId('turn-changes-message');
+        expect(screen.queryByText(/files?: ?\./)).toBeNull();
+    });
+
     it('lists the files left unchanged, keeps the PC account under Details and re-reads the changes', async () => {
         const { client, listTurnChanges } = counting(partly());
         await undo(client);
