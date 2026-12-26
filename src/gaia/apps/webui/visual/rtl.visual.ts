@@ -20305,6 +20305,22 @@ for (const locale of ['en', 'ar']) {
         await expect(dialog).toBeVisible();
     });
 
+    test(`390 px: the Advanced server address, key and button each take a row inside the pane (${locale}, dark)`, async ({ page }) => {
+        await c390Settings(page, locale, 'advanced', withSettingsPanes);
+        const form = page.locator('form.model-input-row.is-wrapping');
+        await form.scrollIntoViewIfNeeded();
+        const [pane, parts] = await Promise.all([
+            page.locator('.settings-scroll').boundingBox(),
+            form.locator('input, button').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), left: r.left, right: r.right }; })),
+        ]);
+        expect(parts).toHaveLength(3);
+        for (const part of parts) {
+            expect.soft(part.left, 'inside the pane, start').toBeGreaterThanOrEqual(pane!.x - 1);
+            expect.soft(part.right, 'inside the pane, end').toBeLessThanOrEqual(pane!.x + pane!.width + 1);
+        }
+        expect(new Set(parts.map((p) => p.top)).size, 'one row each').toBe(3);
+    });
+
     test(`390 px: Advanced lists both GPUs and the start hint without leaving the screen (${locale}, dark)`, async ({ page }) => {
         await c390Settings(page, locale, 'advanced', async (p) => {
             await withSettingsPanes(p);
@@ -22275,9 +22291,6 @@ const placeholderFit = (page: Page): Promise<string[]> => page.evaluate(() => {
         if (!box.width || !box.height || getComputedStyle(field).visibility === 'hidden') continue;
         const hint = field.placeholder;
         const s = getComputedStyle(field);
-        const scroller = field.closest('.settings-scroll');
-        const pane = scroller?.getBoundingClientRect();
-        if (pane && (box.right > pane.right + 1 || box.left < pane.left - 1)) out.push(`${field.tagName.toLowerCase()}${field.className ? `.${String(field.className).split(' ')[0]}` : ''} runs past its pane: "${hint}"`);
         const ph = getComputedStyle(field, '::placeholder');
         paint.font = `${ph.fontStyle} ${ph.fontWeight} ${ph.fontSize} ${ph.fontFamily}`;
         const room = field.offsetWidth - ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'].reduce((n, side) => n + parseFloat(s[side as 'paddingLeft']), 0);
