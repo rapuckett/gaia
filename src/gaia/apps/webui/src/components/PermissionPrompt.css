@@ -481,6 +481,19 @@
 .perm-card-below {
     color: var(--text-muted);
     font-size: 12px;
+    transition: opacity var(--duration-fast) var(--ease);
+}
+
+/* Unseen rather than hidden: the card still measures it where it is. */
+.perm-card-below.is-counted {
+    opacity: 0;
+}
+
+/* A fade moves nothing, so it stays under Reduce Motion. */
+@media (prefers-reduced-motion: reduce) {
+    .perm-card-below {
+        transition-duration: var(--duration-fast) !important;
+    }
 }
 
 .perm-card-rest {

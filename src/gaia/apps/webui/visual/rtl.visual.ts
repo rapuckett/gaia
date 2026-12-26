@@ -23955,3 +23955,45 @@ for (const frame of ['mac', 'overlay']) {
         }
     }
 }
+
+// The command box and the card both count lines; one of them speaks at a time, and the handover moves nothing.
+for (const locale of ['en', 'ar']) {
+    for (const [width, height] of [[900, 700], [500, 600]]) {
+        test(`one line count at a time under a long command (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, LONG_COMMAND_CARD, locale, width, height);
+            await page.waitForTimeout(700);
+            const seen = () => card.evaluate((c) => {
+                const view = c.querySelector('.perm-card-head')!.getBoundingClientRect();
+                const own = c.querySelector('[data-testid="perm-lines-below"]');
+                const box = own?.getBoundingClientRect();
+                const line = c.querySelector('.perm-card-scroll.is-shown .presence:not(.is-exiting)');
+                return {
+                    card: /\d/.test(line?.textContent ?? ''),
+                    box: !!own && Number(getComputedStyle(own).opacity) > 0.02 && box!.bottom > view.top && box!.top < view.bottom,
+                    hidden: own?.getAttribute('aria-hidden') === 'true',
+                    height: Math.round(box?.height ?? 0),
+                    said: !!line?.textContent?.trim(),
+                    lines: /\d/.test(own?.textContent ?? ''),
+                };
+            });
+            const places = () => card.locator('.perm-card-actions .perm-btn, [data-testid="perm-lines-below"]').evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return [r.width, r.height].map(Math.round).join(' '); }));
+            const first = await places();
+            const heights = new Set<number>();
+            let handed = false;
+            for (let at = 0; at <= 10; at++) {
+                await card.locator('.perm-card-head').evaluate((el, share) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * share; }, at / 10);
+                await page.waitForTimeout(700);
+                const now = await seen();
+                await shotAt(page, info, `one-count-${locale}-${width}-${at}`);
+                expect(now.card && now.box, `two counts at step ${at}`).toBe(false);
+                expect(now.hidden, `read out as drawn at step ${at}`).toBe(now.card);
+                if (!now.said && now.lines) expect(now.box, `no count and no hint at step ${at}`).toBe(true);
+                heights.add(now.height);
+                handed ||= now.card;
+                expect(await places(), `sizes at step ${at}`).toEqual(first);
+            }
+            expect([...heights]).toHaveLength(1);
+            if (width === 900) expect(handed, 'the card counts when the box\'s line is out of view').toBe(true);
+        });
+    }
+}
