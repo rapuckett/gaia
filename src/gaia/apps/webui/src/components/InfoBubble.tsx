@@ -4,6 +4,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
+import { CLAIMS_ESCAPE } from '../hooks/useEscapeToClose';
 import './InfoBubble.css';
 
 const GAP = 8;
@@ -85,6 +86,7 @@ export function InfoBubble({ label, warning, children, id: givenId, pinned = fal
                 onFocus={() => setOpen(true)}
                 onBlur={() => setOpen(false)}
                 onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
+                {...(open ? CLAIMS_ESCAPE : {})}
                 onKeyDown={(e) => {
                     if (e.key === 'Escape' && open) {
                         e.stopPropagation();

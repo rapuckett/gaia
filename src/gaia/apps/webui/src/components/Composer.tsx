@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ArrowUp, AudioLines, BookOpen, FileAudio, FileText, FileVideo, Loader2, Paperclip, Square, X } from 'lucide-react';
 import type { UseAttachments } from '../hooks/useAttachments';
 import { useDictation } from '../hooks/useDictation';
+import { CLAIMS_ESCAPE } from '../hooks/useEscapeToClose';
 import { ElementChips, useElementChipsBlock, useTooManyChips } from './browser-pane/ElementChip';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useT } from '../i18n/useT';
@@ -412,6 +413,7 @@ export function Composer({
                 )}
                 <textarea
                     ref={textareaRef}
+                    {...(skillMenu.open ? CLAIMS_ESCAPE : {})}
                     hidden={recording}
                     className={`composer-input${command ? ' has-skill-word' : ''}`}
                     value={value}

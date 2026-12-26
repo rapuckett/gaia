@@ -240,6 +240,9 @@ describe('VoiceScreen states', () => {
         expect(container.querySelector('.vs-sheet')).not.toHaveClass('is-open');
         fireEvent.click(bar);
         expect(container.querySelector('.vs-sheet')).toHaveClass('is-open');
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+        expect(container.querySelector('.vs-sheet'), 'Escape closes the sheet, not voice mode').not.toHaveClass('is-open');
+        expect(controller.closeVoice).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
         expect(controller.dismissPhoneNotice).toHaveBeenCalledOnce();
         expect(screen.getByRole('button', { name: 'Back to chat' })).toBeInTheDocument();

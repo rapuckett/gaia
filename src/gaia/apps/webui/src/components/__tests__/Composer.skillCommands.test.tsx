@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Composer } from '../Composer';
 import { placeSkillMenu } from '../SkillCommandMenu';
 import { useAttachments } from '../../hooks/useAttachments';
+import { isEscapeClaimed } from '../../hooks/useEscapeToClose';
 import * as api from '../../services/api';
 import type { SkillInfo } from '../../types';
 
@@ -104,6 +105,19 @@ describe('Composer "/" skill commands', () => {
         fireEvent.click(await screen.findByText('/web-research'));
 
         expect(box().value).toBe('/web-research ');
+    });
+
+    it('claims Escape before the page hears it, while the list is open', async () => {
+        const claimed: boolean[] = [];
+        const heard = (e: KeyboardEvent) => { claimed.push(isEscapeClaimed(e)); };
+        window.addEventListener('keydown', heard, true);
+        render(<Harness />);
+        type('/p');
+        await screen.findAllByRole('option');
+        fireEvent.keyDown(box(), { key: 'Escape' });
+        fireEvent.keyDown(box(), { key: 'Escape' });
+        window.removeEventListener('keydown', heard, true);
+        expect(claimed).toEqual([true, false]);
     });
 
     it('hides on Escape and claims the key so a running reply is not stopped', async () => {
