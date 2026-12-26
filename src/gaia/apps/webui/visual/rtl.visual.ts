@@ -23844,7 +23844,19 @@ for (const locale of ['ar', 'en']) {
                     if (!node.textContent!.trim()) continue;
                     const range = document.createRange();
                     range.selectNodeContents(node);
-                    for (const box of range.getClientRects()) boxes.push([node.textContent!, box as DOMRect]);
+                    // Only what is drawn: a cut title or a scrolled answer ends at the box that clips it.
+                    for (const box of range.getClientRects()) {
+                        let { left, top, right, bottom } = box;
+                        for (let el = node.parentElement; el; el = el.parentElement) {
+                            if (getComputedStyle(el).overflow === 'visible') continue;
+                            const clip = el.getBoundingClientRect();
+                            left = Math.max(left, clip.left);
+                            top = Math.max(top, clip.top);
+                            right = Math.min(right, clip.right);
+                            bottom = Math.min(bottom, clip.bottom);
+                        }
+                        if (right > left && bottom > top) boxes.push([node.textContent!, new DOMRect(left, top, right - left, bottom - top)]);
+                    }
                 }
                 for (const [name, box] of boxes) {
                     if (box.width && box.left < button.right && box.right > button.left && box.top < button.bottom && box.bottom > button.top) found.push(`covers ${name.slice(0, 30)}`);
@@ -23964,6 +23976,8 @@ for (const frame of ['mac', 'overlay']) {
                     await page.waitForTimeout(200);
                     expect(sent).toEqual([]);
                 }
+                // With the newer one gone, the long one is back and closes by hand.
+                await page.locator('.toast.probe.second').evaluate((el) => el.remove());
                 await long.getByRole('button', { name: 'Dismiss' }).click();
                 await expect(long).toHaveCount(0);
                 expect(sent).toEqual([]);
@@ -23974,7 +23988,7 @@ for (const frame of ['mac', 'overlay']) {
 
 // The command box and the card both count lines; one of them speaks at a time, and the handover moves nothing.
 for (const locale of ['en', 'ar']) {
-    for (const [width, height] of [[900, 700], [500, 600]]) {
+    for (const [width, height] of [[900, 500], [500, 600]]) {
         test(`one line count at a time under a long command (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
             const card = await openSmallCard(page, LONG_COMMAND_CARD, locale, width, height);
             await page.waitForTimeout(700);

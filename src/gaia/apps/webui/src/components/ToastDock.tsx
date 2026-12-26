@@ -55,14 +55,14 @@ function ceilingFor(el: HTMLElement, over: DOMRect): number {
     return touches ? parseFloat(style.getPropertyValue('--titlebar-h')) || 0 : 0;
 }
 
-/** The top of the first answer in view: no message reaches past it. */
+/** The top of the first answer in view, else the card's own end: no message reaches past it. */
 function answersTop(over: HTMLElement): number {
     const own = over.getBoundingClientRect();
     const tops = [...over.querySelectorAll('.perm-card-actions .perm-btn, .perm-card-head .perm-btn.is-primary')]
         .map((button) => button.getBoundingClientRect())
         .filter((box) => box.height > 0 && box.top >= own.top && box.top < own.bottom)
         .map((box) => box.top);
-    return Math.min(window.innerHeight, ...tops);
+    return Math.min(window.innerHeight, own.bottom, ...tops);
 }
 
 /** Just above the card, or at the top of the window where that is too little room, its height limited to end above the answers. */
