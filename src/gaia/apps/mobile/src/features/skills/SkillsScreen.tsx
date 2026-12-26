@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { isolate } from '@webui/i18n/registry';
+import { isolate, translateDraw } from '@webui/i18n/registry';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { View, type TextInput } from 'react-native';
 
@@ -46,7 +46,7 @@ export function SkillsScreen({ onTry }: { onTry: (name: string, prompt: string) 
     const t = useT();
     return (
         <PageReads>
-            <Screen scroll header={<ScreenHeader title={t('settings.section.skills')} />}>
+            <Screen scroll header={<ScreenHeader title={translateDraw(t.locale, 'settings.section.skills')} />}>
                 <ShownAsOf />
                 <SkillsBody onTry={onTry} />
             </Screen>

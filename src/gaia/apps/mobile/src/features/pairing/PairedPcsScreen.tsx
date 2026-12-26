@@ -6,7 +6,7 @@ import { AccessibilityInfo } from 'react-native';
 
 import { ChangesFromThisPhone } from '@/features/devices/ChangesFromThisPhone';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
-import { isolate } from '@webui/i18n/registry';
+import { isolate, translateDraw } from '@webui/i18n/registry';
 
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useForgetNoticeStore } from '@/state/forgetNotice';
@@ -49,7 +49,7 @@ export function PairedPcsScreen({ onAdd, changesInitial }: { onAdd: () => void; 
     const currentPc = pcs.data?.find((item) => isCurrentPc(item, connection));
 
     return (
-        <Screen scroll header={<ScreenHeader title={t('mobileApp.pairing.pcs.title')} />}>
+        <Screen scroll header={<ScreenHeader title={translateDraw(t.locale, 'mobileApp.pairing.pcs.title')} />}>
             <Stack gap="md" paddingY="md">
                 {failure ? (
                     <Stack paddingX="lg">
