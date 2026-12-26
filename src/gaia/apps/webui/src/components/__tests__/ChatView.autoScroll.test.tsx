@@ -335,7 +335,7 @@ describe('auto-scroll edge cases', () => {
         const list = await mountList();
         scrollTo(list, 1500);
         userScrollTo(list, 200);
-        fireEvent.click(screen.getByRole('button', { name: 'Scroll to bottom' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Jump to newest message' }));
         expect(await followsNext('Following')).toBe(true);
     });
 });

@@ -3195,7 +3195,7 @@ export const enMessages = {
     'chat.dropAttachFailed': '{name} is in your documents but isn\'t attached to this chat: {error}',
     'chat.detachFailed': 'Couldn\'t remove {name} from this chat: {error}',
     'chat.dropOverlay': 'Drop files to add them to this chat',
-    'chat.scrollBottom': 'Scroll to bottom',
+    'chat.scrollBottom': 'Jump to newest message',
     'chat.policyBlocked': 'Blocked: {tool} is restricted by policy.',
     'chat.policyViewReceipt': 'View receipt',
     'chat.dismissError': 'Dismiss error',

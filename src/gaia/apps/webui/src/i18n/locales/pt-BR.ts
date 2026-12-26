@@ -2939,7 +2939,7 @@ const messages: Messages = {
     'chat.dropAttachFailed': '{name} está nos seus documentos, mas não está anexado a esta conversa: {error}',
     'chat.detachFailed': 'Não foi possível remover {name} desta conversa: {error}',
     'chat.dropOverlay': 'Solte arquivos para adicioná-los a esta conversa',
-    'chat.scrollBottom': 'Rolar até o fim',
+    'chat.scrollBottom': 'Ir para a mensagem mais recente',
     'chat.policyBlocked': 'Bloqueado: {tool} é restrito pela política.',
     'chat.policyViewReceipt': 'Ver comprovante',
     'chat.dismissError': 'Dispensar erro',

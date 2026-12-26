@@ -3191,7 +3191,7 @@ const messages: Messages = {
     'chat.dropAttachFailed': '{name} موجود في مستنداتك لكنه غير مرفق بهذه المحادثة: {error}',
     'chat.detachFailed': 'تعذّرت إزالة {name} من هذه المحادثة: {error}',
     'chat.dropOverlay': 'أفلت الملفات لإضافتها إلى هذه المحادثة',
-    'chat.scrollBottom': 'التمرير إلى الأسفل',
+    'chat.scrollBottom': 'الانتقال إلى أحدث رسالة',
     'chat.policyBlocked': 'محظور: الأداة {tool} مقيّدة بموجب السياسة.',
     'chat.policyViewReceipt': 'عرض الإيصال',
     'chat.dismissError': 'إغلاق الخطأ',

@@ -2908,7 +2908,7 @@ const messages: Messages = {
     'chat.dropAttachFailed': '{name} ist in deinen Dokumenten, aber nicht an diesen Chat angehängt: {error}',
     'chat.detachFailed': '{name} konnte nicht aus diesem Chat entfernt werden: {error}',
     'chat.dropOverlay': 'Dateien ablegen, um sie diesem Chat hinzuzufügen',
-    'chat.scrollBottom': 'Nach unten scrollen',
+    'chat.scrollBottom': 'Zur neuesten Nachricht springen',
     'chat.policyBlocked': 'Blockiert: {tool} ist durch eine Richtlinie eingeschränkt.',
     'chat.policyViewReceipt': 'Beleg anzeigen',
     'chat.dismissError': 'Fehler schließen',
