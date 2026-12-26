@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { AccessibilityInfo, findNodeHandle, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -1432,6 +1432,7 @@ function ApprovalPage({
     const pins = room >= least || pinnedHeight + under <= region + 1;
     const covers = pins && !!pinned;
     const hasPinned = !!pinned;
+    const { answers: oneAnswers, line: oneLine, isOne } = one ?? {};
     const place = useCallback(() => {
         const { scrolled, region: shown, head: headHeight, pinned: tall, notes, content } = at.current;
         const more = shown !== undefined && content !== undefined && content - space.lg > scrolled + shown + 1;
@@ -1446,12 +1447,12 @@ function ApprovalPage({
         const allowShows = !!hint && hint.end > hint.allow && shows(hint.allow, hint.end);
         onAllowShows(allowShows, allowShows && shows(hint.top, hint.end));
         if (shown === undefined || clear === undefined || headHeight === undefined || tall === undefined) return;
-        if (one && notes !== undefined && height > 0) {
-            const need = space.lg + headHeight + Math.max(tall, hasPinned ? whole + 2 * space.md : 0) + notes + one.answers + space.lg;
-            const bar = space.xs + one.line + insets.bottom + space.md;
+        if (oneAnswers !== undefined && oneLine !== undefined && notes !== undefined && height > 0) {
+            const need = space.lg + headHeight + Math.max(tall, hasPinned ? whole + 2 * space.md : 0) + notes + oneAnswers + space.lg;
+            const bar = space.xs + oneLine + insets.bottom + space.md;
             // Room to spare before it takes this layout, none needed to keep it, so it can't flip back and forth.
-            const fits = need + (one.isOne ? 0 : space.lg) <= height - insets.top - bar;
-            onFits(fits && (one.isOne || !touched.current));
+            const fits = need + (isOne ? 0 : space.lg) <= height - insets.top - bar;
+            onFits(fits && (isOne || !touched.current));
         } else onFits(false);
         const start = space.lg + headHeight;
         const top = pins ? Math.max(start, scrolled) : start;
@@ -1460,7 +1461,7 @@ function ApprovalPage({
         const box = top + space.md;
         const within = (y: number) => Math.min(tall, Math.max(0, y - box));
         boxPart.set({ from: within(scrolled), to: within(scrolled + clear) });
-    }, [pins, covers, hint, one?.answers, one?.line, one?.isOne, whole, hasPinned, height, fontScale, insets.top, insets.bottom, space.xs, space.lg, space.md, onFits, onPreviewShows, onAllowShows, onMore, boxPart]);
+    }, [pins, covers, hint, oneAnswers, oneLine, isOne, whole, hasPinned, height, fontScale, insets.top, insets.bottom, space.xs, space.lg, space.md, onFits, onPreviewShows, onAllowShows, onMore, boxPart]);
     useLayoutEffect(place, [place]);
     const laidOut = (now: Partial<typeof at.current>) => {
         Object.assign(at.current, now);
@@ -2233,21 +2234,20 @@ export function PermissionPrompt({
         </Row>
     );
 
+    const measureAnswer = (choice: PermissionChoice) => (e: LayoutChangeEvent) => {
+        const h = Math.ceil(e.nativeEvent.layout.height);
+        setPageAnswers((was) => (was[choice] === h ? was : { ...was, [choice]: h }));
+    };
     const pageAnswer = (choice: PermissionChoice, ref: Ref<ComponentRef<typeof View>>) => (
-        <View
-            ref={ref}
-            onLayout={(e) => {
-                const h = Math.ceil(e.nativeEvent.layout.height);
-                setPageAnswers((was) => (was[choice] === h ? was : { ...was, [choice]: h }));
-            }}
-            testID={`perm-page-answer-${choice}`}
-        >
-            {answerButton(choice, { full: true, wrap: true, ...(choice === 'deny' ? { ref: denyRef } : {}) })}
+        <View ref={ref} onLayout={measureAnswer(choice)} testID={`perm-page-answer-${choice}`}>
+            {answerButton(choice, { full: true, wrap: true })}
         </View>
     );
     const pageDeny = (
         <View ref={pageBarRef} onLayout={() => arm.buttonsLaidOut('bar', pageBarRef)}>
-            {pageAnswer('deny', null)}
+            <View onLayout={measureAnswer('deny')} testID="perm-page-answer-deny">
+                {answerButton('deny', { full: true, wrap: true, ref: denyRef })}
+            </View>
         </View>
     );
     const beforeNote = choices.reduce((sum, c) => (c === 'deny' ? sum : sum + space.sm + (pageAnswers[c] ?? 0)), errorRoom + (hintSpan ? hintSpan.allow - space.sm : 0));
