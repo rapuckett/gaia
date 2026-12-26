@@ -245,8 +245,8 @@ export default function appConfig(): ExpoConfig {
         },
         plugins: [
             'expo-router',
-            // Only development builds embed the Expo dev client.
-            ...(dev ? ['expo-dev-client'] : []),
+            // Expo applies this plugin to every build, listed or not, so production has to turn its exp+gaia-mobile link off here.
+            dev ? 'expo-dev-client' : ['expo-dev-client', { addGeneratedScheme: false }],
             ['expo-localization', { supportsRTL: true, supportedLocales: LOCALE_CODES }],
             [
                 'expo-camera',
