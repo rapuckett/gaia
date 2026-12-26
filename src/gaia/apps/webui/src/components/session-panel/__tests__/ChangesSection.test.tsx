@@ -161,6 +161,24 @@ describe('ChangesSection', () => {
         expect(announce).toHaveBeenCalledWith(expect.stringContaining(tEn('turnUndo.done.restored', { n: 2 })));
     });
 
+    it('Undo all that stops part-way says how many it put back and lists the rest', async () => {
+        mocked.undoAllChanges.mockRejectedValue(Object.assign(new Error('Putting the files back also failed'), {
+            reason: 'undo_partial',
+            httpStatus: 409,
+            body: { status: 'undo_partial', put_back: 1, total: 3, not_changed: ['C:\\repo\\util.py', 'C:\\repo\\old.txt'] },
+        }));
+        renderSection();
+        fireEvent.click(await screen.findByRole('button', { name: tEn('chg.undoAll') }));
+        const confirm = screen.getByRole('group', { name: tEn('chg.confirmLabel') });
+        fireEvent.click(within(confirm).getByRole('button', { name: tEn('chg.undoAll') }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent(tEn('turnUndo.partial', { a: 1, n: 3 }));
+        expect(alert).not.toHaveTextContent('Nothing changed');
+        const names = alert.querySelectorAll('.undo-confirm-name');
+        expect(names).toHaveLength(2);
+        expect(names[0]).toHaveAttribute('aria-label', 'C:\\repo\\util.py');
+    });
+
     it('cancelling Undo all runs nothing', async () => {
         renderSection();
         fireEvent.click(await screen.findByRole('button', { name: tEn('chg.undoAll') }));
