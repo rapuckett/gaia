@@ -22396,6 +22396,9 @@ const UNDO_MANY = [
     { path: 'C:\\Users\\me\\Downloads\\old-draft.txt', change: 'deleted', tool: 'run_shell_command' },
 ];
 
+/** The audit, with the closed phone drawer hidden on a phone-width screen. */
+const auditAt = (page: Page): Promise<string[]> => (page.viewportSize()!.width < 600 ? c390Audit(page) : audit(page));
+
 const UNDO_SHOTS = [['en', 390], ['en', 1440], ['ar', 390], ['de', 1440]] as const;
 
 /** Undo confirm for a turn that changed `files`, opened on a screen of `width` px. */
@@ -22455,7 +22458,7 @@ for (const [locale, width] of UNDO_SHOTS) {
         await expectUndoConfirmFits(page);
         if (width < 600) expect(await c390Small(page, '.undo-confirm button')).toEqual([]);
         await shot(page, `confirm-${locale}-${width}`);
-        expect(await audit(page)).toEqual([]);
+        expect(await auditAt(page)).toEqual([]);
         if (locale === 'ar') expect(await untranslated(page, '.undo-confirm')).toEqual([]);
         // Esc leaves everything as it was.
         await page.keyboard.press('Escape');
@@ -22490,7 +22493,7 @@ for (const [locale, width] of [['en', 390], ['en', 1440], ['ar', 390]] as const)
         await expectUndoConfirmFits(page);
         if (width < 600) expect(await c390Small(page, '.undo-confirm button')).toEqual([]);
         await shot(page, `conflict-${locale}-${width}`);
-        expect(await audit(page)).toEqual([]);
+        expect(await auditAt(page)).toEqual([]);
         if (locale === 'ar') expect(await untranslated(page, '.undo-confirm')).toEqual([]);
     });
 }
@@ -22511,7 +22514,7 @@ for (const width of [390, 1440]) {
         expect(await status.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false);
         await status.scrollIntoViewIfNeeded();
         await shot(page, `done-en-${width}`);
-        expect(await audit(page)).toEqual([]);
+        expect(await auditAt(page)).toEqual([]);
     });
 
     test(`undo failure: Nothing changed, the reason, and Details wrapping only after a slash (en, ${width}, dark)`, async ({ page }) => {
@@ -22557,7 +22560,7 @@ for (const width of [390, 1440]) {
         for (const line of endings.slice(0, -1)) expect(line, 'a line break only after a separator or a space').toMatch(/[\\/ ]$/);
         await details.scrollIntoViewIfNeeded();
         await shot(page, `failure-en-${width}`);
-        expect(await audit(page)).toEqual([]);
+        expect(await auditAt(page)).toEqual([]);
     });
 }
 
@@ -22570,7 +22573,7 @@ test('undo partial: never says Nothing changed and lists the files left (en, 390
     await expect(message).not.toContainText('Nothing changed');
     await expect(message.locator('.undo-confirm-name')).toHaveCount(2);
     await shot(page, 'partial-en-390');
-    expect(await audit(page)).toEqual([]);
+    expect(await auditAt(page)).toEqual([]);
 });
 
 /** A chip, a composer and a picker for a model that is gone; its name is long. */
