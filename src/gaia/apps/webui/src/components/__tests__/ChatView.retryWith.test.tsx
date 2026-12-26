@@ -10,6 +10,7 @@ import { useChatStore } from '../../stores/chatStore';
 import type { Message, RetryResult, Session } from '../../types';
 import * as api from '../../services/api';
 import { resetQueueDispatch } from '../../services/queueDispatch';
+import { readsWhole } from '../../test/readsAs';
 
 vi.mock('../../services/api');
 
@@ -131,7 +132,7 @@ describe('Retry with…', () => {
 
     it('shows both answers side by side, labelled by model, with time and speed', async () => {
         await retryWithQwen();
-        expect(screen.getByText(/Loading Qwen3.6-35B-A3B-GGUF, then answering/)).toBeTruthy();
+        expect(screen.getByText(readsWhole('Loading Qwen3.6-35B-A3B-GGUF, then answering from the same evidence. Tools are not run again.'))).toBeTruthy();
 
         await act(async () => { resolveRetry(RESULT); });
         const original = screen.getByRole('article', { name: 'Answer from Gemma-4-E4B-it-GGUF' });
