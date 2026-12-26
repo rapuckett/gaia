@@ -11,26 +11,30 @@ import { stripIsolates } from '../../i18n/registry';
 import { translator } from '../../i18n/translator';
 import { localizeUnreadImages, splitUnreadImages } from '../unreadImages.core';
 
-const TO_PROVIDER = "Images GAIA didn't read: chart.png, scan.v2.pdf. They would have gone to Fireworks AI. When GAIA works on its own, it sends images there only if you chose that model in Settings, under Reading images.";
-const UNPLACED = "Images GAIA didn't read: chart.png. GAIA can't tell where the model that reads images runs. When GAIA works on its own, it sends images to that model only if you chose it in Settings, under Reading images.";
+const TO_PROVIDER = "Images GAIA didn't read: chart.png, scan.v2.pdf. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.";
+const TO_AMD = TO_PROVIDER.replaceAll('Fireworks AI', 'the AMD LLM Gateway');
+const UNPLACED = "Images GAIA didn't read: chart.png. When GAIA works on its own, it sends images to a model it can't place only if you choose that model in Settings › Models › Reading images.";
 const LOCALES = ['de', 'es-419', 'pt-BR', 'ar'];
 
 describe('images a run left out', () => {
     it("is worded as the backend's own sentences in English", () => {
-        const python = readFileSync(resolve(__dirname, '../../../../../ui/unread_images.py'), 'utf8').replace(/"\s+f?"/g, '').replace('{self._who}', '{provider}');
-        for (const key of ['unreadImages.toProvider', 'unreadImages.unplaced'] as const) expect(python).toContain(en.messages[key]);
-        for (const said of [TO_PROVIDER, UNPLACED]) expect(stripIsolates(localizeUnreadImages(translator('en'), said))).toBe(said);
+        const python = readFileSync(resolve(__dirname, '../../../../../ui/unread_images.py'), 'utf8').replace(/"\s+f?"/g, '').replaceAll('{self._who}', '{provider}');
+        const path = 'Settings › Models › Reading images';
+        for (const key of ['unreadImages.toProvider', 'unreadImages.unplaced'] as const) expect(python).toContain(en.messages[key].replace('{path}', path));
+        for (const said of [TO_PROVIDER, TO_AMD, UNPLACED]) expect(stripIsolates(localizeUnreadImages(translator('en'), said))).toBe(said);
     });
 
-    it.each(LOCALES)('is said in %s, naming the images, the provider and the setting', (code) => {
+    it.each(LOCALES)('is said in %s, naming the images, the provider and the way to the setting', (code) => {
         const t = translator(code);
+        const path = (['settings.title', 'settings.group.models', 'setup.job.vision'] as const).map((key) => t.bare(key).replace(/\u00AD/g, '')).join(' › ');
         const placed = stripIsolates(localizeUnreadImages(t, TO_PROVIDER));
         expect(placed).toContain('chart.png, scan.v2.pdf');
-        expect(placed).toContain('Fireworks AI');
+        expect(placed.match(/Fireworks AI/g)).toHaveLength(2);
         for (const said of [placed, stripIsolates(localizeUnreadImages(t, UNPLACED))]) {
-            expect(said).toContain(t('setup.job.vision'));
+            expect(said).toContain(path);
             expect(said).not.toContain('Reading images');
         }
+        expect(stripIsolates(localizeUnreadImages(t, TO_AMD))).not.toContain('the AMD');
     });
 
     it('keeps the words around it, wherever a goal or a schedule quotes it', () => {

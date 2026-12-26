@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 
-import { localizeUnreadImages } from '@webui/utils/unreadImages.core';
+import { localizeUnreadImages, splitUnreadImages } from '@webui/utils/unreadImages.core';
 
 import type { Goal } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
@@ -11,6 +11,7 @@ import { Badge, Button, Divider, Icon, Pressable, Row, StatusDot, Stack, Surface
 import { ChevronDown, ChevronRight, ListChecks, Trash2 } from '@/ui/icons';
 
 import { PRIORITY_KEYS, PRIORITY_TONES, SOURCE_KEYS, STATUS_KEYS, statusTone } from './goalText';
+import { UnreadImagesNotice } from '@/features/states/UnreadImagesNotice';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 interface GoalCardProps {
@@ -27,6 +28,8 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
     const t = useT();
     const [open, setOpen] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
+    const unread = splitUnreadImages(t, goal.progress_notes ?? '');
+    const notes = unread ? unread.body : localizeUnreadImages(t, goal.progress_notes ?? '');
     const done = goal.tasks.filter((task) => task.status === 'completed').length;
 
     return (
@@ -84,11 +87,12 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
                                 {goal.description}
                             </Text>
                         ) : null}
-                        {goal.progress_notes ? (
+                        {notes ? (
                             <Text role="caption" tone="muted" dir="auto">
-                                {localizeUnreadImages(t, goal.progress_notes)}
+                                {notes}
                             </Text>
                         ) : null}
+                        {unread ? <UnreadImagesNotice note={unread.note} /> : null}
                         {goal.tasks.length > 0 ? (
                             <Stack gap="sm">
                                 {goal.tasks.map((task) => (

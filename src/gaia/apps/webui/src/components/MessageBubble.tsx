@@ -73,7 +73,8 @@ import { describeFailedTurn, failedTurnBodyKey, failedTurnDetails, retryWontHelp
 import { localizeServerDownReply } from '../utils/serverDownReply';
 import { localizeReplyCut, splitReplyCut } from '../utils/replyCut.core';
 import { splitUploadedImages } from '../utils/messageImages';
-import { localizeUnreadImages } from '../utils/unreadImages.core';
+import { localizeUnreadImages, splitUnreadImages } from '../utils/unreadImages.core';
+import { UnreadImagesNotice } from './UnreadImagesNotice';
 import { ImageThumbs } from './ImageThumbs';
 import {
     buildCitationIndex, docForToken, findCitations, findPages,
@@ -341,11 +342,17 @@ function MessageEditor({ original, draft, onDraft, onSend, onCancel, confirming 
 export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActive, cards, onDelete, onResend, replying, onStopReply, resendState, extraActions, onTryAgain, onContinue, onRegenerate, onEditStart, editing = false, editDraft = null, onEditDraft, onEdit, onEditCancel, laterCount = 0, latest = false, latencyMs, fixShownBelow = false, liveStatus, toolStatus, awaitingUser, turnStartedAt }: MessageBubbleProps) {
     const t = useT();
     useModelNames();
+    // The images a run GAIA did on its own left out, shown apart from its answer.
+    const unread = useMemo(
+        () => ((message.role === 'assistant' && !isStreaming) || message.automation ? splitUnreadImages(t, message.content) : null),
+        [message.automation, message.content, message.role, isStreaming, t],
+    );
+    const written = unread ? unread.body : message.content;
     const echo = useMemo(() => {
         if (message.role !== 'assistant' || !agentSteps) return { steps: agentSteps, echoed: false, endedBy: null };
-        const steps = dropAnswerDrafts(agentSteps, message.content);
-        return isStreaming ? { steps, echoed: false, endedBy: null } : dropErrorsEchoedInAnswer(steps, message.content);
-    }, [agentSteps, message.content, message.role, isStreaming]);
+        const steps = dropAnswerDrafts(agentSteps, written);
+        return isStreaming ? { steps, echoed: false, endedBy: null } : dropErrorsEchoedInAnswer(steps, written);
+    }, [agentSteps, written, message.role, isStreaming]);
     const isError = message.role === 'assistant'
         && (echo.echoed || message.failed === true || message.stalled === true || isErrorContent(message.content));
     const place = useInferencePlace();
@@ -353,20 +360,20 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     const openSettings = useChatStore((s) => s.openSettings);
     const jumpToSetting = useChatStore((s) => s.jumpToSetting);
     const replyCut = useMemo(
-        () => (message.role === 'assistant' && !isStreaming ? splitReplyCut(message.content, message.failure) : null),
-        [message.content, message.failure, message.role, isStreaming],
+        () => (message.role === 'assistant' && !isStreaming ? splitReplyCut(written, message.failure) : null),
+        [written, message.failure, message.role, isStreaming],
     );
     // A partial answer's own words say nothing about the failure; its note does.
     const failedTurn = useMemo(
-        () => (isError && !isStreaming ? describeFailedTurn(replyCut?.note ?? message.content) : null),
-        [isError, isStreaming, message.content, replyCut],
+        () => (isError && !isStreaming ? describeFailedTurn(replyCut?.note ?? written) : null),
+        [isError, isStreaming, written, replyCut],
     );
     const stopState = message.role === 'assistant'
         ? message.stopState ?? (message.content.trim() === SERVER_CANCELLED_TEXT ? 'stopped' : undefined)
         : undefined;
     const cutOff = useMemo(
-        () => (message.role === 'assistant' && !isStreaming ? splitCutOff(message.content) : null),
-        [message.content, message.role, isStreaming],
+        () => (message.role === 'assistant' && !isStreaming ? splitCutOff(written) : null),
+        [written, message.role, isStreaming],
     );
     // The error that ended a partly written answer, shown apart from the answer.
     const endedBy = cutOff ? null : replyCut?.note ?? echo.endedBy;
@@ -381,11 +388,11 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
             if (userParts) return markStrayDirection(userParts.text);
             const body = cutOff ?? replyCut
                 ? (cutOff ?? replyCut)!.body
-                : endedBy ? message.content.trimEnd().slice(0, -endedBy.length) : message.content;
+                : endedBy ? written.trimEnd().slice(0, -endedBy.length) : written;
             const cleaned = cleanToolCallContent(body, Boolean(isStreaming));
             return message.role === 'assistant' && !isStreaming ? localizeUnreadImages(t, cleaned) : cleaned;
         },
-        [message.content, message.role, userParts, isStreaming, cutOff, replyCut, endedBy, t],
+        [written, message.role, userParts, isStreaming, cutOff, replyCut, endedBy, t],
     );
     // A reply the model server's outage ended reads in the interface language;
     // unmatched wording stays as the backend sent it.
@@ -432,7 +439,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
         () => (message.role === 'assistant' ? leadLine(cleanedContent) : { lead: '', body: cleanedContent }),
         [cleanedContent, message.role],
     );
-    const readText = lead ? `${lead}\n\n${body}`.trim() : cleanedContent;
+    const readText = [lead ? `${lead}\n\n${body}`.trim() : cleanedContent, unread?.note].filter(Boolean).join('\n\n');
     // A picture or track GAIA generated already has its own card in the answer.
     const summaryOutputs = message.turnSummary?.outputs;
     const cardFiles = useMemo(() => {
@@ -468,8 +475,8 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     }, []);
 
     const handleCopy = useCallback(() => {
-        copy(message.role === 'assistant' ? plainAnswerText(hasAnswerText ? readText : stoppedNotes) : message.automation ? localizeUnreadImages(t, message.content) : message.content);
-    }, [copy, readText, hasAnswerText, stoppedNotes, message.automation, message.content, message.role, t]);
+        copy(message.role === 'assistant' ? plainAnswerText(hasAnswerText || unread ? readText : stoppedNotes) : message.automation ? localizeUnreadImages(t, message.content) : message.content);
+    }, [copy, readText, hasAnswerText, unread, stoppedNotes, message.automation, message.content, message.role, t]);
 
     const [replyingHint, setReplyingHint] = useState<'delete' | 'resend' | null>(null);
     const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -557,7 +564,8 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                         </div>
                     )}
                 >
-                    <RenderedContent content={localizeUnreadImages(t, message.content)} sessionId={message.session_id} />
+                    <RenderedContent content={unread ? unread.body : localizeUnreadImages(t, message.content)} sessionId={message.session_id} />
+                    {unread && <UnreadImagesNotice note={unread.note} />}
                 </AutomationNote>
             </div>
         );
@@ -612,7 +620,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                             {message.role === 'assistant' && !isError && hasAnswerText && (
                                 <ReadAloudButton messageId={readAloudId} content={readText} />
                             )}
-                            {(hasAnswerText || stoppedNotes) && (
+                            {(hasAnswerText || unread || stoppedNotes) && (
                                 <button
                                     className={`msg-copy ${copyState === 'idle' ? '' : copyState}`}
                                     onClick={handleCopy}
@@ -772,6 +780,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                     {endedBy && (
                         <p className="msg-cut-off" role="note" dir="auto">{replyCut ? localizeReplyCut(t, endedBy) : serverMessageText(t, endedBy)}</p>
                     )}
+                    {message.role === 'assistant' && unread && <UnreadImagesNotice note={unread.note} />}
                     {message.notSaved && !isError && (
                         <p className="msg-cut-off is-error" role="alert" dir="auto">
                             {serverMessageText(t, message.notSaved)}

@@ -8,6 +8,9 @@ export type ConsentSubject = 'chat' | 'job' | 'file';
 
 export type Adding = 'file' | 'files' | 'folder';
 
+/** What a job is called where the person started it. */
+export type JobKind = 'schedule' | 'goal' | 'automation';
+
 /** Where a provider the person added has its server, as the PC reads it from the address; null for a built-in provider, and for an added one whose address is a name. */
 export type ProviderNetwork = 'this_pc' | 'local_network' | 'internet' | null;
 
@@ -52,8 +55,8 @@ export interface ConsentAsk {
     chat?: AskingChat;
     /** Set when `place` only reads the images; says whether everything else is answered on the PC, and whether the message carries documents but no image. */
     forImages?: { answeredHere: boolean; onlyFiles?: boolean };
-    /** For a job on a PC whose runs send images off it only to the model picked in its Settings, whatever is answered here. */
-    imagesPickedOnly?: boolean;
+    /** For a job on a PC whose runs send images off it only to the model picked in its Settings, whatever is answered here: which kind of job. */
+    imagesPickedOnly?: JobKind;
     place: Exclude<ModelPlace, { where: 'local' }>;
 }
 

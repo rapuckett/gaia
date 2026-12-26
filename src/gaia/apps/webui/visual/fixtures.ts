@@ -584,6 +584,22 @@ export async function mockApi(page: Page): Promise<string[]> {
     return unhandled;
 }
 
+const UNREAD_NAMES = {
+    one: 'chart.png',
+    many: 'harbor-sunrise.jpg, receipt-scan-2026-11-02.png, whiteboard-planning-session.jpg, plant-label.png, scan-of-the-quarterly-board-report-final-version-2.pdf, floor-plan.png, passport-form.pdf, menu.jpg, invoice-acme-1042.pdf, team-photo.jpg, …',
+};
+
+/** The answer chat as a scheduled run's, whose answer names the images it left out; and that schedule's past run. */
+export async function withUnreadImages(page: Page, names: keyof typeof UNREAD_NAMES): Promise<void> {
+    const result = `Two orders came in.\n\nImages GAIA didn't read: ${UNREAD_NAMES[names]}. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.`;
+    await page.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route: Route) => route.fulfill({
+        json: { messages: [{ id: 1, session_id: ANSWER_SESSION, role: 'assistant', content: result, created_at: iso(5), rag_sources: null }], total: 1 },
+    }));
+    await page.route((url) => /^\/api\/schedules\/[^/]+\/results$/.test(url.pathname), (route: Route) => route.fulfill({
+        json: { results: [{ id: 'r1', task_id: 's1', executed_at: iso(60 * 7), result, error: null }], total: 1 },
+    }));
+}
+
 /** Another chat's own endpoints, answered as the answer chat's are, with `messages` as its messages. */
 export async function answersLike(page: Page, sessionId: string, messages: unknown): Promise<void> {
     await page.route((url) => url.pathname.includes(sessionId), (route: Route) => {

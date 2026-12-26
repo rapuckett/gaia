@@ -174,6 +174,9 @@ const MEDIA = [
 ];
 
 export type MessagesFixture =
+    | 'unread-images'
+    | 'unread-images-many'
+    | 'unread-images-automation'
     | 'not-saved'
     | 'activity'
     | 'cutoff-ran-commands'
@@ -308,6 +311,10 @@ const INDEX_FAILURES = [
     msg('assistant', "I couldn't read the invoice, so I can't say what it billed.\n\nFailed to index invoice-0317.pdf: RAG indexing failed for invoice-0317.pdf: PDF stream is truncated", 3),
 ];
 
+// A run GAIA did on its own, as the PC stores what it says of the images it left out.
+const unreadImages = (names: string) => `Two orders came in.\n\nImages GAIA didn't read: ${names}. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.`;
+const MANY_IMAGES = 'harbor-sunrise.jpg, receipt-scan-2026-11-02.png, whiteboard-planning-session.jpg, plant-label.png, scan-of-the-quarterly-board-report-final-version-2.pdf, floor-plan.png, passport-form.pdf, menu.jpg, invoice-acme-1042.pdf, team-photo.jpg, …';
+
 const LIBRARY_NOTICES = [
     msg('user', 'Add these to my documents: notes.md, run.exe and budget.xlsx.', 0),
     {
@@ -327,6 +334,11 @@ export const FIXTURES: Record<MessagesFixture, { messages: Message[]; live?: Mes
             msg('user', 'Summarize the three quotes and tell me which to take.', 0),
             { ...msg('assistant', 'Take the second quote. It costs a little more than the first, but it includes installation and a two-year warranty.\n\nThe third is missing delivery, so its total is not comparable.', 1), id: -5, notSaved: "The disk is full (C:), so GAIA couldn't save this answer; copy it if you need it, then free some space and you can carry on." },
         ],
+    },
+    'unread-images': { messages: [msg('assistant', unreadImages('chart.png'), 1)] },
+    'unread-images-many': { messages: [msg('assistant', unreadImages(MANY_IMAGES), 1)] },
+    'unread-images-automation': {
+        messages: [{ ...msg('system', unreadImages('chart.png'), 1), automation: { name: 'Inbox digest', kind: 'summary', due_at: Date.UTC(2026, 10, 13, 14, 0) / 1000, late: false } } as Message],
     },
     badCards: { messages: BAD_CARDS },
     cards: { messages: CARDS },

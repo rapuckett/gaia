@@ -286,26 +286,26 @@ describeNative('the cloud question', () => {
     });
 
     const jobOf = (more: Partial<ConsentAsk>): ConsentAsk => ({ ...FIREWORKS, key: 'job', about: 'job', ...more });
-    const BY_SETTING = "only if you chose that model in your PC's Settings, under Reading images";
+    const PATH = 'Settings › Models › Reading images';
+    const asksOf = (to: string, picked: string) => `When GAIA works on its own, it sends images and scanned pages to ${to} only if you chose ${picked} in your PC's ${PATH}. Otherwise it goes on without them.`;
+    const STUDIO_ASKS = asksOf('Studio server', 'a model from Studio server');
     const STUDIO = { ...NOBODY, provider: 'studio', name: 'Studio server' } as const;
     it.each([
-        ['a named provider', NAMED, 'read by Fireworks AI.', null],
-        ['a provider with no name', NOBODY, 'read by a cloud provider.', null],
-        ['a server on the PC', { ...STUDIO, network: 'this_pc' }, 'read by Studio server.', 'Studio server is a server running on your PC.'],
-        ['a server on the network', { ...STUDIO, network: 'local_network' }, 'read by Studio server.', 'Studio server is a server on your network.'],
-        ['a server the person added', STUDIO, 'read by Studio server.', 'Studio server is a server you added.'],
-        ['a reader nobody can place', UNKNOWN, "GAIA can't tell where the model that reads images runs.", null],
-    ] as const)("leaves a job's images to the PC's setting: %s", async (_what, place, reader, where) => {
+        ['a named provider', NAMED, asksOf('Fireworks AI', 'a model from Fireworks AI'), null],
+        ['a provider with no name', NOBODY, asksOf('a cloud provider', 'a cloud model'), null],
+        ['a server on the PC', { ...STUDIO, network: 'this_pc' }, STUDIO_ASKS, 'Studio server is a server running on your PC.'],
+        ['a server on the network', { ...STUDIO, network: 'local_network' }, STUDIO_ASKS, 'Studio server is a server on your network.'],
+        ['a server the person added', STUDIO, STUDIO_ASKS, 'Studio server is a server you added.'],
+        ['a reader nobody can place', UNKNOWN, asksOf('a model off your PC', 'that model'), null],
+    ] as const)("leaves a job's images to the PC's setting: %s", async (_what, place, body, where) => {
         await mount();
-        for (const answeredHere of [true, false]) {
+        for (const [answeredHere, kind] of [[true, 'schedule'], [false, 'goal'], [true, 'automation']] as const) {
             let go: boolean | undefined;
-            await act(async () => void askConsent(jobOf({ place, forImages: { answeredHere }, imagesPickedOnly: true })).then((v) => (go = v)));
+            await act(async () => void askConsent(jobOf({ place, forImages: { answeredHere }, imagesPickedOnly: kind })).then((v) => (go = v)));
             const said = all().split('\n');
-            expect(said).toContain('Go ahead?');
+            expect(said).toContain(`Go ahead with this ${kind}?`);
             expect(said).toContain('Go ahead');
-            expect(all()).toContain(reader);
-            expect(all()).toContain(place.where === 'unknown' ? "or to the one you chose in your PC's Settings, under Reading images." : `it sends them there ${BY_SETTING}.`);
-            expect(all()).toContain('Otherwise it goes on without them.');
+            expect(said).toContain(body);
             if (where) expect(said).toContain(where);
             expect(said.includes('GAIA asks again each time you start or change a schedule or goal.')).toBe(place.where === 'cloud');
             expect(all()).not.toMatch(/\bUse |It gets|Send |anyway/);
@@ -316,15 +316,16 @@ describeNative('the cloud question', () => {
     });
 
     it.each([
-        ['a named provider', NAMED, `images and scanned pages: in your chats, and when GAIA works on its own, ${BY_SETTING}`],
-        ['a provider with no name', NOBODY, `images and scanned pages, ${BY_SETTING}`],
-        ['a model nobody can place', UNKNOWN, `images and scanned pages, ${BY_SETTING}`],
-    ] as const)('says when the provider that answers a job gets images: %s', async (_what, place, images) => {
+        ['a named provider', NAMED, true, 'a model from Fireworks AI'],
+        ['a provider with no name', NOBODY, false, 'a cloud model'],
+        ['a model nobody can place', UNKNOWN, false, 'a cloud model'],
+    ] as const)('says when the provider that answers a job gets images: %s', async (_what, place, chats, picked) => {
         await mount();
-        await act(async () => void askConsent(jobOf({ place, imagesPickedOnly: true })));
+        await act(async () => void askConsent(jobOf({ place, imagesPickedOnly: 'schedule' })));
         const flagged = all().split('\n');
         expect(flagged).toContain('anything GAIA reads for you, such as files, email and web pages');
-        expect(flagged).toContain(images);
+        expect(flagged.includes('images and scanned pages in your chats')).toBe(chats);
+        expect(flagged).toContain(`images and scanned pages when GAIA works on its own, only if you chose ${picked} in ${PATH}`);
         await act(async () => cancelConsentAsks());
         await act(async () => void askConsent(jobOf({ place })));
         const plain = all().split('\n');
@@ -335,15 +336,15 @@ describeNative('the cloud question', () => {
     });
 
     it.each([
-        ['de', 'Fortfahren?', 'Bilder lesen'],
-        ['es-419', '¿Continuar?', 'Leer imágenes'],
-        ['pt-BR', 'Continuar?', 'Leitura de imagens'],
-        ['ar', 'هل تريد المتابعة؟', 'قراءة الصور'],
+        ['de', 'Mit diesem Ziel fortfahren?', 'Einstellungen › Modelle › Bilder lesen'],
+        ['es-419', '¿Continuar con esta meta?', 'Configuración › Modelos › Leer imágenes'],
+        ['pt-BR', 'Continuar com esta meta?', 'Configurações › Modelos › Leitura de imagens'],
+        ['ar', 'هل تريد المتابعة بهذا الهدف؟', 'الإعدادات › النماذج › قراءة الصور'],
     ] as const)("names the PC's setting in the app's language: %s", async (locale, title, page) => {
         useLocaleStore.setState({ locale });
         await mount();
         for (const forImages of [{ answeredHere: true }, undefined]) {
-            await act(async () => void askConsent(jobOf({ forImages, imagesPickedOnly: true })));
+            await act(async () => void askConsent(jobOf({ forImages, imagesPickedOnly: 'goal' })));
             expect(all()).toContain(page);
             expect(all().includes(title)).toBe(!!forImages);
             await act(async () => cancelConsentAsks());

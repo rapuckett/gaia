@@ -29,7 +29,7 @@ def not_picked(who: Optional[str]) -> str:
     return (
         f"Nobody allowed sending images to {who or UNPLACED_READER}, so this image "
         "was not read. GAIA is working on its own, and then images leave this PC "
-        "only for the model the user chose in Settings, under Reading images."
+        "only for the model the user chose in Settings › Models › Reading images."
     )
 
 
@@ -111,14 +111,14 @@ class UnreadImages:
             names += ", …"
         if self._who == UNPLACED_READER:
             return (
-                f"Images GAIA didn't read: {names}. GAIA can't tell where the model "
-                "that reads images runs. When GAIA works on its own, it sends images "
-                "to that model only if you chose it in Settings, under Reading images."
+                f"Images GAIA didn't read: {names}. When GAIA works on its own, it "
+                "sends images to a model it can't place only if you choose that model "
+                "in Settings › Models › Reading images."
             )
         return (
-            f"Images GAIA didn't read: {names}. They would have gone to {self._who}. "
-            "When GAIA works on its own, it sends images there only if you chose that "
-            "model in Settings, under Reading images."
+            f"Images GAIA didn't read: {names}. When GAIA works on its own, it sends "
+            f"images to {self._who} only if you choose a model from {self._who} in "
+            "Settings › Models › Reading images."
         )
 
     def added_to(self, result: str) -> str:

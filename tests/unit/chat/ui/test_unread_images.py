@@ -22,14 +22,21 @@ def _refused(path, who="Fireworks AI"):
 
 def test_a_refused_image_is_named_once_without_its_folder():
     note = _run(*_refused("/home/me/a.png"), *_refused("/home/me/a.png")).note
-    assert note.startswith("Images GAIA didn't read: a.png. They would have gone to ")
-    assert "Fireworks AI" in note and "Reading images" in note
+    assert note == (
+        "Images GAIA didn't read: a.png. When GAIA works on its own, it sends images "
+        "to Fireworks AI only if you choose a model from Fireworks AI in Settings › "
+        "Models › Reading images."
+    )
     assert "/home/me" not in note
 
 
 def test_a_reader_nobody_can_place_is_worded_apart():
     note = _run(*_refused("a.png", UNPLACED_READER)).note
-    assert "GAIA can't tell where the model that reads images runs." in note
+    assert note == (
+        "Images GAIA didn't read: a.png. When GAIA works on its own, it sends images "
+        "to a model it can't place only if you choose that model in Settings › "
+        "Models › Reading images."
+    )
 
 
 def test_documents_named_by_a_tools_summary_are_added():
@@ -50,7 +57,7 @@ def test_a_result_with_nothing_unread_has_no_line():
 
 def test_a_long_list_is_cut():
     events = [event for n in range(12) for event in _refused(f"{n}.png")]
-    assert "9.png, …. They would" in _run(*events).note
+    assert "9.png, …. When GAIA" in _run(*events).note
 
 
 def test_the_note_follows_the_answer_and_replaces_a_silent_one():

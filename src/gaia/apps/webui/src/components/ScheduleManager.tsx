@@ -19,7 +19,8 @@ import { everyPhrase, kindLabel } from './settings/AutomationsSettings';
 import { automationRepeatPhrase } from '../utils/automationSchedule';
 import type { Automation } from '../services/automationsApi';
 import { REMOVE_UNDO_MS } from '../utils/undo';
-import { localizeUnreadImages } from '../utils/unreadImages.core';
+import { localizeUnreadImages, splitUnreadImages } from '../utils/unreadImages.core';
+import { UnreadImagesNotice } from './UnreadImagesNotice';
 import './ScheduleManager.css';
 import { NeedLine, useFormNeeds } from './FormNeed';
 import { TapReason, useTapReason } from './TapReason';
@@ -92,6 +93,8 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
 
     // Flash effect when a run just completed (within last 5 seconds)
     const justRan = schedule.last_run_at && (Date.now() - new Date(schedule.last_run_at).getTime()) < 5000;
+
+    const lastUnread = schedule.last_error ? splitUnreadImages(t, schedule.last_error) : null;
 
     const togglingRef = useRef(false);
     const handleToggleStatus = useCallback(async (e: React.MouseEvent) => {
@@ -175,7 +178,10 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                 <span>{t.compose((say, code) => schedule.status === 'paused' ? say('schedules.card.next', { when: say('schedules.status.paused') }) : nextRunLine(schedule.next_run_at, now, say, dateLocale(translator(code))))}</span>
             </div>
             {schedule.last_error && !(isSelected && !resultsLoading && results.some((r) => r.error)) && (
-                <div className="schedule-card-error">{t('schedules.card.lastFailed', { error: localizeUnreadImages(t, schedule.last_error) })}</div>
+                <>
+                    <div className="schedule-card-error">{t('schedules.card.lastFailed', { error: lastUnread ? lastUnread.body : localizeUnreadImages(t, schedule.last_error) })}</div>
+                    {lastUnread && <UnreadImagesNotice note={lastUnread.note} />}
+                </>
             )}
             <div className="schedule-card-actions">
                 {schedule.session_id && (
@@ -220,11 +226,7 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                             {results.map((r) => (
                                 <div key={r.id} className="schedule-result-item">
                                     <div className="schedule-result-time">{t.compose((say, code) => formatTime(r.executed_at, say, undefined, dateLocale(translator(code))))}</div>
-                                    {r.error ? (
-                                        <div className="schedule-result-content schedule-result-error"><bdi>{localizeUnreadImages(t, r.error)}</bdi></div>
-                                    ) : (
-                                        <div className="schedule-result-content">{r.result ? <bdi>{localizeUnreadImages(t, r.result)}</bdi> : t('schedules.noOutput')}</div>
-                                    )}
+                                    <RunOutcome run={r} />
                                 </div>
                             ))}
                         </div>
@@ -232,6 +234,24 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                 </div>
             )}
         </div>
+    );
+}
+
+/** What a past run said; the images it left out show whole under it. */
+function RunOutcome({ run }: { run: ScheduleResult }) {
+    const t = useT();
+    const said = run.error || run.result || '';
+    const unread = splitUnreadImages(t, said);
+    const body = unread ? unread.body : localizeUnreadImages(t, said);
+    return (
+        <>
+            {body ? (
+                <div className={`schedule-result-content${run.error ? ' schedule-result-error' : ''}`}><bdi>{body}</bdi></div>
+            ) : !unread && (
+                <div className="schedule-result-content">{t('schedules.noOutput')}</div>
+            )}
+            {unread && <UnreadImagesNotice note={unread.note} />}
+        </>
     );
 }
 

@@ -12,7 +12,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { ANSWER_SESSION, AUTOMATIONS, CHAT_PERFORMANCE, CONNECTORS, DEVICE_STATES, DISCORD_STATES, MESSAGES, MODEL_LIST, NOW, RESOURCES, SESSIONS, SETTINGS, SYSTEM_STATUS, TOOL_STATUS, VOICE_STATUS, USAGE_REPORT, holdOnToolStatus, mockApi, shownText, useLocale, useTheme, withAutomations, withConnectors, withCrashedBackend, withDesktopBridges, withDevicePrompt, withDevices, withDevicesOff, withDiscord, withMemory, withModelPage, runModes, withSettingsPanes, withoutFlagship, withAgentPrograms, withResourceStrip, harness, withHarness, AUTO_LIGHT_16GB, AGENT_DOWNLOADING, AGENT_DOWNLOAD_FAILED, type AgentProgramsAnswers, type MemoryState, CHAT_CONTEXT_FIT, answersLike } from './fixtures';
+import { ANSWER_SESSION, AUTOMATIONS, CHAT_PERFORMANCE, CONNECTORS, DEVICE_STATES, DISCORD_STATES, MESSAGES, MODEL_LIST, NOW, RESOURCES, SESSIONS, SETTINGS, SYSTEM_STATUS, TOOL_STATUS, VOICE_STATUS, USAGE_REPORT, holdOnToolStatus, mockApi, shownText, useLocale, useTheme, withAutomations, withConnectors, withCrashedBackend, withDesktopBridges, withDevicePrompt, withDevices, withDevicesOff, withDiscord, withMemory, withModelPage, withUnreadImages, runModes, withSettingsPanes, withoutFlagship, withAgentPrograms, withResourceStrip, harness, withHarness, AUTO_LIGHT_16GB, AGENT_DOWNLOADING, AGENT_DOWNLOAD_FAILED, type AgentProgramsAnswers, type MemoryState, CHAT_CONTEXT_FIT, answersLike } from './fixtures';
 import { ARABIC_DOCUMENT_TEXT, DOCUMENT_PATH, DOCUMENT_TEXT, GROUP_DOCUMENTS, GROUP_ICONS, GROUP_MIXED, WRAPPED_DOCUMENT_TEXT, holdOnDraft, withDocument, withDocumentGroup, declineDraft } from './document-scenes';
 import { ENGINE_FAILED, NARROW_SCENES, PLAN_COLD, SETUP_SCENES, expectSnugTags, scene, withSetup, agentRow } from './setup-scenes';
 import { CHAT_ICONS, type ChatIconName } from '../src/utils/chatIcons';
@@ -23816,4 +23816,27 @@ for (const locale of ['en', 'ar']) {
         await page.keyboard.press('Escape');
         await expect.poll(() => sent.length).toBe(1);
     });
+}
+
+for (const locale of ['en', 'ar'] as const) {
+    for (const names of ['one', 'many'] as const) {
+        test(`images a run left out show in an amber notice that opens the setting (${names}, ${locale}, dark)`, async ({ page }, info) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withUnreadImages(p, names), 'dark');
+            const notice = page.locator('.unread-images-notice');
+            await expect(notice).toContainText(names === 'one' ? 'chart.png' : 'team-photo.jpg');
+            await shotAt(page, info, `unread-images-${names}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+
+            await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+            const card = page.locator('.schedule-card').first();
+            await card.locator('.schedule-history-toggle').click();
+            await expect(card.locator('.unread-images-notice')).toBeVisible();
+            await shotAt(page, info, `unread-images-run-${names}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+
+            await card.locator('.unread-images-notice .link-btn').click();
+            await expect(page.locator('.schedule-card')).toHaveCount(0);
+            await expect(page.locator('#vision-model')).toBeVisible();
+        });
+    }
 }

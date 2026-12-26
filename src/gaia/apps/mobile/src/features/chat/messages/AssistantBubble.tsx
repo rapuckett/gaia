@@ -7,7 +7,7 @@ import { cardsFromSteps } from '@webui/utils/renderCards.core';
 import { cleanToolCallContent } from '@webui/utils/toolCallContent';
 import { localizeServerDownReply } from '@webui/utils/serverDownReply';
 import { SERVER_CANCELLED_TEXT, splitCutOff } from '@webui/utils/turnEnding.core';
-import { localizeUnreadImages } from '@webui/utils/unreadImages.core';
+import { localizeUnreadImages, splitUnreadImages } from '@webui/utils/unreadImages.core';
 
 import type { Message } from '@/api/client.types';
 import { memo, useEffect, useMemo, useState } from 'react';
@@ -19,6 +19,7 @@ import { Button, IconButton, Notice, Presence, Pressable, Row, ScrollLongPress, 
 import { Check, Copy, Ellipsis, Flag, Info, RotateCcw, Square, Volume2 } from '@/ui/icons';
 import { ReadAloudButton, ReadAloudErrorNotice, useReadAloud } from '@/features/audio/ReadAloud';
 import { readAloudId } from '@/features/audio/useChatReadAloud';
+import { UnreadImagesNotice } from '@/features/states/UnreadImagesNotice';
 import { useSpeech } from '@/features/voice/speech';
 
 import { TurnChanges } from '../changes/TurnChanges';
@@ -82,7 +83,9 @@ const hasLinks = (text: string) => /\]\(|https?:|`|\[|\$\$/.test(text);
 export const AssistantBubble = memo(function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, newest = false, fixShownBelow = false, continueShown = false, earlierKept = false }: AssistantBubbleProps) {
     const t = useT();
     const documents = useLibraryDocs();
-    const sent = useMemo(() => (streaming ? message.content : localizeUnreadImages(t, message.content)), [streaming, message.content, t]);
+    // The images a run GAIA did on its own left out, shown apart from its answer.
+    const unread = useMemo(() => (streaming ? null : splitUnreadImages(t, message.content)), [streaming, message.content, t]);
+    const sent = useMemo(() => (unread ? unread.body : streaming ? message.content : localizeUnreadImages(t, message.content)), [unread, streaming, message.content, t]);
     // A reply the model server's outage ended reads in the interface language; other wording stays as sent.
     const content = useMemo(
         () => (streaming ? sent : localizeServerDownReply(t, sent, message.failure)),
@@ -93,13 +96,15 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
     const replyCut = useMemo(() => (streaming || cutOff ? null : splitReplyCut(sent, message.failure)), [streaming, cutOff, sent, message.failure]);
     const cancelled = content.trim() === SERVER_CANCELLED_TEXT;
     const text = cancelled ? '' : withoutSpokenTags(cutOff ? cutOff.body : replyCut ? replyCut.body : content);
+    /** All the reply says, for reading aloud and copying. */
+    const said = [text, unread?.note].filter(Boolean).join('\n\n');
     const activity = useMemo(() => savedActivity(message), [message]);
     const cards = message.cards ?? cardsFromSteps(message.agentSteps);
     const { lead, body } = useMemo(() => splitSpokenLead(cutOff ? cutOff.body : replyCut ? replyCut.body : cancelled ? '' : content), [cutOff, replyCut, cancelled, content]);
     const summaryFiles = turnSummaryOf(message)?.files;
     const writtenFiles = useMemo(() => summaryFiles?.map((f) => f.path), [summaryFiles]);
     const leadDir = useMemo(() => dominantDirection(lead), [lead]);
-    const spoken = useMemo(() => cleanToolCallContent(text, false), [text]);
+    const spoken = useMemo(() => cleanToolCallContent(said, false), [said]);
     const speakId = readAloudId(message);
     const readAloud = useReadAloud(speakId, spoken);
     // Read aloud runs on the phone's own voice; a build without it offers none.
@@ -116,10 +121,10 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
     useEffect(() => {
         if (statsOpen && statsLine) AccessibilityInfo.announceForAccessibility(statsLine);
     }, [statsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
-    const { report, copied: reportCopied } = useReportAnswer(text, message.stats?.model);
+    const { report, copied: reportCopied } = useReportAnswer(said, message.stats?.model);
     const actions = useMessageActions(
         message,
-        cancelled ? stoppedNotes : text,
+        cancelled ? stoppedNotes : said,
         context,
         undefined,
         readable && speechAvailable ? [{ label: readAloud.label, icon: readAloud.active ? Square : Volume2, onPress: readAloud.toggle }] : undefined,
@@ -127,7 +132,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
             ...(statsLine && !showAllStats
                 ? [{ label: t(statsOpen ? 'mobileApp.reply.stats.hide' : 'mobileApp.reply.stats.show'), icon: Info, onPress: () => setStatsOpen((v) => !v) }]
                 : []),
-            ...(!streaming && !cancelled && text.trim() ? [{ label: t('mobileApp.answerReport.action'), icon: Flag, onPress: report }] : []),
+            ...(!streaming && !cancelled && said.trim() ? [{ label: t('mobileApp.answerReport.action'), icon: Flag, onPress: report }] : []),
         ],
     );
     // GAIA's eyes settle on a reaction to a reply that did its work; failed and stopped ones show their own notes.
@@ -190,6 +195,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                 </Text>
             ) : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}
+            {unread ? <UnreadImagesNotice note={unread.note} /> : null}
             <Presence show={!!message.notSaved && !activity.isError}>
                 {message.notSaved && !activity.isError ? (
                     <Notice tone="danger" message={serverMessageText(t, message.notSaved)} testID="not-saved">

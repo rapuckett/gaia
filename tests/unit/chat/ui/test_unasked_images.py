@@ -308,9 +308,9 @@ def test_the_result_names_the_images_and_what_to_change(
     result = run()
     assert "Here is your summary." in result
     assert result.endswith(
-        "Images GAIA didn't read: a.png, b.png. They would have gone to Fireworks "
-        "AI. When GAIA works on its own, it sends images there only if you chose "
-        "that model in Settings, under Reading images."
+        "Images GAIA didn't read: a.png, b.png. When GAIA works on its own, it sends "
+        "images to Fireworks AI only if you choose a model from Fireworks AI in "
+        "Settings › Models › Reading images."
     )
 
 
@@ -323,9 +323,9 @@ def test_the_result_says_when_the_reader_cannot_be_placed(monkeypatch, run):
     )
     _relay(monkeypatch, ASKS, events=refused + FINAL)
     assert run().endswith(
-        "Images GAIA didn't read: a.png. GAIA can't tell where the model that reads "
-        "images runs. When GAIA works on its own, it sends images to that model only "
-        "if you chose it in Settings, under Reading images."
+        "Images GAIA didn't read: a.png. When GAIA works on its own, it sends images "
+        "to a model it can't place only if you choose that model in Settings › "
+        "Models › Reading images."
     )
 
 
@@ -344,7 +344,7 @@ def test_a_document_read_without_its_images_is_named_too(monkeypatch, run):
         },
     ]
     _relay(monkeypatch, {}, contract="2.36", events=events + FINAL)
-    assert "Images GAIA didn't read: r.pdf. They would have gone to" in run()
+    assert "Images GAIA didn't read: r.pdf. When GAIA works on its own" in run()
 
 
 def test_a_run_that_fails_still_says_which_image_it_left_out(monkeypatch, db):
@@ -454,7 +454,7 @@ def test_in_process_an_unpicked_cloud_reader_gets_no_image(agents, run):
     [agent] = agents
     assert agent.sent == 0
     assert all("Nobody allowed" in r["error"] for r in agent.results)
-    assert "Images GAIA didn't read: a.png. They would have gone to" in result
+    assert "Images GAIA didn't read: a.png. When GAIA works on its own" in result
 
 
 def test_in_process_the_picked_cloud_reader_reads(agents, run):

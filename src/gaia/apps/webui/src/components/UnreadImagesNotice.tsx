@@ -1,0 +1,26 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { useT } from '../i18n/useT';
+import { useChatStore } from '../stores/chatStore';
+import { openVisionSettingText } from '../utils/heldImages';
+
+/** The images a run GAIA did on its own left out, and the way to the setting that decides about them. */
+export function UnreadImagesNotice({ note }: { note: string }) {
+    const t = useT();
+    const open = () => {
+        const { setShowSchedules, setShowMemoryDashboard, jumpToSetting } = useChatStore.getState();
+        // Either window would cover Settings.
+        setShowSchedules(false);
+        setShowMemoryDashboard(false);
+        jumpToSetting({ section: 'images', target: '#vision-model' });
+    };
+    return (
+        <div className="app-notice is-warning unread-images-notice" role="note">
+            <span>{note}</span>
+            <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); open(); }}>
+                {openVisionSettingText(t)}
+            </button>
+        </div>
+    );
+}

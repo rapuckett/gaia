@@ -37,6 +37,10 @@ const run = (id: string, hours: number, over: Partial<ScheduleResult> = {}): Sch
     id, task_id: 'x', executed_at: hoursFromNow(-hours), result: 'You have 4 unread emails. Two need a reply: the invoice from Acme and the dentist.', error: null, ...over,
 });
 
+const LEFT_OUT = "Images GAIA didn't read: chart.png. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.";
+const LEFT_OUT_MANY = "Images GAIA didn't read: harbor-sunrise.jpg, receipt-scan-2026-11-02.png, whiteboard-planning-session.jpg, plant-label.png, scan-of-the-quarterly-board-report-final-version-2.pdf, floor-plan.png, passport-form.pdf, menu.jpg, invoice-acme-1042.pdf, team-photo.jpg, …. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.";
+const LEFT_OUT_UNPLACED = "Images GAIA didn't read: chart.png. When GAIA works on its own, it sends images to a model it can't place only if you choose that model in Settings › Models › Reading images.";
+
 const RESULTS: Record<string, ScheduleResult[]> = {
     'daily-summary': [run('r1', 3), run('r2', 27, { result: '' }), run('r3', 51, { error: 'The PC was asleep, so this run was missed.' })],
     'inbox-triage': [run('r4', 2, { result: null, error: 'The step "send email" needs approval, so the run stopped.' }), run('r5', 4)],
@@ -79,6 +83,10 @@ export const SCHEDULE_SCENES = {
     'delete-undo': scene({ dev: { deleted: 'daily-summary' } }),
     history: scene({ dev: { historyOpen: 'daily-summary' } }),
     'history-failed': scene({ data: { schedules: [FAILED, DAILY] }, dev: { historyOpen: 'inbox-triage' } }),
+    // A run that left images out: one, a long list, a reader GAIA can't place, and a failed run.
+    'history-images': scene({ data: { scheduleResults: { 'daily-summary': [run('i1', 3, { result: `Two orders came in.\n\n${LEFT_OUT}` }), run('i2', 27, { result: LEFT_OUT_UNPLACED })] } }, dev: { historyOpen: 'daily-summary' } }),
+    'history-images-many': scene({ data: { scheduleResults: { 'daily-summary': [run('i3', 3, { result: `Two orders came in.\n\n${LEFT_OUT_MANY}` })] } }, dev: { historyOpen: 'daily-summary' } }),
+    'failed-images': scene({ data: { schedules: [{ ...FAILED, last_error: `The run stopped.\n\n${LEFT_OUT}` }, DAILY] } }),
     'history-empty': scene({ dev: { historyOpen: 'weekly-backup-check' } }),
     'action-error': scene({ dev: { error: "Schedule 'daily-summary' is already running" } }),
 } satisfies Record<string, SchedulesScene>;

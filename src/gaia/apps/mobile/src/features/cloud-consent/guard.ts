@@ -7,7 +7,7 @@ import type { ActiveModel, AddFileOptions, GaiaClient, RequestOptions, Session }
 import { IMAGE_READER_RETRY_MS, IMAGE_READER_TIMEOUT_MS, SEND_HEADER_TIMEOUT_MS } from '@/api/constants';
 import { GaiaApiError, GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaStreamTimeoutError } from '@/api/errors';
 import { allowCloud, allowImagesInChat, imageYeses, isCloudAllowed, isImagesYesInChat, lastImageCloud, loadCloudConsent, noteImageCloud } from '@/state/cloudConsent';
-import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, takeTurn, waitTurn, type Adding, type AskingChat, type ConsentAsk, type ConsentSubject, type ModelPlace } from '@/state/cloudConsentPrompt';
+import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, takeTurn, waitTurn, type Adding, type AskingChat, type ConsentAsk, type ConsentSubject, type JobKind, type ModelPlace } from '@/state/cloudConsentPrompt';
 import { pcOf, useConnectionStore } from '@/state/connection';
 
 const modelName = (model: string | null | undefined): string | null => (model ? shortModelName(model) : null);
@@ -287,11 +287,11 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         return takesYeses;
     };
     /** A schedule or goal runs the same agent as a chat, so it can open images too. */
-    const forJob = (options?: RequestOptions) => {
+    const forJob = (kind: JobKind, options?: RequestOptions) => {
         let onPc: OnPc = {};
         const read = async (o: RequestOptions) => {
             const active = await readActive(o);
-            onPc = active.unattended_images_picked_only === true ? { imagesPickedOnly: true } : {};
+            onPc = active.unattended_images_picked_only === true ? { imagesPickedOnly: kind } : {};
             const answered = placeOfActive(active);
             return needsOf(answered, placeOfTurnImages(active, answered, active.model));
         };
@@ -399,35 +399,35 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             return client.reindexDocument(docId, await forFile(options, async () => 'file', { byPath: true, held: options?.held }));
         },
         async createSchedule(request, options) {
-            await forJob(options);
+            await forJob('schedule', options);
             return client.createSchedule(request, options);
         },
         async editSchedule(name, request, options) {
-            await forJob(options);
+            await forJob('schedule', options);
             return client.editSchedule(name, request, options);
         },
         async runSchedule(name, options) {
-            await forJob(options);
+            await forJob('schedule', options);
             return client.runSchedule(name, options);
         },
         async updateScheduleStatus(name, status, options) {
-            if (status === 'active') await forJob(options);
+            if (status === 'active') await forJob('schedule', options);
             return client.updateScheduleStatus(name, status, options);
         },
         async automationAction(ref, action, options) {
-            if (action === 'resume') await forJob(options);
+            if (action === 'resume') await forJob('automation', options);
             return client.automationAction(ref, action, options);
         },
         async createGoal(body, options) {
-            await forJob(options);
+            await forJob('goal', options);
             return client.createGoal(body, options);
         },
         async approveGoal(goalId, options) {
-            await forJob(options);
+            await forJob('goal', options);
             return client.approveGoal(goalId, options);
         },
         async retryGoal(goalId, options) {
-            await forJob(options);
+            await forJob('goal', options);
             return client.retryGoal(goalId, options);
         },
         async consolidateMemory(options) {

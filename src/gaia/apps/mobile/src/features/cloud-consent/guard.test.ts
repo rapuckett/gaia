@@ -836,7 +836,7 @@ describe('the model that reads images', () => {
     });
 
     it.each([
-        ['says its runs use only the picked image model', true, true],
+        ['says its runs use only the picked image model', true, 'goal'],
         ['says they do not', false, undefined],
         ['is older and says nothing', undefined, undefined],
     ])('a job on a PC that %s', async (_what, unattended_images_picked_only, imagesPickedOnly) => {
@@ -846,6 +846,24 @@ describe('the model that reads images', () => {
         expect(asks()[0]!.imagesPickedOnly).toBe(imagesPickedOnly);
         await answer(true);
         await done;
+    });
+
+    it.each([
+        ['createSchedule', 'schedule', (c: GaiaClient) => c.createSchedule({} as never)],
+        ['editSchedule', 'schedule', (c: GaiaClient) => c.editSchedule('daily', {} as never)],
+        ['runSchedule', 'schedule', (c: GaiaClient) => c.runSchedule('daily')],
+        ['updateScheduleStatus', 'schedule', (c: GaiaClient) => c.updateScheduleStatus('daily', 'active')],
+        ['automationAction', 'automation', (c: GaiaClient) => c.automationAction('a1', 'resume')],
+        ['createGoal', 'goal', (c: GaiaClient) => c.createGoal({} as never)],
+        ['approveGoal', 'goal', (c: GaiaClient) => c.approveGoal('g1')],
+        ['retryGoal', 'goal', (c: GaiaClient) => c.retryGoal('g1')],
+    ])('%s asks about the %s it starts', async (_what, kind, start) => {
+        const { client } = pc(LOCAL, { ...IMAGES_FIREWORKS, unattended_images_picked_only: true } as never);
+        const refused = expect(start(client)).rejects.toBeInstanceOf(GaiaConsentDeclinedError);
+        await settle();
+        expect(asks()[0]!.imagesPickedOnly).toBe(kind);
+        await answer(false);
+        await refused;
     });
 
     it('a chat on such a PC is asked about as before', async () => {

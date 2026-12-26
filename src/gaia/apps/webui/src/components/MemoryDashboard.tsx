@@ -23,7 +23,8 @@ import {
     type ActivityDay, type ConvSession, type ConvTurn, type EntityInfo, type KnowledgeEntry, type TemporalItem, type ToolStat,
 } from '../utils/memoryFormat.core';
 import { MEMORY_SOURCE_KEYS, MemoryDashboardAboutYou } from './MemoryDashboardAboutYou';
-import { localizeUnreadImages } from '../utils/unreadImages.core';
+import { localizeUnreadImages, splitUnreadImages } from '../utils/unreadImages.core';
+import { UnreadImagesNotice } from './UnreadImagesNotice';
 import { ConfirmSheet } from './setup/ConfirmSheet';
 import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 import { InToastDock } from './ToastDock';
@@ -169,6 +170,19 @@ function activateOnKey(fn: () => void) {
             fn();
         }
     };
+}
+
+/** What GAIA noted on a goal; the images it left out show under it. */
+function GoalNotes({ text }: { text: string }) {
+    const t = useT();
+    const unread = splitUnreadImages(t, text);
+    const notes = unread ? unread.body : localizeUnreadImages(t, text);
+    return (
+        <>
+            {notes && <p className="mem-goal-progress"><bdi>{notes}</bdi></p>}
+            {unread && <UnreadImagesNotice note={unread.note} />}
+        </>
+    );
 }
 
 export function MemoryDashboard() {
@@ -2808,7 +2822,7 @@ export function MemoryDashboard() {
                                                         <p className="mem-goal-desc"><bdi>{goal.description}</bdi></p>
                                                     )}
                                                     {goal.progress_notes && (
-                                                        <p className="mem-goal-progress"><bdi>{localizeUnreadImages(t, goal.progress_notes)}</bdi></p>
+                                                        <GoalNotes text={goal.progress_notes} />
                                                     )}
                                                     {goal.tasks.length > 0 ? (
                                                         <div className="mem-task-list">

@@ -1094,6 +1094,10 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5v.01'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
 }
 
+/* Under the answer or run it belongs to, at that text's own width. */
+.unread-images-notice { margin: 8px 0 0; }
+.unread-images-notice > span { overflow-wrap: anywhere; }
+
 /* Too narrow for the words beside the buttons, the buttons wrap under the words. */
 .app-notice > span,
 .app-notice-body > span {

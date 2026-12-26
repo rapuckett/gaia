@@ -7,6 +7,7 @@ import { isolate, isolateUnit, ref } from '@webui/i18n/registry';
 import { cutAtEnd } from '@webui/utils/format';
 import { BUTTON_NAME_CHARS } from '@webui/utils/heldImages';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
+import { readingImagesPath } from '@webui/utils/unreadImages.core';
 
 import { useT } from '@/i18n/useT';
 import { openLink } from '@/platform/openLink';
@@ -63,19 +64,22 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
         });
     };
     const remembered = rememberedAs(place) !== null;
-    const pickedOnly = about === 'job' && !!ask.imagesPickedOnly;
-    /** Where the PC's image model is picked, by the settings' own names. */
-    const setting = { settings: ref('settings.title'), page: ref('setup.job.vision') };
+    const pickedOnly = about === 'job' ? ask.imagesPickedOnly : undefined;
+    const path = readingImagesPath();
     /** What the provider that answers gets. A yes that is remembered counts for chats too, which send it images. */
     const gets = () => [
         t('mobileApp.cloudConsent.gets.messages'),
         t('mobileApp.cloudConsent.gets.memories'),
         ...(pickedOnly
-            ? [t('mobileApp.cloudConsent.gets.readsText'), t(`mobileApp.cloudConsent.gets.${remembered ? 'imagesChatsOrPicked' : 'imagesPicked'}`, setting)]
+            ? [
+                  t('mobileApp.cloudConsent.gets.readsText'),
+                  ...(remembered ? [t('mobileApp.cloudConsent.gets.imagesChats')] : []),
+                  t(`mobileApp.cloudConsent.gets.${cloud?.name ? 'imagesPicked' : 'imagesPickedUnnamed'}`, { provider, path }),
+              ]
             : [t('mobileApp.cloudConsent.gets.reads')]),
     ];
     const imagesLead = (answeredHere: boolean) => {
-        if (pickedOnly) return cloud ? t('mobileApp.cloudConsent.images.jobPicked', { provider, ...setting }) : t('mobileApp.cloudConsent.images.jobPickedUnknown', setting);
+        if (pickedOnly) return t(`mobileApp.cloudConsent.images.${!cloud ? 'jobPickedUnknown' : cloud.name ? 'jobPicked' : 'jobPickedUnnamed'}`, { provider, path });
         if (!cloud) return t('mobileApp.cloudConsent.images.unknownBody');
         if (about === 'job') return t(`mobileApp.cloudConsent.images.${answeredHere ? 'jobHere' : 'jobElsewhere'}`, { provider });
         return t(`mobileApp.cloudConsent.images.${answeredHere ? 'here' : 'elsewhere'}`, { provider });
@@ -100,9 +104,9 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
     const where = readerIsAt();
     const unknownTitle = forImages && about !== 'job' ? (forImages.onlyFiles ? 'images.filesTitle' : 'images.unknownTitle') : (`${about === 'file' ? (ask.again ? 'document' : added) : about}.unknownTitle` as const);
     /** This yes only lets the job go on: the PC's own setting decides about its images. */
-    const goesOn = pickedOnly && !!forImages;
+    const goesOn = forImages && pickedOnly;
     const title = () => {
-        if (goesOn) return t('mobileApp.cloudConsent.job.goAheadTitle');
+        if (goesOn) return t(`mobileApp.cloudConsent.job.goAheadTitle.${goesOn}`);
         if (!cloud) return t(`mobileApp.cloudConsent.${unknownTitle}`);
         if (cloud.name) return t(about === 'job' ? 'mobileApp.cloudConsent.job.title' : 'mobileApp.cloudConsent.title', { provider });
         return t(about === 'job' ? 'mobileApp.cloudConsent.job.titleUnnamed' : 'mobileApp.cloudConsent.titleUnnamed');
