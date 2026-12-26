@@ -30,15 +30,21 @@ def catalog():
             "downloaded": True,
         }
 
+    # Indexing checks the server lists a downloaded local embedder first.
+    embedders = [
+        {"id": m, "recipe": "llamacpp", "labels": ["embeddings"], "downloaded": True}
+        for m in sorted(lemonade_client.EMBEDDER_MODELS)
+    ]
     return [
         {"id": HERE, "recipe": "llamacpp", "labels": ["vision"], "downloaded": True},
         cloud(CLOUD_A),
         cloud(CLOUD_B),
         cloud(CLOUD_A2),
+        *embedders,
     ]
 
 
-_IDS = {m["id"] for m in catalog()}
+_IDS = {HERE, CLOUD_A, CLOUD_B, CLOUD_A2}
 
 
 class Requests:
