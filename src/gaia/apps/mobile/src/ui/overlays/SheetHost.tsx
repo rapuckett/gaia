@@ -15,6 +15,7 @@ import { Row } from '../layout/layout';
 import { SCROLL_FADE_WIDTH } from '../layout/ScrollFade';
 import { EasedFade } from '../layout/VScrollFade';
 import { useTheme } from '../theme/ThemeProvider';
+import { FileName } from '../text/FileName';
 import { Text } from '../text/Text';
 import { motion } from '../tokens/generated';
 import { sheetMaxWidth } from '../tokens/space';
@@ -116,6 +117,7 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
     const wide = width >= WIDE_BREAKPOINT;
     const hasTitleRow = !!(entry.title || tag || (wide && entry.dismissible));
     // Heights that are the same in either mode, so the choice can't flip back and forth.
+    const [titleCut, setTitleCut] = useState(false);
     const [sizes, setSizes] = useState<{ title?: number; content?: number; footer?: number }>({});
     const size = (part: keyof typeof sizes) => (e: LayoutChangeEvent) => {
         const h = e.nativeEvent.layout.height;
@@ -268,9 +270,15 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
                     {tag ? <View testID="sheet-tag" style={{ paddingStart: space.lg, paddingVertical: entry.title ? 0 : space.sm }}><HeaderTag /></View> : null}
                     <View onLayout={entry.title ? onPlaced : undefined} style={{ flex: 1, minWidth: 0, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
                         {entry.title ? (
-                            <Text ref={titleRef} role="title" weight="semibold" accessibilityRole="header" maxScale={entry.maxScale}>
-                                {entry.title}
-                            </Text>
+                            entry.fileTitle ? (
+                                <FileName ref={titleRef} role="title" weight="semibold" lines={2} accessibilityRole="header" maxScale={entry.maxScale} onCut={setTitleCut}>
+                                    {entry.title}
+                                </FileName>
+                            ) : (
+                                <Text ref={titleRef} role="title" weight="semibold" accessibilityRole="header" maxScale={entry.maxScale}>
+                                    {entry.title}
+                                </Text>
+                            )
                         ) : null}
                     </View>
                     {wide && entry.dismissible ? <IconButton icon={X} label={t('sp.closeShort')} variant="ghost" onPress={dismiss} /> : null}
@@ -371,6 +379,13 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
                                             if (!entry.title) onPlaced();
                                         }}
                                     >
+                                        {entry.fileTitle && titleCut ? (
+                                            <View style={{ paddingBottom: space.md }}>
+                                                <Text role="caption" tone="secondary" selectable dir="ltr" align="ltr" testID="sheet-full-name">
+                                                    {entry.title}
+                                                </Text>
+                                            </View>
+                                        ) : null}
                                         {entry.children}
                                     </View>
                                 </View>

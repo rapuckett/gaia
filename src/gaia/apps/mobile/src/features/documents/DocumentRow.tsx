@@ -16,13 +16,13 @@ import {
     splitFailureReason,
 } from '@webui/utils/documentLibrary.core';
 import { isStandInFailure, serverFailureText, waitsForServerReturn } from '@webui/utils/documentFailure';
-import { formatSize, middleTruncate } from '@webui/utils/format';
+import { formatSize } from '@webui/utils/format';
 import { heldImagesOf, heldImagesText, onlyWaits, readsSoon } from '@webui/utils/heldImages';
 
 import type { DocumentListResponse, IndexProgress } from '@/api/client.types';
 import { useT, timeWords } from '@/i18n/useT';
 import { useLargeText } from '@/ui/theme/a11y';
-import { Badge, Button, Disclosure, Icon, IconButton, ListRow, ProgressLine, Row, Stack, Swap, Text, LockGroup } from '@/ui';
+import { Badge, Button, Disclosure, Icon, IconButton, ListRow, ProgressLine, Row, Sheet, Stack, Swap, Text, LockGroup } from '@/ui';
 import { Eye, FileText, Link2, RotateCcw, Square, Trash2 } from '@/ui/icons';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 
@@ -54,6 +54,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
     const t = useT();
     const largeText = useLargeText();
     const [reasonOpen, setReasonOpen] = useState(false);
+    const [nameOpen, setNameOpen] = useState(false);
     const status = doc.indexing_status || 'complete';
     const indexed = doc.indexed_at ? formatTimestamp(doc.indexed_at, timeWords(t)) : '';
     const full = doc.indexed_at ? formatFullTimestamp(doc.indexed_at, t) : '';
@@ -130,18 +131,20 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
         <LockGroup locked={pc} inset={16}>
             <Stack>
                 <ListRow
-                    title={isolate(middleTruncate(doc.filename), 'ltr')}
+                    title={isolate(doc.filename, 'ltr')}
                     subtitle={running || badge ? undefined : indexed ? `${size} · ${indexed}` : size}
                     detail={meta || undefined}
                     detailTone="muted"
                     leading={<Icon icon={FileText} size="md" tone="secondary" />}
-                    titleLines={2}
-                    titleLargeLines={2}
-                    titleEllipsize="middle"
+                    titleFile
+                    titleLines={largeText ? 2 : 1}
+                    // The whole name, where one line cuts it.
+                    onPress={() => setNameOpen(true)}
                     trailing={largeText ? undefined : actions}
                     testID="doc-row-main"
                     accessibilityLabel={rowLabel}
                 />
+                <Sheet open={nameOpen} onClose={() => setNameOpen(false)} title={isolate(doc.filename, 'ltr')} />
                 {badge ? (
                     <Stack paddingX="lg" paddingY="xs">
                         <Row gap="sm" align="center" wrap>
@@ -152,7 +155,8 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                     </Stack>
                 ) : null}
                 {largeText ? (
-                    <Stack paddingX="lg" paddingY="xs" align="start">
+                    // Room above the icons, so a tap beside one never reaches the row and its sheet.
+                    <Stack paddingX="lg" paddingY="md" align="start" testID="doc-actions-below">
                         {actions}
                     </Stack>
                 ) : null}

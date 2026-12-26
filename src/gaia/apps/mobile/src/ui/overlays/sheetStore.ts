@@ -8,6 +8,8 @@ export interface SheetEntry {
     open: boolean;
     onClose: (reason?: 'blur') => void;
     title?: string;
+    /** The title is a file name: two lines at most, and the body starts with the whole name when they can't hold it. */
+    fileTitle?: boolean;
     children?: ReactNode;
     footer?: ReactNode;
     dismissible: boolean;

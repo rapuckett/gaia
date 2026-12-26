@@ -15,7 +15,7 @@ import { sessionArtifactsPath } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useDirection, useT } from '@/i18n/useT';
 import { useChatStreamStore } from '@/state/chatStreams';
-import { Button, EmptyState, ErrorState, TitleBar, IconButton, LoadingState, Notice, Screen, SegmentedControl, Sheet, SheetScope, Stack, StatusDot, Text, UpButton, useTheme, WindowPane, type StatusTone } from '@/ui';
+import { Button, EmptyState, ErrorState, FileName, TitleBar, IconButton, LoadingState, Notice, Screen, SegmentedControl, Sheet, SheetScope, Stack, StatusDot, Text, UpButton, useTheme, WindowPane, type StatusTone } from '@/ui';
 import { NUMBER_PAD_DONE_BAR_FOOTPRINT, NumberPadDoneBar, setNumberPadFocused } from '@/ui/controls/NumberPadDoneBar';
 import { Check, Copy, FileText } from '@/ui/icons';
 import { contentDir, inputAlign } from '@/ui/text/direction';
@@ -169,13 +169,13 @@ function Editor({ value, rtlUi, label, readOnly, onChange, onBlur }: { value: st
     );
 }
 
-/** The name takes the header's whole row and is cut in the middle only when it doesn't fit, so the extension stays visible. */
-function TitleName({ name }: { name: string }) {
+/** The name takes the header's whole row, on two lines at most, with the extension kept. */
+function TitleName({ name, onCut }: { name: string; onCut: (cut: boolean) => void }) {
     return (
         <View style={{ minWidth: 0 }} testID="document-title-slot">
-            <Text role="title" weight="semibold" numberOfLines={1} ellipsize="middle" dir="ltr" align="ltr" testID="document-title">
-                {isolate(name, 'ltr')}
-            </Text>
+            <FileName role="title" weight="semibold" lines={2} align="ltr" onCut={onCut} testID="document-title">
+                {name}
+            </FileName>
         </View>
     );
 }
@@ -235,6 +235,7 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
     const [paused, setPaused] = useState(false);
     const [leaving, setLeaving] = useState(false);
     const [askLeave, setAskLeave] = useState(false);
+    const [nameCut, setNameCut] = useState(false);
     const [copyState, copy] = useCopy();
     const [askedEmptyCopy, setAskedEmptyCopy] = useState(false);
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -359,7 +360,7 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
                             />
                         }
                     >
-                        <TitleName name={name} />
+                        <TitleName name={name} onCut={setNameCut} />
                     </TitleBar>
                     {status ? (
                         <StatusLine tone={status.tone} text={t(status.key)} />
@@ -428,6 +429,11 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
                     }}
                     testID="document-body"
                 >
+                    {nameCut ? (
+                        <Text role="caption" tone="secondary" selectable dir="ltr" align="ltr" testID="document-full-name">
+                            {isolate(name, 'ltr')}
+                        </Text>
+                    ) : null}
                     {kind === 'text' ? (
                         <Text role="label" mono dir="auto" selectable>
                             {shown}
