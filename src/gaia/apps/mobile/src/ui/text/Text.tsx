@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { Children, createContext, useContext, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { Children, createContext, useContext, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Platform, Text as RNText, useWindowDimensions, View, type AccessibilityRole, type TextLayoutEvent, type TextStyle } from 'react-native';
 import { glossParts, stripIsolates } from '@webui/i18n/registry';
 import { useDirection } from '@/i18n/useT';
@@ -11,9 +11,11 @@ import { COMPACT_MAX_FONT_SCALE, LARGE_TEXT_SCALE, spoken, TITLE_MAX_FONT_SCALE 
 import { useTheme } from '../theme/ThemeProvider';
 import { toneColor, type Tone } from '../theme/tone';
 import { ForcedDirection } from './ForcedDirection';
+import { breakEmails } from './breakEmail';
 import { breakPath } from './breakPath';
 import { contentDir, isolateMisleads, physicalAlign } from './direction';
 import { readLeading, type TypeRole } from '../tokens/type';
+import { splitLine } from './wholeWords';
 
 export interface TextProps {
     children?: ReactNode;
@@ -28,6 +30,10 @@ export interface TextProps {
     numberOfLines?: number;
     /** Lines kept at large sizes instead of the whole text: only for long user content in a list (a chat title, a file name) or a header title. */
     largeLines?: number;
+    /** A clamped text that would split a word at large sizes is cut at its end instead, on fewer lines. */
+    wholeWords?: boolean;
+    /** Lets Android hyphenate a word too long for the line: for a person's own words, never for a command or a path. */
+    hyphenate?: boolean;
     /** A label inside a fixed-size control: stops scaling at 1.3x and keeps `numberOfLines`. Give the control the full label in `accessibilityLabel`. */
     compact?: boolean;
     /** Where this text stops growing with the person's text size, for a label that is not a title (a navigation row). */
@@ -179,6 +185,8 @@ export function Text({
     align,
     numberOfLines,
     largeLines,
+    wholeWords,
+    hyphenate,
     compact,
     maxScale,
     selectable,
@@ -206,15 +214,17 @@ export function Text({
     const rtl = uiDir === 'rtl';
     const nested = useContext(InsideText);
     const forced = useContext(ForcedDirection);
-    const children = path && !selectable && !nested && typeof given === 'string' ? breakPath(given) : given;
-    const accessibilityLabel = labelProp ?? (children !== given ? (given as string) : undefined);
+    // One read of the text size serves both: native's own scaling and web's stand-in for it.
+    const { fontScale, width } = useWindowDimensions();
+    const largeText = fontScale >= LARGE_TEXT_SCALE;
+    const shownPath = path && !selectable && !nested && typeof given === 'string' ? breakPath(given) : given;
+    // Nested runs have their own label-less span, so their break points need no spoken form.
+    const children = largeText && !selectable && !mono && !code && typeof shownPath === 'string' ? breakEmails(shownPath) : shownPath;
+    const accessibilityLabel = labelProp ?? (children !== given && !nested ? (given as string) : undefined);
     const plain = plainText(children);
     // An isolated value (a size) must not set the line's direction, but the browser's dir="auto" lets it.
     const isolatePinned = !nested && !dirProp && !forced && plain !== null && isolateMisleads(plain, uiDir);
     const dir = dirProp === 'auto' ? (typeof children === 'string' ? contentDir(children, uiDir) : uiDir) : isolatePinned ? contentDir(plain, uiDir) : dirProp;
-    // One read of the text size serves both: native's own scaling and web's stand-in for it.
-    const { fontScale } = useWindowDimensions();
-    const largeText = fontScale >= LARGE_TEXT_SCALE;
     const capped = !compact && largeText && numberOfLines !== undefined && numberOfLines <= 3 ? largeLines : numberOfLines;
     // A cap sized for English would cut the gloss off a translated line, at the wrong end in RTL.
     const glossy = hasGloss(children);
@@ -224,6 +234,19 @@ export function Text({
     const glossText = Platform.OS !== 'web' && !nested && glossy ? stringsOf(children).replace(/\p{Nd}+/gu, '0') : null;
     const [cutFor, setCutFor] = useState<string | null>(null);
     const cut = glossText !== null && cutFor === glossText;
+
+    // What was measured, and the lines it may keep; only a clamp of two or more lines can split a word.
+    const fitKey = wholeWords && largeText && lines !== undefined && lines > 1 ? `${width}|${fontScale}|${stringsOf(children)}` : null;
+    const [fit, setFit] = useState<{ key: string; lines?: number } | null>(null);
+    const fitted = fit && fit.key === fitKey ? fit : null;
+    const shownLines = fitted?.lines ?? lines;
+    const webNode = useRef<ComponentRef<typeof RNText>>(null);
+    // The web has no onTextLayout: a word wider than the box overflows it, read before the first paint.
+    useLayoutEffect(() => {
+        if (Platform.OS !== 'web' || fitKey === null || fitted) return;
+        const node = webNode.current as unknown as { scrollWidth: number; clientWidth: number } | null;
+        if (node && node.scrollWidth > node.clientWidth + 1) setFit({ key: fitKey, lines: 1 });
+    }, [fitKey, fitted]);
 
     // Web never scales text itself; a dev build's ?fontScale= stands in for the phone's text size, up to this text's cap.
     const cap = maxScale ?? maxScaleFor(role, compact);
@@ -266,6 +289,11 @@ export function Text({
     else if (align === 'end') style.textAlign = side(!pinnedStartsRight);
     else if (align === 'start' || !nested) style.textAlign = side(pinnedStartsRight);
     if (rtl) style.letterSpacing = 0;
+    if (fitKey !== null) {
+        if (Platform.OS === 'web') Object.assign(style, { overflowWrap: 'normal' });
+        // Hidden until laid out, so a title never re-wraps in view.
+        else if (!fitted) style.opacity = 0;
+    }
 
     const blocks: string[] | null = !nested && !glossInline && !compact && numberOfLines === undefined ? [] : null;
     // Larger type wraps sooner, so headings move a shorter gloss to its own line.
@@ -280,9 +308,18 @@ export function Text({
                   if (glossCut(e.nativeEvent.lines.map((l) => l.text), inline)) setCutFor(glossText);
               }
             : undefined;
-    const onTextLayout =
-        glossLayout || onTextLayoutProp
+    const fitLayout =
+        fitKey !== null && Platform.OS !== 'web'
             ? (e: TextLayoutEvent) => {
+                  const split = splitLine(e.nativeEvent.lines.map((l) => l.text));
+                  if (split >= 0) setFit({ key: fitKey, lines: split + 1 });
+                  else if (!fitted) setFit({ key: fitKey });
+              }
+            : undefined;
+    const onTextLayout =
+        glossLayout || onTextLayoutProp || fitLayout
+            ? (e: TextLayoutEvent) => {
+                  fitLayout?.(e);
                   glossLayout?.(e);
                   onTextLayoutProp?.(e);
               }
@@ -303,14 +340,14 @@ export function Text({
     const main = (
         <InsideText.Provider value>
             <RNText
-                ref={ref}
+                ref={wholeWords && Platform.OS === 'web' ? webNode : ref}
                 style={style}
                 {...webDir}
-                numberOfLines={lines}
+                numberOfLines={shownLines}
                 onTextLayout={onTextLayout}
                 maxFontSizeMultiplier={cap}
                 ellipsizeMode={ellipsize ?? 'tail'}
-                android_hyphenationFrequency={role === 'prose' ? 'normal' : undefined}
+                android_hyphenationFrequency={role === 'prose' || hyphenate ? 'normal' : undefined}
                 selectable={selectable}
                 onPress={onPress}
                 accessibilityLabel={spoken(accessibilityLabel)}

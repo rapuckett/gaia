@@ -18,7 +18,7 @@ import { useChatStreamStore, type ChatTurn } from '@/state/chatStreams';
 import { useChatStatus } from '@/state/chatStreamSelectors';
 import { useUndecidedSends } from '@/state/undecidedSends';
 import { ErrorState, List, ListSkeleton, Presence, SCROLL_FADE_WIDTH, Stack, Text, useTheme, VScrollFade } from '@/ui';
-import { Fade } from '@/ui/layout/VScrollFade';
+import { EasedFade, Fade } from '@/ui/layout/VScrollFade';
 
 import { useAnswerComparison } from '../compare/useAnswerComparison';
 import { AssistantBubble } from './AssistantBubble';
@@ -86,15 +86,17 @@ function withoutLiveReply(messages: Message[], asked: ChatTurn['asked'], replyId
 
 const TOP_EDGE = { position: 'absolute', top: 0, start: 0, end: 0, height: SCROLL_FADE_WIDTH, pointerEvents: 'none' } as const;
 
-/** Whether older messages are hidden above an inverted list's top edge. */
-function useOlderAbove() {
+/** Whether messages are hidden past an inverted list's edges: older ones above, newer ones under the message box. */
+function useHiddenMessages() {
     const box = useRef({ content: 0, view: 0, offset: 0 });
     const [olderAbove, setOlderAbove] = useState(false);
+    const [newerBelow, setNewerBelow] = useState(false);
     const measure = useCallback((part: Partial<typeof box.current>) => {
         const { content, view, offset } = Object.assign(box.current, part);
         setOlderAbove(view > 0 && content - view - offset > 1);
+        setNewerBelow(view > 0 && content > view + 1 && offset > 1);
     }, []);
-    return { olderAbove, measure };
+    return { olderAbove, newerBelow, measure };
 }
 
 export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, continueShownId = null, idle = false, readOnly = false }: MessageListViewProps) {
@@ -104,7 +106,7 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
     const { onScroll, onContentSizeChange } = useScrollDiag(followScroll);
     const { colors } = useTheme();
     const { height: windowHeight } = useWindowDimensions();
-    const { olderAbove, measure } = useOlderAbove();
+    const { olderAbove, newerBelow, measure } = useHiddenMessages();
     const scrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => measure({ offset: e.nativeEvent.contentOffset.y });
     const [areaHeight, setAreaHeight] = useState(0);
     const latency = useMemo(() => latencyByMessage(messages), [messages]);
@@ -248,6 +250,7 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
             <Presence show={olderAbove} style={TOP_EDGE}>
                 <Fade side="top" color={colors.bgPrimary} testID="transcript-fade" />
             </Presence>
+            <EasedFade show={newerBelow} side="bottom" color={colors.bgPrimary} testID="transcript-fade-end" />
             <JumpButton visible={showJump} onPress={jumpToBottom} areaHeight={areaHeight} />
         </View>
     );

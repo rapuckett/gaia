@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -12,13 +12,16 @@ import { IconButton } from '../controls/IconButton';
 import { X } from '../icons';
 import { HeaderTag, useHeaderTag } from '../layout/HeaderTag';
 import { Row } from '../layout/layout';
+import { SCROLL_FADE_WIDTH } from '../layout/ScrollFade';
 import { EasedFade } from '../layout/VScrollFade';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 import { motion } from '../tokens/generated';
 import { sheetMaxWidth } from '../tokens/space';
 import { a11yVisibility } from '../theme/a11y';
+import { useScrollEdges } from '../layout/useScrollEdges';
 import { openWindow } from './covers';
+import { revealOffset, SheetScrollContext, type SheetScrollHandle } from './sheetScroll';
 import { sheetStore, type SheetEntry } from './sheetStore';
 
 export const WIDE_BREAKPOINT = 600;
@@ -28,18 +31,8 @@ const DISMISS_VELOCITY = 900;
 const MIN_BODY_SHARE = 1 / 3;
 
 const SheetScopeContext = createContext<string | undefined>(undefined);
-/** What a sheet's content can scroll into view: a measured child, its top edge brought to the top of the sheet's body. */
-export interface SheetScrollHandle {
-    scrollTo(target: ComponentRef<typeof View> | null): void;
-}
 
-export const SheetScrollContext = createContext<SheetScrollHandle | null>(null);
-
-/** The scroll handle of the sheet this content is shown in; null outside a sheet. */
-export function useSheetScroll(): SheetScrollHandle | null {
-    return useContext(SheetScrollContext);
-}
-
+export { SheetScrollContext, useSheetScroll, type SheetScrollHandle } from './sheetScroll';
 const ParentSheetContext = createContext<string | undefined>(undefined);
 
 /** The sheet whose content renders here, if any. */
@@ -103,30 +96,16 @@ export function backFromSheet(entry: Pick<SheetEntry, 'open' | 'dismissible' | '
     return true;
 }
 
-/** Whether a sheet's body has more above and below what it shows. */
-function useBodyEdges() {
-    const at = useRef({ view: 0, content: 0, offset: 0 });
-    const [more, setMore] = useState({ above: false, below: false });
-    const measure = (now: Partial<typeof at.current>) => {
-        const { view, content, offset } = Object.assign(at.current, now);
-        const overflowing = view > 0 && content > view + 1;
-        const above = overflowing && offset > 1;
-        const below = overflowing && offset < content - view - 1;
-        setMore((was) => (was.above === above && was.below === below ? was : { above, below }));
-    };
-    return { at, more, measure, scrolled: (e: NativeSyntheticEvent<NativeScrollEvent>) => measure({ offset: e.nativeEvent.contentOffset.y }) };
-}
-
 /** `covered`: another sheet is drawn over this one. `shaded`: that sheet is open, so its scrim darkens the screen and this one's steps back. */
 function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: boolean; shaded: boolean }) {
     const t = useT();
     const { colors, radius, space, shadows } = useTheme();
-    const { width, height } = useWindowDimensions();
+    const { width, height, fontScale } = useWindowDimensions();
     const appTag = useHeaderTag();
     const tag = appTag && entry.tagged !== false;
     const insets = useSafeAreaInsets();
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-    const { at: edges, more, measure, scrolled } = useBodyEdges();
+    const { at: edges, more, measure, scrolled } = useScrollEdges();
     const surface = colors.bgPrimary;
     const keyboardHeight = useKeyboardState((k) => (k.isVisible ? k.height : 0));
     // The keyboard pads the panel upward; cap it so its header stays below the status bar and the body scrolls.
@@ -161,8 +140,23 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
                     () => undefined,
                 );
             },
+            reveal(target) {
+                const inner = content.current;
+                if (!target || !inner) return;
+                target.measureLayout(
+                    inner,
+                    (_x, y, _w, h) => {
+                        const top = y + (titleScrolls ? (titleHeight ?? 0) : 0);
+                        // Clear of the fade at the body's end, which grows with the text.
+                        const fade = Math.min(SCROLL_FADE_WIDTH * Math.max(1, fontScale), edges.current.view / 4);
+                        const to = revealOffset(top, top + h + fade, edges.current.offset, edges.current.view);
+                        if (to !== null) scrollRef.current?.scrollTo({ y: to, animated: !reduced });
+                    },
+                    () => undefined,
+                );
+            },
         }),
-        [reduced, titleScrolls, titleHeight],
+        [reduced, titleScrolls, titleHeight, fontScale, edges],
     );
     const progress = useSharedValue(0);
     const drag = useSharedValue(0);

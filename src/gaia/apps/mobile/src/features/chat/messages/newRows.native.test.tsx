@@ -105,6 +105,11 @@ describeNative('a transcript longer than its room', () => {
         expect(fade()).toBeNull();
         await scrollTo(200);
         expect(fade()).toBeTruthy();
+        // Text also passes under the message box once the newest message is scrolled off.
+        const end = () => screen.queryByTestId('transcript-fade-end', { includeHiddenElements: true });
+        expect(end()).toBeTruthy();
+        await scrollTo(0);
+        expect(end()).toBeNull();
     });
 });
 

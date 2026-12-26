@@ -11,6 +11,7 @@ import { isLongUserMessage, sizeLabel, USER_COLLAPSE_LINES } from '@webui/utils/
 import type { Message } from '@/api/client.types';
 import { useDirection, useT } from '@/i18n/useT';
 import { contentDir, Icon, Pressable, Row, Stack, Surface, Text } from '@/ui';
+import { useLargeText } from '@/ui/theme/a11y';
 import { FileText } from '@/ui/icons';
 
 import { splitAttachmentLinks, type SentAttachment } from './attachedLinks';
@@ -34,6 +35,7 @@ export interface UserBubbleProps {
 export const UserBubble = memo(function UserBubble({ message, onCollapse, context, startOpen }: UserBubbleProps) {
     const t = useT();
     const uiDir = useDirection();
+    const largeText = useLargeText();
     const actions = useMessageActions(message, message.content, context, startOpen);
     const lifted = splitUploadedImages(message.content);
     const { text, files: links } = splitAttachmentLinks(lifted.text);
@@ -53,7 +55,7 @@ export const UserBubble = memo(function UserBubble({ message, onCollapse, contex
 
     return (
         <Stack paddingX="lg" paddingY="xs">
-            <Stack self="end" maxWidth="85%">
+            <Stack self="end" maxWidth={largeText ? '100%' : '85%'} testID="user-bubble">
                 <Surface tone="userMsg" radius="lg" padding="md">
                     <Stack gap="sm">
                         {actions.editor ?? (text || attached.length === 0 ? (

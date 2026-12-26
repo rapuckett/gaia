@@ -81,7 +81,7 @@ describe('MessagingSettings', () => {
         expect(screen.getByText(/Only you can use it/)).toBeInTheDocument();
         expect(link('Open Discord Developer Portal')).toHaveAttribute('href', BASE.portal_url);
         expect(link('Open Discord Developer Portal')).toHaveAttribute('target', '_blank');
-        expect(screen.getByText(readsAs('Click “New Application”.'))).toBeInTheDocument();
+        expect(screen.getByText(readsAs('Click “New Application.”'))).toBeInTheDocument();
         expect(screen.getByLabelText('Bot token')).toHaveAttribute('type', 'password');
         expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
         fireEvent.click(screen.getByRole('button', { name: 'Connect' }));

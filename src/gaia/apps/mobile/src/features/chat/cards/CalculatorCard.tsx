@@ -72,7 +72,7 @@ function Calculator({ wire }: { wire: CalculatorWire }) {
                             {title}
                         </Text>
                     </Stack>
-                    <IconButton icon={notice === copiedNotice ? Check : Copy} label={t('cards.copy')} size="sm" onPress={onCopy} testID="calc-copy" />
+                    <IconButton icon={notice === copiedNotice ? Check : Copy} scaled label={t('cards.copy')} size="sm" onPress={onCopy} testID="calc-copy" />
                 </Row>
                 {notice ? (
                     <Text role="caption" tone="secondary" dir="auto" accessibilityRole="alert">
