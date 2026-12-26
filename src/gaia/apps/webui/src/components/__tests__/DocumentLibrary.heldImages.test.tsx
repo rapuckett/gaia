@@ -184,17 +184,86 @@ describe('a document whose images wait', () => {
     });
 });
 
+describe('a document with images the reader failed on', () => {
+    it('says so without a word about permission when they are read on this PC, and offers another try', async () => {
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'added', reader: 'this_pc', provider: null, failed: true })));
+        mockedApi.reindexDocument.mockResolvedValue(doc(null));
+        render(<DocumentLibrary />);
+
+        const line = await screen.findByText("GAIA couldn't read some of the images and scanned pages.");
+        expect(line).not.toHaveClass('doc-held-note');
+        fireEvent.click(screen.getByRole('button', { name: 'Read again: contract.pdf' }));
+
+        await waitFor(() => expect(mockedApi.reindexDocument).toHaveBeenCalledWith('d1', 'this_pc'));
+    });
+
+    it.each([
+        ['agreed to', { agreed: true }, 'Read again', '.lucide-refresh-ccw'],
+        ['not agreed to', { agreed: false }, 'Send to Fireworks AI', '.lucide-send'],
+        ['an older PC says nothing about', {}, 'Send to Fireworks AI', '.lucide-send'],
+    ])('names a provider %s, and the button asks for a yes only where one is missing', async (_who, agreed, action, icon) => {
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'added', ...FIREWORKS, failed: true, ...agreed })));
+        mockedApi.reindexDocument.mockResolvedValue(doc(null));
+        render(<DocumentLibrary />);
+
+        expect(await screen.findByText("GAIA couldn't read some of the images and scanned pages. Reading them again sends them to Fireworks AI.")).toBeInTheDocument();
+        const button = screen.getByRole('button', { name: `${action}: contract.pdf` });
+        expect(button).toHaveClass('btn-secondary');
+        expect(button.querySelector(icon)).not.toBeNull();
+        fireEvent.click(button);
+
+        await waitFor(() => expect(mockedApi.reindexDocument).toHaveBeenCalledWith('d1', 'fireworks'));
+    });
+
+    it.each([
+        ['another provider', AMD, 'Send to AMD AI Developer Program'],
+        ['a changed file', FIREWORKS, 'Send to Fireworks AI'],
+    ])('switches the button and waits a moment after %s left it without a yes', async (_what, reader, action) => {
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'added', ...FIREWORKS, failed: true, agreed: true })));
+        mockedApi.reindexDocument.mockResolvedValue(doc(null));
+        const { container } = render(<DocumentLibrary />);
+        expect(await screen.findByRole('button', { name: 'Read again: contract.pdf' })).toBeEnabled();
+
+        vi.useFakeTimers();
+        try {
+            act(() => useChatStore.setState({ documents: [doc({ state: 'added', ...reader, failed: true, agreed: false })] }));
+            const next = screen.getByRole('button', { name: `${action}: contract.pdf` });
+            expect(next).toBeDisabled();
+            fireEvent.click(next);
+            expect(mockedApi.reindexDocument).not.toHaveBeenCalled();
+            const [leaving] = [...container.querySelectorAll<HTMLElement>('.doc-held > .presence')];
+            expect(leaving).toHaveAttribute('aria-hidden', 'true');
+            expect(leaving).toHaveTextContent('Read again');
+            act(() => { vi.advanceTimersByTime(600); });
+        } finally {
+            vi.useRealTimers();
+        }
+        const next = screen.getByRole('button', { name: `${action}: contract.pdf` });
+        expect(next).toBeEnabled();
+        fireEvent.click(next);
+        await waitFor(() => expect(mockedApi.reindexDocument).toHaveBeenCalledWith('d1', reader.reader));
+    });
+
+    it('only waits once another model on this PC is about to read them', async () => {
+        mockedApi.listDocuments.mockResolvedValue(library(doc({ state: 'added', reader: 'this_pc', provider: null, failed: true, reads_soon: true })));
+        render(<DocumentLibrary />);
+        expect(await screen.findByText('GAIA will read the images and scanned pages on your PC soon.')).toHaveClass('doc-held-note');
+        expect(screen.queryByRole('button', { name: /Read again/ })).toBeNull();
+    });
+});
+
 describe('the wording', () => {
     const states = SENTENCES.map(([state]) => state);
 
     it('says "a cloud provider" in every language when the provider has no name', () => {
-        const some = { en: 'a cloud provider', de: 'einen Cloud-Anbieter', 'es-419': 'un proveedor en la nube', 'pt-BR': 'um provedor de nuvem', ar: 'مزوّد سحابي' };
+        const some = { en: 'a cloud provider', de: 'einen Cloud-Anbieter', 'es-419': 'un proveedor en la nube', 'pt-BR': 'um provedor na nuvem', ar: 'مزوّد سحابي' };
         for (const [locale, name] of Object.entries(some)) {
             for (const state of states) {
                 const text = heldImagesText({ state, reader: 'unknown', provider: null }, translator(locale));
                 expect(text).toContain(name);
                 expect(text).not.toContain('{');
             }
+            expect(heldImagesText({ state: 'added', reader: 'unknown', provider: null, failed: true }, translator(locale))).toContain(name);
         }
     });
 

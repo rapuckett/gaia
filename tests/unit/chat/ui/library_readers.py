@@ -16,6 +16,8 @@ from gaia.config import GaiaConfig
 HERE = lemonade_client.DEFAULT_MODEL_NAME
 CLOUD_A = "fireworks.vision-a"
 CLOUD_B = "amd.vision-b"
+#: Another model of the provider that runs CLOUD_A.
+CLOUD_A2 = "fireworks.vision-c"
 
 
 def catalog():
@@ -32,7 +34,11 @@ def catalog():
         {"id": HERE, "recipe": "llamacpp", "labels": ["vision"], "downloaded": True},
         cloud(CLOUD_A),
         cloud(CLOUD_B),
+        cloud(CLOUD_A2),
     ]
+
+
+_IDS = {m["id"] for m in catalog()}
 
 
 class Requests:
@@ -47,7 +53,7 @@ class Requests:
 
     def to_cloud(self):
         """Every request, of any kind, that named a model off this PC."""
-        return [m for m in self.images + self.others if m in (CLOUD_A, CLOUD_B)]
+        return [m for m in self.images + self.others if m != HERE and m in _IDS]
 
 
 def install(monkeypatch) -> Requests:

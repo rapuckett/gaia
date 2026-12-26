@@ -5153,6 +5153,30 @@ for (const locale of ['en', 'ar']) {
 }
 
 for (const locale of ['en', 'de', 'ar', 'es-419', 'pt-BR']) {
+    test(`documents with images that could not be read (${locale}, dark)`, async ({ page }) => {
+        const row = (id: string, filename: string, reader: string, provider: string | null, agreed = false) => ({
+            id, filename, filepath: `C:/${filename}`, file_size: 48_000, chunk_count: 14, indexing_status: 'complete', error_kind: null, last_error: null,
+            indexed_at: NOW.toISOString(), last_accessed_at: null, sessions_using: 0,
+            images_held: { state: 'added', reader, provider, reads_soon: false, failed: true, agreed },
+        });
+        const documents = [row('d1', 'site-survey.pdf', 'this_pc', null), row('d2', 'lease-agreement.pdf', 'fireworks', 'Fireworks AI', true), row('d3', 'floor-plan.pdf', 'fireworks', 'Fireworks AI')];
+        await open(page, '', locale, (p) => p.route('**/api/documents', (route) => route.fulfill({ json: {
+            documents, total: 3, total_size_bytes: 144_000, total_chunks: 42,
+        } })), 'dark');
+        await page.locator('.sb').getByRole('button', { name: /Documents|Dokumente|Documentos/ }).click();
+        const held = page.locator('.doc-held');
+        await expect(held).toHaveCount(3);
+        await expect(held.first()).not.toContainText('Fireworks');
+        await expect(held.last()).toContainText('Fireworks AI');
+        await expect(held.getByRole('button')).toHaveCount(3);
+        await expect(held.nth(1).getByRole('button')).not.toContainText('Fireworks AI');
+        await expect(held.last().getByRole('button')).toContainText('Fireworks AI');
+        const inside = await held.evaluateAll((all) => all.every((el) => el.scrollWidth <= el.clientWidth + 1));
+        expect(inside, 'each line stays in its row').toBe(true);
+        await shot(page, `documents-${locale}-images-failed`);
+        expect(await audit(page)).toEqual([]);
+    });
+
     test(`documents whose images wait for a yes (${locale}, dark)`, async ({ page }) => {
         const row = (id: string, filename: string, state: string, provider: string | null = 'Fireworks AI', reader = 'reader', reads_soon = false) => {
             const unread = state === 'added_unread';

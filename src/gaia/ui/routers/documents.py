@@ -284,16 +284,17 @@ async def list_documents(http_request: Request, db: ChatDatabase = Depends(get_d
     total_size = sum(d.get("file_size", 0) for d in docs)
     total_chunks = sum(d.get("chunk_count", 0) for d in docs)
 
-    return DocumentListResponse(
-        documents=[
-            doc_to_response(
-                d,
-                away=not is_local_pc(http_request),
-                reader=reader,
-                reads_soon=d["id"] in soon,
-            )
+    away = not is_local_pc(http_request)
+
+    def rows():
+        # A document with held images looks at its file.
+        return [
+            doc_to_response(d, away=away, reader=reader, reads_soon=d["id"] in soon)
             for d in docs
-        ],
+        ]
+
+    return DocumentListResponse(
+        documents=await asyncio.to_thread(rows),
         total=len(docs),
         total_size_bytes=total_size,
         total_chunks=total_chunks,
