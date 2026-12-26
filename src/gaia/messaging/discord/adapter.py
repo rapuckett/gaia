@@ -64,6 +64,7 @@ from gaia.security import (
     SENSITIVE_FILE_NAMES,
     is_scratch_path,
 )
+from gaia.ui.unread_images import UnreadImages
 
 log = get_logger(__name__)
 
@@ -599,6 +600,8 @@ class ReplyTarget:
     answer_filter: Optional[Callable[[str], Optional[str]]] = None
     #: Told why the turn failed, in the words posted.
     on_failure: Optional[Callable[[str], None]] = None
+    #: The images left out, in a turn nobody is asked about; None in any other.
+    unread_images: Optional[UnreadImages] = None
 
 
 @dataclass
@@ -1285,6 +1288,7 @@ class DiscordAdapter:
             on_failure=on_failure,
             question=question if message_id else "",
             asked=question,
+            unread_images=None if message_id else UnreadImages(),
         )
         if placeholder is not None and not quiet:
             target.reply_id = self._send(channel_id, placeholder, buttons=STOP_BUTTONS)
@@ -1293,6 +1297,7 @@ class DiscordAdapter:
             text=_turn_text([question]),
             context=target,
             sender=self.config.owner_id,
+            unattended=not message_id,
         )
         with self._lock:
             self._in_flight.append(target)
@@ -1538,6 +1543,9 @@ class DiscordAdapter:
             # Collected, not streamed: models think aloud in the same stream,
             # and an edit never notifies the phone. The answer is posted whole.
             target.text += str(event.get("delta") or "")
+        elif etype == "status" and event.get("images_unread") is not None:
+            if target.unread_images is not None:
+                target.unread_images.reported(event["images_unread"])
         elif etype == "status":
             # Status text can be the model's own planning notes; the placeholder
             # names tools only, so nothing half-thought reaches the DM.
@@ -1796,6 +1804,9 @@ class DiscordAdapter:
                 )
                 answer = f"{answer}\n\n{note}" if answer else note
                 asked = []
+        if target.unread_images is not None and target.unread_images.notice:
+            answer = target.unread_images.added_to(answer)
+            only_files = False
         if failed and target.on_failure is not None:
             target.on_failure(answer)
         # A failure is shown as it is: it is not an alert's news, nor silence.

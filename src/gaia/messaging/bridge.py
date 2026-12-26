@@ -106,6 +106,14 @@ CONTROL_KEY = "gaia_control"
 #: Contract with ``gaiapy.stdio.QUERY_KEY``.
 QUERY_KEY = "gaia_query"
 
+#: Beside ``QUERY_KEY`` when nobody can be asked during the query, and in the
+#: model ping of an agent that takes it. Contract with
+#: ``gaiapy.stdio.UNATTENDED_KEY``.
+UNATTENDED_KEY = "unattended"
+#: Who may read each library file's images. Contract with
+#: ``gaiapy.stdio.LIBRARY_FILES_KEY``.
+LIBRARY_FILES_KEY = "library_files"
+
 #: Control verb answering the confirmation currently pending.
 CONTROL_TOOL_DECISION = "tool_decision"
 
@@ -281,6 +289,8 @@ class Turn:
     withdrawn: bool = False
     #: A control verb sent in this turn's place in the queue, with no question.
     control: str = ""
+    #: GAIA started it, so nobody is asked about images in it.
+    unattended: bool = False
 
 
 @dataclass
@@ -296,6 +306,21 @@ class _TurnState:
     awaiting_decision: bool = False
     #: When the idle watchdog stopped this turn, if it did.
     stopped_at: Optional[float] = None
+
+
+class _Greeting:
+    """What one agent child said of itself: its first model ping."""
+
+    def __init__(self) -> None:
+        self.arrived = threading.Event()
+        self.model: Optional[str] = None
+        self.takes_unattended = False
+
+    def read(self, event: Dict[str, Any]) -> None:
+        if event.get("type") == "status" and "model_id" in event:
+            self.model = event["model_id"]
+            self.takes_unattended = event.get(UNATTENDED_KEY) is True
+            self.arrived.set()
 
 
 class StreamThrottle:
@@ -454,6 +479,7 @@ class AgentChannel:
         self._turn_done = threading.Event()
         self._write_lock = threading.Lock()
         self._reader: Optional[threading.Thread] = None
+        self._greeting = _Greeting()
         self._writer: Optional[threading.Thread] = None
         self._closing = threading.Event()
         self._depth = 0
@@ -689,18 +715,24 @@ class AgentChannel:
         once more. Returns why nothing was sent, or None.
         """
         turn = state.turn
-        # Always wrapped: a bare line carrying a newline would be read as
-        # several unrelated questions, and the agent would answer only
-        # the first while insisting it had seen everything.
-        line = json.dumps({QUERY_KEY: turn.text})
         resent = False
         while True:
             with self._active_lock:
                 self._active = state
                 new_sender = turn.sender not in self._senders
                 self._senders.add(turn.sender)
+            # Always wrapped: a bare line carrying a newline would be read as
+            # several unrelated questions, and the agent would answer only
+            # the first while insisting it had seen everything.
+            query: Dict[str, Any] = {QUERY_KEY: turn.text}
+            if turn.unattended:
+                refusal = self._prepare_unattended(state, query)
+                if refusal is not None:
+                    return refusal
+                if state.saw_terminal or self._closing.is_set():
+                    return None
             try:
-                self._write_line(line)
+                self._write_line(json.dumps(query))
                 return None
             except AgentChannelError as e:
                 error = str(e)
@@ -717,6 +749,31 @@ class AgentChannel:
             if problem is not None:
                 return problem
             resent = True
+
+    def _prepare_unattended(
+        self, state: _TurnState, query: Dict[str, Any]
+    ) -> Optional[str]:
+        """Add to *query* what holds images back; returns why it can't run, or None.
+
+        An agent that doesn't take the fields ignores them, so its model ping is
+        waited for: it says whether this one does.
+        """
+        from gaia.messaging import unattended
+
+        greeting = self._greeting
+        while not greeting.arrived.wait(self._poll_seconds):
+            if state.saw_terminal or self._closing.is_set():
+                return None
+            if self._clock() - state.last_progress >= self._idle_limit:
+                return (
+                    "The agent did not start within "
+                    f"{_format_duration(self._idle_limit)}, so this did not run."
+                )
+        state.last_progress = self._clock()
+        if greeting.takes_unattended:
+            query.update(unattended.query_fields())
+            return None
+        return unattended.why_not_run(greeting.model, self._argv)
 
     def _await_turn(self, state: _TurnState) -> None:
         """Wait for ``state``'s terminal event, stopping it if it goes idle."""
@@ -751,8 +808,12 @@ class AgentChannel:
                 log.warning("Could not send the stop to the agent: %s", e)
 
     def _start_reader(self, proc: Any) -> None:
+        self._greeting = _Greeting()
         self._reader = threading.Thread(
-            target=self._read_loop, args=(proc,), name="gaia-bridge-reader", daemon=True
+            target=self._read_loop,
+            args=(proc, self._greeting),
+            name="gaia-bridge-reader",
+            daemon=True,
         )
         self._reader.start()
 
@@ -866,7 +927,7 @@ class AgentChannel:
             if self._depth:
                 self._depth -= 1
 
-    def _read_loop(self, proc: Any) -> None:
+    def _read_loop(self, proc: Any, greeting: _Greeting) -> None:
         stdout = getattr(proc, "stdout", None)
         if stdout is None:
             return
@@ -885,7 +946,7 @@ class AgentChannel:
                     if proc is not self._proc or proc is self._retiring:
                         return
                     state = self._active
-                self._handle_line(line, state)
+                self._handle_line(line, state, greeting)
         except (OSError, ValueError) as e:
             log.debug("Agent stdout closed: %s", e)
         with self._active_lock:
@@ -911,7 +972,9 @@ class AgentChannel:
         )
         self._turn_done.set()
 
-    def _handle_line(self, line: str, state: Optional[_TurnState]) -> None:
+    def _handle_line(
+        self, line: str, state: Optional[_TurnState], greeting: _Greeting
+    ) -> None:
         try:
             event = json.loads(line)
         except ValueError:
@@ -923,6 +986,7 @@ class AgentChannel:
         if not isinstance(event, dict):
             log.warning("Ignored a non-object event from the agent: %.200s", line)
             return
+        greeting.read(event)
 
         if state is None:
             # Events only flow between a query and its terminal event, so one

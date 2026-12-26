@@ -960,6 +960,13 @@ sides in the same change.
 - `{"gaia_query": "<text>"}` is one query whose text may contain newlines. It
   may carry `"reply_style": "voice"` for one spoken turn, sent only to an agent
   whose model ping lists `voice` in `reply_styles` (`gaiacpp`).
+- `"unattended": true` beside `gaia_query` says nobody can be asked during that
+  query, as for an automation the Discord bridge runs. `library_files` beside it
+  is `/query`'s field of that name; without it, no library file's images leave
+  this PC. Images then go to a model on this PC or the image model picked in
+  Settings, which the agent reads itself, and each one left out is named in
+  `images_unread` on a `status` before the terminal event. An older agent ignores
+  the field, so a host sends it only after a model ping with `unattended: true`.
 - Three sentinel queries never reach the chat:
   - `"\u0000gaia:clear_conversation\u0000"` clears the agent's conversation
     history and forgets the session's "always" grants (full access stays). The agent answers with `{"type": "final", "answer": "conversation_cleared"}`,
@@ -1018,6 +1025,7 @@ does not list them. A plain progress `status` omits them.
 | `gaia_version` | string | The GAIA core version the running agent has loaded. |
 | `permission_modes` | string[] | The permission modes the agent can be put in (`ask`, `accept_edits`, `workspace`, `full_access`). A receiver offers `workspace` only when it is listed; a missing field offers none of the newer modes. |
 | `reply_styles` | string[] | The `reply_style` values a `gaia_query` line may carry (§10.1), sent by `gaiacpp` (`["text", "voice"]`). The TUI offers voice mode on a `gaiacpp` child only when `voice` is listed. |
+| `unattended` | bool | `true` when a `gaia_query` line may carry `unattended` (§10.1). Sent by the Python agent. A missing field means the agent would ignore it. |
 | `commands_ask` | string? | Why workspace mode's shell commands still ask on this PC: `unsupported_os`, `not_installed` (no bubblewrap) or `blocked` (the sandbox can't start). Absent when they run in the sandbox. |
 
 A turn whose history no longer fits the model's context sends one more `status`

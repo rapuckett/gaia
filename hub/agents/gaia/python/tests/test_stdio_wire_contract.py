@@ -354,8 +354,32 @@ def test_status_extension_fields_match_the_model_state_ping(monkeypatch):
     ping = stdio._model_state_event(_Agent())
 
     assert ping["type"] == "status"
-    assert set(ping) - {"type"} == set(EVENTS["status"]["fields"]) | set(
-        EVENTS["status"]["stdio_extension"]
+    status = EVENTS["status"]
+    assert set(ping) - {"type"} == {
+        *status["fields"],
+        *status["stdio_extension"],
+        *status["unattended_extension"],
+    }
+
+
+def test_unattended_query_fields_match(monkeypatch):
+    fields = STDIN["query_fields"]
+    library = {name: [] for name in fields["library_files"]}
+    line = {STDIN["query_key"]: "hi", "unattended": True, "library_files": library}
+
+    drained, _ = _pump(monkeypatch, [json.dumps(line)])
+
+    assert {stdio.UNATTENDED_KEY, stdio.LIBRARY_FILES_KEY} <= set(fields)
+    assert drained == [stdio.UnattendedQuery("hi", library), None]
+
+
+def test_images_unread_status_matches_the_fixture():
+    from gaia.llm.image_gate import MAYBE, UnreadImage
+
+    event = stdio._unread_event([UnreadImage(MAYBE)])
+
+    assert set(event) - {"type"} == set(EVENTS["status"]["fields"]) | set(
+        EVENTS["status"]["images_unread_extension"]
     )
 
 

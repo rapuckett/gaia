@@ -235,9 +235,19 @@ def answers_for(
     return out
 
 
-def _copy_for_app(turn: Delivery, text: str, failed: bool) -> None:
+def _copy_for_app(
+    turn: Delivery, text: str, failed: bool, unread_images: Optional[Dict[str, Any]]
+) -> None:
     try:
-        enqueue(*answers_for(turn, text, discord=False, failed=failed))
+        enqueue(
+            *answers_for(
+                turn,
+                text,
+                discord=False,
+                failed=failed,
+                unread_images=unread_images,
+            )
+        )
     except (files.StateFileError, OSError) as e:
         log.error("Could not queue %s for the GAIA app: %s", turn.name, e)
 
@@ -257,7 +267,8 @@ def copying_filter(turn: Delivery) -> AnswerFilter:
     def keep(answer: str) -> Optional[str]:
         kept = own(answer) if own is not None else answer
         if kept is not None:
-            _copy_for_app(turn, without_discord_notes(kept), failed=False)
+            images = getattr(kept, "unread_images", None)
+            _copy_for_app(turn, without_discord_notes(kept), False, images)
         return kept
 
     return keep
@@ -267,7 +278,8 @@ def copying_failure(turn: Delivery) -> Callable[[str], None]:
     """For the Discord bridge: why *turn* failed, copied to the app."""
 
     def copy(why: str) -> None:
-        _copy_for_app(turn, why.removeprefix("⚠️ ").strip(), failed=True)
+        images = getattr(why, "unread_images", None)
+        _copy_for_app(turn, why.removeprefix("⚠️ ").strip(), True, images)
 
     return copy
 

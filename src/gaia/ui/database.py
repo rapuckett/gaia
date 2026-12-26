@@ -29,6 +29,12 @@ from .chat_icons import icon_from_title, icon_of
 from .chat_search import fold, snippet
 from .turn_insights import timed_performance, with_timed_speeds
 
+#: Where each document's file is and who may read its images, newest first.
+LIBRARY_FILES_SQL = (
+    "SELECT id, filepath, file_hash, file_mtime, chunk_count, "
+    "image_reader, images_held FROM documents ORDER BY indexed_at DESC"
+)
+
 #: Starts the ``file_hash`` of a row whose file is waiting to be read.
 WAITING_HASH_PREFIX = "waiting:"
 
@@ -2706,10 +2712,7 @@ class ChatDatabase:
     def list_library_files(self) -> List[Dict[str, Any]]:
         """Where each document's file is and who may read its images, newest first."""
         with self._lock:
-            rows = self._conn.execute(
-                "SELECT id, filepath, file_hash, file_mtime, chunk_count, "
-                "image_reader, images_held FROM documents ORDER BY indexed_at DESC"
-            ).fetchall()
+            rows = self._conn.execute(LIBRARY_FILES_SQL).fetchall()
             return [dict(row) for row in rows]
 
     def delete_document(self, doc_id: str) -> bool:

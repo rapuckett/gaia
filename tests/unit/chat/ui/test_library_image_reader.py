@@ -1349,6 +1349,37 @@ def test_the_agent_is_told_what_the_library_would_allow(client, sent, tmp_path):
     assert files[str(late)] == {"path": str(late), "image_reader": "fireworks"}
 
 
+def test_the_saved_library_is_read_without_the_app(monkeypatch, tmp_path):
+    from gaia.ui import library_reading
+    from gaia.ui.database import ChatDatabase, default_db_path
+
+    monkeypatch.setenv("GAIA_HOME", str(tmp_path / "home"))
+    assert library_reading.saved_library_files() == {"complete": True, "files": []}
+
+    default_db_path().parent.mkdir(parents=True)
+    db = ChatDatabase(str(default_db_path()))
+    try:
+        path = pdf(tmp_path / "a.pdf")
+        doc = db.add_document("a.pdf", str(path), "a" * 64, chunk_count=1)
+        db.set_document_images(doc["id"], image_reader="fireworks")
+        told = library_reading.saved_library_files()
+        assert told == library_reading.library_files(db)
+        assert told["files"][0]["image_reader"] == "fireworks"
+    finally:
+        db.close()
+
+
+def test_a_saved_library_that_cannot_be_read_is_not_complete(monkeypatch, tmp_path):
+    from gaia.ui import library_reading
+    from gaia.ui.database import default_db_path
+
+    monkeypatch.setenv("GAIA_HOME", str(tmp_path / "home"))
+    default_db_path().parent.mkdir(parents=True)
+    default_db_path().write_bytes(b"not a database" * 100)
+
+    assert library_reading.saved_library_files() == {"complete": False, "files": []}
+
+
 def test_a_file_just_dropped_into_the_chat_is_left_out(client, sent, tmp_path):
     from gaia.ui.library_reading import library_files
 

@@ -71,8 +71,10 @@ import sqlite3
 import sys
 import threading
 import traceback
+from contextlib import nullcontext
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, ContextManager, Dict, List, Optional, Union
 
 from gaiapy import __version__ as agent_version
 from gaiapy.memory_dump import MEMORY_DUMP_QUERY, build_memory_dump
@@ -94,6 +96,7 @@ from gaia.agents.base.model_switch import (  # noqa: F401
     switch_concrete_model,
 )
 from gaia.home import gaia_home
+from gaia.llm.image_gate import MAYBE, UnreadImage, run_gate, unattended_gate
 from gaia.llm.inference_location import (
     declared_on_this_pc,
     resolve_inference_location,
@@ -156,6 +159,14 @@ CONTROL_KEY = "gaia_control"
 #: insisting it was everything it had been sent. Wrapping the query in JSON keeps
 #: it one line on the wire and one question here.
 QUERY_KEY = "gaia_query"
+
+#: Beside ``QUERY_KEY``: nobody can be asked during this query. The model ping
+#: carries the same key, so a host knows this agent takes it.
+UNATTENDED_KEY = "unattended"
+
+#: Beside ``UNATTENDED_KEY``: who may read the images of each library file, as
+#: ``/query``'s ``library_files``.
+LIBRARY_FILES_KEY = "library_files"
 
 #: Names the front-end this agent serves, so answers about the app fit it. The
 #: terminal app sets nothing; a messaging bridge sets ``messaging``.
@@ -536,8 +547,10 @@ class PermissionState:
             handler = self._handler
             if handler is None:
                 return False
-            if reason == STDIN_CLOSED and not handler.cancelled.is_set():
-                handler.closed_by_host = True
+            if not handler.cancelled.is_set():
+                handler.cut_short = True
+                if reason == STDIN_CLOSED:
+                    handler.closed_by_host = True
             handler.cancelled.set()
         audit.warning("%s — cancelled the in-flight turn", reason)
         return True
@@ -562,7 +575,15 @@ def parse_control(line: str) -> Optional[Dict[str, Any]]:
     return parsed
 
 
-def parse_query(line: str) -> str:
+@dataclass(frozen=True)
+class UnattendedQuery:
+    """A query nobody can be asked about while it runs."""
+
+    text: str
+    library_files: Any = None
+
+
+def parse_query(line: str) -> Union[str, UnattendedQuery]:
     """Unwrap a stdin line into the question it carries.
 
     A host that wraps the query keeps its newlines intact; a bare line is still
@@ -579,8 +600,68 @@ def parse_query(line: str) -> str:
     except ValueError:
         return line
     if isinstance(parsed, dict) and isinstance(parsed.get(QUERY_KEY), str):
+        # Any value but false counts, so a garbled one holds images back.
+        if parsed.get(UNATTENDED_KEY, False) is not False:
+            return UnattendedQuery(parsed[QUERY_KEY], parsed.get(LIBRARY_FILES_KEY))
         return parsed[QUERY_KEY]
     return line
+
+
+class UnattendedRun:
+    """The rule for images over one query nobody is asked about.
+
+    They go to a model on this PC or the image model picked in Settings, and a
+    library file's only where the file's own rule lets them go too.
+    """
+
+    def __init__(self, query: UnattendedQuery) -> None:
+        self.text = query.text
+        self._library = query.library_files
+        self._handler: Any = None
+        self._unread: List[UnreadImage] = []
+        self._before: Dict[str, Any] = {}
+        self.gate = unattended_gate(
+            lambda: bool(getattr(self._handler, "cut_short", False))
+        )
+        self.gate.tell(self._note)
+
+    def begin(self, agent: Any) -> ContextManager[None]:
+        """Tell *agent* of the library; hold what this returns over its work."""
+        from gaia.agents.tools.rag_tools import note_library
+
+        if hasattr(agent, "library_files"):
+            self._before = {"library_files": agent.library_files}
+        note_library(agent, self._library)
+        return run_gate(self.gate)
+
+    def end(self, agent: Any) -> None:
+        """Leave *agent* as it was; the next query may be a person's."""
+        vars(agent).pop("library_files", None)
+        vars(agent).update(self._before)
+
+    def attach(self, handler: Any) -> None:
+        self._handler = handler
+
+    def _note(self, unread: UnreadImage) -> None:
+        self._unread.append(unread)
+        if self._handler is not None:
+            # pylint: disable-next=protected-access
+            self._handler._emit(_unread_event([unread]))
+
+    def left_out(self) -> List[Dict[str, Any]]:
+        """The event naming every image left out, sent ahead of the terminal one."""
+        unread = list(self._unread)
+        if self.gate.in_doubt():
+            unread.append(UnreadImage(MAYBE))
+        return [_unread_event(unread)] if unread else []
+
+
+def _unread_event(unread: List[UnreadImage]) -> Dict[str, Any]:
+    return {
+        "type": "status",
+        "message": "",
+        "images_unread": [image._asdict() for image in unread],
+    }
 
 
 def apply_control(message: Dict[str, Any], state: PermissionState) -> None:
@@ -747,6 +828,7 @@ def _model_state_event(agent: Any) -> Dict[str, Any]:
         "permission_modes": list(PERMISSION_MODES),
         # Why workspace commands still ask on this PC; None when they run sandboxed.
         "commands_ask": workspace_sandbox.unavailable_code(),
+        UNATTENDED_KEY: True,
     }
     # Reported even on the Claude path: embeddings (RAG, memory) still run on
     # Lemonade, so "chat is remote" does not mean Lemonade being down is fine.
@@ -1625,6 +1707,7 @@ def run_turn(
     out,
     dev: bool = False,
     state: Optional[PermissionState] = None,
+    unattended: Optional[UnattendedRun] = None,
 ) -> None:
     """Run one query to completion, streaming canonical events to *out*.
 
@@ -1641,6 +1724,9 @@ def run_turn(
     stdin pump answers confirmations through. Omitted, the turn gets a fresh
     permission slate and no way to answer — the safe default, not a convenient
     one: no grant is ever inherited by accident.
+
+    *unattended* holds back the images nobody allowed; what it left out is named
+    ahead of the terminal event.
     """
     from gaiapy.session_registry import pop_skill_reload_warning
 
@@ -1666,6 +1752,8 @@ def run_turn(
     agent.console = handler
     if state is not None:
         state.attach(handler)
+    if unattended is not None:
+        unattended.attach(handler)
     translator = CanonicalTranslator(
         run_id=None,
         agent_id=AGENT_ID,
@@ -1678,13 +1766,22 @@ def run_turn(
         follow_skills()
 
     def _run() -> None:
+        held = nullcontext() if unattended is None else run_gate(unattended.gate)
         try:
-            result["value"] = agent.process_query(query)
+            with held:
+                result["value"] = agent.process_query(query)
         except Exception as exc:  # surfaced as the turn's terminal error
             logger.exception("stdio turn failed")
             result["error"] = exc
         finally:
+            if unattended is not None:
+                unattended.gate.run_over()
             handler.signal_done()
+
+    def _write_end(event: Dict[str, Any]) -> None:
+        for unread in unattended.left_out() if unattended is not None else ():
+            _write(unread, out)
+        _write(event, out)
 
     worker = threading.Thread(target=_run, daemon=True)
     worker.start()
@@ -1771,13 +1868,13 @@ def run_turn(
                     )
                 except Exception as exc:
                     logger.exception("Failed to preserve turn history")
-                    _write(_terminal_error(exc), out)
+                    _write_end(_terminal_error(exc))
                     return
                 _write_context(agent, out)
-            _write(terminal_event, out)
+            _write_end(terminal_event)
             return
         if "error" in result:
-            _write(_terminal_error(result["error"]), out)
+            _write_end(_terminal_error(result["error"]))
             return
         # The loop can finish without emitting an answer (the base agent handles
         # some failures internally and returns a message instead of raising).
@@ -1804,14 +1901,14 @@ def run_turn(
             )
         except Exception as exc:
             logger.exception("Failed to preserve turn history")
-            _write(_terminal_error(exc), out)
+            _write_end(_terminal_error(exc))
             return
         _write_context(agent, out)
         final: Dict[str, Any] = {"type": "final", "answer": answer}
         usage = _usage_from_result(value, tool_count=getattr(handler, "_tool_count", 0))
         if usage:
             final["usage"] = usage
-        _write(final, out)
+        _write_end(final)
     except OSError:
         # The wire broke: the host left mid-turn, as when the TUI closes.
         host_gone = True
@@ -1932,6 +2029,7 @@ def dispatch_query(
     dev: bool = False,
     state: Optional[PermissionState] = None,
     index: Optional[SessionIndex] = None,
+    unattended: Optional[UnattendedRun] = None,
 ) -> None:
     """Route one line off the query queue: a sentinel, or a real turn.
 
@@ -1984,7 +2082,7 @@ def dispatch_query(
     if index is not None:
         guarded(index, lambda: index.turn_started(query), out)
         out = IndexedOut(out, index)
-    run_turn(agent, query, out, dev=dev, state=state)
+    run_turn(agent, query, out, dev=dev, state=state, unattended=unattended)
 
 
 class _RetiredFlag(argparse.Action):
@@ -2209,9 +2307,23 @@ def main(argv: Optional[list] = None) -> int:
         if isinstance(query, _ClearHistory):
             _clear_from_host(agent, state, index)
             continue
+        unattended = None
+        if isinstance(query, UnattendedQuery):
+            unattended = UnattendedRun(query)
+            query = unattended.text
         try:
-            agent = follow_settings(agent, config_kwargs)
-            dispatch_query(agent, query, out, dev=args.dev, state=state, index=index)
+            # A rebuilt agent may read the session's documents again.
+            with nullcontext() if unattended is None else unattended.begin(agent):
+                agent = follow_settings(agent, config_kwargs)
+                dispatch_query(
+                    agent,
+                    query,
+                    out,
+                    dev=args.dev,
+                    state=state,
+                    index=index,
+                    unattended=unattended,
+                )
         except BrokenPipeError:
             # The wire is the parent. It being gone is not a turn to report.
             logger.warning("stdout closed mid-turn — ending the run loop")
@@ -2221,6 +2333,9 @@ def main(argv: Optional[list] = None) -> int:
             wire = IndexedOut(out, index) if index is not None else out
             if not _write_if_wire_alive(_terminal_error(exc), wire):
                 break
+        finally:
+            if unattended is not None:
+                unattended.end(agent)
 
     # stdin closed: the parent is done with us.
     _drain_memory(agent)

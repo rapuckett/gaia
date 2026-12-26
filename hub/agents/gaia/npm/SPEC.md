@@ -1107,6 +1107,11 @@ that way when it spawns the agent as a subprocess; an agent **installed** from
 the hub, which is what this package delivers, is supervised by the daemon over
 the HTTP surface above instead (§6.1).
 
+A `{"gaia_query": "…"}` line may also carry `unattended: true` and
+`library_files`, which mean what they do on `/query`, except that the agent reads
+the image model picked in Settings itself. The first `status` says
+`unattended: true` when the agent takes them.
+
 It emits the identical canonical event vocabulary, but its input channel accepts
 a JSON line carrying a `gaia_control` key: a back-channel that answers a
 confirmation prompt *while* a turn is in flight, toggles full access or
