@@ -1230,8 +1230,8 @@ for (const locale of ['en', 'ar']) {
         await expect(bar).toBeVisible();
         await page.setViewportSize({ width: 390, height: 844 });
         await settled(bar);
-        const box = await bar.boundingBox();
-        expect(Math.abs((box?.width ?? 0) - (390 - 24))).toBeLessThanOrEqual(1);
+        await expect(bar).toBeVisible();
+        await expect.poll(async () => Math.abs(((await bar.boundingBox())?.width ?? 0) - (390 - 24)), { message: 'the bar spans the dock' }).toBeLessThanOrEqual(1);
     });
 
     test(`with the drawer open the Undo bar after a delete is fully visible and its button takes the tap (${locale})`, async ({ page }) => {
@@ -7427,6 +7427,60 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+// Settings › Advanced › Custom model ID: each example ID in the help line is one unit at phone width.
+for (const locale of ['ar', 'de', 'en'] as const) {
+    test(`custom model help line keeps each example ID whole at 390 (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, withSettingsPanes, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.getByRole('button', { name: translateBare(locale, 'sidebar.settings') }).first().click();
+        const dialog = page.getByRole('dialog');
+        await openSection(dialog, 'advanced');
+        const section = dialog.locator('details[data-settings-target="custom-model"]');
+        await section.locator('summary').first().scrollIntoViewIfNeeded();
+        if (!(await section.evaluate((el) => (el as HTMLDetailsElement).open))) await section.locator('summary').first().click();
+        const ids = section.locator('.model-status-hint .id-unit');
+        // Arabic also shows the English gloss, so each ID appears twice there.
+        await expect(ids).toHaveCount(locale === 'ar' ? 4 : 2);
+        for (let i = 0; i < await ids.count(); i++) {
+            const id = ids.nth(i);
+            await expect(id).toBeVisible();
+            const text = (await id.textContent()) ?? '';
+            expect(['Qwen3-4B-Instruct-2507-GGUF', 'unsloth/Qwen3-4B-GGUF']).toContain(text);
+            expect(await id.evaluate((el) => el.getClientRects().length), text).toBe(1);
+            expect(await id.evaluate((el) => el.getBoundingClientRect().height), text).toBeLessThan(30);
+        }
+        await ids.first().scrollIntoViewIfNeeded();
+        await shot(page, `custom-model-ids-${locale}`);
+    });
+}
+
+// Settings › Abilities: the chat model's name in the notes is one unit at phone width.
+for (const locale of ['ar', 'en'] as const) {
+    test(`ability notes keep the chat model ID whole at 390 (${locale})`, async ({ page }) => {
+        const model = 'Qwen3-4B-Instruct-2507-GGUF';
+        await page.setViewportSize({ width: 390, height: 844 });
+        const view = harness('balanced', {}, {
+            harness: 'gaiacpp', auto: true, auto_reason: 'model', chat_model: model, measured: false,
+            unreliable: { pictures: 'failed_tests', helpers: 'not_tested' }, model_off: ['pictures', 'helpers'],
+        });
+        await openFeatures(page, locale, view, undefined, 'dark');
+        const ids = page.locator('.features-pane .id-unit');
+        expect(await ids.count()).toBeGreaterThan(2);
+        for (let i = 0; i < await ids.count(); i++) {
+            const id = ids.nth(i);
+            await id.scrollIntoViewIfNeeded();
+            expect(await id.textContent()).toBe(model);
+            expect(await id.evaluate((el) => el.getClientRects().length), `unit ${i}`).toBe(1);
+            expect(await id.evaluate((el) => el.getBoundingClientRect().height), `unit ${i}`).toBeLessThan(30);
+        }
+        await page.locator('.features-mode[data-mode="auto"]').scrollIntoViewIfNeeded();
+        await shot(page, `ability-auto-ids-${locale}`);
+        await page.locator('.features-part[data-part="pictures"] .features-part-note').scrollIntoViewIfNeeded();
+        await shot(page, `ability-note-ids-${locale}`);
+    });
+}
+
 // Settings › Safety and privacy › Delete old chats: on, then saved with chats deleted.
 for (const locale of ['ar', 'en']) {
     test(`old-chat deletion (${locale})`, async ({ page }) => {
@@ -7498,8 +7552,8 @@ for (const locale of ['ar', 'en']) {
 }
 
 // Settings › Abilities: the mode cards, the part switches and their notes, in each state.
-async function openFeatures(page: Page, locale: string, view: Record<string, unknown>, put?: { status: number; json: unknown }): Promise<void> {
-    await open(page, '', locale, (p) => withHarness(p, view, put));
+async function openFeatures(page: Page, locale: string, view: Record<string, unknown>, put?: { status: number; json: unknown }, theme?: 'dark'): Promise<void> {
+    await open(page, '', locale, (p) => withHarness(p, view, put), theme);
     const sidebar = page.getByRole('button', { name: /Open sidebar/ });
     if (await sidebar.isVisible()) await sidebar.click();
     await page.getByRole('button', { name: /Settings/ }).first().click();
@@ -7809,11 +7863,14 @@ test.describe('arrivals ease in (en)', () => {
         await expect(page.locator(PAGE_TITLE)).toBeVisible();
     };
 
+    // On the live page only: the page left behind still fades out, and its sections unmount mid-sample.
+    const closedSection = (page: Page) => page.locator(`${LIVE_PAGE} [data-pane="skills"] details:not([open])`).first();
+
     // The section's height sampled every few ms for 300ms after its summary is
     // clicked. Wall-clock sampling, not rAF counting: a loaded runner drops
     // frames, and frame-counted samples then miss the heights in between
     // even though the section still grows instead of jumping.
-    const openFrames = (page: Page) => page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
+    const openFrames = (page: Page) => closedSection(page).evaluate((el) =>
         new Promise<number[]>((done) => {
             const heights: number[] = [];
             (el.querySelector('summary') as HTMLElement).click();
@@ -7829,7 +7886,7 @@ test.describe('arrivals ease in (en)', () => {
     test('a section grows open over several frames instead of jumping', async ({ page }) => {
         await openSkills(page, 'no-preference');
         // On the animation clock from the click: under load Chromium holds the ease for the compositor, then backdates it.
-        const { clicked, frames } = await page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
+        const { clicked, frames } = await closedSection(page).evaluate((el) =>
             new Promise<{ clicked: number; frames: { at: number; height: number }[] }>((done) => {
                 const seen: { at: number; height: number }[] = [];
                 const clicked = Number(document.timeline.currentTime);
@@ -8682,6 +8739,39 @@ for (const locale of ['en', 'de', 'ar']) {
             await expect(page.locator('#devices-enable-switch')).not.toBeChecked();
             await expect(page.locator('.devices-access')).toHaveCount(0);
             await shot(page, `devices-${locale}-enableFailed${size}`);
+            expect(await audit(page)).toEqual([]);
+        });
+    }
+}
+
+for (const locale of ['en', 'ar']) {
+    for (const width of [390, 1024]) {
+        test(`settings devices: Tailscale waiting shows on with its note (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.emulateMedia({ colorScheme: 'dark' });
+            await open(page, '', locale, (p) => withDevices(p, DEVICE_STATES.tailnetWaiting), 'dark');
+            const sidebar = page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ });
+            if (await sidebar.isVisible()) await sidebar.click();
+            await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+            await openSection(page.getByRole('dialog'), 'devices');
+            await expect(page.locator('.devices-pane')).toBeVisible();
+            const note = page.locator('.devices-pane .devices-route-waiting[role="status"]');
+            await expect(note).toBeVisible();
+            await expect(note).not.toContainText(locale === 'ar' ? 'مُفعّل' : 'On.');
+            await note.scrollIntoViewIfNeeded();
+            // The clock sits on the first line, at the start edge.
+            const icon = (await note.locator('.devices-route-waiting-icon').boundingBox())!;
+            const text = (await note.locator('span').boundingBox())!;
+            if (locale === 'ar') expect(icon.x).toBeGreaterThan(text.x + text.width - 1);
+            else expect(icon.x + icon.width).toBeLessThan(text.x + 1);
+            expect(icon.y).toBeLessThan(text.y + 20);
+            if (locale === 'ar') {
+                const [gloss, own] = await Promise.all([note.locator('.i18n-gloss').evaluate((el) => getComputedStyle(el).color), note.evaluate((el) => getComputedStyle(el).color)]);
+                expect(gloss).not.toBe(own);
+            }
+            await expect(page.locator('.devices-pane [role="switch"][aria-describedby="devices-tailnet-hint"]')).toBeChecked();
+            await expect(page.locator('.devices-pane .form-need')).toHaveCount(0);
+            await shot(page, `devices-${locale}-tailnetWaiting-${width}-dark`);
             expect(await audit(page)).toEqual([]);
         });
     }
@@ -12866,13 +12956,18 @@ for (const [name, locale, width, height] of [
     });
 }
 
-test('two answers that would each need a third line take the whole width, Allow on top (ar, dark)', async ({ page }) => {
+test('two answers share a row, and take the whole width with Allow on top only where a label would need a third line (ar, dark)', async ({ page }) => {
     const card = await openSmallCard(page, { ...FILE_CARDS.read }, 'ar', 320, 844);
-    await expect(card.locator('.perm-card-actions[data-stack]')).toBeAttached();
+    const stacked = await card.locator('.perm-card-actions').evaluate((el) => el.hasAttribute('data-stack'));
     const [allow, deny, row] = await card.evaluate((el) => [...el.querySelectorAll('.perm-card-actions .perm-btn'), el.querySelector('.perm-card-actions')!].map((b) => { const r = b.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: Math.round(r.width) }; }));
-    expect(allow.bottom).toBeLessThanOrEqual(deny.top);
-    expect([allow.width, deny.width]).toEqual([row.width, row.width]);
-    await shot(page, 'permission-stacked-answers-ar-320');
+    if (stacked) {
+        expect(allow.bottom).toBeLessThanOrEqual(deny.top);
+        expect([allow.width, deny.width]).toEqual([row.width, row.width]);
+    } else {
+        expect(Math.abs(allow.top - deny.top), 'one row').toBeLessThanOrEqual(1);
+        expect(allow.width + deny.width).toBeLessThanOrEqual(row.width);
+    }
+    await shot(page, `permission-${stacked ? 'stacked' : 'shared-row'}-answers-ar-320`);
 });
 
 // A folder or file path ends a line only after a separator; a part wider than the line breaks at any letter.
@@ -15451,8 +15546,8 @@ for (const locale of ['ar', 'en'] as const) {
             const toast = page.locator(selector).first();
             await expect(toast).toBeVisible();
             await settled(toast);
-            expect((await toast.boundingBox())!.y, 'not at the top of the screen').toBeGreaterThan(844 / 2);
-            expect(await controlsUnderToasts(page)).toEqual([]);
+            await expect.poll(async () => (await toast.boundingBox())?.y ?? 0, { message: 'not at the top of the screen' }).toBeGreaterThan(844 / 2);
+            await expect.poll(() => controlsUnderToasts(page), { message: 'the dock has followed the composer' }).toEqual([]);
             await shot(page, `toast-${kind.replace(/\W+/g, '-')}-${locale}-390`);
         });
     }
@@ -18141,7 +18236,7 @@ for (const locale of ['ar', 'en']) {
         const notice = page.locator('.app-notice.is-warning');
         await expect(notice).toBeVisible();
         await shot(page, `first-line-notice-${locale}`);
-        const [m] = await firstLineGaps(notice, null, ':scope > span');
+        const [m] = await firstLineGaps(notice, null, '.app-notice-body > span');
         expect(m.lines, 'the text wraps').toBeGreaterThanOrEqual(2);
         expect(m.gap, 'icon center vs first line center').toBeLessThanOrEqual(2);
     });
@@ -20285,16 +20380,53 @@ for (const locale of ['en', 'ar']) {
         await shot(page, `cover390/privacy-retention-confirm-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
         await ask.locator('.btn-secondary').click();
+        await expect(page.getByRole('alertdialog')).toHaveCount(0);
         await section.scrollIntoViewIfNeeded();
         expect(await c390Small(page, '.settings-disclosure > summary, .settings-pane .btn-primary, .settings-pane .btn-danger')).toEqual([]);
         await scrollPane(page, 'bottom');
+        await expect(page.locator('.settings-pane .btn-danger')).toBeVisible();
         await page.locator('.settings-pane .btn-danger').click();
+        await expect(page.getByRole('alertdialog')).toHaveCount(1);
         await expect(page.getByRole('alertdialog')).toBeVisible();
         await settled(page.getByRole('alertdialog'));
         expect(await c390Small(page, '[role="alertdialog"] button')).toEqual([]);
         await shot(page, `cover390/privacy-delete-all-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
         await expect(dialog).toBeVisible();
+    });
+
+    test(`390 px: the Advanced server address, key and button each take a row inside the pane (${locale}, dark)`, async ({ page }) => {
+        await c390Settings(page, locale, 'advanced', withSettingsPanes);
+        const form = page.locator('form.model-input-row.is-wrapping');
+        await form.scrollIntoViewIfNeeded();
+        const [pane, parts] = await Promise.all([
+            page.locator('.settings-scroll').boundingBox(),
+            form.locator('input, button').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), left: r.left, right: r.right }; })),
+        ]);
+        expect(parts).toHaveLength(3);
+        for (const part of parts) {
+            expect.soft(part.left, 'inside the pane, start').toBeGreaterThanOrEqual(pane!.x - 1);
+            expect.soft(part.right, 'inside the pane, end').toBeLessThanOrEqual(pane!.x + pane!.width + 1);
+        }
+        expect(new Set(parts.map((p) => p.top)).size, 'one row each').toBe(3);
+    });
+
+    test(`390 px: the Advanced model-id field and its Save button stay inside the pane (${locale}, dark)`, async ({ page }) => {
+        await c390Settings(page, locale, 'advanced', withSettingsPanes);
+        const disclosure = page.locator('[data-settings-target="custom-model"]');
+        await disclosure.locator('summary').click();
+        const row = disclosure.locator('.model-input-row');
+        await row.scrollIntoViewIfNeeded();
+        const [pane, parts] = await Promise.all([
+            page.locator('.settings-scroll').boundingBox(),
+            row.locator('input, button').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right }; })),
+        ]);
+        expect(parts.length).toBeGreaterThanOrEqual(2);
+        for (const part of parts) {
+            expect.soft(part.left, 'inside the pane, start').toBeGreaterThanOrEqual(pane!.x - 1);
+            expect.soft(part.right, 'inside the pane, end').toBeLessThanOrEqual(pane!.x + pane!.width + 1);
+        }
+        await shot(page, `advanced-model-id-${locale}`);
     });
 
     test(`390 px: Advanced lists both GPUs and the start hint without leaving the screen (${locale}, dark)`, async ({ page }) => {
@@ -22396,6 +22528,7 @@ for (const locale of ['en', 'de', 'ar']) {
             ['messaging', 'bot-token', 'settings.messaging.tokenPlaceholder'],
             ['model', 'custom-model', ''],
             ['advanced', 'server-key', 'settings.server.keyOptional'],
+            ['advanced', 'model-override', 'settings.advanced.customPlaceholder'],
         ];
         for (const [section, name, key] of fixed) {
             test(`dark shot: ${name}`, async ({ page }) => {
@@ -22410,7 +22543,10 @@ for (const locale of ['en', 'de', 'ar']) {
                 expect(el, `a field shows "${hint}"`).not.toBeNull();
                 await el!.scrollIntoViewIfNeeded();
                 const dir = process.env.GAIA_VISUAL_SHOTS;
-                if (dir) await el!.screenshot({ path: `${dir}/placeholders/${name}-${locale}-390.png` });
+                if (dir) {
+                    await el!.screenshot({ path: `${dir}/placeholders/${name}-${locale}-390.png` });
+                    await page.screenshot({ path: `${dir}/placeholders/${name}-${locale}-390-page.png` });
+                }
             });
         }
 
@@ -23270,7 +23406,7 @@ for (const locale of ['en', 'de', 'ar']) {
             await open(page, `#${ANSWER_SESSION}`, locale, (p) => withLostModel(p, reason), 'dark');
             const notice = page.locator('.app-notice.is-warning');
             await expect(notice).toBeVisible();
-            await expect(notice).toContainText(`${LOST_LONG_NAME.slice(0, 39).replace(/-/g, '-\u2060')}\u2026`);
+            await expect(notice).toContainText(`${LOST_LONG_NAME.slice(0, 39)}\u2026`);
             await expect(modeChip(page).locator('.composer-chip-label')).toHaveAttribute('data-cut', 'name');
             await shot(page, `m19-lost-${reason}-${locale}-390`);
             const over = await page.evaluate(() => ['.app-notice.is-warning', '.composer-chip[aria-haspopup="dialog"]'].map((sel) => {

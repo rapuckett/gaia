@@ -12,6 +12,7 @@ import { Notice, Row, Select, Spinner, Stack, Text, Presence } from '@/ui';
 
 import { isolate } from './model/modelText';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
+import { joinLines } from '@/ui/text/catalogForms';
 
 /** Where documents and memory are embedded, and the choice to move it. */
 export default function MemoryEmbedder() {
@@ -66,9 +67,7 @@ export default function MemoryEmbedder() {
                 testID="memory-embedder"
             />
             <Text role="label" tone="muted" testID="memory-embedder-runs-on">
-                {t('settings.memory.embedder.runsOn', { name: isolate(current?.display_name ?? view.device), device: deviceName(view.device) })}
-                {' '}
-                {t('settings.memory.embedder.why')}
+                {joinLines([t('settings.memory.embedder.runsOn', { name: isolate(current?.display_name ?? view.device), device: deviceName(view.device) }), t('settings.memory.embedder.why')], ' ')}
             </Text>
             {npuUnproven ? <Text role="label" tone="muted" testID="memory-embedder-npu-unproven">{t('settings.memory.embedder.npuUnproven')}</Text> : null}
             {notDownloaded ? <Text role="label" tone="muted" testID="memory-embedder-not-downloaded">{t('settings.memory.embedder.notDownloaded')}</Text> : null}

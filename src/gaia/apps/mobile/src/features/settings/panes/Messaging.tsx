@@ -26,6 +26,7 @@ import { Check, Copy, ExternalLink, Link2, Play, Plug, RefreshCw, RotateCw, Squa
 
 import { isPcRefusal } from '../PcOnlyNotice';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
+import { joinLines } from '@/ui/text/catalogForms';
 
 // The PC serves the status and every button to an allowed phone. The pairing code comes only to the
 // device that started that pairing, and the bot token only ever travels in the connect request's body.
@@ -107,10 +108,10 @@ function CreateBotStep({ portalUrl }: { portalUrl?: string }) {
     return (
         <Step n={1} title={t('settings.messaging.step1.title')}>
             <Stack gap="xs">
-                <Hint>{`1. ${t('settings.messaging.step1.a', { label: PORTAL.newApp })}`}</Hint>
-                <Hint>{`2. ${t('settings.messaging.step1.b', { label: PORTAL.create })}`}</Hint>
-                <Hint>{`3. ${t('settings.messaging.step1.c', { label: PORTAL.bot })}`}</Hint>
-                <Hint>{`4. ${t('settings.messaging.step1.d', { reset: PORTAL.reset, copy: PORTAL.copy })}`}</Hint>
+                <Hint>{joinLines(['1.', t('settings.messaging.step1.a', { label: PORTAL.newApp })], ' ')}</Hint>
+                <Hint>{joinLines(['2.', t('settings.messaging.step1.b', { label: PORTAL.create })], ' ')}</Hint>
+                <Hint>{joinLines(['3.', t('settings.messaging.step1.c', { label: PORTAL.bot })], ' ')}</Hint>
+                <Hint>{joinLines(['4.', t('settings.messaging.step1.d', { reset: PORTAL.reset, copy: PORTAL.copy })], ' ')}</Hint>
             </Stack>
             <Hint>{t('settings.messaging.step1.noIntents')}</Hint>
             {portalUrl ? <LinkButton url={portalUrl} label={t('settings.messaging.openPortal')} /> : null}

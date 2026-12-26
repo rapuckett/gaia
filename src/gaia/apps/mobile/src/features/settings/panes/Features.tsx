@@ -223,7 +223,7 @@ export default function Features() {
                 ) : null}
                 {view.saved_mb > 0 ? (
                     <Text role="label" tone="secondary">
-                        {`${t('features.savedVsFull')} ${savedGb(view.saved_mb)}`}
+                        {joinLines([t('features.savedVsFull'), savedGb(view.saved_mb)], ' ')}
                     </Text>
                 ) : null}
                 <Text role="label" tone="muted">

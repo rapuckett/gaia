@@ -1424,3 +1424,15 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 }
 .split-name-tail { flex-shrink: 0; white-space: pre; }
 :root[dir="rtl"] .split-name { justify-content: flex-end; }
+
+.whole-name {
+    white-space: nowrap;
+}
+
+/* A model id inside a sentence: atomic, so it moves to the next line whole; shrinks to the line (and breaks anywhere) only when alone it is wider. */
+.id-unit {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    vertical-align: bottom;
+}

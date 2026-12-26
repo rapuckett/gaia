@@ -15,6 +15,7 @@ import type { SetupCatalogEntry, SetupPlan } from '@webui/types';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { useLocaleCode, useT } from '@/i18n/useT';
 import { Badge, Card, Disclosure, Pressable, Row, Stack, Text } from '@/ui';
+import { joinLines } from '@/ui/text/catalogForms';
 
 import { MarkedRow, ModelRadio, SupportBadge, Warn } from './ModelRows';
 import { onDiskKey } from './modelsView';
@@ -49,7 +50,7 @@ function CheckJob({ label, note, size, checked, disabled, warning, chips, onChan
             checked={checked}
             disabled={disabled}
             label={label}
-            description={[size, note, warning].filter(Boolean).join('. ')}
+            description={joinLines([size, note, warning].filter((x): x is string => !!x), '. ')}
             onPress={() => onChange(!checked)}
             name={<Text role="ui" weight="medium" dir="ltr">{label}</Text>}
             chips={chips}

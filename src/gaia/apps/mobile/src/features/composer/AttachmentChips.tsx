@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Image as NativeImage, View } from "react-native";
 
 import { isolate } from "@webui/i18n/registry";
-import { middleTruncate } from "@webui/utils/format";
 
 import { useT } from "@/i18n/useT";
 import { UndoBar, useUndo } from "@/features/undo";
@@ -19,6 +18,7 @@ import {
   ProgressLine,
   Row,
   Stack,
+  FileName,
   Text,
   useTheme,
 } from "@/ui";
@@ -101,9 +101,9 @@ function ChipList({ attachments, onRemove }: { attachments: Attachments; onRemov
                   <Icon icon={FileText} size="sm" tone="secondary" />
                 )}
                 <View style={{ flex: 1 }}>
-                  <Text role="label" numberOfLines={1} compact glossInline dir="ltr">
-                    {middleTruncate(a.name)}
-                  </Text>
+                  <FileName role="label" compact>
+                    {a.name}
+                  </FileName>
                   {a.status === "uploading" && a.progress !== undefined ? (
                     <Stack gap="xs">
                       <Text role="caption" tone="secondary" glossInline>

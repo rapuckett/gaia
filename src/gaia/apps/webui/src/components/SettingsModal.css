@@ -121,6 +121,7 @@
 
 .model-input {
     flex: 1;
+    min-width: 0;
     padding: 8px 12px;
     font-size: 13px;
     font-family: var(--font-mono);
@@ -139,6 +140,10 @@
 .model-input::placeholder {
     color: var(--text-muted);
     font-size: 12px;
+    font-family: var(--font-sans);
+}
+.model-input#server-url::placeholder {
+    font-family: var(--font-mono);
 }
 .model-input.has-override {
     border-color: var(--accent-green);
@@ -350,5 +355,17 @@
         content: '';
         position: absolute;
         inset: -14px -7px;
+    }
+}
+
+/* Address, key and button cannot share a phone's width: each takes its own row, so no placeholder is cut. */
+@media (max-width: 600px) {
+    .model-input-row.is-wrapping {
+        flex-wrap: wrap;
+    }
+
+    .model-input-row.is-wrapping > :is(.model-input, .model-btn-group) {
+        flex: 1 1 100%;
+        min-width: 0;
     }
 }

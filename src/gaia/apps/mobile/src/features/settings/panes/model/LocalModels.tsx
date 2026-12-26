@@ -24,6 +24,7 @@ import { useDownloadQueue } from './downloadQueue';
 import { LocalError } from './LocalError';
 import { errorText } from './modelText';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
+import { joinLines } from '@/ui/text/catalogForms';
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((x) => b.has(x));
 
@@ -47,7 +48,7 @@ function ChecklistRow({ entry: e, ticked, disabled, progress, imagesCovered, can
     const status = downloading
         ? t('setup.models.status.downloading', { done: ltrIn(locale, formatBytes(progress.bytes_done)), total: ltrIn(locale, formatBytes(progress.bytes_total)) })
         : statusText(e, t, locale);
-    const note = [purposeLine(e, t), fitLine(e, t, locale), e.fits === null ? t(e.capacity_gb != null && e.need_gb == null ? 'setup.models.fit.unknownNeed' : 'mobileApp.setup.models.fit.unknown') : null].filter(Boolean).join(' ');
+    const note = joinLines([purposeLine(e, t), fitLine(e, t, locale), e.fits === null ? t(e.capacity_gb != null && e.need_gb == null ? 'setup.models.fit.unknownNeed' : 'mobileApp.setup.models.fit.unknown') : null].filter((x): x is string => !!x), ' ');
     return (
         <Stack gap="xs">
             <MarkedRow
@@ -56,7 +57,7 @@ function ChecklistRow({ entry: e, ticked, disabled, progress, imagesCovered, can
                 checked={ticked}
                 disabled={disabled}
                 label={e.name}
-                description={[status, note, warning].filter(Boolean).join('. ')}
+                description={joinLines([status, note, warning].filter((x): x is string => !!x), '. ')}
                 onPress={() => onToggle(!ticked)}
                 name={<Text role="ui" weight="medium" dir="ltr">{e.name}</Text>}
                 chips={

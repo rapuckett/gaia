@@ -22,6 +22,7 @@ import { focusNode } from '../setup/setupScroll';
 import { SkillDescription } from './SkillDescription';
 import { useConfirmSheet } from '../setup/sheets/ConfirmSheet';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
+import { joinLines } from '@/ui/text/catalogForms';
 
 /** Reads this link on arrival (the inline Read field); dev scenes may also tick the code opt-in and add. */
 export interface SkillsAddSeed {
@@ -38,7 +39,7 @@ export function linkFailure(err: unknown, t: Translate): { text: string; detail?
         const link = err.body.link;
         if (err.body.hint === 'slashed_branch') {
             const shown = isolate(link, 'ltr');
-            return { text: `${t('settings.skills.link.notFound', { link: shown })} ${t('settings.skills.link.notFoundSlashedBranch', { link: shown })}` };
+            return { text: joinLines([t('settings.skills.link.notFound', { link: shown }), t('settings.skills.link.notFoundSlashedBranch', { link: shown })], ' ') };
         }
         if (tEn('settings.skills.link.notFound', { link }) === err.detail) return { text: t('settings.skills.link.notFound', { link: isolate(link, 'ltr') }) };
     }
@@ -55,7 +56,7 @@ function summarize(result: LinkAddResult, t: Translate): string {
             : t(`settings.skills.link.${verb}`, { names: names.map((n) => isolate(n, 'ltr')).join(', ') });
     const added = result.added.filter((a) => !a.updated).map((a) => a.name);
     const updated = result.added.filter((a) => a.updated).map((a) => a.name);
-    return [added.length ? part('added', added) : '', updated.length ? part('updated', updated) : ''].filter(Boolean).join(' ');
+    return joinLines([added.length ? part('added', added) : '', updated.length ? part('updated', updated) : ''].filter(Boolean), ' ');
 }
 
 /**
@@ -306,7 +307,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                             <Notice
                                 tone="info"
                                 title={t('mobileApp.skills.pcTitle')}
-                                message={`${t('mobileApp.skills.pcBody')}${hasCode ? ` ${t('mobileApp.skills.pcBodyCode')}` : ''}`}
+                                message={joinLines([t('mobileApp.skills.pcBody'), ...(hasCode ? [t('mobileApp.skills.pcBodyCode')] : [])], ' ')}
                             />
                         ) : null}
                     </Stack>

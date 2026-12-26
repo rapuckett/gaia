@@ -75,6 +75,7 @@ import { ConnectorSetupSheet } from './ConnectorSetupSheet';
 import { OAuthClientLine } from './OAuthClientLine';
 import { DeviceCodeSignIn } from './DeviceCodeSignIn';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
+import { joinLines } from '@/ui/text/catalogForms';
 
 type Translator = ReturnType<typeof useT>;
 
@@ -562,7 +563,7 @@ function ConnectorTile({
         setMessage(next);
         if (!expanded) onToggle();
     }
-    const refuse = () => show({ tone: 'info', text: `${t('mobileApp.pcOnly.refusal')} ${t('mobileApp.connectors.connectPcOnly')}` });
+    const refuse = () => show({ tone: 'info', text: joinLines([t('mobileApp.pcOnly.refusal'), t('mobileApp.connectors.connectPcOnly')], ' ') });
     const connectChip = (
         <ChipButton locked={pc}
             label={t.bare('settings.key.connect')}
@@ -678,7 +679,7 @@ function ConnectorTile({
                         open={removeAll !== null}
                         onClose={() => setRemoveAll(null)}
                         title={t('settings.connectors.disconnectAllAsk', { n: removeAll?.length ?? 0, name: connector.display_name })}
-                        message={`${(removeAll ?? []).map((address) => isolate(address, 'ltr')).join('\n')}\n\n${t('settings.connectors.disconnectAllBody')}`}
+                        message={joinLines([(removeAll ?? []).map((address) => isolate(address, 'ltr')).join('\n'), '', t('settings.connectors.disconnectAllBody')], '\n')}
                         actions={[{ label: t('settings.connectors.disconnectAll'), icon: Trash2, destructive: true, testID: 'connector-disconnect-all-confirm', locked: pc, onPress: () => run('disconnectAll') }]}
                     />
                 </>

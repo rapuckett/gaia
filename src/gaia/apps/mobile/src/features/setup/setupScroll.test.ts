@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import type { RefObject } from 'react';
+import { AccessibilityInfo, Platform } from 'react-native';
 
-import { scrollNodeToTop } from './setupScroll';
+import { focusNode, scrollNodeToTop } from './setupScroll';
 
 describe('scrollNodeToTop', () => {
     const scroller = (scrollTo: jest.Mock) => ({ current: { scrollTo, getInnerViewRef: () => ({}) } }) as unknown as RefObject<never>;
@@ -20,5 +21,16 @@ describe('scrollNodeToTop', () => {
         expect(scrollNodeToTop(scroller(scrollTo), null)).toBe(false);
         expect(scrollNodeToTop(null, {} as never)).toBe(false);
         expect(scrollTo).not.toHaveBeenCalled();
+    });
+});
+
+describe('focusNode', () => {
+    it('does nothing in the browser, where finding the native view throws', () => {
+        const os = jest.replaceProperty(Platform, 'OS', 'web');
+        const focus = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus');
+        expect(() => focusNode({} as never)).not.toThrow();
+        expect(focus).not.toHaveBeenCalled();
+        os.restore();
+        focus.mockRestore();
     });
 });

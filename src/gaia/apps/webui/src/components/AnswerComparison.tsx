@@ -5,6 +5,7 @@ import { Loader2, X } from 'lucide-react';
 import { ref } from '../i18n/registry';
 import { useT, type Translate } from '../i18n/useT';
 import { MarkedText, markLtr } from './MarkedText';
+import { IdRuns } from './IdRuns';
 import { RenderedContent } from './MessageBubble';
 import { displayModelName, useModelNames } from '../stores/modelStore';
 import type { Message, RetryResult } from '../types';
@@ -79,7 +80,7 @@ export function AnswerComparison({ original, originalModel, originalLatencyMs, s
                     {state.status === 'running' && (
                         <div className="compare-wait">
                             <Loader2 size={14} className="spin" aria-hidden="true" />
-                            <span>{t('compare.loading', { model: displayModelName(retryModel) })}</span>
+                            <span><IdRuns text={t('compare.loading', { model: markLtr(displayModelName(retryModel)) })} /></span>
                         </div>
                     )}
                     {state.status === 'failed' && <div className="compare-error" role="alert">{state.error}</div>}

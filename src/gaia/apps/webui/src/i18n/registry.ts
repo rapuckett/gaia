@@ -162,7 +162,16 @@ function missingMessage(locale: Locale, key: string): string {
 export type Rewrite = (template: string) => string;
 
 let rewrite: Rewrite | null = null;
-let onLine: ((line: string, code: string, again: (rewrite: Rewrite) => string) => void) | null = null;
+/** The params that hold a model's or a provider's name, which a drawn line may want to keep whole. */
+const NAME_PARAMS: ReadonlySet<string> = new Set(['model', 'provider']);
+
+/** A rewrite of such a name for drawing. */
+export type NameRewrite = (name: string) => string;
+
+let nameRewrite: NameRewrite | null = null;
+let named = false;
+
+let onLine: ((line: string, code: string, again: (rewrite: Rewrite, names?: NameRewrite) => string, named: boolean) => void) | null = null;
 
 /** Hears every message as it is written, and can have it written `again` with its catalog words rewritten; the web never listens. */
 export function setLineListener(listener: typeof onLine): void {
@@ -170,12 +179,15 @@ export function setLineListener(listener: typeof onLine): void {
 }
 
 function heard(code: string, write: () => string): string {
+    named = false;
     const line = write();
-    onLine?.(line, code, (next) => {
+    onLine?.(line, code, (next, names) => {
         const was = rewrite;
+        const wasNames = nameRewrite;
         rewrite = next;
-        try { return write(); } finally { rewrite = was; }
-    });
+        nameRewrite = names ?? null;
+        try { return write(); } finally { rewrite = was; nameRewrite = wasNames; }
+    }, named);
     return line;
 }
 
@@ -211,7 +223,10 @@ function fill(locale: Locale, key: MessageKey, params: Params | undefined, isola
             if (typeof value.ref !== 'string') throw new Error(`UI message "${key}" got an object for {${name}} that is not a message reference.`);
             return fill(locale, value.ref, value.params, isolateText);
         }
-        return isolateText && typeof value === 'string' ? `${FSI}${value}${PDI}` : String(value);
+        const isName = typeof value === 'string' && NAME_PARAMS.has(name);
+        if (isName) named = true;
+        const shown = isName && nameRewrite ? nameRewrite(value) : value;
+        return isolateText && typeof value === 'string' ? `${FSI}${shown}${PDI}` : String(shown);
     });
 }
 
