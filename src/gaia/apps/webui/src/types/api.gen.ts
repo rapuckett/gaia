@@ -5071,6 +5071,7 @@ export interface TurnDiff {
  * What undoing every turn of the chat put back, removed, and could not account for.
  */
 export interface UndoAllResult {
+  brought_back: string[];
   incomplete: boolean;
   kept_folders: string[];
   removed: string[];
@@ -5089,6 +5090,7 @@ export interface UndoRequest {
  * What undoing the turn put back, removed, and could not account for.
  */
 export interface UndoResult {
+  brought_back: string[];
   incomplete: boolean;
   kept_folders: string[];
   removed: string[];

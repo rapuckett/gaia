@@ -1,24 +1,54 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { isMessageKey, type MessageKey } from '../i18n/registry';
 import type { Translate } from '../i18n/translator';
 
-/** `base.<CLDR plural form>` in one language half, so Arabic agrees with 2, 3-10 and 11+. */
-function countedKey(base: string, n: number, code: string): MessageKey {
-    const key = `${base}.${new Intl.PluralRules(code).select(n)}`;
-    if (!isMessageKey(key)) throw new Error(`No "${key}" message for ${n} in ${code}; add every plural form to locales/${code}.ts.`);
-    return key;
+/** What an undo did, as the backend reports it. `brought_back` is the part of `restored` the turn had deleted. */
+export interface UndoOutcome {
+    restored: readonly string[];
+    removed: readonly string[];
+    brought_back?: readonly string[];
+    /** Files already as they were before the turn: counted, but not touched. */
+    unchanged?: readonly string[];
+    kept_folders: readonly unknown[];
+}
+
+/** Each file of the turn in exactly one count: a + b + c + s is every file. */
+export function undoCounts(result: UndoOutcome) {
+    const c = result.brought_back?.length ?? 0;
+    const a = result.restored.length - c;
+    const b = result.removed.length;
+    const s = result.unchanged?.length ?? 0;
+    return { a, b, c, s, n: a + b + c + s };
+}
+
+export function baseName(path: string): string {
+    const parts = path.split(/[\\/]/).filter(Boolean);
+    return parts[parts.length - 1] ?? path;
 }
 
 /** The done line after an undo, composed once per language so the English gloss appears once. */
-export function undoneText(result: { restored: unknown[]; removed: unknown[]; kept_folders: unknown[] }, t: Translate): string {
-    return t.compose((say, code) => {
-        const part = (base: string, n: number) => say(countedKey(base, n, code), { n });
-        const parts: string[] = [];
-        if (result.restored.length) parts.push(part('mobileApp.changes.done.restored', result.restored.length));
-        if (result.removed.length) parts.push(part('mobileApp.changes.done.removed', result.removed.length));
-        const text = say('mobileApp.changes.done', { parts: parts.join(say('mobileApp.changes.done.join')) || say('mobileApp.changes.done.none') });
-        return result.kept_folders.length ? `${text} ${part('mobileApp.changes.done.kept', result.kept_folders.length)}` : text;
+export function undoneText(result: UndoOutcome, t: Translate): string {
+    const { a, b, c, s, n } = undoCounts(result);
+    return t.compose((say) => {
+        let text: string;
+        if (n === 0) {
+            text = say('mobileApp.changes.done', { parts: say('mobileApp.changes.done.none') });
+        } else if (n === 1 && s === 0) {
+            text = say('turnUndo.doneFile', { name: baseName([...result.restored, ...result.removed][0]) });
+        } else {
+            const parts = [
+                a > 0 ? say('turnUndo.done.restored', { n: a }) : '',
+                b > 0 ? say('turnUndo.done.removed', { n: b }) : '',
+                c > 0 ? say('turnUndo.done.broughtBack', { n: c }) : '',
+            ].filter(Boolean);
+            text = say('turnUndo.doneFiles', { n, parts: parts.join(say('turnUndo.done.join')) });
+            if (s > 0) text += ` ${say(s === 1 ? 'turnUndo.matched.one' : 'turnUndo.matched.other', { n: s })}`;
+        }
+        if (result.kept_folders.length) {
+            const k = result.kept_folders.length;
+            text += ` ${say(k === 1 ? 'mobileApp.changes.done.kept.one' : 'mobileApp.changes.done.kept.other', { n: k })}`;
+        }
+        return text;
     });
 }

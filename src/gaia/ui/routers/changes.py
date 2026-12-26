@@ -48,6 +48,7 @@ router = APIRouter(tags=["changes"])
 UNDO_OUTSIDE_FOLDERS = "undo_outside_folders"
 UNDO_FORCE_ON_PC = "undo_force_on_pc"
 UNDO_UNSAFE_RECORD = "undo_unsafe_record"
+UNDO_PARTIAL = "undo_partial"
 
 _OUTSIDE_FOLDERS_MESSAGE = (
     "Some of these files are outside this chat's folders, so you can only undo "
@@ -58,7 +59,17 @@ _UNSAFE_RECORD_MESSAGE = "GAIA can't undo this safely, so it changed nothing."
 
 #: Fields that may spell out a PC path, hidden from anyone away from the PC.
 _PATH_FIELDS = frozenset(
-    {"path", "paths", "restored", "removed", "kept_folders", "detail", "message"}
+    {
+        "path",
+        "paths",
+        "restored",
+        "removed",
+        "brought_back",
+        "not_changed",
+        "kept_folders",
+        "detail",
+        "message",
+    }
 )
 
 
@@ -148,6 +159,8 @@ class UndoResult(WireModel):
     turn_id: str
     restored: List[str]
     removed: List[str]
+    #: The files in ``restored`` that the turn had deleted.
+    brought_back: List[str]
     kept_folders: List[str]
     untracked: List[UntrackedWork]
     incomplete: bool
@@ -159,6 +172,8 @@ class UndoAllResult(WireModel):
     turn_ids: List[str]
     restored: List[str]
     removed: List[str]
+    #: The files in ``restored`` that the turn had deleted.
+    brought_back: List[str]
     kept_folders: List[str]
     untracked: List[UntrackedWork]
     incomplete: bool
@@ -261,6 +276,17 @@ def _snapshot_http_error(
         error = HTTPException(
             status_code=409,
             detail={"status": "conflict", "message": str(e), "conflicts": e.conflicts},
+        )
+    elif isinstance(e, file_snapshots.PartialUndo):
+        error = HTTPException(
+            status_code=409,
+            detail={
+                "status": UNDO_PARTIAL,
+                "message": str(e),
+                "put_back": len(e.put_back),
+                "total": len(e.put_back) + len(e.not_changed),
+                "not_changed": e.not_changed,
+            },
         )
     elif isinstance(e, file_snapshots.UnsafeRecord):
         error = HTTPException(

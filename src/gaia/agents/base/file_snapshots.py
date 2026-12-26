@@ -84,6 +84,15 @@ class UnsafeRecord(SnapshotError):
     """The undo record names a file or copy GAIA won't act on."""
 
 
+class PartialUndo(SnapshotError):
+    """An undo that left some files put back and others as they were."""
+
+    def __init__(self, message: str, put_back: List[str], not_changed: List[str]):
+        super().__init__(message)
+        self.put_back = put_back
+        self.not_changed = not_changed
+
+
 class RestoreConflict(SnapshotError):
     """A file changed after the turn, so undoing it would lose that change."""
 
@@ -995,6 +1004,7 @@ def _apply(
                 target.unlink()
     except (OSError, SnapshotError) as e:
         failed_back = []
+        stuck = []
         for target, saved, step in reversed(done):
             try:
                 if saved is None:
@@ -1003,12 +1013,15 @@ def _apply(
                     _restore_file(target, saved, step.mode)
             except OSError as back_err:
                 failed_back.append(f"{target} ({back_err})")
+                stuck.append(step.path)
         if failed_back:
-            raise SnapshotError(
+            raise PartialUndo(
                 f"Undo failed on {failing}: {e}. Putting the files back as they "
                 "were before the undo also failed for: "
                 + "; ".join(failed_back)
-                + f". Copies of them are in {rollback_dir}."
+                + f". Copies of them are in {rollback_dir}.",
+                put_back=stuck,
+                not_changed=[s.path for s in steps if s.path not in stuck],
             ) from e
         shutil.rmtree(rollback_dir, ignore_errors=True)
         raise SnapshotError(
@@ -1069,6 +1082,7 @@ def restore_turn(
         "turn_id": turn_id,
         "restored": [e["path"] for e in entries if e["existed"]],
         "removed": [e["path"] for e in entries if not e["existed"]],
+        "brought_back": [e["path"] for e in entries if _change_kind(e) == "deleted"],
         "kept_folders": sorted(set(kept_dirs)),
         "untracked": _may_have_written(m),
         "incomplete": bool(_may_have_written(m)),
@@ -1287,6 +1301,7 @@ def restore_session(
         "turn_ids": [t.manifest["turn_id"] for t in turns],
         "restored": [s.first["path"] for s in spans if s.first["existed"]],
         "removed": [s.first["path"] for s in spans if not s.first["existed"]],
+        "brought_back": [s.first["path"] for s in spans if s.change == "deleted"],
         "kept_folders": sorted(set(kept_dirs)),
         "untracked": untracked,
         "incomplete": bool(untracked),
