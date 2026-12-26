@@ -270,12 +270,19 @@
 
 /* Gives up width before the name does. */
 .undo-confirm-folder {
+    display: flex;
+    gap: 6px;
     flex: 0 1000 auto;
     min-width: 4em;
+    color: var(--text-muted);
+}
+
+/* The folder cuts its own end, left to right, also in a right-to-left row. */
+.undo-confirm-folder > bdi {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--text-muted);
 }
 
 .undo-confirm-name:not(.split-name) {
