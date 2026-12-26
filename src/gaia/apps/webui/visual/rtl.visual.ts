@@ -7431,19 +7431,24 @@ for (const locale of ['ar', 'en']) {
 for (const locale of ['ar', 'de', 'en'] as const) {
     test(`custom model help line keeps each example ID whole at 390 (${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
-        await open(page, '', locale, withSettingsPanes);
-        await page.getByRole('button', { name: /Settings/ }).first().click();
+        await open(page, '', locale, withSettingsPanes, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.getByRole('button', { name: translateBare(locale, 'sidebar.settings') }).first().click();
         const dialog = page.getByRole('dialog');
         await openSection(dialog, 'advanced');
-        const section = dialog.locator('details.settings-disclosure', { has: page.locator('#custom-model-input, input.model-input') }).first();
+        const section = dialog.locator('details[data-settings-target="custom-model"]');
         await section.locator('summary').first().scrollIntoViewIfNeeded();
-        await section.locator('summary').first().click();
+        if (!(await section.evaluate((el) => (el as HTMLDetailsElement).open))) await section.locator('summary').first().click();
         const ids = section.locator('.model-status-hint .id-unit');
-        await expect(ids).toHaveCount(2);
-        for (const [i, text] of ['Qwen3-4B-Instruct-2507-GGUF', 'unsloth/Qwen3-4B-GGUF'].entries()) {
-            await expect(ids.nth(i)).toHaveText(text);
-            expect(await ids.nth(i).evaluate((el) => el.getClientRects().length), text).toBe(1);
-            expect(await ids.nth(i).evaluate((el) => el.getBoundingClientRect().height), text).toBeLessThan(30);
+        // Arabic also shows the English gloss, so each ID appears twice there.
+        await expect(ids).toHaveCount(locale === 'ar' ? 4 : 2);
+        for (let i = 0; i < await ids.count(); i++) {
+            const id = ids.nth(i);
+            await expect(id).toBeVisible();
+            const text = (await id.textContent()) ?? '';
+            expect(['Qwen3-4B-Instruct-2507-GGUF', 'unsloth/Qwen3-4B-GGUF']).toContain(text);
+            expect(await id.evaluate((el) => el.getClientRects().length), text).toBe(1);
+            expect(await id.evaluate((el) => el.getBoundingClientRect().height), text).toBeLessThan(30);
         }
         await ids.first().scrollIntoViewIfNeeded();
         await shot(page, `custom-model-ids-${locale}`);
