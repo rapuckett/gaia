@@ -585,6 +585,7 @@ const ChatListRow = memo(function ChatListRow({ row, onSelect, onMore }: { row: 
         <ListRow
             title={row.title}
             titleLargeLines={2}
+            wideTitle
             emphasized={row.unread}
             selected={row.active}
             accessibilityLabel={text.aria}

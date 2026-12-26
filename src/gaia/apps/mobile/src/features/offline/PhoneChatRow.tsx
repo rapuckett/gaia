@@ -17,6 +17,7 @@ export function PhoneChatRow({ onOpen }: { onOpen: () => void }) {
             <ListRow
                 title={first.replace(/\s+/g, ' ').trim() || t('mobileApp.offline.chatUntitled')}
                 titleLines={1}
+                wideTitle
                 subtitle={t('mobileApp.offline.where')}
                 leading={<Icon icon={Smartphone} size="sm" tone="secondary" />}
                 onPress={onOpen}

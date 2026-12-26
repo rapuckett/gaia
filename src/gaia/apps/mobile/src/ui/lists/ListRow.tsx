@@ -4,11 +4,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Icon } from '../controls/Icon';
-import { Pressable } from '../controls/Pressable';
+import { Pressable, PRESSABLE_MIN_SIZE } from '../controls/Pressable';
 import { Check } from '../icons';
 import { Row } from '../layout/layout';
 import { Presence } from '../motion/Presence';
 import { FirstLine } from '../text/FirstLine';
+import { useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 import type { Tone } from '../theme/tone';
@@ -37,6 +38,8 @@ export interface ListRowProps {
     titleLines?: number;
     /** For long user content (a chat title): the lines it keeps at large sizes, where other titles show in full. */
     titleLargeLines?: number;
+    /** For a title in the person's own words: at large text it takes the row's whole width, and the leading mark and the trailing control go on a line under the text. */
+    wideTitle?: boolean;
     /** Where a clipped title loses its characters: `middle` keeps a file's extension visible. */
     titleEllipsize?: 'tail' | 'middle';
     /** Where the title stops growing with the person's text size: for navigation labels. */
@@ -77,6 +80,7 @@ export function ListRow({
     checked,
     titleLines = 1,
     titleLargeLines,
+    wideTitle,
     titleEllipsize,
     titleMaxScale,
     subtitleLines = 1,
@@ -90,15 +94,49 @@ export function ListRow({
     const [trailingHeight, setTrailingHeight] = useState(0);
     const [contentHeight, setContentHeight] = useState(0);
     const pressable = !!onPress || !!onLongPress;
+    const largeText = useLargeText();
+    const below = !!wideTitle && largeText;
     const split = pressable && !!trailing;
     // A control taller than the title's line overflows it evenly, so it stays centered on the first line.
-    const tail = trailing ? (
+    const tail = trailing && below ? (
+        <View testID="list-row-trailing">{trailing}</View>
+    ) : trailing ? (
         <FirstLine role="ui" maxScale={titleMaxScale} markHeight={trailingHeight}>
             <View testID="list-row-trailing" onLayout={(e) => setTrailingHeight(e.nativeEvent.layout.height)}>{trailing}</View>
         </FirstLine>
     ) : null;
-    const rowHeight = Math.max(MIN_HEIGHT, (trailing ? trailingHeight : 0) + 2 * space.sm);
-    const content = (
+    const rowHeight = Math.max(MIN_HEIGHT, (trailing && !below ? trailingHeight : 0) + 2 * space.sm);
+    const text = (
+        // A row that isn't pressable keeps its label on the text block, so a trailing control stays a stop of its own.
+        <View
+            style={below ? undefined : { flex: 1, minWidth: 0 }}
+            {...(!pressable && accessibilityLabel ? { accessible: true, accessibilityLabel } : null)}
+        >
+            <Text role="ui" weight={selected || emphasized ? 'semibold' : 'medium'} numberOfLines={titleLines} largeLines={titleLargeLines} wholeWords={titleLargeLines !== undefined} ellipsize={titleEllipsize} maxScale={titleMaxScale}>
+                {title}
+            </Text>
+            {statusLine ? <Presence kind="height" show>{statusLine}</Presence> : null}
+            {subtitle ? (
+                <Text role="caption" tone={subtitleTone} numberOfLines={subtitleLines}>
+                    {subtitle}
+                </Text>
+            ) : null}
+            {detail ? (
+                <Text role="caption" tone={detailTone}>
+                    {detail}
+                </Text>
+            ) : null}
+        </View>
+    );
+    const content = below ? (
+        <View testID="list-row-wide">
+            {text}
+            {/* As tall as the trailing control, which lies over its end. */}
+            {leading || trailing ? (
+                <View style={{ minHeight: PRESSABLE_MIN_SIZE, justifyContent: 'center', alignItems: 'flex-start' }}>{leading}</View>
+            ) : null}
+        </View>
+    ) : (
         <Row gap="md" align="start">
             {checked !== undefined ? (
                 <FirstLine role="ui" maxScale={titleMaxScale}>
@@ -113,32 +151,13 @@ export function ListRow({
             ) : leading ? (
                 <FirstLine role="ui" maxScale={titleMaxScale}>{leading}</FirstLine>
             ) : null}
-            {/* A row that isn't pressable keeps its label on the text block, so a trailing control stays a stop of its own. */}
-            <View
-                style={{ flex: 1, minWidth: 0 }}
-                {...(!pressable && accessibilityLabel ? { accessible: true, accessibilityLabel } : null)}
-            >
-                <Text role="ui" weight={selected || emphasized ? 'semibold' : 'medium'} numberOfLines={titleLines} largeLines={titleLargeLines} wholeWords={titleLargeLines !== undefined} ellipsize={titleEllipsize} maxScale={titleMaxScale}>
-                    {title}
-                </Text>
-                {statusLine ? <Presence kind="height" show>{statusLine}</Presence> : null}
-                {subtitle ? (
-                    <Text role="caption" tone={subtitleTone} numberOfLines={subtitleLines}>
-                        {subtitle}
-                    </Text>
-                ) : null}
-                {detail ? (
-                    <Text role="caption" tone={detailTone}>
-                        {detail}
-                    </Text>
-                ) : null}
-            </View>
+            {text}
             {accessory ? <View style={{ flexShrink: 0 }}><FirstLine role="ui" maxScale={titleMaxScale}>{accessory}</FirstLine></View> : null}
             {tail && !split ? <View style={{ flexShrink: 0 }}>{tail}</View> : null}
         </Row>
     );
     // A split row's content is centered in the surface, so the trailing control drops by the same slack to meet its first line.
-    const slack = contentHeight > 0 ? Math.max(0, (rowHeight - 2 * space.sm - contentHeight) / 2) : 0;
+    const slack = !below && contentHeight > 0 ? Math.max(0, (rowHeight - 2 * space.sm - contentHeight) / 2) : 0;
     const surface = {
         minHeight: rowHeight,
         paddingHorizontal: space.lg,
@@ -162,7 +181,7 @@ export function ListRow({
                 style={{
                     flexDirection: 'row',
                     alignItems: 'stretch',
-                    paddingEnd: space.lg,
+                    paddingEnd: below ? 0 : space.lg,
                     gap: space.md,
                     backgroundColor: selected ? colors.bgActive : 'transparent',
                 }}
@@ -179,7 +198,7 @@ export function ListRow({
                         {({ highlight }) => (
                             <>
                                 <PressMirror highlight={highlight} onChange={setHeld} />
-                                <View style={{ ...surface, backgroundColor: 'transparent', paddingEnd: 0 }}>
+                                <View style={{ ...surface, backgroundColor: 'transparent', paddingEnd: below ? space.lg : 0 }}>
                                     <View onLayout={(e) => setContentHeight(e.nativeEvent.layout.height)}>{content}</View>
                                 </View>
                             </>
@@ -187,7 +206,12 @@ export function ListRow({
                     </Pressable>
                 </View>
                 {/* Full height, so a control that overflows the line stays inside its parent's touch bounds below. */}
-                <View style={{ flexShrink: 0, paddingTop: space.sm + slack, paddingBottom: space.sm, opacity: held ? 0.72 : 1 }}>
+                <View
+                    style={[
+                        { flexShrink: 0, paddingBottom: space.sm, opacity: held ? 0.72 : 1 },
+                        below ? { position: 'absolute', end: space.lg, bottom: 0 } : { paddingTop: space.sm + slack },
+                    ]}
+                >
                     {tail}
                 </View>
                 {ring}
