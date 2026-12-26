@@ -37,3 +37,11 @@ export function wordTooWide(box: Element): boolean {
         return range.getBoundingClientRect().width > box.clientWidth + 1;
     });
 }
+
+/** Where a cut `box` must align for its "…" to show: the web draws it past the edge of text aligned to its end. Null when it needs no change. */
+export function cutAlign(box: Element): 'left' | 'right' | null {
+    if (box.scrollHeight <= box.clientHeight + 1) return null;
+    const style = box.ownerDocument.defaultView?.getComputedStyle(box);
+    const start = style?.direction === 'rtl' ? 'right' : 'left';
+    return style && (style.textAlign === 'left' || style.textAlign === 'right') && style.textAlign !== start ? start : null;
+}

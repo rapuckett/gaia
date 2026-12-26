@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { splitLine, wordTooWide } from './wholeWords';
+import { cutAlign, splitLine, wordTooWide } from './wholeWords';
 
 describe('splitLine', () => {
     it.each([
@@ -44,5 +44,18 @@ describe('wordTooWide', () => {
         [['比较两份合同比较两份合同比较两份合同'], false],
     ])('%j', (parts, wide) => {
         expect(wordTooWide(box(...parts))).toBe(wide);
+    });
+});
+
+describe('cutAlign', () => {
+    const box = (scrollHeight: number, direction: string, textAlign: string) => ({ scrollHeight, clientHeight: 100, ownerDocument: { defaultView: { getComputedStyle: () => ({ direction, textAlign }) } } }) as unknown as Element;
+
+    it.each([
+        ['cut left-to-right text aligned right', box(200, 'ltr', 'right'), 'left'],
+        ['cut right-to-left text aligned left', box(200, 'rtl', 'left'), 'right'],
+        ['cut text aligned to its start', box(200, 'ltr', 'left'), null],
+        ['text that fits', box(100, 'ltr', 'right'), null],
+    ])('%s', (_what, node, align) => {
+        expect(cutAlign(node)).toBe(align);
     });
 });

@@ -17,7 +17,7 @@ import { drawnForms } from './catalogForms';
 import { ExactText } from './exactText';
 import { contentDir, isolateMisleads, physicalAlign } from './direction';
 import { readLeading, type TypeRole } from '../tokens/type';
-import { splitLine, wordTooWide } from './wholeWords';
+import { cutAlign, splitLine, wordTooWide } from './wholeWords';
 
 export interface TextProps {
     children?: ReactNode;
@@ -247,7 +247,7 @@ export function Text({
 
     // What was measured, and the lines it may keep; only a clamp of two or more lines can split a word.
     const fitKey = wholeWords && largeText && lines !== undefined && lines > 1 ? `${width}|${fontScale}|${stringsOf(children)}` : null;
-    const [fit, setFit] = useState<{ key: string; lines?: number } | null>(null);
+    const [fit, setFit] = useState<{ key: string; lines?: number; align?: 'left' | 'right' } | null>(null);
     const fitted = fit && fit.key === fitKey ? fit : null;
     const shownLines = fitted?.lines ?? lines;
     const webNode = useRef<ComponentRef<typeof RNText>>(null);
@@ -255,7 +255,12 @@ export function Text({
     useLayoutEffect(() => {
         if (Platform.OS !== 'web' || fitKey === null || fitted) return;
         const node = webNode.current as unknown as Element | null;
-        if (node && wordTooWide(node)) setFit({ key: fitKey, lines: 1 });
+        if (!node) return;
+        if (wordTooWide(node)) setFit({ key: fitKey, lines: 1 });
+        else {
+            const align = cutAlign(node);
+            if (align) setFit({ key: fitKey, align });
+        }
     }, [fitKey, fitted]);
 
     // Web never scales text itself; a dev build's ?fontScale= stands in for the phone's text size, up to this text's cap.
@@ -301,6 +306,7 @@ export function Text({
     else if (align === 'end') style.textAlign = side(!pinnedStartsRight);
     else if (align === 'start' || !nested) style.textAlign = side(pinnedStartsRight);
     if (rtl) style.letterSpacing = 0;
+    if (fitted?.align) style.textAlign = fitted.align;
     if (fitKey !== null) {
         if (Platform.OS === 'web') Object.assign(style, { overflowWrap: 'normal' });
         // Hidden until laid out, so a title never re-wraps in view.
