@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { CHIP_GAP, collapsedChips, ICON_ONLY_WIDTH, modelRoom } from './chipRoom';
+import { CHIP_GAP, collapsedChips, FOLDER_SHORT_WIDTH, folderRoom, ICON_ONLY_WIDTH, modelRoom } from './chipRoom';
 
 const FULL = { folder: 90, private: 100, permission: 70, model: 200 };
 
@@ -116,5 +116,21 @@ describe('a lost model in a narrow row', () => {
     it('leaves a row that fits as it was, with room for the whole name', () => {
         expect(collapsedChips(row, 398)).toEqual([]);
         expect(modelRoom(row, 398)).toBe(250);
+    });
+});
+
+describe('folderRoom', () => {
+    const chips = { folder: 190, permission: 70 };
+
+    it('cuts a long folder name to the room left rather than dropping it', () => {
+        expect(collapsedChips(chips, 200)).toEqual([]);
+        expect(folderRoom(chips, 200)).toBe(200 - 70 - CHIP_GAP);
+    });
+
+    it('gives the name up only when even a short one does not fit', () => {
+        const least = FOLDER_SHORT_WIDTH + 70 + CHIP_GAP;
+        expect(folderRoom(chips, least)).toBe(FOLDER_SHORT_WIDTH);
+        expect(collapsedChips(chips, least - 1)).toContain('folder');
+        expect(folderRoom(chips, least - 1)).toBeUndefined();
     });
 });
