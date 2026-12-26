@@ -70,11 +70,12 @@ describe('plain permission wording', () => {
         expect(screen.getByRole('heading')).toHaveTextContent(heading);
     });
 
-    it('names a folder grant by the folder, with the full path on hover', () => {
-        const label = 'changing files in C:\\gtest\\h18-i2\\Documents\\uxa';
-        show({ tool: 'write_file', toolLabel: 'writing file', toolArgs: { file_path: 'a.md', content: 'x' }, alwaysScope: label, alwaysLabel: label });
+    it('names a folder grant by its whole path, on the button and on hover', () => {
+        const folder = 'C:\\gtest\\h18-i2\\Documents\\uxa';
+        const label = `changing files in ${folder}`;
+        show({ tool: 'write_file', toolLabel: 'writing file', toolArgs: { file_path: 'a.md', content: 'x' }, alwaysScope: `changes to files in ${folder}`, alwaysLabel: label });
 
-        const always = screen.getByRole('button', { name: 'Always allow changing files in uxa in this chat' });
+        const always = screen.getByRole('button', { name: `Always allow ${label} in this chat` });
         expect(always).toHaveAttribute('title', label);
     });
 

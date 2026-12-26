@@ -351,6 +351,14 @@ export function alwaysScopeRef(
   });
 }
 
+const FOLDER_GRANTS: readonly MessageKey[] = ['prompt.always.folder', 'prompt.always.changes', 'prompt.always.newFiles', 'prompt.always.reading'];
+
+/** A lasting answer that covers a whole folder, which a button names by its full path. */
+export function coversFolder(n: GaiaNotification): boolean {
+  const scope = alwaysScopeRef(n);
+  return !!scope && FOLDER_GRANTS.includes(scope.ref);
+}
+
 /** Longest name or command prefix an Always button shows; the card's preview and the button's label keep the whole. */
 export const BUTTON_NAME_CHARS = 24;
 

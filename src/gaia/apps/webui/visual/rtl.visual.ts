@@ -12589,7 +12589,7 @@ const STEPS_THEN_PROMPT = [
 ];
 
 for (const locale of ['ar', 'en'] as const) {
-    test(`a permission card names a granted folder briefly (${locale})`, async ({ page }) => {
+    test(`a permission card names the whole folder it grants (${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 1400, height: 700 });
         await page.addInitScript(streamThenWait, STEPS_THEN_PROMPT);
         await open(page, `#${ANSWER_SESSION}`, locale);
@@ -12600,11 +12600,11 @@ for (const locale of ['ar', 'en'] as const) {
         const always = card.getByTestId('perm-always');
         if (locale === 'en') {
             await expect(always).toHaveAttribute('title', `changing files in ${FOLDER}`);
-            await expect(always).toHaveText('Always allow changing files in uxa in this chat');
+            await expect(always).toHaveText(`Always allow changing files in ${FOLDER} in this chat`);
         } else {
             const title = await always.getAttribute('title');
             expect(title?.replace(/[\u2066-\u2069]/g, '')).toBe(`تغيير الملفات في ${FOLDER}`);
-            await expect(always).not.toContainText('Documents');
+            await expect(always).toContainText(FOLDER);
             expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
         }
         expect(await audit(page)).toEqual([]);
@@ -21432,6 +21432,33 @@ for (const [name, { request, open: opens, unit }] of Object.entries(COUNTED_CARD
                 }
             });
         }
+    }
+}
+
+for (const locale of ['en', 'de', 'ar']) {
+    for (const [width, height] of [[1280, 800], [500, 800], [320, 700]]) {
+        test(`the lasting button names the whole folder and wraps after its separators (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, { tool: 'write_file', tool_label: 'writing file', args: { file_path: `${TITLE_FOLDER}/a.md`, content: 'High water 06:12' }, always_scope: `changes to files in ${TITLE_FOLDER}` }, locale, width, height);
+            const always = card.getByTestId('perm-always');
+            await always.scrollIntoViewIfNeeded();
+            await page.waitForTimeout(500);
+            await page.screenshot({ path: info.outputPath('folder.png') });
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            if (shots) await page.screenshot({ path: `${shots}/folder-${locale}-${width}x${height}.png` });
+            expect(stripIsolates((await always.textContent()) ?? '')).toContain(TITLE_FOLDER);
+            const look = await always.evaluate((b) => {
+                const box = b.getBoundingClientRect();
+                const inside = b.closest('.perm-card')!.getBoundingClientRect();
+                const parts = [...b.querySelectorAll<HTMLElement>('.path-part')];
+                return {
+                    fits: b.scrollWidth <= b.clientWidth + 1 && box.left >= inside.left && box.right <= inside.right,
+                    parts: parts.length,
+                    broken: parts.filter((p) => p.offsetHeight > parseFloat(getComputedStyle(p).fontSize) * 2).map((p) => p.textContent),
+                };
+            });
+            expect(look).toEqual({ fits: true, parts: expect.any(Number), broken: [] });
+            expect(look.parts).toBeGreaterThan(3);
+        });
     }
 }
 

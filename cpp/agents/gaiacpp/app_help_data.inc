@@ -2854,13 +2854,14 @@ constexpr SectionEntry kSections[] = {
      "Models, control and privacy \342\200\272 Permissions \342\200\272 Several files in one question",
      "When GAIA saves files in a folder this chat can't use yet, one question covers\n"
          "them. If it writes them in one step, the card lists every file: open a name to\n"
-         "read what will be saved. Every file is listed by its whole path, never cut.\n"
+         "read what will be saved. Every file is listed by its whole path, never cut, and a\n"
+         "button that covers a folder names the folder's whole path too.\n"
          "\n"
          "| Button | What it covers |\n"
          "|---|---|\n"
          "| **Save 8 files** | Exactly the files listed, once |\n"
-         "| **Allow new files in reports for this chat** | Every new file directly in that folder, and changing or reading the ones GAIA made there |\n"
-         "| **More choices \342\206\222 Always allow changing files in reports in this chat** | The wider **Always allow** answer above, with **Keep for every chat** |\n"
+         "| **Allow new files in C:\\Harbour\\reports for this chat** | Every new file directly in that folder, and changing or reading the ones GAIA made there |\n"
+         "| **More choices \342\206\222 Always allow changing files in C:\\Harbour\\reports in this chat** | The wider **Always allow** answer above, with **Keep for every chat** |\n"
          "| **Deny** | None of them is saved |\n"
          "\n"
          "GAIA can read back the files it just wrote, and list their folder while it holds\n"
@@ -2872,19 +2873,18 @@ constexpr SectionEntry kSections[] = {
          "one, for example to test code it wrote, or when you ask for the check. With\n"
          "**Full access** it checks as much as it can.\n"
          "\n"
-         "If GAIA writes them one at a time, choose **Allow new files in reports for this\n"
-         "chat** on the first card and the rest are saved without asking. GAIA still asks about:\n"
-         "\n"
-         "- a file that was already there (**Replace budget.md\?**), one card for each;\n"
-         "- any other folder, subfolders included, judged by where a link really leads;\n"
-         "- private files, programs and scripts, and files that run on their own;\n"
-         "- shell commands.",
+         "If GAIA writes them one at a time, choose **Allow new files in \342\200\246** on the first card and the rest are saved without asking. GAIA still asks about:",
      "",
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 Several files in one question",
-     "Reading works the same way: several files GAIA wants to open in one step are\n"
-         "one card that lists them, and **Allow reading files in reports for this chat**\n"
+     "- a file that was already there (**Replace budget.md\?**), one card for each;\n"
+         "- any other folder, subfolders included, judged by where a link really leads;\n"
+         "- private files, programs and scripts, and files that run on their own;\n"
+         "- shell commands.\n"
+         "\n"
+         "Reading works the same way: several files GAIA wants to open in one step are\n"
+         "one card that lists them, and **Allow reading files in \342\200\246**, with the folder's path,\n"
          "covers the others directly in that folder, never private ones. It doesn't allow\n"
          "changing them. For a drive root, your home folder, Documents, Desktop or\n"
          "Downloads themselves, and system folders, the card offers only this once and\n"

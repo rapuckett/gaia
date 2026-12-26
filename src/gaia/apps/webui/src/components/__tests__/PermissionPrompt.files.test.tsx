@@ -58,7 +58,7 @@ describe('one card for several new files', () => {
 
     it.each([
         ['Save 8 files', { approved: true, always: false }],
-        ['Allow new files in reports for this chat', { approved: true, always: true }],
+        [`Allow new files in ${FOLDER} for this chat`, { approved: true, always: true }],
         ['Deny', { approved: false, always: false }],
     ])('"%s" sends that answer, whatever "every chat" was last set to', async (name, answer) => {
         localStorage.setItem('gaia:always-allow-everywhere', '1');
@@ -71,9 +71,9 @@ describe('one card for several new files', () => {
         show();
         expect(screen.queryByTestId('perm-everywhere')).not.toBeInTheDocument();
         fireEvent.click(button('More choices'));
-        expect(screen.getByTestId('perm-always-changes')).toHaveTextContent('Always allow changing files in reports in this chat');
+        expect(screen.getByTestId('perm-always-changes')).toHaveTextContent(`Always allow changing files in ${FOLDER} in this chat`);
         fireEvent.click(screen.getByTestId('perm-everywhere'));
-        fireEvent.click(button('Always allow changing files in reports in every chat'));
+        fireEvent.click(button(`Always allow changing files in ${FOLDER} in every chat`));
         await vi.waitFor(() => expect(sent()).toEqual([{ approved: true, always: true, everywhere: true, changes: true, confirmId: 'perm-1' }]));
     });
 
@@ -107,7 +107,7 @@ describe('one write outside the folders', () => {
         expect(screen.getByTestId('perm-write-preview')).toHaveTextContent('hello');
         expect(screen.getByTestId('perm-files-covers')).toHaveTextContent('Covers this file only, once. GAIA can read back what it wrote.');
         expect(button('Save file')).toBeInTheDocument();
-        expect(button('Allow new files in reports for this chat')).toBeInTheDocument();
+        expect(button(`Allow new files in ${FOLDER} for this chat`)).toBeInTheDocument();
     });
 
     it('says so when the file was already there, and still offers always and every chat', () => {
@@ -117,7 +117,7 @@ describe('one write outside the folders', () => {
         expect(exists).toHaveTextContent('already there. Saving replaces what it holds now');
         expect(exists.compareDocumentPosition(screen.getByTestId('perm-files-folder')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(button('Replace file')).toBeInTheDocument();
-        expect(screen.getByTestId('perm-always')).toHaveTextContent('Always allow changing files in reports in this chat');
+        expect(screen.getByTestId('perm-always')).toHaveTextContent(`Always allow changing files in ${FOLDER} in this chat`);
         expect(screen.getByTestId('perm-everywhere')).toBeInTheDocument();
     });
 
@@ -136,7 +136,7 @@ describe('reading several files', () => {
         expect(screen.getAllByTestId('perm-path').map((el) => el.textContent)).toEqual(paths);
         expect(button('Allow for this chat')).toBeInTheDocument();
         expect(screen.getByTestId('perm-files-covers')).toHaveTextContent('Changing a file there still asks');
-        fireEvent.click(button('Allow reading files in reports for this chat'));
+        fireEvent.click(button(`Allow reading files in ${FOLDER} for this chat`));
         await vi.waitFor(() => expect(sent()).toEqual([{ approved: true, always: true, confirmId: 'perm-1' }]));
     });
 

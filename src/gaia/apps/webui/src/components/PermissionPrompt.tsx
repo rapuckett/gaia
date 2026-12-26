@@ -14,6 +14,7 @@ import {
     alwaysCommandScopeRef,
     alwaysScopeRef,
     alwaysScopeText,
+    coversFolder,
     cutNoteKey,
     cutShort,
     type PermissionDecision,
@@ -187,6 +188,9 @@ function partOrder(listed: boolean): Part[] {
     // The lasting choice and its reach stay together: right under a list, else after what else the call says.
     return ['fromRow', ...warnings, 'placeLines', ...approved, ...(listed ? ['lastingPair' as const, ...rest] : [...rest, 'lastingPair' as const])];
 }
+
+/** A marked line as a screen reader says it: in the UI's language, with no mark or isolate. */
+const spokenText = (text: string) => stripIsolates(bracketParts(text)[0]).replace(/[\ue000\ue001]/g, '').trim();
 
 /** The connector's tool and who runs it, always on the card: the tool exactly as the server names it. */
 function ConnectorRows({ call, part }: { call: { server: string; tool: string }; part?: 'tool' | 'from' }) {
@@ -483,7 +487,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const chatOnly = chatOnlyScope(scope);
     // The same for a connector's tool, whose next call can do something else: no lasting answer but this chat's.
     const chatOnlyAnswer = isChatOnlyGrant(notification);
-    const changesFolder = notification.changesScope && alwaysScopeRef({ ...notification, alwaysScope: visibleStrict(notification.changesScope) }, shortPath);
+    const changesFolder = notification.changesScope && alwaysScopeRef({ ...notification, alwaysScope: visibleStrict(notification.changesScope) }, markLtr);
     // Shell scopes are already the command itself, so only file and skill grants carry a label.
     // It names a file or skill the model chose, so its hidden characters show as codes.
     const markedScope = notification.alwaysScope && visibleStrict(notification.alwaysScope);
@@ -495,9 +499,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ? visibleStrict(notification.alwaysScope.replace(/\r?\n/g, ' ↵ '))
         : markedScope;
     const thisCommand = exactCommandRef(notification);
+    const shellScope = /^bash_execute:(?:exact|cmd):/.test(notification.alwaysScope ?? '');
+    const wholeFolder = coversFolder(notification);
+    const grantName = (v: string) => markLtr(shellScope ? shortCommand(v) : wholeFolder ? v : shortPath(v));
     const alwaysButtonScope = thisCommand
         ?? alwaysCommandScopeRef(buttonScope, (cmd) => markLtr(shortCommand(cmd)))
-        ?? alwaysScopeRef(markedNotice, (v) => markLtr(shortPath(v)))
+        ?? alwaysScopeRef(markedNotice, grantName)
         // A command grant is the command: no path in it is shortened.
         ?? mcpAlwaysLabel(notification, undefined, t, markLtr)
         ?? markLtr(COMMAND_SUMMARY_TOOLS.has(notification.tool ?? '') ? shortCommand(scopeText) : shortScope(scopeText));
@@ -515,24 +522,24 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const offerEverywhere = !!scope && !!notification.confirmId;
     const offerChanges = !cut && !!changesFolder;
     const everywhere = everywhereOn && offerEverywhere;
-    const shellScope = /^bash_execute:(?:exact|cmd):/.test(notification.alwaysScope ?? '');
     const alwaysSentenceText = t.compose((say) => alwaysSentence(
         { ...notification, alwaysScope: buttonScope },
         everywhere,
         thisCommand,
-        (v) => markLtr(shellScope ? shortCommand(v) : shortPath(v)),
+        grantName,
         say,
+        !wholeFolder,
     ) ?? '') || null;
     const alwaysFullText = t.compose((say) => alwaysSentence(
         { ...notification, alwaysScope: buttonScope },
         everywhere,
         thisCommand,
-        (v) => markLtr(shellScope ? shortCommand(v) : shortPath(v)),
+        grantName,
         say,
         false,
     ) ?? '');
     const alwaysAria = alwaysSentenceText && alwaysSentenceText !== alwaysFullText
-        ? stripIsolates(bracketParts(alwaysFullText)[0]).trim()
+        ? spokenText(alwaysFullText)
         : undefined;
     const onEverywhere = (on: boolean) => {
         setEverywhere(on);
@@ -845,6 +852,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             <span>{t('prompt.everywhere')}</span>
         </label>
     );
+    // A short name stays whole; a longer folder wraps after its separators.
+    const grantPiece = (p: string) => (p.length <= BUTTON_NAME_CHARS ? <span className="perm-btn-unit">{p}</span> : wholeFolder ? <PathRuns text={p} /> : p);
+    const changesText = t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: changesFolder || '' });
+    const lastingText = chatOnly
+        ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(chatOnly.folder)) })
+        : alwaysSentenceText ?? t(everywhere && !chatOnlyAnswer ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope });
+    // Read out in one piece: a path's parts are boxes of their own, which a screen reader sets apart.
+    const spokenGrant = (text: string) => (wholeFolder ? spokenText(text) : undefined);
     const lastingButton = scope && (
         <button
             type="button"
@@ -852,14 +867,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             onClick={clicked(everywhere && !chatOnlyAnswer ? 'always_everywhere' : 'always')}
             disabled={busy}
             title={scopeText}
-            aria-label={alwaysAria}
+            aria-label={alwaysAria ?? spokenGrant(lastingText)}
             data-testid="perm-always"
         >
             <span className="perm-btn-label"><MarkedText
-                piece={(p) => (p.length <= BUTTON_NAME_CHARS ? <span className="perm-btn-unit">{p}</span> : p)}
-                text={chatOnly
-                    ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
-                    : alwaysSentenceText ?? t(everywhere && !chatOnlyAnswer ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
+                piece={grantPiece}
+                text={lastingText}
             /></span>
         </button>
     );
@@ -1106,7 +1119,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {/* Keyed, so a layout switch moves a part without forgetting what was opened in it. */}
                     {partOrder(listed).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
                     <div className="perm-card-rest">
-                    {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(shortPath(chatOnly.folder)) : undefined} />}
+                    {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(chatOnly.folder) : undefined} />}
                     {hasArgs && !exactText && (
                         <div className="perm-card-args">
                             <button
@@ -1146,9 +1159,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                                     onClick={clicked(everywhere ? 'always_changes_everywhere' : 'always_changes')}
                                     disabled={busy}
                                     title={notification.changesScope ? visibleStrict(notification.changesScope) : undefined}
+                                    aria-label={spokenGrant(changesText)}
                                     data-testid="perm-always-changes"
                                 >
-                                    <span className="perm-btn-label"><MarkedText text={t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: changesFolder || '' })} /></span>
+                                    <span className="perm-btn-label"><MarkedText piece={grantPiece} text={changesText} /></span>
                                 </button>
                             </Presence>
                         </div>

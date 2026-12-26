@@ -66,7 +66,7 @@ export function FilesCover({ asked, folder }: { asked: AskedFiles | null; folder
     ].filter(Boolean).join(' '));
     return (
         <p className="perm-card-detail perm-files-covers" data-testid="perm-files-covers">
-            <MarkedText text={text} />
+            <MarkedText text={text} piece={(p) => <PathRuns text={p} />} />
         </p>
     );
 }
