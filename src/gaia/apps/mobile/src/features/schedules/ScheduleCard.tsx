@@ -16,7 +16,7 @@ import { Clock, Ellipsis, Pause, Pencil, Play, Trash2, Zap } from '@/ui/icons';
 import { dateLocale, translator } from '@webui/i18n/translator';
 import { describeSchedule, formatTime, nextRunLine } from '@webui/utils/scheduleText.core';
 import { splitUnreadImages } from '@webui/utils/unreadImages.core';
-import { UnreadImagesNotice } from '@/features/states/UnreadImagesNotice';
+import { UnreadImagesNotice, type UnreadImagesPlace } from '@/features/states/UnreadImagesNotice';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const STATUS: Record<Schedule['status'], { label: MessageKey; tone: 'success' | 'warning' | 'muted' }> = {
@@ -26,7 +26,7 @@ const STATUS: Record<Schedule['status'], { label: MessageKey; tone: 'success' | 
 };
 
 /** A run's answer, shortened, or its error; what it says of images it left out always shows whole. */
-function RunOutcome({ run }: { run: ScheduleResult }) {
+function RunOutcome({ run, onOpenUnreadImages }: { run: ScheduleResult; onOpenUnreadImages: (place: UnreadImagesPlace) => void }) {
     const t = useT();
     const text = run.error || run.result || '';
     const unread = splitUnreadImages(t, text, run.unread_images);
@@ -38,7 +38,7 @@ function RunOutcome({ run }: { run: ScheduleResult }) {
                     {body}
                 </Text>
             ) : null}
-            {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} /> : null}
+            {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} onOpen={onOpenUnreadImages} /> : null}
         </>
     );
 }
@@ -77,6 +77,8 @@ export interface ScheduleCardProps {
     /** A run started from this phone has not been answered yet. */
     runPending: boolean;
     onOpenChat: (sessionId: string) => void;
+    /** The PC's image setting or Documents, from the notice of images a run left out. */
+    onOpenUnreadImages: (place: UnreadImagesPlace) => void;
     onRunNow: () => void;
     onToggleStatus: () => void;
     onDelete: () => void;
@@ -85,7 +87,7 @@ export interface ScheduleCardProps {
     initialHistoryOpen?: boolean;
 }
 
-export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, onToggleStatus, onDelete, onEdit, initialHistoryOpen = false }: ScheduleCardProps) {
+export function ScheduleCard({ schedule, now, runPending, onOpenChat, onOpenUnreadImages, onRunNow, onToggleStatus, onDelete, onEdit, initialHistoryOpen = false }: ScheduleCardProps) {
     const pc = useNeedsPc();
     const t = useT();
     const [menuOpen, setMenuOpen] = useState(false);
@@ -168,7 +170,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                         ) : null}
                     </Stack>
                 </Pressable>
-                {lastUnread && !historyShowsFailure ? <UnreadImagesNotice note={lastUnread.note} setting={lastUnread.setting} documents={lastUnread.documents} /> : null}
+                {lastUnread && !historyShowsFailure ? <UnreadImagesNotice note={lastUnread.note} setting={lastUnread.setting} documents={lastUnread.documents} onOpen={onOpenUnreadImages} /> : null}
                 <LockGroup locked={pc}>
                     <Row gap="xs" wrap>
                         <Button locked={pc} size="sm"
@@ -206,7 +208,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                                 <Text role="label" tone="muted">
                                     {when((say, locale) => formatTime(run.executed_at, say, now, locale))}
                                 </Text>
-                                <RunOutcome run={run} />
+                                <RunOutcome run={run} onOpenUnreadImages={onOpenUnreadImages} />
                             </Stack>
                         ))}
                     </Stack>

@@ -26,7 +26,7 @@ jest.mock('expo-web-browser', () => ({ openBrowserAsync: (...args: unknown[]) =>
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const HIDDEN = { includeHiddenElements: true };
 const FIREWORKS: ConsentAsk = { key: 'provider:fireworks', about: 'chat', place: { where: 'cloud', provider: 'fireworks', name: 'Fireworks AI', model: 'glm', network: null } };
-const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, '');
+const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, '').replace(/\u00A0›/g, ' ›');
 const all = () => screen.queryAllByText(/./, HIDDEN).map((n) => bare([n.props.children].flat(9).join(''))).join('\n');
 
 const armed = () => act(async () => new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50)));

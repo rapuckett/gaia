@@ -49,7 +49,7 @@ async function mountScreen(onOpenChat: (id: string) => void = () => {}, chat: Au
                 <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
                     <ThemeProvider>
                         <SheetScope>
-                            <SchedulesScreen onOpenChat={onOpenChat} onOpenAutomations={() => {}} />
+                            <SchedulesScreen onOpenUnreadImages={() => undefined} onOpenChat={onOpenChat} onOpenAutomations={() => {}} />
                         </SheetScope>
                     </ThemeProvider>
                 </SafeAreaProvider>
@@ -118,7 +118,7 @@ describeNative('two quick Pause taps', () => {
                     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
                         <ThemeProvider>
                             <SheetScope>
-                                <SchedulesScreen onOpenChat={() => {}} onOpenAutomations={() => {}} />
+                                <SchedulesScreen onOpenUnreadImages={() => undefined} onOpenChat={() => {}} onOpenAutomations={() => {}} />
                             </SheetScope>
                         </ThemeProvider>
                     </SafeAreaProvider>
@@ -154,7 +154,7 @@ describeNative('the empty list', () => {
                     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
                         <ThemeProvider>
                             <SheetScope>
-                                <SchedulesScreen onOpenChat={() => {}} onOpenAutomations={() => {}} />
+                                <SchedulesScreen onOpenUnreadImages={() => undefined} onOpenChat={() => {}} onOpenAutomations={() => {}} />
                             </SheetScope>
                         </ThemeProvider>
                     </SafeAreaProvider>

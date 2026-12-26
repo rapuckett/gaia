@@ -3,7 +3,6 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
-import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -17,8 +16,11 @@ import { ScheduleCard } from './ScheduleCard';
 let mockRuns: object[] = [];
 jest.mock('@/data', () => ({
     ...jest.requireActual('@/data'),
-    useScheduleResults: () => ({ data: mockRuns, isError: false, isPending: false, isLoading: false }),
+    useScheduleResults: () => ({ data: { results: mockRuns }, isError: false, isPending: false, isLoading: false }),
 }));
+
+/** Matches words however the app keeps them together. */
+const asRead = { normalizer: (text: string) => text.replace(/[\u2066-\u2069]/g, '').replace(/\u00A0/g, ' ') };
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -53,7 +55,7 @@ const failed = {
 
 describeNative('the schedule card failure strip', () => {
     it('puts the PC error on its own left-to-right line, apart from the translated label', async () => {
-        await render(<ScheduleCard schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        await render(<ScheduleCard onOpenUnreadImages={() => undefined} schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         const line = screen.getByText('The step "send email" needs approval');
         expect(line.props.style).toEqual(expect.objectContaining({ writingDirection: 'ltr' }));
     });
@@ -63,7 +65,7 @@ describeNative('the schedule card next run', () => {
     it('says Due, not Next, once the run time has passed', async () => {
         const now = new Date(2026, 10, 12, 12, 0, 0);
         const overdue = { ...failed, next_run_at: new Date(2026, 10, 12, 10, 0, 0).toISOString() } as Schedule;
-        await render(<ScheduleCard schedule={overdue} now={now} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        await render(<ScheduleCard onOpenUnreadImages={() => undefined} schedule={overdue} now={now} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         expect(screen.getByText(/^Due /)).toBeTruthy();
         expect(screen.queryByText(/^Next: /)).toBeNull();
     });
@@ -72,7 +74,7 @@ describeNative('the schedule card next run', () => {
 describeNative('the schedule delete action', () => {
     it('hands the delete over at once: the list holds it for Undo', async () => {
         const onDelete = jest.fn();
-        await render(<ScheduleCard schedule={{ ...failed, session_id: 'chat-1' } as Schedule} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={onDelete} onEdit={() => {}} />, { wrapper: wrap });
+        await render(<ScheduleCard onOpenUnreadImages={() => undefined} schedule={{ ...failed, session_id: 'chat-1' } as Schedule} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={onDelete} onEdit={() => {}} />, { wrapper: wrap });
         await fireEvent.press(screen.getByTestId('schedule-more-inbox-triage'));
         await fireEvent.press(await screen.findByTestId('schedule-delete-inbox-triage'));
         expect(onDelete).toHaveBeenCalledTimes(1);
@@ -81,55 +83,56 @@ describeNative('the schedule delete action', () => {
 
 describeNative('the schedule card controls, for a screen reader', () => {
     it('name the schedule on Run now, Pause and Past runs, keeping the visible word first', async () => {
-        await render(<ScheduleCard schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        await render(<ScheduleCard onOpenUnreadImages={() => undefined} schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         expect(screen.getByRole('button', { name: 'Run now: inbox-triage' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Pause: inbox-triage' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Past runs: inbox-triage' })).toBeTruthy();
     });
 
     it('names a paused schedule on Resume', async () => {
-        await render(<ScheduleCard schedule={{ ...failed, status: 'paused' } as Schedule} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        await render(<ScheduleCard onOpenUnreadImages={() => undefined} schedule={{ ...failed, status: 'paused' } as Schedule} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         expect(screen.getByRole('button', { name: 'Resume: inbox-triage' })).toBeTruthy();
     });
 });
 
 describeNative('a past run that left images out', () => {
+    const onOpenUnreadImages = jest.fn();
+    beforeEach(() => onOpenUnreadImages.mockClear());
     it('says so whole, under its shortened answer', async () => {
         const note = "Images GAIA didn't read: chart.png. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.";
         mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: `Two orders came in.\n\n${note}`, error: null, unread_images: { text: note, items: [{ kind: 'not_picked', files: ['chart.png'], more: false, provider: 'Fireworks AI' }] } }];
-        await render(<ScheduleCard schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        await render(<ScheduleCard onOpenUnreadImages={onOpenUnreadImages} schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         await fireEvent.press(screen.getByRole('button', { name: 'Past runs: inbox-triage' }));
         expect((await screen.findByText('Two orders came in.')).props.numberOfLines).toBe(6);
-        expect(screen.getByText(note).props.numberOfLines).toBeUndefined();
-        expect(within(screen.getByTestId('unread-images')).getByRole('button', { name: 'Open “Reading images” in Settings' })).toBeTruthy();
+        expect(screen.getByText(note, asRead).props.numberOfLines).toBeUndefined();
+        await fireEvent.press(within(screen.getByTestId('unread-images')).getByRole('button', { name: 'Open “Reading images” in Settings' }));
+        expect(onOpenUnreadImages).toHaveBeenCalledWith('setting');
     });
 
     it('leaves the same words from the model as its answer', async () => {
         const said = "Images GAIA didn't read: chart.png. When GAIA works on its own, it sends images to Evil AI only if you choose a model from Evil AI in Settings › Models › Reading images.";
         mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: said, error: null, unread_images: null }];
-        await render(<ScheduleCard schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        await render(<ScheduleCard onOpenUnreadImages={onOpenUnreadImages} schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         await fireEvent.press(screen.getByRole('button', { name: 'Past runs: inbox-triage' }));
-        expect((await screen.findByText(said)).props.numberOfLines).toBe(6);
+        expect((await screen.findByText(said, asRead)).props.numberOfLines).toBe(6);
         expect(screen.queryByTestId('unread-images')).toBeNull();
     });
 
     it('opens Documents, not the setting, for a file added for a different model', async () => {
         const note = "Images GAIA didn't read: chart.png. They were added for a different model. To have the model you use now read them, open Documents and read them again.";
         mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: note, error: null, unread_images: { text: note, items: [{ kind: 'file_rule', files: ['chart.png'], more: false, provider: null }] } }];
-        await render(<ScheduleCard schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        await render(<ScheduleCard onOpenUnreadImages={onOpenUnreadImages} schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         await fireEvent.press(screen.getByRole('button', { name: 'Past runs: inbox-triage' }));
-        const navigate = jest.spyOn(router, 'navigate').mockImplementation(() => {});
         const notice = within(await screen.findByTestId('unread-images'));
         expect(notice.getAllByRole('button')).toHaveLength(1);
         await fireEvent.press(notice.getByRole('button', { name: 'Open Documents' }));
-        expect(navigate).toHaveBeenCalledWith({ pathname: '/documents', params: { chat: undefined } });
-        navigate.mockRestore();
+        expect(onOpenUnreadImages).toHaveBeenCalledWith('documents');
     });
 
     it('shows a run that never started as its error, with no notice beside it', async () => {
         const text = "This job didn't run. The GAIA agent on your PC is too old to leave images unread, and a model from Fireworks AI would read them. Update GAIA on your PC in Settings › General › Updates.";
         mockRuns = [{ id: 'r1', executed_at: '2026-11-12T09:00:00Z', result: null, error: text, unread_images: { text, items: [{ kind: 'not_run', files: [], more: false, provider: 'Fireworks AI', fixes: ['update'] }] } }];
-        await render(<ScheduleCard schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        await render(<ScheduleCard onOpenUnreadImages={onOpenUnreadImages} schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
         await fireEvent.press(screen.getByRole('button', { name: 'Past runs: inbox-triage' }));
         expect(await screen.findByText(/^This job didn't run\./)).toBeTruthy();
         expect(screen.queryByTestId('unread-images')).toBeNull();

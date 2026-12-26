@@ -5,6 +5,7 @@ import { automationDue, automationKind, automationName } from '@webui/utils/auto
 import { splitUnreadImages } from '@webui/utils/unreadImages.core';
 
 import type { Message } from '@/api/client.types';
+import { openUnreadImages } from '@/features/states/openUnreadImages';
 import { UnreadImagesNotice } from '@/features/states/UnreadImagesNotice';
 import { useT } from '@/i18n/useT';
 import { Card, Stack, Text } from '@/ui';
@@ -25,7 +26,7 @@ export function AutomationBubble({ message, origin }: { message: Message; origin
                         {[...head, automationDue(origin, t)].join(' · ')}
                     </Text>
                     {unread?.body === '' ? null : <Markdown text={unread ? unread.body : message.content} streaming={false} />}
-                    {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} /> : null}
+                    {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} onOpen={openUnreadImages} /> : null}
                 </Stack>
             </Card>
         </Stack>

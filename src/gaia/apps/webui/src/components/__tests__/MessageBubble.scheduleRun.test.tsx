@@ -25,6 +25,7 @@ afterEach(resetUiLocale);
 const NOTICE = "Images GAIA didn't read: chart.png. When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.";
 const CONTENT = `Two orders came in.\n\n${NOTICE}`;
 const UNREAD: NonNullable<Message['unread_images']> = { text: NOTICE, items: [{ kind: 'not_picked', files: ['chart.png'], more: false, provider: 'Fireworks AI' }] };
+const DIGEST: NonNullable<Message['automation']> = { kind: 'summary', name: 'Inbox digest', due_at: 1_793_000_000, late: false };
 
 describe('MessageBubble scheduled-run divider', () => {
     it('shows a plain label in English', () => {
@@ -46,7 +47,7 @@ describe('MessageBubble scheduled-run divider', () => {
 
     it.each([
         ['an answer', { role: 'assistant' as const }],
-        ['an automation', { automation: { kind: 'summary', name: 'Inbox digest' } as unknown as Message['automation'] }],
+        ['an automation', { automation: DIGEST }],
     ])('opens the setting from the notice under %s', (_what, over) => {
         useChatStore.setState({ settingsSection: null, settingsJump: null });
         const { container } = render(<MessageBubble message={{ ...marker, ...over, content: CONTENT, unread_images: UNREAD }} />);
@@ -58,7 +59,7 @@ describe('MessageBubble scheduled-run divider', () => {
 
     it.each([
         ['an answer', { role: 'assistant' as const }],
-        ['an automation', { automation: { kind: 'summary', name: 'Inbox digest' } as unknown as Message['automation'] }],
+        ['an automation', { automation: DIGEST }],
     ])('leaves the same words in the text of %s as text', (_what, over) => {
         const { container } = render(<MessageBubble message={{ ...marker, ...over, content: CONTENT, unread_images: null }} />);
         expect(container.querySelector('.unread-images-notice')).toBeNull();

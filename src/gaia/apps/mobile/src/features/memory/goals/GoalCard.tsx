@@ -11,7 +11,7 @@ import { Badge, Button, Divider, Icon, Pressable, Row, StatusDot, Stack, Surface
 import { ChevronDown, ChevronRight, ListChecks, Trash2 } from '@/ui/icons';
 
 import { PRIORITY_KEYS, PRIORITY_TONES, SOURCE_KEYS, STATUS_KEYS, statusTone } from './goalText';
-import { UnreadImagesNotice } from '@/features/states/UnreadImagesNotice';
+import { UnreadImagesNotice, type UnreadImagesPlace } from '@/features/states/UnreadImagesNotice';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 interface GoalCardProps {
@@ -20,10 +20,11 @@ interface GoalCardProps {
     onCancel: (goal: Goal) => void;
     onRetry: (goal: Goal) => void;
     onDelete: (goal: Goal) => void;
+    onOpenUnreadImages: (place: UnreadImagesPlace) => void;
 }
 
 /** One goal: status, priority, source and task count in the header; its notes, tasks, Cancel and Delete open under it. */
-export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardProps) {
+export function GoalCard({ goal, busy, onCancel, onRetry, onDelete, onOpenUnreadImages }: GoalCardProps) {
     const pc = useNeedsPc();
     const t = useT();
     const [open, setOpen] = useState(false);
@@ -92,7 +93,7 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
                                 {notes}
                             </Text>
                         ) : null}
-                        {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} /> : null}
+                        {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} onOpen={onOpenUnreadImages} /> : null}
                         {goal.tasks.length > 0 ? (
                             <Stack gap="sm">
                                 {goal.tasks.map((task) => (

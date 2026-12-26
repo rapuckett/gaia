@@ -37,6 +37,8 @@ const NOT_RUN = [
 const LOCALES = ['de', 'es-419', 'pt-BR', 'ar'];
 
 const said = (code: string, of: UnreadImages) => stripIsolates(localizeUnreadImages(translator(code), of.text, of));
+/** The app's own language, without the English that Arabic adds in brackets. */
+const own = (text: string) => stripIsolates(text).replace(/ \(.*\)$/s, '');
 
 describe('images a run left out', () => {
     it("is worded as the backend's own sentences in English", () => {
@@ -50,12 +52,12 @@ describe('images a run left out', () => {
     it.each(LOCALES)('is said in %s, naming the images, the provider and the way to the setting', (code) => {
         const t = translator(code);
         const path = (group: MessageKey, page: MessageKey) => (['settings.title', group, page] as const).map((key) => t.bare(key).replace(/\u00AD/g, '')).join(' › ');
-        for (const of of ALL) expect(said(code, of)).not.toMatch(/GAIA didn't|Reading images|works on its own/);
+        for (const of of ALL) expect(own(said(code, of))).not.toMatch(/GAIA didn't|Reading images|works on its own/);
         for (const of of [TO_PROVIDER, UNPLACED, FILE_RULE, UPDATE]) expect(said(code, of)).toContain('chart.png, scan.v2.pdf');
         for (const of of [TO_PROVIDER, UNPLACED, MAYBE]) expect(said(code, of)).toContain(path('settings.group.models', 'setup.job.vision'));
         expect(said(code, UPDATE)).toContain(path('settings.section.general', 'update.settings.title'));
-        expect(said(code, TO_PROVIDER).match(/Fireworks AI/g)).toHaveLength(2);
-        expect(said(code, TO_AMD)).not.toContain('the AMD');
+        expect(own(said(code, TO_PROVIDER)).match(/Fireworks AI/g)).toHaveLength(2);
+        expect(own(said(code, TO_AMD))).not.toContain('the AMD');
     });
 
     it.each(LOCALES)('says in %s why a run never started, as its error', (code) => {
@@ -63,7 +65,7 @@ describe('images a run left out', () => {
         for (const of of NOT_RUN) {
             const split = splitUnreadImages(t, `Error: ${of.text}`, of)!;
             expect(split).toEqual({ body: `Error: ${localizeUnreadImages(t, of.text, of)}`, note: '', setting: false, documents: false });
-            expect(split.body).not.toMatch(/didn't run|would read|too old|You can/);
+            expect(own(split.body)).not.toMatch(/didn't run|would read|too old|You can/);
         }
     });
 
