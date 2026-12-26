@@ -31,6 +31,8 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 _known_content: "OrderedDict[str, Tuple[Any, str]]" = OrderedDict()
 _known_lock = threading.Lock()
 _KNOWN_FILES = 4096
+#: An edit on Windows can leave size and times as they were, creation time included.
+_TIMES_SHOW_EDITS = os.name != "nt"
 #: A file changed this recently may change again without its times showing it.
 _SETTLED_NS = 2_000_000_000
 
@@ -243,7 +245,12 @@ def _inode_of(stat: Optional[os.stat_result]) -> Optional[Tuple[int, int]]:
 
 
 def _content_of(path: str) -> str:
-    """The SHA-256 of *path*, read again only once its size or times change."""
+    """The SHA-256 of *path*, read again only once its size or times change.
+
+    Read every time on Windows, where they may not.
+    """
+    if not _TIMES_SHOW_EDITS:
+        return _sha256_of(path)
     key = os.path.abspath(path)
     look = _look_of(path)
     with _known_lock:

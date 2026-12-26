@@ -1292,6 +1292,25 @@ def test_a_file_is_hashed_once_per_lookup(tmp_path, monkeypatch):
     assert hashed == [str(copy)]
 
 
+needs_change_times = pytest.mark.skipif(
+    os.name == "nt", reason="files are read every time on Windows"
+)
+
+
+def test_a_file_is_read_every_time_where_times_hide_an_edit(tmp_path, monkeypatch):
+    library = told_library(tmp_path, 1)
+    path = str(tmp_path / "listed-0.txt")
+    monkeypatch.setattr(library_files, "_SETTLED_NS", -1)
+    monkeypatch.setattr(library_files, "_TIMES_SHOW_EDITS", False)
+    hashed = counted(monkeypatch, library_files, "_sha256_of")
+
+    library.gate_for(path)
+    library.gate_for(path)
+
+    assert hashed == [path, path]
+
+
+@needs_change_times
 def test_a_file_that_did_not_change_is_read_once(tmp_path, monkeypatch):
     library = told_library(tmp_path, 1)
     path = tmp_path / "listed-0.txt"
@@ -1324,6 +1343,7 @@ def test_a_file_changed_a_moment_ago_is_read_again(tmp_path, monkeypatch):
     assert hashed == [path, path]
 
 
+@needs_change_times
 def test_the_files_remembered_stay_few(tmp_path, monkeypatch):
     library = told_library(tmp_path, 4)
     monkeypatch.setattr(library_files, "_SETTLED_NS", -1)
