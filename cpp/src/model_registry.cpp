@@ -291,6 +291,8 @@ const std::map<std::string, std::vector<std::string>>& partTools() {
         {"web", {"web_search", "web_fetch", "open_url"}},
         {"skills", {"list_skills", "load_skill"}},
         {"pictures", {"generate_image", "list_sd_models", "get_generation_history"}},
+        {"media", {"generate_music", "generate_sound_effect", "list_audio_generation_models", "transcribe_media",
+                   "transcribe_audio", "refine_transcript", "text_to_speech", "dictate_document"}},
         {"helpers", {"delegate_task"}},
     };
     return kPartTools;
