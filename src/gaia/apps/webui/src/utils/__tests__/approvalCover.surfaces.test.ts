@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Everything that floats over the page while presses go through it is either a cover, or listed here with why not.
+// Read from the style sheets alone: a surface placed by an inline style is not seen here.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -14,6 +15,7 @@ const NOT_COVERS: Record<string, string> = {
     '.toast-dock': 'holds the toasts',
     '.undo-region': 'holds the Undo bar',
     '.mem-toast-container': "holds the Memory page's toasts",
+    '.mem-activity-tooltip': 'stays inside the Memory page, which shows no card',
 };
 
 const SRC = resolve(__dirname, '../..');
@@ -23,12 +25,13 @@ it('knows every floating surface that presses go through', () => {
     for (const file of readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.css'))) {
         const css = readFileSync(join(SRC, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
         for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-            if (/position:\s*fixed/.test(body) && /pointer-events:\s*none/.test(body)) found.add(selector.trim());
+            const floats = /position:\s*fixed/.test(body) || (/position:\s*absolute/.test(body) && /z-index:\s*[1-9]/.test(body));
+            if (floats && /pointer-events:\s*none/.test(body)) found.add(selector.trim());
         }
     }
     const covers = CLICK_THROUGH.split(', ').map((part) => part.replace(' > *', ''));
     expect([...found].filter((selector) => !covers.includes(selector) && !(selector in NOT_COVERS))).toEqual([]);
-    expect(found).toContain('.toast');
+    expect([...found]).toEqual(expect.arrayContaining(['.toast', '.drag-overlay', '.resource-tip']));
 });
 
 describe('over an approval card', () => {
