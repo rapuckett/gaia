@@ -6,8 +6,10 @@ import { TOASTS_PLACED } from './approvalCover';
 /** On a message that waits for its turn above an approval card (ToastDock.tsx). */
 export const WAITING = 'data-waiting';
 export const isWaiting = (message: Element) => message.hasAttribute(WAITING);
+/** On a message being read: the pointer or the focus is in one whose text is cut (ToastDock.tsx). */
+export const HELD = 'data-held';
 
-/** Calls `done` once `message` has been on screen for `ms`: the time it waits for its turn doesn't count. Returns what cancels it. */
+/** Calls `done` once `message` has been on screen for `ms`: time it waits for its turn, or is being read, doesn't count. Returns what cancels it. */
 export function afterShown(message: () => Element | null, ms: number, done: () => void): () => void {
     let left = ms;
     let since: number | null = null;
@@ -18,7 +20,7 @@ export function afterShown(message: () => Element | null, ms: number, done: () =
     };
     const turn = () => {
         const el = message();
-        const waiting = !!el && isWaiting(el);
+        const waiting = !!el && (isWaiting(el) || el.hasAttribute(HELD));
         if (waiting && since !== null) {
             clearTimeout(timer);
             left -= Date.now() - since;
