@@ -41,6 +41,7 @@ import { useInDemo } from '@/state/demo';
 import { openLinkFromPress } from '@/platform/openLink';
 import { ActionSheet, Button, Disclosure, EmptyState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Rules, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine, LockGroup } from '@/ui';
 import { lineHeightOf } from '@/ui/text/Text';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { ChevronDown, ChevronRight, CircleCheck, Ellipsis, ExternalLink, Pause, Play, Plug, Trash2 } from '@/ui/icons';
 
 import {
@@ -312,7 +313,7 @@ function TileHeader({ name, label, account, trailing, onPress, open, menu, plain
             <Row gap="sm" justify="between" align="start">
                 <View style={{ flex: 1, minWidth: 0 }}>
                     <Row gap="sm" wrap>
-                        <Text role="ui" weight="semibold" dir="auto">{name}</Text>
+                        <Text role="ui" weight="semibold" dir="auto" maxScale={TITLE_MAX_FONT_SCALE}>{name}</Text>
                         {trailing}
                     </Row>
                     {account ? (
