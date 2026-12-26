@@ -52,6 +52,8 @@ export interface ConsentAsk {
     chat?: AskingChat;
     /** Set when `place` only reads the images; says whether everything else is answered on the PC, and whether the message carries documents but no image. */
     forImages?: { answeredHere: boolean; onlyFiles?: boolean };
+    /** For a job on a PC whose runs send images off it only to the model picked in its Settings, whatever is answered here. */
+    imagesPickedOnly?: boolean;
     place: Exclude<ModelPlace, { where: 'local' }>;
 }
 

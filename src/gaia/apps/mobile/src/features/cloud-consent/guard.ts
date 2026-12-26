@@ -61,10 +61,10 @@ const placeOfFileImages = (active: ActiveModel): ModelPlace =>
 /** The reader a yes to `place` covers, by the name the PC holds it to; `named` is the one it uses now. */
 const readerAt = (place: ModelPlace, named: string): string => (place.where === 'local' ? 'this_pc' : (rememberedAs(place) ?? named));
 
-/** What the sheet needs to know about files the PC holds. */
-type OnPc = Pick<ConsentAsk, 'byPath' | 'subfolders' | 'rereads'> & { held?: boolean };
+/** What the sheet needs to know about files the PC holds, or about how it runs a job. */
+type OnPc = Pick<ConsentAsk, 'byPath' | 'subfolders' | 'rereads' | 'imagesPickedOnly'> & { held?: boolean };
 
-const asked = (onPc?: () => OnPc): Pick<ConsentAsk, 'byPath' | 'subfolders' | 'rereads' | 'again'> => {
+const asked = (onPc?: () => OnPc): Pick<ConsentAsk, 'byPath' | 'subfolders' | 'rereads' | 'imagesPickedOnly' | 'again'> => {
     const { held, ...shown } = onPc?.() ?? {};
     return held ? { ...shown, again: true } : shown;
 };
@@ -287,12 +287,16 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         return takesYeses;
     };
     /** A schedule or goal runs the same agent as a chat, so it can open images too. */
-    const forJob = (options?: RequestOptions) =>
-        clear('job', ownScope('job'), async (o) => {
+    const forJob = (options?: RequestOptions) => {
+        let onPc: OnPc = {};
+        const read = async (o: RequestOptions) => {
             const active = await readActive(o);
+            onPc = active.unattended_images_picked_only === true ? { imagesPickedOnly: true } : {};
             const answered = placeOfActive(active);
             return needsOf(answered, placeOfTurnImages(active, answered, active.model));
-        }, options?.signal);
+        };
+        return clear('job', ownScope('job'), read, options?.signal, undefined, undefined, undefined, () => onPc);
+    };
     /** Null when it isn't known: files then follow the active model, as they do outside a chat. */
     const modelOfChat = async (chat: string, options: RequestOptions): Promise<string | null> => {
         try {

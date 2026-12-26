@@ -315,6 +315,17 @@
           }
         ],
         "title": "Takes Images Allowed"
+      },
+      "unattended_images_picked_only": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Unattended Images Picked Only"
       }
     },
     "required": [
@@ -13446,6 +13457,17 @@
           }
         ],
         "title": "Takes Images Allowed"
+      },
+      "unattended_images_picked_only": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Unattended Images Picked Only"
       }
     },
     "required": [

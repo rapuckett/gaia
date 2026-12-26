@@ -4469,6 +4469,9 @@ release.
     `100.64.0.0/10` and wildcard addresses, and for every other provider. The
     address is never sent. `takes_images_allowed` is `true` when
     `POST /api/chat/send` takes `images_allowed`; an older PC leaves it out.
+    `unattended_images_picked_only` is `true` when a schedule, automation or goal
+    sends images off the PC only to the model picked in Settings
+    (`vision_model`); an older PC leaves it out too.
     `image_reader` names who reads a library file's images now: send it back as
     `image_reader` when you add or reindex a document, and its images go to that
     reader only. `this_pc` is a model proven to run on this PC; `model:<id>` is

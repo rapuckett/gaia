@@ -512,6 +512,7 @@ export interface ActiveModelResponse {
   remote: boolean;
   restore: ProviderRestoreNotice;
   takes_images_allowed?: boolean | null;
+  unattended_images_picked_only?: boolean | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -3663,6 +3664,7 @@ export interface ProviderActiveView {
   provider_name: string | null;
   remote: boolean;
   takes_images_allowed?: boolean | null;
+  unattended_images_picked_only?: boolean | null;
   [k: string]: unknown | undefined;
 }
 /**

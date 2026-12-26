@@ -1190,6 +1190,7 @@ def _active_view(db: ChatDatabase) -> Dict[str, Any]:
         **new_chat,
         **_place_fields("images", images),
         "takes_images_allowed": True,
+        "unattended_images_picked_only": True,
         "image_reader": reader,
     }
 
@@ -1723,6 +1724,9 @@ class ProviderActiveView(WireModel):
     images_provider_network: Optional[ProviderNetworkPlace] = None
     #: ``POST /api/chat/send`` takes ``images_allowed``; absent from an older PC.
     takes_images_allowed: Optional[bool] = None
+    #: A schedule, automation or goal sends images off this PC only to the model
+    #: picked in Settings (``vision_model``); absent from an older PC.
+    unattended_images_picked_only: Optional[bool] = None
     #: Who reads a library file's images now, as ``image_reader`` takes it when
     #: one is added or read again; absent from an older PC.
     image_reader: Optional[str] = None

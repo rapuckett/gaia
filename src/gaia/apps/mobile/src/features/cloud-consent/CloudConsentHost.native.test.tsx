@@ -285,6 +285,72 @@ describeNative('the cloud question', () => {
         expect(all()).not.toMatch(/This chat|saved memories|other chats|won't ask again/);
     });
 
+    const jobOf = (more: Partial<ConsentAsk>): ConsentAsk => ({ ...FIREWORKS, key: 'job', about: 'job', ...more });
+    const BY_SETTING = "only if you chose that model in your PC's Settings, under Reading images";
+    const STUDIO = { ...NOBODY, provider: 'studio', name: 'Studio server' } as const;
+    it.each([
+        ['a named provider', NAMED, 'read by Fireworks AI.', null],
+        ['a provider with no name', NOBODY, 'read by a cloud provider.', null],
+        ['a server on the PC', { ...STUDIO, network: 'this_pc' }, 'read by Studio server.', 'Studio server is a server running on your PC.'],
+        ['a server on the network', { ...STUDIO, network: 'local_network' }, 'read by Studio server.', 'Studio server is a server on your network.'],
+        ['a server the person added', STUDIO, 'read by Studio server.', 'Studio server is a server you added.'],
+        ['a reader nobody can place', UNKNOWN, "GAIA can't tell where the model that reads images runs.", null],
+    ] as const)("leaves a job's images to the PC's setting: %s", async (_what, place, reader, where) => {
+        await mount();
+        for (const answeredHere of [true, false]) {
+            let go: boolean | undefined;
+            await act(async () => void askConsent(jobOf({ place, forImages: { answeredHere }, imagesPickedOnly: true })).then((v) => (go = v)));
+            const said = all().split('\n');
+            expect(said).toContain('Go ahead?');
+            expect(said).toContain('Go ahead');
+            expect(all()).toContain(reader);
+            expect(all()).toContain(place.where === 'unknown' ? "or to the one you chose in your PC's Settings, under Reading images." : `it sends them there ${BY_SETTING}.`);
+            expect(all()).toContain('Otherwise it goes on without them.');
+            if (where) expect(said).toContain(where);
+            expect(said.includes('GAIA asks again each time you start or change a schedule or goal.')).toBe(place.where === 'cloud');
+            expect(all()).not.toMatch(/\bUse |It gets|Send |anyway/);
+            await armed();
+            await fireEvent.press(screen.getByTestId('cloud-consent-continue', HIDDEN));
+            expect(go).toBe(true);
+        }
+    });
+
+    it.each([
+        ['a named provider', NAMED, `images and scanned pages: in your chats, and when GAIA works on its own, ${BY_SETTING}`],
+        ['a provider with no name', NOBODY, `images and scanned pages, ${BY_SETTING}`],
+        ['a model nobody can place', UNKNOWN, `images and scanned pages, ${BY_SETTING}`],
+    ] as const)('says when the provider that answers a job gets images: %s', async (_what, place, images) => {
+        await mount();
+        await act(async () => void askConsent(jobOf({ place, imagesPickedOnly: true })));
+        const flagged = all().split('\n');
+        expect(flagged).toContain('anything GAIA reads for you, such as files, email and web pages');
+        expect(flagged).toContain(images);
+        await act(async () => cancelConsentAsks());
+        await act(async () => void askConsent(jobOf({ place })));
+        const plain = all().split('\n');
+        expect(plain).toContain('anything GAIA reads for you, such as files, images, email and web pages');
+        expect(all()).not.toContain('Reading images');
+        // Only what the list says of images differs.
+        expect(plain.filter((line) => !flagged.includes(line))).toEqual(['anything GAIA reads for you, such as files, images, email and web pages']);
+    });
+
+    it.each([
+        ['de', 'Fortfahren?', 'Bilder lesen'],
+        ['es-419', '¿Continuar?', 'Leer imágenes'],
+        ['pt-BR', 'Continuar?', 'Leitura de imagens'],
+        ['ar', 'هل تريد المتابعة؟', 'قراءة الصور'],
+    ] as const)("names the PC's setting in the app's language: %s", async (locale, title, page) => {
+        useLocaleStore.setState({ locale });
+        await mount();
+        for (const forImages of [{ answeredHere: true }, undefined]) {
+            await act(async () => void askConsent(jobOf({ forImages, imagesPickedOnly: true })));
+            expect(all()).toContain(page);
+            expect(all().includes(title)).toBe(!!forImages);
+            await act(async () => cancelConsentAsks());
+        }
+        await act(async () => useLocaleStore.setState({ locale: 'en' }));
+    });
+
     it("says so when the PC can't tell who reads the images in a message", async () => {
         await mount();
         await act(async () => void askConsent({ key: 'unknown:images', about: 'chat', forImages: { answeredHere: true }, place: { where: 'unknown' } }));

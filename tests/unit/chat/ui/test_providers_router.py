@@ -865,6 +865,11 @@ def test_the_active_model_says_a_chat_takes_image_yeses(client):
     assert "images_allowed" in ChatRequest.model_fields
 
 
+def test_the_active_model_says_unattended_runs_use_the_picked_image_model(client):
+    body = client.get("/api/providers/active").json()
+    assert body["unattended_images_picked_only"] is True
+
+
 def _cloud_models():
     return [
         {

@@ -835,6 +835,29 @@ describe('the model that reads images', () => {
         expect(out).toEqual([name]);
     });
 
+    it.each([
+        ['says its runs use only the picked image model', true, true],
+        ['says they do not', false, undefined],
+        ['is older and says nothing', undefined, undefined],
+    ])('a job on a PC that %s', async (_what, unattended_images_picked_only, imagesPickedOnly) => {
+        const { client } = pc(LOCAL, { ...IMAGES_FIREWORKS, unattended_images_picked_only } as never);
+        const done = client.createGoal({} as never);
+        await settle();
+        expect(asks()[0]!.imagesPickedOnly).toBe(imagesPickedOnly);
+        await answer(true);
+        await done;
+    });
+
+    it('a chat on such a PC is asked about as before', async () => {
+        const { client } = pc(LOCAL, { ...IMAGES_FIREWORKS, unattended_images_picked_only: true } as never);
+        const sent = say(client, 'hi');
+        await settle();
+        expect(asks()[0]).toMatchObject({ about: 'chat', forImages: { answeredHere: true } });
+        expect(asks()[0]).not.toHaveProperty('imagesPickedOnly');
+        await answer(true);
+        await sent;
+    });
+
     it('a job goes straight out when only who reads images is unknown', async () => {
         const { client, out } = pc(LOCAL, images({ images_remote: null }));
         await client.createGoal({} as never);
