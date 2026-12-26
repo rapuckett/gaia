@@ -126,7 +126,7 @@ describe('the folded line', () => {
         expect(stepsSummary([site(5, 'browser_open', 'file', false), shown], tEn, true)).toBe('Opened 1 page');
         // The page it ended on is the one that failed, and a page that never opened at all: both are news.
         expect(stepsSummary([shown, site(7, 'browser_open', 'file', false)], tEn, true)).toContain("1 didn't work");
-        expect(stepsSummary([weather[0], weather[2]], tEn, true)).toBe('Searched the web, tried reading web page');
+        expect(stepsSummary([weather[0], weather[2]], tEn, true)).toBe('Searched the web, tried reading a web page');
     });
 
     it('says a failure calmly once the turn went on and answered', () => {

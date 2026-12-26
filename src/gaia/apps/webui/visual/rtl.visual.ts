@@ -16747,7 +16747,7 @@ for (const locale of ['en', 'ar']) {
 }
 
 // The desktop shell keeps `agentActing` up for ten seconds, to cover the model's thinking between two steps.
-for (const theme of ['light', 'dark']) {
+for (const theme of ['light', 'dark'] as const) {
     test(`the browser pane stops saying GAIA is using it when the answer is done (${theme})`, async ({ page }, info) => {
         let running = true;
         let finish = () => {};

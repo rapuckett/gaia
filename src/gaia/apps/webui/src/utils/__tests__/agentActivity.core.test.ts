@@ -344,8 +344,10 @@ describe('stepsSummary', () => {
     });
 
     it('names the first three kinds, then how many more', () => {
-        const rows = [done('read_file'), done('search_web'), step({ type: 'plan', planSteps: ['a'] }), step({ type: 'error', label: 'boom' })];
-        expect(stepsSummary(rows)).toBe('Read 1 file, searched the web, made a plan and 1 more');
+        const rows = [done('read_file'), done('search_web'), step({ type: 'error', label: 'boom' }), step({ type: 'policy_alert', label: 'no' })];
+        expect(stepsSummary(rows)).toBe('Read 1 file, searched the web, hit an error and 1 more');
+        // Making the plan was getting ready, so it isn't named beside work that ran.
+        expect(stepsSummary([step({ type: 'plan', planSteps: ['a'] }), ...rows])).toBe('Read 1 file, searched the web, hit an error and 1 more');
     });
 });
 

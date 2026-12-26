@@ -196,7 +196,7 @@ export function describeUploadError(t: Translate, { filename, error, status, kin
     const serverReason = serverFailureText(kind, t);
     if (serverReason) {
         if (kind === 'embedder_missing') {
-            return { title: t('docs.uploadError.failed', { name: filename }), detail: serverReason, icon: 'warning', report: null };
+            return { title: t('docs.indexFailed', { name: filename }), detail: serverReason, icon: 'warning', report: null };
         }
         return { title: serverNotAddedText(kind, filename, t) ?? t('docs.notAddedServer', { name: filename }), detail: serverReason, icon: 'warning', report: null };
     }

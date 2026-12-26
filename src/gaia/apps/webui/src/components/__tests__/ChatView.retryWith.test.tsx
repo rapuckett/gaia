@@ -122,7 +122,7 @@ describe('Retry with…', () => {
         fireEvent.click(screen.getAllByRole('button', { name: 'Delete message' })[0]);
         const retries = screen.getAllByLabelText('Retry with another model');
         await act(async () => { fireEvent.click(retries[retries.length - 1]); });
-        const menu = screen.getByRole('dialog', { name: 'Retry with' });
+        const menu = screen.getByRole('dialog', { name: 'Retry with…' });
         await act(async () => { fireEvent.click(within(menu).getByText('Qwen3.6-35B-A3B-GGUF')); });
         expect(mockedApi.deleteMessage).toHaveBeenCalledOnce();
         expect(mockedApi.retryWith).not.toHaveBeenCalled();
