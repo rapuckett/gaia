@@ -3534,7 +3534,7 @@ const messages: Messages = {
     'settings.devices.tailnetHint': 'Gekoppelte Geräte können diesen PC über Tailscale von überall erreichen. Auf jedem Gerät muss Tailscale an und im selben Konto angemeldet sein.',
     'settings.devices.tailnetOnHint': 'Gekoppelte Geräte können diesen PC über Tailscale von überall erreichen, unter {address}. Auf jedem Gerät muss Tailscale an und im selben Konto angemeldet sein.',
     'settings.devices.tailnetMissing': 'Tailscale läuft auf diesem PC nicht. Starte Tailscale und melde dich an, dann schalte das wieder ein.',
-    'settings.devices.tailnetWaiting': 'An. Wartet, bis Tailscale auf diesem PC startet. Bis dahin können gekoppelte Geräte nicht über Tailscale verbinden.',
+    'settings.devices.tailnetWaiting': 'Wartet, bis Tailscale auf diesem PC startet. Bis dahin können gekoppelte Geräte nicht über Tailscale verbinden.',
     'settings.devices.pair': 'Smartphone oder Tablet koppeln',
     'settings.devices.scan': 'Öffne die GAIA-App und scanne diesen Code. Nur das erste Gerät, das ihn scannt, kann koppeln.',
     'settings.devices.expiresIn': 'Der Code läuft in {time} ab.',
