@@ -1411,7 +1411,7 @@ function ApprovalPage({
     const [region, setRegion] = useState(Infinity);
     const [childrenHeight, setChildrenHeight] = useState(0);
     const [boxPart] = useState(boxPartStore);
-    const at = useRef<{ scrolled: number; region?: number; head?: number; pinned?: number; content?: number; answers?: number }>({ scrolled: 0 });
+    const at = useRef<{ scrolled: number; region?: number; head?: number; pinned?: number; notes?: number; content?: number }>({ scrolled: 0 });
     const [pinnedHeight, setPinnedHeight] = useState(0);
     const short = answersHeight - (hint ? hint.allow - hint.top : 0) + space.lg > region;
     useLayoutEffect(() => {
@@ -1424,8 +1424,10 @@ function ApprovalPage({
     const pins = room >= least || pinnedHeight + under <= region + 1;
     const covers = pins && !!pinned;
     const place = useCallback(() => {
-        const { scrolled, region: shown, head: headHeight, pinned: tall, content, answers: answersAt } = at.current;
+        const { scrolled, region: shown, head: headHeight, pinned: tall, notes, content } = at.current;
         if (shown !== undefined && content !== undefined) onMore(content - space.lg > scrolled + shown + 1);
+        // Added up from the heights above it: a browser reports a view's new height, never its new place.
+        const answersAt = headHeight === undefined || tall === undefined || notes === undefined ? undefined : space.lg + headHeight + tall + notes;
         const from = scrolled + (covers ? (tall ?? 0) : 0) - 1;
         const shows = (top: number, end: number) => shown !== undefined && answersAt !== undefined && answersAt + top >= from && answersAt + end <= scrolled + shown + 1;
         const allowShows = !!hint && hint.end > hint.allow && shows(hint.allow, hint.end);
@@ -1505,6 +1507,7 @@ function ApprovalPage({
                 <View
                     onLayout={(e) => {
                         setChildrenHeight(e.nativeEvent.layout.height);
+                        laidOut({ notes: e.nativeEvent.layout.height });
                         onRelayout();
                     }}
                     style={{ paddingBottom: space.xs }}
@@ -1512,13 +1515,7 @@ function ApprovalPage({
                 >
                     {children}
                 </View>
-                <View
-                    onLayout={(e) => {
-                        laidOut({ answers: e.nativeEvent.layout.y });
-                        onRelayout();
-                    }}
-                    testID="perm-page-answers"
-                >
+                <View onLayout={onRelayout} testID="perm-page-answers">
                     {answers}
                 </View>
             </ScrollView>

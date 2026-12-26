@@ -131,6 +131,50 @@ describeNative('the hint on a card in the chat', () => {
         expect(screen.getByTestId('perm-timer')).toBeTruthy();
     });
 
+    it('cross-fades the countdown and the hint of a short card in one place, both ways', async () => {
+        await card(shell('git status'), 40);
+        /** The layer that holds `id`: where it lies, and the fade around it. */
+        const layer = (id: string) => {
+            let node = screen.getByTestId(id, HIDDEN).parent;
+            let fades = false;
+            while (node && StyleSheet.flatten(node.props.style)?.position !== 'absolute') {
+                if (node.props.exiting) fades = true;
+                node = node.parent;
+            }
+            return { place: StyleSheet.flatten(node!.props.style), fades };
+        };
+        const spacer = () => screen.getByTestId('perm-arming-slot-spacer', HIDDEN).children.length;
+        const room = spacer();
+        const countdown = layer('perm-timer');
+        expect(countdown).toEqual({ place: { position: 'absolute', top: 0, start: 0, end: 0 }, fades: true });
+        await press('perm-allow');
+        expect(layer('perm-arming-wait')).toEqual(countdown);
+        expect(spacer()).toBe(room);
+        await still();
+        expect(layer('perm-timer')).toEqual(countdown);
+        expect(screen.queryByTestId('perm-arming-wait', HIDDEN)).toBeNull();
+        expect(spacer()).toBe(room);
+    });
+
+    it.each(['perm-allow', 'perm-deny'])('is spoken once for each early tap on %s of a short card', async (button) => {
+        const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+        await card(shell('git status'), 40);
+        announce.mockClear();
+        for (const tap of [1, 2]) {
+            await press(button);
+            expect(announce.mock.calls).toEqual(Array(tap).fill(['Read it first. The buttons work in a moment.']));
+        }
+        // The line itself is hidden from a screen reader, and nothing on the card speaks up around it.
+        expect(screen.queryByTestId('perm-arming-wait')).toBeNull();
+        for (let node = screen.getByTestId('perm-arming-wait', HIDDEN).parent; node && node.props.testID !== 'perm-card'; node = node.parent) {
+            expect(node.props.accessibilityLiveRegion ?? 'none').toBe('none');
+            expect(node.props.accessibilityRole).not.toBe('alert');
+        }
+        await still();
+        expect(announce).toHaveBeenCalledTimes(2);
+        announce.mockRestore();
+    });
+
     it.each([['short', 'git status', 40, 'perm-arming-slot'], ['long', LONG, 1200, 'perm-allow-hint']])('answers an early Deny too, on a %s card', async (_, command, height, where) => {
         await card(shell(command), height);
         await press('perm-deny');
@@ -176,7 +220,8 @@ describeNative('the hint on the full-screen page', () => {
         await wait(FULL_SCREEN_SETTLE_MS + 50);
         await at('perm-modal-scroll', 0, REGION);
         await at('perm-page-heading', 0, 40);
-        await at('perm-page-notes', 0, 300);
+        await at('perm-modal-pinned', 56, 444);
+        await at('perm-page-notes', 500, 300);
         if (screen.queryByTestId('perm-page-hint', HIDDEN)) await at('perm-page-hint', 8, 16);
         if (screen.queryByTestId('perm-allow', HIDDEN)) await at('perm-page-answer-once', 28, 44);
         await at('perm-page-answers', 800, 80);
@@ -206,6 +251,35 @@ describeNative('the hint on the full-screen page', () => {
         await press('perm-allow');
         expect(inBar()).toHaveLength(1);
         expect(hints()).toHaveLength(1);
+    });
+
+    // Measured at 320x568 with the largest text: Allow ends at the fold, after the box above it lost a few lines.
+    it.each([
+        { card: 'an email', region: 337, head: 69, box: [946, 858], notes: 61, hint: 30, allow: 57, answers: 1092, content: 1118, scrolled: 766 },
+        { card: 'a command', region: 264, head: 78, box: [334, 290], notes: 104, hint: 66, allow: 61, answers: 532, content: 803, scrolled: 363 },
+        { card: 'a connector', region: 337, head: 69, box: [476, 476], notes: 61, hint: 30, allow: 57, answers: 622, content: 736, scrolled: 384 },
+    ])('is over Allow when both just fit, though the answers moved up: $card', async ({ region, head, box, notes, hint, allow, answers, content, scrolled }) => {
+        const usual = Dimensions.get('window');
+        Dimensions.set({ window: { ...usual, width: 320, height: 568, fontScale: 3.1 } });
+        await open();
+        await at('perm-modal-scroll', 0, region);
+        await at('perm-page-heading', 0, head);
+        await at('perm-page-notes', 0, notes);
+        await at('perm-page-hint', 8, hint);
+        await at('perm-page-answer-once', hint + 12, allow);
+        await at('perm-modal-pinned', 0, box[0]!);
+        await at('perm-page-answers', answers, 98);
+        await at('perm-modal-pinned', 0, box[1]!);
+        await fireEvent(screen.getByTestId('perm-modal-scroll', HIDDEN), 'contentSizeChange', 320, content);
+        await scrollPage(scrolled);
+        await press('perm-allow');
+        expect(hints()).toHaveLength(1);
+        expect(inBar()).toEqual([]);
+        // Three points further up, the end of Allow is out of view.
+        await scrollPage(scrolled - 3);
+        await press('perm-allow');
+        expect(inBar()).toHaveLength(1);
+        Dimensions.set({ window: usual });
     });
 
     it('has both lines from the start, so neither button moves as a hint comes and goes', async () => {
