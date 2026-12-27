@@ -9,7 +9,7 @@ import { PermissionPrompt } from '../PermissionPrompt';
 import { useNotificationStore, PATH_ACCESS_TOOL } from '../../stores/notificationStore';
 import { useChatStore } from '../../stores/chatStore';
 import type { GaiaNotification } from '../../types/agent';
-import { stripIsolates } from '../../i18n/registry';
+import { isolate, stripIsolates } from '../../i18n/registry';
 import permCss from '../PermissionPrompt.css?raw';
 
 const CODE = 'p = r"C:\\Users\\you\\notes.txt"\nt = open(p, encoding="utf-8").read()';
@@ -186,5 +186,20 @@ describe('permission prompt in Arabic', () => {
         expect(ltr).toContain('git');
         const gloss = stripIsolates(always.querySelector('.i18n-gloss')?.textContent ?? '');
         expect(gloss).toBe('(Always allow running git commands in this chat)');
+    });
+
+    it.each([
+        ['a command', 'run_shell_command', 'bash_execute:cmd:git', 'git'],
+        ['a folder', 'write_file', 'changes to files in /Users/ada/אב/גד', '/Users/ada/אב/גד'],
+    ])('keeps %s left to right in the hover tooltip of the lasting button', (_, tool, alwaysScope, value) => {
+        prompt({ tool, toolArgs: { command: 'git status', file_path: 'a.md', content: 'x' }, alwaysScope });
+        expect(screen.getByTestId('perm-always').getAttribute('title')).toContain(isolate(value, 'ltr'));
+    });
+
+    it('keeps the folder left to right in the tooltip under "More choices"', () => {
+        const scope = 'changes to files in /Users/ada/אב/גד';
+        prompt({ tool: 'write_file', toolArgs: { file_path: 'a.md', content: 'x' }, alwaysScope: 'new files in /Users/ada/אב/גד', changesScope: scope });
+        fireEvent.click(document.querySelector('.perm-card-more > button')!);
+        expect(screen.getByTestId('perm-always-changes')).toHaveAttribute('title', isolate(scope, 'ltr'));
     });
 });
