@@ -29,6 +29,8 @@ import { UnreadImagesNotice } from './UnreadImagesNotice';
 import { ConfirmSheet } from './setup/ConfirmSheet';
 import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 import { InToastDock } from './ToastDock';
+import { ToastClose } from './ToastClose';
+import { afterShown } from '../utils/toastClock';
 import './MemoryDashboard.css';
 
 // ── Type definitions ─────────────────────────────────────────────────────
@@ -318,22 +320,23 @@ export function MemoryDashboard() {
 
     // ── Toast helpers ──────────────────────────────────────────────────
 
-    const toastTimersRef = useRef(new Set<ReturnType<typeof setTimeout>>());
+    const toastTimersRef = useRef(new Map<number, () => void>());
+    const removeToast = useCallback((id: number) => {
+        toastTimersRef.current.get(id)?.();
+        toastTimersRef.current.delete(id);
+        setToasts(prev => prev.filter(toast => toast.id !== id));
+    }, []);
     const showToast = useCallback((text: string, type: ToastMessage['type'] = 'info') => {
         const id = ++toastIdRef.current;
         setToasts(prev => [...prev, { id, text, type }]);
-        const timer = setTimeout(() => {
-            toastTimersRef.current.delete(timer);
-            setToasts(prev => prev.filter(toast => toast.id !== id));
-        }, 4000);
-        toastTimersRef.current.add(timer);
-    }, []);
+        toastTimersRef.current.set(id, afterShown(() => document.querySelector(`[data-toast="${id}"]`), 4000, () => removeToast(id)));
+    }, [removeToast]);
 
     // Timers still pending when the page closes would update it after it is gone.
     useEffect(() => {
         const toastTimers = toastTimersRef.current;
         return () => {
-            toastTimers.forEach((timer) => clearTimeout(timer));
+            toastTimers.forEach((stop) => stop());
             if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
             if (convSearchTimeoutRef.current) clearTimeout(convSearchTimeoutRef.current);
         };
@@ -2857,11 +2860,12 @@ export function MemoryDashboard() {
                 <InToastDock>
                     <div className="mem-toast-container" aria-live="polite">
                         {toasts.map(toast => (
-                            <div key={toast.id} className={`mem-toast mem-toast-${toast.type}`} role="status">
+                            <div key={toast.id} data-toast={toast.id} className={`mem-toast mem-toast-${toast.type}`} role="status">
                                 {toast.type === 'success' && <CheckCircle size={14} />}
                                 {toast.type === 'error' && <AlertTriangle size={14} />}
                                 {toast.type === 'info' && <Brain size={14} />}
-                                <span>{toast.text}</span>
+                                <span className="toast-text">{toast.text}</span>
+                                <ToastClose onClose={() => removeToast(toast.id)} />
                             </div>
                         ))}
                     </div>

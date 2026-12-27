@@ -906,6 +906,7 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     --toast-lift: 0px;
     --toast-lift-left: 0px;
     --toast-lift-w: 100%;
+    --toast-room: none;
 }
 /* While an approval card is open the dock is a box at every size: right above the card, or at the very top of
    the window (ToastDock.tsx). The toasts keep their own animations, so none starts over as it moves. */
@@ -947,6 +948,47 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 }
 /* At the top of the window they lie on the strip that drags it. */
 .toast-dock.is-lifted :is(.toast, .undo-bar) { -webkit-app-region: no-drag; }
+
+/* Messages stay clear of the window's buttons: ToastDock.tsx reads how far in they reach from here. */
+:root[data-titlebar="mac"] .toast-dock { scroll-margin-left: 84px; }
+:root[data-titlebar="overlay"] .toast-dock { scroll-margin-right: var(--titlebar-controls-w); }
+/* A long one ends below the title bar and scrolls; its close button stays in view. */
+:root[data-titlebar] .toast {
+    max-height: calc(100vh - var(--titlebar-h) - 8px - var(--toast-floor));
+    overflow-y: auto;
+}
+.toast-dock.is-lifted .toast,
+.toast-dock.is-lifted .mem-toast {
+    max-height: var(--toast-room);
+    overflow-y: auto;
+}
+/* One that fits is drawn as its words alone, with no close button of its own. */
+.toast > .toast-text { display: contents; }
+.toast > .toast-close,
+.mem-toast > .toast-close { display: none; }
+/* One whose text is cut (ToastDock.tsx) takes the pointer: its words scroll beside a close button that stays. */
+.toast-dock [data-cut] {
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+}
+.toast-dock .toast[data-cut],
+.toast-dock .mem-toast[data-cut] {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    overflow: hidden;
+}
+.toast-dock [data-cut] > .toast-text {
+    display: block;
+    flex: 1;
+    align-self: stretch;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+}
+.toast-dock [data-cut] > .toast-close { display: inline-flex; }
+/* One being read stays. */
+.toast-dock [data-held] { animation-play-state: paused; }
 
 /* ── Animations ──────────────────────────────────────────────────── */
 
@@ -1308,6 +1350,19 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 }
 :root[data-titlebar="mac"][dir="rtl"] .task-header {
     padding-left: 84px;
+}
+/* Narrow windows, right to left: the floating sidebar button sits beside the
+   window controls, and the top rows start after the button. */
+:root[data-titlebar="overlay"][dir="rtl"] {
+    --sidebar-toggle-clearance: calc(var(--titlebar-controls-w) + 58px);
+}
+:root[data-titlebar="overlay"][dir="rtl"] .sidebar-toggle {
+    inset-inline-start: calc(var(--titlebar-controls-w) + 10px);
+}
+@media (max-width: 768px) {
+    :root[data-titlebar="overlay"][dir="rtl"] .task-header {
+        padding-right: var(--sidebar-toggle-clearance);
+    }
 }
 /* A docked pane sits under the window's buttons instead, so the chat keeps its whole row. */
 :root[data-titlebar]:is([data-titlebar="overlay"]:not([dir="rtl"]), [data-titlebar="mac"][dir="rtl"])
