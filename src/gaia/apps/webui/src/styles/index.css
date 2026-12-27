@@ -1491,3 +1491,11 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     overflow-wrap: anywhere;
     vertical-align: bottom;
 }
+/* The same with the comma or period after it: the pair is the unit, so a broken name never sends its comma to the next line. */
+.id-held {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    vertical-align: bottom;
+}
+.id-held .id-unit { display: inline; }
