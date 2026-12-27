@@ -3,7 +3,7 @@
 
 import { MarkedText } from './MarkedText';
 
-const idUnit = (id: string) => <span className="id-unit">{id}</span>;
+const idUnit = (id: string) => <span className="id-unit" dir="ltr">{id}</span>;
 
 /** Running text whose `markLtr(id)` params each become one unit: wrapped whole to the next line, broken inside only when wider than the line. */
 export function IdRuns({ text }: { text: string }) {
