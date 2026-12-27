@@ -101,7 +101,7 @@ export function agentEventToStep(event: StreamEvent, stepIdRef: { current: numbe
             return {
                 id, type: 'plan', label: t('activity.createdPlan'),
                 planSteps: event.steps, planNarrations: event.step_narrations,
-                currentStep: event.current_step, active: false,
+                currentStep: event.current_step, stageStatuses: event.stage_statuses, active: false,
                 success: true, timestamp: ts,
                 ...(event.stage_statuses ? { stageStatuses: event.stage_statuses } : {}),
             };

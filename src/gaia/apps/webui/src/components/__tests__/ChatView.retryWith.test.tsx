@@ -114,6 +114,22 @@ async function retryWithQwen() {
 }
 
 describe('Retry with…', () => {
+    it('does not send a chat to another model after a failed delete', async () => {
+        const prior = { ...MESSAGES[1], id: 9, content: 'A private note' };
+        useChatStore.setState({ messages: [prior, ...MESSAGES] });
+        mockedApi.deleteMessage.mockRejectedValueOnce(new Error('Offline'));
+        render(<ChatView sessionId={SESSION.id} />);
+        await act(async () => {});
+        fireEvent.click(screen.getAllByRole('button', { name: 'Delete message' })[0]);
+        const retries = screen.getAllByLabelText('Retry with another model');
+        await act(async () => { fireEvent.click(retries[retries.length - 1]); });
+        const menu = screen.getByRole('dialog', { name: 'Retry with…' });
+        await act(async () => { fireEvent.click(within(menu).getByText('Qwen3.6-35B-A3B-GGUF')); });
+        expect(mockedApi.deleteMessage).toHaveBeenCalledOnce();
+        expect(mockedApi.retryWith).not.toHaveBeenCalled();
+        expect(screen.getByText(/Couldn't delete the message/)).toBeTruthy();
+    });
+
     it('shows both answers side by side, labelled by model, with time and speed', async () => {
         await retryWithQwen();
         expect(screen.getByText(readsWhole('Loading Qwen3.6-35B-A3B-GGUF, then answering from the same evidence. Tools are not run again.'))).toBeTruthy();

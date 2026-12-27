@@ -8862,6 +8862,8 @@ def index_failure_kind(result: dict) -> Optional[str]:
     if kind in PERMANENT_INDEX_FAILURES:
         return kind
     if result.get("error_type") == "embedding_unavailable":
+        if result.get("embedder_missing"):
+            return "embedder_missing"
         if result.get("lemonade_unreachable"):
             return "model_server_down"
         if result.get("embedder_busy"):
@@ -8880,7 +8882,7 @@ class UnreadableDocumentError(RuntimeError):
 
 
 class ModelServerIndexError(RuntimeError):
-    """Indexing failed because the model server was down or busy, not the file."""
+    """The server couldn't embed this document, but the file can be retried."""
 
     def __init__(self, message: str, kind: str):
         super().__init__(message)

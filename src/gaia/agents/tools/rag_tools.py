@@ -1053,7 +1053,11 @@ def _rag_unavailable_message(host: Any) -> str:
     return f"RAG failed to start: {type(error).__name__}: {error}"
 
 
-def _embedding_next_step(unreachable: bool, retry: str, busy: bool = False) -> str:
+def _embedding_next_step(
+    unreachable: bool, retry: str, busy: bool = False, missing: bool = False
+) -> str:
+    if missing:
+        return f"Once the embedding model is downloaded on that server, {retry}."
     if busy:
         return (
             "The embedding model's GPU or CPU is busy with another model or app. "
@@ -1077,7 +1081,10 @@ def _embedding_error(error: EmbeddingUnavailableError) -> Dict[str, Any]:
         "error_type": "embedding_unavailable",
         "error": f"Document search did not run. {error}",
         "next_step": _embedding_next_step(
-            error.unreachable, "retry the search", busy=error.busy
+            error.unreachable,
+            "retry the search",
+            busy=error.busy,
+            missing=error.missing,
         ),
         "instruction": (
             "Tell the user document search is unavailable, why, and the next "
@@ -1097,6 +1104,7 @@ def _index_embedding_error(stats: Dict[str, Any]) -> Dict[str, Any]:
             bool(stats.get("lemonade_unreachable")),
             "index it again",
             busy=bool(stats.get("embedder_busy")),
+            missing=bool(stats.get("embedder_missing")),
         ),
     }
 
