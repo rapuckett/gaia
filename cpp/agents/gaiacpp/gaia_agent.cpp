@@ -1673,7 +1673,7 @@ void GaiaAgent::registerTools() {
                                      "approve it."}};
             }
             // Another GAIA program reads images by its own settings, not by this turn's rule.
-            if (const std::string program = imagesHeld() ? gaiaProgramStarted(asRun) : ""; !program.empty()) {
+            if (const std::string program = imagesHeld() ? gaiaProgramStarted(asRun, folder) : ""; !program.empty()) {
                 return json{{"status", "error"},
                             {"error", "Not run: `" + briefCommand(asRun) + "` starts " + program +
                                           ", another GAIA program. In this turn only some models may read images, and "

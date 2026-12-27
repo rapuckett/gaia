@@ -2443,6 +2443,10 @@ private:
         const bool nobodyAnswers = (sid.empty() && !warmUp) ||
                                    (body.contains("can_answer_questions") && body["can_answer_questions"].is_boolean() &&
                                     !body["can_answer_questions"].get<bool>());
+        // A caller who says nothing about images gets the rule of a run nobody watches.
+        if (nobodyAnswers && !body.contains("unattended") && !body.contains("image_consent")) {
+            imageConsent.unattended = imageConsent.pickedAllowed = true;
+        }
         imageConsent.library =
             libraryFilesField(body, imageConsent.required && !imageConsent.unattended && !nobodyAnswers);
         // A voice turn asks for a <spoken> lead; absent or null is a typed turn.

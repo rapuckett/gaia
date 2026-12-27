@@ -10,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <mutex>
 #include <set>
 #include <sstream>
@@ -1051,6 +1052,15 @@ std::string gaiaProgramNamed(const std::string& word, const std::string& before)
     }
     std::vector<std::string> spellings = {word, unescaped};
     if (const size_t eq = word.rfind('='); eq != std::string::npos) spellings.push_back(word.substr(eq + 1));
+    // PAGER="gaiacpp -p hi", core.pager="gaiacpp -p hi"
+    if (const size_t eq = word.find('='); eq != std::string::npos && word[0] != '-') {
+        const std::string value = word.substr(eq + 1);
+        spellings.push_back(value.substr(0, value.find_first_of(" \t")));
+    }
+    // env -S"gaiacpp -p hi"
+    if (const size_t split = word.find('S'); shortOption(word) && split != std::string::npos) {
+        spellings.push_back(word.substr(split + 1, word.find_first_of(" \t", split) - split - 1));
+    }
     bool module = shortOption(before) && before.back() == 'm';
     if (const size_t m = word.find('m'); shortOption(word) && m != std::string::npos) {
         spellings.push_back(word.substr(m + 1));
@@ -1079,20 +1089,193 @@ bool onlyNamesFiles(const std::vector<std::string>& seg) {
 }
 }  // namespace
 
-std::string gaiaProgramStarted(const std::string& command) {
-    static const std::set<std::string> takesCommands = {"parallel", "at", "batch", "source", "."};
+namespace {
+constexpr int kMaxSubstitutionDepth = 8;
+
+// The `)` that closes the `$(` whose text starts at `at`; text.size() when none does.
+size_t closingParen(const std::string& text, size_t at, int depth = 0) {
+    if (depth > kMaxSubstitutionDepth) return text.size();
+    bool quoted = false;
+    for (int open = 1; at < text.size(); ++at) {
+        const char c = text[at];
+        if (c == '\\') {
+            ++at;
+        } else if (c == '"') {
+            quoted = !quoted;
+        } else if (quoted) {
+            if (c == '$' && at + 1 < text.size() && text[at + 1] == '(') at = closingParen(text, at + 2, depth + 1);
+        } else if (c == '\'') {
+            at = text.find('\'', at + 1);
+            if (at == std::string::npos) break;
+        } else if (c == '(') {
+            ++open;
+        } else if (c == ')' && --open == 0) {
+            return at;
+        }
+    }
+    return text.size();
+}
+
+// Past the single-quoted text that opens at `at`: its closing quote, or text.size().
+size_t closingSingleQuote(const std::string& text, size_t at) {
+    const bool escapes = at > 0 && text[at - 1] == '$';  // $'it\'s'
+    for (++at; at < text.size() && text[at] != '\''; ++at) {
+        if (escapes && text[at] == '\\') ++at;
+    }
+    return (std::min)(at, text.size());
+}
+
+// What `$(...)` and backquotes in `text` run, in double quotes too. Single quotes hide text unless `literalQuotes`.
+std::vector<std::string> substitutedCommands(const std::string& text, bool literalQuotes) {
+    std::vector<std::string> bodies;
+    bool quoted = false;
+    for (size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (c == '\\' && i + 1 < text.size() && std::strchr("\\\"'", text[i + 1])) {
+            ++i;
+        } else if (c == '"') {
+            quoted = !quoted;
+        } else if (c == '\'' && !quoted && !literalQuotes) {
+            i = closingSingleQuote(text, i);
+        } else if (c == '$' && i + 1 < text.size() && text[i + 1] == '(') {
+            size_t end = closingParen(text, i + 2);
+            // The `)` of a case pattern closes nothing.
+            if (text.substr(i + 2, end - i - 2).find("case") != std::string::npos) end = text.size();
+            bodies.push_back(text.substr(i + 2, end - i - 2));
+            i = end;
+        } else if (c == '`') {
+            std::string body;
+            for (++i; i < text.size() && text[i] != '`'; ++i) {
+                if (text[i] == '\\' && i + 1 < text.size() && text[i + 1] == '`') ++i;
+                body += text[i];
+            }
+            bodies.push_back(body);
+        }
+    }
+    return bodies;
+}
+
+// `text` with each \" and \' that opens or closes nothing replaced by a letter.
+std::string withoutEscapedQuotes(const std::string& text) {
+    std::string out;
+    bool quoted = false;
+    for (size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (c == '\\' && i + 1 < text.size() && std::strchr("\\\"'", text[i + 1])) {
+            ++i;
+            out += text[i] == '\\' ? "\\\\" : "_";
+            continue;
+        }
+        if (c == '"') quoted = !quoted;
+        if (c != '\'' || quoted) {
+            out += c;
+            continue;
+        }
+        const size_t end = closingSingleQuote(text, i);
+        for (const char in : text.substr(i + 1, end - i - 1)) out += in == '\'' ? '_' : in;
+        out.insert(out.size() - (end - i - 1), 1, '\'');
+        if (end < text.size()) out += '\'';
+        i = end;
+    }
+    return out;
+}
+
+// Where the here-documents whose text the shell expands begin; npos when there is none.
+size_t expandedHereDoc(const std::string& text) {
+    for (size_t at = text.find("<<"); at != std::string::npos; at = text.find("<<", at)) {
+        at += 2;
+        if (at < text.size() && text[at] == '<') {
+            ++at;
+            continue;
+        }
+        const size_t marker = text.find_first_not_of("- \t", at);
+        if (marker != std::string::npos && !std::strchr("'\"\\", text[marker])) return marker;
+    }
+    return std::string::npos;
+}
+
+// Programs that take a folder and start nothing named in their arguments, with the short options
+// whose value they would start.
+const std::map<std::string, std::string>& folderPrograms() {
+    static const std::map<std::string, std::string> programs = {
+        {"cp", ""},     {"mv", ""},    {"rm", ""},    {"ln", ""},     {"chmod", ""}, {"chown", ""},  {"rmdir", ""},
+        {"diff", ""},   {"pip", ""},   {"pip3", ""},  {"pytest", ""}, {"black", ""}, {"isort", ""},  {"flake8", ""},
+        {"mypy", ""},   {"ruff", ""},  {"pylint", ""}, {"tar", "IF"}, {"zip", "T"},  {"rsync", "e"}, {"git", "cx"}};
+    return programs;
+}
+
+// True when seg[at] is an existing folder given to a program that only works on it. `moves`: the
+// command changes folder, so a relative name isn't looked up in `cwd`.
+bool isFolderArgument(const std::vector<std::string>& seg, size_t at, const std::string& cwd, bool moves) {
+    namespace fs = std::filesystem;
+    size_t program = detail::programIndex(seg);
+    if (at <= program || cwd.empty()) return false;
+    std::string name = detail::programName(seg[program]);
+    if (name.rfind("python", 0) == 0 && program + 2 < at && seg[program + 1] == "-m") {
+        program += 2;
+        name = seg[program];
+    }
+    const auto takes = folderPrograms().find(name);
+    if (takes == folderPrograms().end()) return false;
+    const std::string& before = seg[at - 1];
+    if (name == "git" && before != "-C") {
+        static const std::set<std::string> onFiles = {"add", "checkout", "clone", "diff", "log",    "mv",
+                                                      "restore", "rm",   "show",  "status"};
+        size_t sub = program + 1;
+        while (sub + 1 < at && seg[sub] == "-C") sub += 2;
+        if (sub >= at || !onFiles.count(seg[sub])) return false;
+    }
+    if (!takes->second.empty() && before.size() > 1 && before[0] == '-' && before != "--" &&
+        (before[1] == '-' || takes->second.find(before.back()) != std::string::npos)) {
+        return false;
+    }
+    fs::path folder = fs::u8path(paths::expandUser(seg[at]));
+    if (folder.is_relative()) {
+        if (moves) return false;
+        folder = fs::u8path(cwd) / folder;
+    }
+    std::error_code ec;
+    return fs::is_directory(folder, ec);
+}
+
+// True when `seg` may run text it is given: an interpreter, or a program only the shell can name.
+bool runsText(const std::vector<std::string>& seg) {
+    static const std::set<std::string> takesCommands = {"parallel", "at",    "batch",  "source", "trap",
+                                                        "osascript", "tclsh", "expect", "lua"};
+    static const std::set<std::string> awks = {"awk", "gawk", "mawk", "nawk"};
+    static const std::set<std::string> leads = {"if", "then", "else", "elif", "do", "while", "until", "!"};
+    if (runsGivenScript(seg)) return true;
+    const size_t program = detail::programIndex(seg);
+    if (program < seg.size() && !seg[program].empty() && (seg[program][0] == '$' || seg[program][0] == '`')) return true;
+    bool awk = false;
+    for (size_t i = 0; i < seg.size(); ++i) {
+        if (seg[i] == "." && (i == program || (i > 0 && leads.count(seg[i - 1])))) return true;
+        const std::string name = detail::programName(seg[i]);
+        if (takesCommands.count(name) || name.rfind("python", 0) == 0) return true;
+        awk = awk || awks.count(name) != 0;
+    }
+    return awk && std::any_of(seg.begin(), seg.end(), [](const std::string& word) {
+               return word.find("system") != std::string::npos || word.find_first_of("|@") != std::string::npos;
+           });
+}
+
+std::string gaiaProgramInSegments(const std::string& command, const std::string& cwd) {
     const auto segments = detail::shellWords(command).segments;
-    const bool scripted = std::any_of(segments.begin(), segments.end(), [&](const auto& seg) {
-        return runsGivenScript(seg) || std::any_of(seg.begin(), seg.end(), [&](const std::string& word) {
-                   const std::string name = detail::programName(word);
-                   return takesCommands.count(name) != 0 || name.rfind("python", 0) == 0;
-               });
+    const bool scripted = std::any_of(segments.begin(), segments.end(), runsText);
+    // After a cd, a relative name is no longer one in `cwd`.
+    const bool moves = std::any_of(segments.begin(), segments.end(), [](const auto& seg) {
+        return !seg.empty() && (seg[0] == "cd" || seg[0] == "pushd" || seg[0] == "popd");
     });
     for (const auto& seg : segments) {
         if (seg.empty() || seg[0] == "cd" || (!scripted && onlyNamesFiles(seg))) continue;
         std::string before;
-        for (const std::string& word : seg) {
-            if (const std::string named = gaiaProgramNamed(word, before); !named.empty()) return named;
+        for (size_t i = 0; i < seg.size(); ++i) {
+            const std::string& word = seg[i];
+            if (const std::string named = gaiaProgramNamed(word, before); !named.empty()) {
+                if (!isFolderArgument(seg, i, cwd, moves)) return named;
+                before = word;
+                continue;
+            }
             before = word;
             if (!scripted) continue;
             // What an interpreter is given may be what it runs.
@@ -1101,7 +1284,7 @@ std::string gaiaProgramStarted(const std::string& command) {
                 const size_t stop = (std::min)(word.find_first_of(" \t\r\n'\",;()[]{}|&`<>=", from), word.size());
                 if (stop > from) {
                     const std::string piece = word.substr(from, stop - from);
-                    if (const std::string named = gaiaProgramNamed(piece, last); !named.empty()) return named;
+                    if (const std::string inner = gaiaProgramNamed(piece, last); !inner.empty()) return inner;
                     last = piece;
                 }
                 from = stop + 1;
@@ -1109,6 +1292,28 @@ std::string gaiaProgramStarted(const std::string& command) {
         }
     }
     return "";
+}
+
+std::string gaiaProgramIn(const std::string& command, const std::string& cwd, int depth) {
+    if (depth > kMaxSubstitutionDepth) return lowerAscii(command).find("gaia") != std::string::npos ? "gaia" : "";
+    if (const std::string named = gaiaProgramInSegments(command, cwd); !named.empty()) return named;
+    if (const std::string plain = withoutEscapedQuotes(command); plain != command) {
+        if (const std::string named = gaiaProgramInSegments(plain, cwd); !named.empty()) return named;
+    }
+    std::vector<std::string> bodies = substitutedCommands(command, false);
+    // A quote in a here-document is only text.
+    if (const size_t from = expandedHereDoc(command); from != std::string::npos) {
+        for (std::string& body : substitutedCommands(command.substr(from), true)) bodies.push_back(std::move(body));
+    }
+    for (const std::string& body : bodies) {
+        if (const std::string named = gaiaProgramIn(body, cwd, depth + 1); !named.empty()) return named;
+    }
+    return "";
+}
+}  // namespace
+
+std::string gaiaProgramStarted(const std::string& command, const std::string& cwd) {
+    return gaiaProgramIn(command, cwd, 0);
 }
 
 std::string humanOnlyRefusal(const std::string& command, const std::string& spelled) {

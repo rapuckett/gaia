@@ -106,8 +106,9 @@ GAIA_API std::string humanOnlyRefusal(const std::string& command, const std::str
 
 /// The GAIA program `command` starts ("gaia", "gaiacpp", "gaiapy", ...), or "" when none: by name, by
 /// path, with python -m, behind a wrapper (env, sudo, timeout) or inside a script given to an
-/// interpreter. A program name that is only read, listed or searched for doesn't count.
-GAIA_API std::string gaiaProgramStarted(const std::string& command);
+/// interpreter or a `$(...)`, quoted or not. A name that is only read, listed or searched for doesn't
+/// count, and neither does a folder that exists from `cwd` and is given to a program such as git or cp.
+GAIA_API std::string gaiaProgramStarted(const std::string& command, const std::string& cwd = "");
 
 /// The approval note for `command` when a fetcher on it (curl, wget, fetch, or a
 /// PowerShell Invoke-WebRequest/Invoke-RestMethod under any spelling) reaches

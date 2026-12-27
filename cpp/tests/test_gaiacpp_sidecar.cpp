@@ -7070,15 +7070,44 @@ TEST_F(ImageConsentTurn, WithoutTheFieldACloudReaderIsUsedUnasked) {
     EXPECT_EQ(imagesSent(), 1);
 }
 
-TEST_F(ImageConsentTurn, AOneShotRunWithoutImageFieldsUsesItsOwnReader) {
+TEST_F(ImageConsentTurn, ARunWithNobodyThereAndNoImageFieldsReadsWithThePickedModelOnly) {
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    json noChat = turnBody(), noAnswers = turnBody();
+    noChat.erase("image_consent");
+    noChat.erase("session_id");
+    noAnswers.erase("image_consent");
+    noAnswers["can_answer_questions"] = false;
+    fs::create_directories(root_ / "home");
+    int n = 0;
+    for (const bool picked : {false, true}) {
+        std::ofstream(root_ / "home" / "config.json") << (picked ? R"({"vision_model": "venice.reader"})" : "{}");
+        for (const json& body : {noChat, noAnswers}) {
+            SCOPED_TRACE((picked ? "picked " : "not picked ") + body.dump());
+            const int before = imagesSent();
+            mock().clearQueue();
+            mock().pushResponse(look());
+            if (picked) mock().pushResponse(reply("APPLE"));
+            mock().pushResponse(answerReply("Done."));
+            Turn t(port_, queryBody("run-no-fields-" + std::to_string(++n), "What does the picture say?", body));
+            ASSERT_TRUE(t.waitDone()) << t.describe();
+            EXPECT_EQ(countOf(t.events(), "needs_confirmation"), 0) << t.describe();
+            EXPECT_EQ(imagesSent() - before, picked ? 1 : 0) << t.describe();
+            const auto result = t.waitType("tool_result");
+            ASSERT_TRUE(result) << t.describe();
+            EXPECT_EQ((*result)["data"].value("images_unread", ""), picked ? "" : "not_picked") << result->dump();
+        }
+    }
+}
+
+TEST_F(ImageConsentTurn, ARunWithNobodyThereReadsWithAModelOnThisPcUnasked) {
     mock().pushResponse(look());
     mock().pushResponse(reply("APPLE"));
     mock().pushResponse(answerReply("It says APPLE."));
     ASSERT_NO_FATAL_FAILURE(startSidecar());
-    json body = turnBody();
+    json body = turnBody("Gemma-4-E4B-it-GGUF");
     body.erase("image_consent");
     body.erase("session_id");
-    Turn t(port_, queryBody("run-one-shot", "What does the picture say?", body));
+    Turn t(port_, queryBody("run-one-shot-local", "What does the picture say?", body));
     ASSERT_TRUE(t.waitDone()) << t.describe();
     EXPECT_EQ(imagesSent(), 1) << t.describe();
 }

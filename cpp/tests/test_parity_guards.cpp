@@ -1052,16 +1052,73 @@ TEST(ShellTierTest, AStartedGaiaProgramIsNamedInEveryForm) {
              "eval \"gaiacpp -p hi\"", "echo 'gaiacpp -p hi' | sh", "echo gaiacpp | xargs -I{} {} -p hi",
              "cd /x && gaiacpp -p hi", "ls; gaiacpp -p hi", "true || gaiacpp -p hi", "x=$(gaiacpp -p hi)", "echo `gaiacpp -p hi`",
              "(gaiacpp -p hi)", "G=gaiacpp; $G -p hi", "find . -name '*.png' -exec gaiacpp -p {} \\;", "rg --pre gaiacpp x",
-             "bash <<EOF\ngaiacpp -p hi\nEOF", "git -c core.pager=gaiacpp log", "start gaiacpp -p hi"}) {
+             "bash <<EOF\ngaiacpp -p hi\nEOF", "git -c core.pager=gaiacpp log", "start gaiacpp -p hi",
+             "OUT=\"$(gaiacpp -p hi)\"; echo \"$OUT\"", "echo \"$(gaiacpp -p hi)\"", "git commit -m \"$(gaiacpp -p hi)\"",
+             "echo \"`gaiacpp -p hi`\"", "git commit -m \"it's `gaiacpp -p hi`\"", "echo \"$(echo \"$(gaiacpp -p hi)\")\"",
+             "echo \"$(echo `gaiacpp -p hi`)\"", "echo \"a) $(echo ')' ; gaiacpp -p hi)\"",
+             "echo \"$(case x in x) gaiacpp -p hi;; esac)\"", "cat <(gaiacpp -p hi)", "echo ${x:-$(gaiacpp -p hi)}",
+             "echo \"${x:-$(gaiacpp -p hi)}\"", "echo $'it\\'s' \"$(gaiacpp -p hi)\"", "echo it\\'s; gaiacpp -p hi",
+             "echo \\\"; gaiacpp -p hi", "echo \"\\\"' $(gaiacpp -p hi) '\"", "cat <<EOF\nit's $(gaiacpp -p hi)\nEOF",
+             "$(echo gaiacpp) -p hi", "\"$(echo gaiacpp)\" -p hi", "x=$(echo gaiacpp); $x -p hi",
+             "awk 'BEGIN{system(\"gaiacpp -p hi\")}'", "gawk 'BEGIN{\"gaiacpp -p hi\" | getline x; print x}'",
+             "echo gaiacpp | mawk '{system($0)}'", "find . -execdir gaiacpp -p {} +", "ls *.png | xargs -n1 gaiacpp -p",
+             "env -S 'gaiacpp -p hi'", "env -S\"gaiacpp -p hi\"", "env --split-string='gaiacpp -p hi'",
+             "PAGER=\"gaiacpp -p hi\" man ls", "git -c core.pager='gaiacpp -p hi' log", "trap 'gaiacpp -p hi' EXIT",
+             "osascript -e 'do shell script \"gaiacpp -p hi\"'", ". ./gaiacpp"}) {
         EXPECT_NE(gaiaProgramStarted(line), "") << line;
     }
     EXPECT_EQ(gaiaProgramStarted("env gaiacpp -p hi"), "gaiacpp");
     for (const char* line : {"", "ls", "ls gaia", "cd gaia && make test", "cd ~/Projects/gaia", "cat gaia/README.md", "grep -rn gaiacpp docs",
                              "rg gaiacpp cpp", "echo gaiacpp", "git clone https://github.com/amd/gaia", "find . -name gaia",
                              "git commit -m \"gaia: fix\"", "python -m pytest tests/unit", "python scripts/gaia_report.py",
-                             "npm test", "base64 pic.png", "bash build.sh"}) {
+                             "npm test", "base64 pic.png", "bash build.sh", "echo 'run $(gaiacpp -p hi)'",
+                             "git commit -m 'say `gaiacpp -p hi`'", "echo \"$(date) gaiacpp\"", "echo \"$(ls gaia)\"",
+                             "awk '{print $1}' notes.txt", "ls gaia | awk '{print $1}'", "du -sh . gaia"}) {
         EXPECT_EQ(gaiaProgramStarted(line), "") << line;
     }
+    std::string deep;
+    for (int i = 0; i < 40; ++i) deep += "echo \"$(";
+    EXPECT_NE(gaiaProgramStarted(deep + "gaiacpp -p hi"), "");
+}
+
+TEST(ShellTierTest, ACommandThatStartsNoGaiaProgramIsLeftAlone) {
+    for (const char* line : {
+             "find . -name gaia", "grep -r gaiacpp docs", "echo \"$(date)\"", "OUT=$(ls -la); echo \"$OUT\"",
+             "git commit -m \"$(cat <<'EOF'\nfix: it's done\nEOF\n)\"", "cat > notes.md <<EOF\nit's $(date) and \"open\nEOF",
+             "cat <<'EOF' > run.sh\necho $(whoami)\nEOF", "bash <<EOF\nmake test\nEOF", "awk -F'|' '{print $2}' table.txt",
+             "awk '{system(\"echo \" $1)}' list.txt", "ps aux | awk '{print $2}' | xargs kill", "for f in *.png; do echo \"$f\"; done",
+             "echo \"$(echo \"$(echo `pwd`)\")\"", "$HOME/bin/tool --help", "\"$(which node)\" app.js", ". ./env.sh && make",
+             "echo it\\'s; ls", "echo \"unclosed", "echo \"$(unclosed", "echo 'unclosed", "env -S 'node app.js'",
+             "PAGER='less -R' git log", "trap 'rm -f x' EXIT", "diff <(ls a) <(ls b)", "case x in x) ls;; esac",
+             "osascript -e 'display notification \"done\"'", "find . -name '*.py' -exec wc -l {} +"}) {
+        EXPECT_EQ(gaiaProgramStarted(line), "") << line;
+    }
+    std::string deep;
+    for (int i = 0; i < 40; ++i) deep += "echo \"$(";
+    EXPECT_EQ(gaiaProgramStarted(deep + "date"), "");
+}
+
+TEST(ShellTierTest, AFolderNamedLikeAGaiaProgramIsNoProgram) {
+    namespace fs = std::filesystem;
+    const fs::path base = fs::temp_directory_path() / "gaia-folder-argument-test";
+    fs::remove_all(base);
+    fs::create_directories(base / "gaia");
+    const std::string cwd = base.u8string(), whole = (base / "gaia").u8string();
+    for (const std::string& line : {std::string("cp -r gaia backup"), std::string("python -m pytest gaia"), std::string("pytest -x gaia"),
+                                    std::string("tar -czf x.tgz gaia"), std::string("rsync -a gaia backup"), std::string("git rm -r gaia"),
+                                    std::string("git -C gaia status"), "git -C '" + whole + "' status", "git -C '" + whole + "' push",
+                                    "pip install -e '" + whole + "'", "cd /tmp && cp -r '" + whole + "' backup"}) {
+        EXPECT_EQ(gaiaProgramStarted(line, cwd), "") << line;
+        EXPECT_NE(gaiaProgramStarted(line), "") << line << " with no folder to look in";
+    }
+    for (const char* line : {"gaia", "./gaia", "gaia -p hi", "env gaia", "env gaia -p hi", "timeout 60 gaia -p hi", "nohup gaia",
+                             "sudo gaia", "xargs gaia", "bash gaia", "python -m gaia", "python gaia", "uv run gaia", "start gaia",
+                             "git bisect run gaia", "git rebase -x gaia main", "git -c core.pager=gaia log", "rsync -e gaia a b",
+                             "rsync -ae gaia a b", "tar -I gaia -cf x y", "tar --to-command gaia -xf x", "cp -r gaiacpp backup",
+                             "cd /tmp && cp -r gaia backup", "cp -r gaia backup; gaia -p hi", "cp -r gaia \"$(gaia -p hi)\""}) {
+        EXPECT_NE(gaiaProgramStarted(line, cwd), "") << line;
+    }
+    fs::remove_all(base);
 }
 
 // ---- 6c. A shell fetcher may not reach a local or private address -----------------------
