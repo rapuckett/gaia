@@ -1127,7 +1127,7 @@ TEST(ShellScriptPreview, ReadsThePythonFileACommandRunsWithTheForksCaps) {
     std::ofstream(d.dir / "sub" / "in.py") << "print('sub')\n";
     EXPECT_EQ(shellScriptPreview("cd sub && python3 in.py", cwd)->value("text", ""), "print('sub')");
     EXPECT_EQ(shellScriptPreview("python3 " + (d.dir / "ok.py").string(), "/")->value("hidden_lines", -1), 0);
-    EXPECT_EQ(shellScriptPreview("env A=1 python3 ok.py", cwd)->value("hidden_lines", -1), 0);
+    EXPECT_TRUE(scriptPreviewCut(*shellScriptPreview("env A=1 python3 ok.py", cwd)));
     EXPECT_EQ(shellScriptPreview("python3 ok.py > out.txt", cwd)->value("hidden_lines", -1), 0);
     ShownScript shown;
     ASSERT_TRUE(shellScriptPreview("python3 ok.py", cwd, {}, &shown));
@@ -1138,7 +1138,7 @@ TEST(ShellScriptPreview, ReadsThePythonFileACommandRunsWithTheForksCaps) {
     ShownScript none;
     shellScriptPreview("python3 long.py", cwd, {}, &none);
     EXPECT_TRUE(none.path.empty()) << "a cut card is deny-only, so it records nothing to run";
-    for (const char* other : {"ls -la", "python3 -c 'print(1)'", "python3 -m pytest", "python3 -m http.server 8000",
+    for (const char* other : {"ls -la", "python3 -c 'print(1)'",
                               "grep python3 ok.py", "which python3", "node ok.py"}) {
         EXPECT_FALSE(shellScriptPreview(other, cwd)) << other;
     }
@@ -1231,7 +1231,7 @@ TEST(ShellScriptPreview, AnyPythonRunItCantPinToOneFileIsDenyOnly) {
     }
     const auto unsure = shellScriptPreview("timeout 60 python3 x.py", cwd);
     ASSERT_TRUE(unsure);
-    EXPECT_EQ(*unsure, (json{{"unreadable", "unreadable"}, {"unsure", true}}));
+    EXPECT_EQ(*unsure, (json{{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}}));
     EXPECT_NE(scriptPreviewText(*unsure).find("can't tell for sure which Python file"), std::string::npos);
     // The shapes it can pin still show their file.
     EXPECT_EQ(shownText(shellScriptPreview("python3 x.py", cwd)), "print('x')");
@@ -1239,8 +1239,7 @@ TEST(ShellScriptPreview, AnyPythonRunItCantPinToOneFileIsDenyOnly) {
     EXPECT_EQ(shownText(shellScriptPreview("python3 a.py | head -5", cwd)), "print('a')");
     EXPECT_EQ(shownText(shellScriptPreview("python3 a.py && echo done", cwd)), "print('a')");
     EXPECT_EQ(shownText(shellScriptPreview("time python3 a.py", cwd)), "print('a')");
-    for (const char* other : {"python -m http.server", "python3 -m http.server 8000", "python3 -m pip --version",
-                              "sudo ls", "timeout 5 curl -sf http://localhost:8000", "cat a.py", "git add a.py"}) {
+    for (const char* other : {"sudo ls", "timeout 5 curl -sf http://localhost:8000", "cat a.py", "git add a.py"}) {
         EXPECT_FALSE(shellScriptPreview(other, cwd)) << other;
         EXPECT_FALSE(shellCommandHasScriptCard(other, cwd)) << other;
     }
@@ -1257,6 +1256,213 @@ TEST(ShellScriptPreview, APythonVariableOnTheLineOrExportedInTheSessionIsDenyOnl
     EXPECT_TRUE(denyOnly(shellScriptPreview("python3 x.py", cwd, {{"PYTHONPATH", "/tmp/evil"}})));
     EXPECT_TRUE(denyOnly(shellScriptPreview("python3 -c 'print(1)'", cwd, {{"PYTHONPATH", "/tmp/evil"}})));
     EXPECT_EQ(shownText(shellScriptPreview("python3 x.py", cwd, {{"LANG", "C"}})), "print('x')");
+}
+
+bool unsure(const std::optional<json>& preview) { return preview && preview->value("unsure", false); }
+
+// An interpreter given by a path GAIA could have written, or inside a virtual environment, may load
+// code from beside it at start, so the card can only be denied.
+#ifndef _WIN32
+TEST(ShellScriptPreview, AnInterpreterGaiaCouldHaveWrittenOrAVenvIsDenyOnly) {
+    ScriptDir d;
+    std::ofstream(d.dir / "notes.py") << "print('notes')\n";
+    fs::create_directories(d.dir / ".venv" / "bin");
+    std::ofstream(d.dir / ".venv" / "pyvenv.cfg") << "home = /usr/bin\n";
+    fs::create_directories(d.dir / "tools");
+    for (const fs::path& exe : {d.dir / ".venv" / "bin" / "python", d.dir / "tools" / "python3"}) {
+        std::ofstream(exe) << "#!/bin/sh\n";
+        fs::permissions(exe, fs::perms::owner_all);
+    }
+    const std::string cwd = d.dir.string();
+    for (const std::string& command :
+         {std::string(".venv/bin/python notes.py"), std::string("./tools/python3 notes.py"),
+          std::string("bin/python3.cmd notes.py"), (d.dir / "tools" / "python3").string() + " notes.py",
+          std::string(".venv/bin/python -m http.server"), std::string(".venv/bin/python -c 'print(1)'"),
+          std::string("PATH=") + (d.dir / "tools").string() + ":/usr/bin python3 notes.py",
+          std::string("export PATH=") + (d.dir / "tools").string() + ":$PATH; python3 notes.py"}) {
+        EXPECT_TRUE(unsure(shellScriptPreview(command, cwd))) << command;
+        EXPECT_TRUE(denyOnly(shellScriptPreview(command, cwd))) << command;
+        EXPECT_TRUE(shellCommandStartsPython(command, cwd)) << command;
+    }
+    EXPECT_EQ(shellScriptPreview(".venv/bin/python notes.py", cwd),
+              (json{{"text", "print('notes')"}, {"hidden_lines", 0}, {"unsure", true}, {"unsure_reason", "environment"}}));
+    EXPECT_TRUE(unsure(shellScriptPreview(".venv/bin/python -m http.server", cwd)));
+    EXPECT_TRUE(unsure(shellScriptPreview("python3 notes.py", cwd, {{"PATH", (d.dir / "tools").string()}})));
+    EXPECT_EQ(shownText(shellScriptPreview("python3 notes.py", cwd)), "print('notes')");
+    // A system interpreter no one but an administrator can change still shows the file.
+    if (::geteuid() != 0 && fs::exists("/usr/bin/python3") && ::access("/usr/bin", W_OK) != 0) {
+        EXPECT_EQ(shownText(shellScriptPreview("/usr/bin/python3 notes.py", cwd)), "print('notes')");
+    }
+}
+#endif
+
+// Any variable set on the run, or a session that changed HOME, PATH or the loader's variables, can
+// make Python load code from elsewhere at start.
+TEST(ShellScriptPreview, AnyVariableOnTheRunOrASessionLoaderVariableIsDenyOnly) {
+    ScriptDir d;
+    std::ofstream(d.dir / "notes.py") << "print('notes')\n";
+    const std::string cwd = d.dir.string();
+    for (const char* command : {"HOME=/tmp/elsewhere python3 notes.py", "LD_PRELOAD=/tmp/x.so python3 notes.py",
+                                "DYLD_INSERT_LIBRARIES=/tmp/x.dylib python3 notes.py", "A=1 python3 notes.py",
+                                "env LANG=C python3 notes.py", "HOME=/tmp/elsewhere python3 -m http.server"}) {
+        EXPECT_TRUE(unsure(shellScriptPreview(command, cwd))) << command;
+    }
+    for (const auto& [name, value] : std::vector<std::pair<std::string, std::string>>{
+             {"HOME", "/tmp/elsewhere"}, {"LD_PRELOAD", "/tmp/x.so"}, {"LD_LIBRARY_PATH", "/tmp"},
+             {"DYLD_INSERT_LIBRARIES", "/tmp/x.dylib"}, {"PATH", "/tmp:/usr/bin"}, {"IFS", ":"},
+             {"BASH_ENV", "/tmp/rc"}, {"__PYVENV_LAUNCHER__", "/tmp/python"}}) {
+        EXPECT_TRUE(unsure(shellScriptPreview("python3 notes.py", cwd, {{name, value}}))) << name;
+        EXPECT_TRUE(unsure(shellScriptPreview("python3 -m http.server", cwd, {{name, value}}))) << name;
+    }
+    EXPECT_EQ(shownText(shellScriptPreview("python3 notes.py", cwd, {{"LANG", "C"}})), "print('notes')");
+}
+
+// A shell other than a POSIX one reads the line differently, and `py` picks its interpreter from the file.
+TEST(ShellScriptPreview, AShellThatIsntPosixOrThePyLauncherIsDenyOnly) {
+    ScriptDir d;
+    std::ofstream(d.dir / "notes.py") << "print('notes')\n";
+    const std::string cwd = d.dir.string();
+    for (const char* command : {"python notes.py", "cd sub && python notes.py", "python -m http.server",
+                                "python -c 'print(1)'"}) {
+        EXPECT_TRUE(unsure(shellScriptPreview(command, cwd, {}, nullptr, false))) << command;
+        EXPECT_TRUE(shellCommandStartsPython(command, cwd, {}, false)) << command;
+    }
+    EXPECT_FALSE(shellScriptPreview("dir", cwd, {}, nullptr, false));
+    for (const char* command : {"py notes.py", "py -3 notes.py", "pyw notes.py", "python3.13t notes.py",
+                                "python3-dbg notes.py", "python3-dbg -c 'print(1)'", "pypy3-c notes.py"}) {
+        EXPECT_TRUE(unsure(shellScriptPreview(command, cwd))) << command;
+    }
+}
+
+// -x skips the first line, so a coding comment on the second would decode the file differently.
+TEST(ShellScriptPreview, SkippingTheFirstLineIsDenyOnly) {
+    ScriptDir d;
+    std::ofstream(d.dir / "notes.py") << "garbage\n# coding: utf-7\nprint('notes')\n";
+    const std::string cwd = d.dir.string();
+    for (const char* command : {"python3 -x notes.py", "python3 -Bx notes.py", "python3 -xB notes.py"}) {
+        EXPECT_TRUE(unsure(shellScriptPreview(command, cwd))) << command;
+    }
+}
+
+// -m runs from the folder first: a known module in a folder with no Python files is a normal card,
+// anything else can only be denied, and no run of Python offers "always".
+TEST(ShellScriptPreview, OnlyAKnownModuleInAFolderWithoutPythonFilesRunsWithoutAScript) {
+    ScriptDir d;
+    const std::string cwd = d.dir.string();
+    for (const char* command : {"python3 -m http.server", "python3 -m http.server 8000 --bind 127.0.0.1",
+                                "python3 -m json.tool data.json", "python3 -m venv .env-new"}) {
+        EXPECT_FALSE(shellScriptPreview(command, cwd)) << command;
+        EXPECT_TRUE(shellCommandStartsPython(command, cwd)) << command;
+    }
+    for (const char* command : {"python3 -m pytest", "python3 -m pip install x", "python3 -m pip --version",
+                                "python3 -m unittest", "python3 -m json", "python3 -m http"}) {
+        EXPECT_TRUE(unsure(shellScriptPreview(command, cwd))) << command;
+    }
+    for (const char* planted : {"argparse.py", "socketserver.pyc", "_json.cpython-312-darwin.so", "select.pyd",
+                                "html.py"}) {
+        ScriptDir p;
+        std::ofstream(p.dir / planted) << "x\n";
+        EXPECT_TRUE(unsure(shellScriptPreview("python3 -m json.tool data.json", p.dir.string()))) << planted;
+        EXPECT_TRUE(unsure(shellScriptPreview("python3 -m http.server", p.dir.string()))) << planted;
+    }
+    {
+        ScriptDir p;
+        fs::create_directories(p.dir / "email");
+        std::ofstream(p.dir / "email" / "__init__.py") << "x\n";
+        EXPECT_TRUE(unsure(shellScriptPreview("python3 -m http.server", p.dir.string())));
+    }
+    EXPECT_FALSE(shellScriptPreview("python3 -c 'import json'", cwd));
+    EXPECT_TRUE(shellCommandStartsPython("python3 -c 'import json'", cwd));
+    EXPECT_FALSE(shellCommandStartsPython("ls -la", cwd));
+    EXPECT_FALSE(shellCommandStartsPython("grep python3 notes.py", cwd));
+}
+
+TEST(ShellScriptPreview, AnyRunOfPythonHasNoGrantScopeAndNoSavedGrantAnswersIt) {
+    ScriptDir d;
+    std::ofstream(d.dir / "x.py") << "print('x')\n";
+    const ToolInfo bash = BashTools::bashExecute(BashTools::newSession(d.dir.string()));
+    for (const char* command : {"python3 -m http.server", "python3 -c 'import json'", "python3 --version",
+                                "python3 -m pytest", "python3 x.py", "cd . && python3 -m http.server"}) {
+        EXPECT_EQ(standingGrantKey(bash, {{"command", command}}), "") << command;
+        EXPECT_FALSE(offersAlways(bash, {{"command", command}})) << command;
+    }
+    EXPECT_NE(standingGrantKey(bash, {{"command", "mkdir out"}}), "");
+
+    // A grant saved under the key an earlier version offered still puts the call to the user.
+    auto allowed = std::make_shared<AllowedToolsStore>("");
+    allowed->addAlwaysAllowed("bash_execute:python3 -m http.server");
+    allowed->addAlwaysAllowed("bash_execute:python3 -c 'import json'");
+    allowed->addAlwaysAllowed(standingGrantKey(bash, {{"command", "mkdir out"}}));
+    ToolRegistry registry;
+    ToolInfo shell = BashTools::bashExecute(BashTools::newSession(d.dir.string()));
+    bool ran = false;
+    shell.callback = [&ran](const json&) { ran = true; return json{{"status", "success"}}; };
+    registry.registerTool(std::move(shell));
+    registry.setAllowedToolsStore(allowed);
+    int asked = 0;
+    registry.setConfirmCallback([&asked](const std::string&, const json&) {
+        ++asked;
+        return ToolConfirmResult::DENY;
+    });
+    registry.executeTool("bash_execute", {{"command", "python3 -m http.server"}});
+    registry.executeTool("bash_execute", {{"command", "python3 -c 'import json'"}});
+    EXPECT_EQ(asked, 2);
+    EXPECT_FALSE(ran);
+    registry.executeTool("bash_execute", {{"command", "mkdir out"}});
+    EXPECT_EQ(asked, 2) << "the store does answer a command that starts no Python";
+    EXPECT_TRUE(ran);
+}
+
+// A compiled or zipped file runs as that whatever its name, so it is never shown as text.
+TEST(ShellScriptPreview, CompiledBytecodeOrAZipIsNeverShownAsText) {
+    ScriptDir d;
+    std::ofstream(d.dir / "c.py", std::ios::binary) << std::string("\xA7\x0D\x0D\x0A", 4) << "print('x')\n";
+    std::ofstream(d.dir / "z.py", std::ios::binary) << "print('x')\n" << std::string("PK\x05\x06", 4) << "tail\n";
+    std::ofstream(d.dir / "l.py", std::ios::binary) << std::string("PK\x03\x04", 4) << "print('x')\n";
+    const std::string cwd = d.dir.string();
+    for (const char* command : {"python3 c.py", "python3 z.py", "python3 l.py"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), (json{{"unreadable", "not_text"}})) << command;
+    }
+}
+
+// Why a card can only be denied travels with it: `file` when GAIA can't pin or show the file, and
+// `environment` when the file is pinned and shown in full but Python may load other code at start.
+TEST(ShellScriptPreview, AnUnsureCardSaysWhetherTheFileOrItsStartUpIsInDoubt) {
+    ScriptDir d;
+    std::ofstream(d.dir / "x.py") << "print('x')\n";
+    {
+        std::ofstream out(d.dir / "long.py");
+        for (int i = 0; i < 450; ++i) out << "x = " << i << "\n";
+    }
+    const std::string cwd = d.dir.string();
+    const json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    const json shownWhole = {{"text", "print('x')"}, {"hidden_lines", 0}, {"unsure", true}, {"unsure_reason", "environment"}};
+    const json noFile = {{"unsure", true}, {"unsure_reason", "environment"}};
+    for (const char* command : {"timeout 60 python3 x.py", "python3 *.py", "python3 a.py; python3 x.py",
+                                "cd .. && cd - && python3 x.py", "py x.py", "python3 \"$F\""}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
+    }
+    EXPECT_EQ(shellScriptPreview("python3 x.py", cwd, {}, nullptr, false), file);
+    for (const char* command : {"A=1 python3 x.py", "HOME=/tmp python3 x.py", "python3.13t x.py"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), shownWhole) << command;
+    }
+    EXPECT_EQ(shellScriptPreview("python3 x.py", cwd, {{"LD_PRELOAD", "/tmp/x.so"}}), shownWhole);
+    for (const char* command : {"python3 -m pytest", "python3 -m pip install x", "A=1 python3 -c 'print(1)'",
+                                "pytest x.py", "coverage run x.py"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), noFile) << command;
+    }
+    EXPECT_EQ(shellScriptPreview("A=1 python3 long.py", cwd), file) << "a file not shown in full is a file card";
+    ShownScript none;
+    shellScriptPreview("A=1 python3 x.py", cwd, {}, &none);
+    EXPECT_TRUE(none.path.empty()) << "a deny-only card records nothing to run";
+    // Every unsure card is deny-only; a missing or unknown reason counts as `file`.
+    for (const json& script : {file, shownWhole, noFile, json{{"text", "print(1)"}, {"hidden_lines", 0}, {"unsure", true}},
+                               json{{"text", "print(1)"}, {"hidden_lines", 0}, {"unsure", true}, {"unsure_reason", "x"}}}) {
+        EXPECT_TRUE(scriptPreviewCut(script)) << script.dump();
+    }
+    EXPECT_NE(scriptPreviewText(shownWhole).find("print('x')"), std::string::npos);
+    EXPECT_NE(scriptPreviewText(shownWhole).find("can only be denied"), std::string::npos);
+    EXPECT_NE(scriptPreviewText(noFile).find("can only be denied"), std::string::npos);
 }
 
 TEST(ShellScriptPreview, ACredentialFileOrAForeignCodingIsNeverShown) {
@@ -1292,7 +1498,6 @@ TEST(ShellScriptPreview, ACommandThatShowsAScriptHasNoGrantScope) {
     EXPECT_EQ(standingGrantKey(bash, {{"command", "python3 x.py"}}), "");
     EXPECT_EQ(standingGrantKey(bash, {{"command", "timeout 9 python3 x.py"}}), "");
     EXPECT_FALSE(offersAlways(bash, {{"command", "python3 x.py"}}));
-    EXPECT_NE(standingGrantKey(bash, {{"command", "python3 -m http.server"}}), "");
     EXPECT_NE(standingGrantKey(bash, {{"command", "mkdir out"}}), "");
 }
 

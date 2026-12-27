@@ -155,6 +155,19 @@ describe('the card for a command that runs a Python file', () => {
         expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
     });
 
+    it('says Python may load other code when the file is pinned but its start-up isn\'t', () => {
+        showCommand({ text: 'print(1)', hidden_lines: 0, unsure: true, unsure_reason: 'environment' }, true);
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(
+            "Python may also load code GAIA can't show when this command starts, so it can only be denied.",
+        );
+        expect(screen.queryByRole('button', { name: /Allow|Always/ })).toBeNull();
+    });
+
+    it('takes an unsure card with no reason, or one it doesn\'t know, as one whose file is in doubt', () => {
+        showCommand({ unsure: true, unsure_reason: 'later' }, true);
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent("GAIA can't tell which file this command will run");
+    });
+
     it('says it in Arabic when GAIA can\'t tell which file runs', () => {
         useChatStore.setState({ locale: 'ar' });
         showCommand({ unreadable: 'unreadable', unsure: true }, true);

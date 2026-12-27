@@ -282,6 +282,9 @@ public:
     /// environment — what a command exported, minus what was inherited.
     std::map<std::string, std::string> environment() const;
 
+    /// Whether commands run through a POSIX shell (always outside Windows); false for cmd.exe.
+    bool posixShell() const;
+
     /// Set a variable for subsequent commands in this session.
     void setEnv(const std::string& name, const std::string& value);
 

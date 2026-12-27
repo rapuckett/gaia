@@ -1565,6 +1565,46 @@ TEST_F(GaiacppStdio, AScriptCardOffersNoAlwaysAndAnAlwaysAnswerRunsItOnce) {
     EXPECT_EQ(ran, "x") << "ran once, for the one 'always' answer";
 }
 
+// What Python loads can change between runs, so a Python command with no script on its card offers
+// no lasting answer either: the card carries no always_scope, always_label or changes_scope.
+TEST_F(GaiacppStdio, APythonCommandWithNoScriptOffersNoLastingAnswer) {
+    const fs::path marker = work_ / "ran.txt";
+    const std::string code = "python3 -c \"open('" + marker.string() + "', 'a').write('x')\"";
+    for (int i = 0; i < 2; ++i) {
+        mock_.pushResponse(toolCall("bash_execute", {{"command", code}}));
+        mock_.pushResponse(answer("Ran."));
+    }
+    mock_.pushResponse(toolCall("bash_execute", {{"command", "python3 -m http.server 8765"}}));
+    mock_.pushResponse(answer("Not run."));
+    Start s;
+    s.shell = true;
+    start(s);
+    ask("write the marker");
+    const json first = waitFor("needs_confirmation");
+    ASSERT_TRUE(first.is_object());
+    for (const char* field : {"always_scope", "always_label", "changes_scope", "args_truncated"}) {
+        EXPECT_FALSE(first.contains(field)) << field << ": " << first.dump();
+    }
+    decide("always", first["confirm_id"]);
+    ASSERT_TRUE(waitTerminal(1).is_object());
+    ask("again");
+    const json second = waitFor("needs_confirmation", 2);
+    ASSERT_TRUE(second.is_object()) << "an 'always' answer must not cover a run of Python";
+    decide("deny", second["confirm_id"]);
+    ASSERT_TRUE(waitTerminal(2).is_object());
+    ask("serve the folder");
+    const json third = waitFor("needs_confirmation", 3);
+    ASSERT_TRUE(third.is_object());
+    for (const char* field : {"always_scope", "always_label", "changes_scope"}) {
+        EXPECT_FALSE(third.contains(field)) << field << ": " << third.dump();
+    }
+    decide("deny", third["confirm_id"]);
+    ASSERT_TRUE(waitTerminal(3).is_object());
+    std::ifstream in(marker);
+    const std::string ran((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(ran, "x") << "ran once, for the one 'always' answer";
+}
+
 // A messaging app shows only part of a card, so there a script card can only be denied.
 TEST_F(GaiacppStdio, AScriptCardForAMessagingAppIsDenyOnly) {
     const fs::path marker = work_ / "ran.txt";

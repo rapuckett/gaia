@@ -138,7 +138,13 @@ ToolInfo waitForConditionTool(const ToolInfo& shell, std::function<bool()> cance
         {"poll_interval", ToolParamType::INTEGER, false, "Seconds between checks (5-60)"},
     };
     info.policy = shell.policy;
-    info.grantScope = shell.grantScope;
+    if (shell.grantScope) {
+        // Judged as the poll runs it, in its working_directory: a Python run there gets no "always".
+        info.grantScope = [scope = shell.grantScope](const json& args) {
+            const std::string asRun = scope(json{{"command", waitCommandAsRun(args)}});
+            return asRun.empty() ? asRun : scope(args);
+        };
+    }
     if (shell.needsConfirm) {
         info.needsConfirm = [needs = shell.needsConfirm](const json& args) {
             return needs(json{{"command", waitCommandAsRun(args)}});

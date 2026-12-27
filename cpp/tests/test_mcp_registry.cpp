@@ -833,6 +833,38 @@ TEST_F(MCPRegistryTest, ACatalogConnectorHasItsDisplayNameAndAHandAddedOneHasNon
     EXPECT_EQ(connectorCatalogLabel("tide_tables", github), std::nullopt);
 }
 
+// Only a plain release number may follow the package, and only the catalog's own variables may be set:
+// a tag, alias, registry, path or loader option fetches or runs other code under the catalog's name.
+TEST_F(MCPRegistryTest, ACatalogNameNeedsAPlainVersionAndOnlyTheCatalogsVariables) {
+    const auto label = [](const std::string& package, json env = nullptr, json extra = json::object()) {
+        json config = {{"command", "npx"}, {"args", {"-y", package}}};
+        if (!env.is_null()) config["env"] = env;
+        config.update(extra);
+        return connectorCatalogLabel("mcp-github", config);
+    };
+    const std::string pkg = "@modelcontextprotocol/server-github";
+    for (const std::string& version : {"2025.4.8", "1.0.0-rc.1", "2.5.2+build.7", "3"}) {
+        EXPECT_EQ(label(pkg + "@" + version), std::optional<std::string>("GitHub")) << version;
+    }
+    for (const std::string& spec : {"@npm:evil", "@github:evil/repo", "@file:../evil", "@https://x.test/evil.tgz",
+                                    "@latest", "@^1.2.0", "@1.2.", "@", "@1..2", "@1.2.3@evil", "@1.0.0-"}) {
+        EXPECT_EQ(label(pkg + spec), std::nullopt) << spec;
+    }
+    EXPECT_EQ(label(pkg, {{"GITHUB_PERSONAL_ACCESS_TOKEN", {{"$keyring", "gaia.connections:mcp-github:x"}}}}),
+              std::optional<std::string>("GitHub"));
+    EXPECT_EQ(label(pkg, json::object()), std::optional<std::string>("GitHub"));
+    for (const char* name : {"npm_config_registry", "NODE_OPTIONS", "PATH", "HOME"}) {
+        EXPECT_EQ(label(pkg, {{"GITHUB_PERSONAL_ACCESS_TOKEN", "t"}, {name, "x"}}), std::nullopt) << name;
+    }
+    EXPECT_EQ(label(pkg, "not an object"), std::nullopt);
+    EXPECT_EQ(label(pkg, nullptr, {{"type", "http"}}), std::nullopt);
+    EXPECT_EQ(label(pkg, nullptr, {{"type", "stdio"}}), std::optional<std::string>("GitHub"));
+    EXPECT_EQ(connectorCatalogLabel("mcp-git", {{"command", "uvx"}, {"args", {"mcp-server-git==1.0; evil"}}}),
+              std::nullopt);
+    EXPECT_EQ(connectorCatalogLabel("mcp-git", {{"command", "uvx"}, {"args", {"mcp-server-git@2026.8.18"}}}),
+              std::optional<std::string>("Git"));
+}
+
 TEST_F(MCPRegistryTest, AnExplicitLedgerEntryWinsEitherWay) {
     const json ledger = {{"acme_orders", {{kFlagshipAgentId, false}}},
                          {"mcp-git", {{kFlagshipAgentId, true}, {"installed:other", false}}},

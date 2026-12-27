@@ -227,13 +227,16 @@ To offer questions and approvals, supply a stable `session_id` and
   only for scopes the event explicitly describes. A question cannot
   authorize a tool. Show a connector call's `mcp_server_label` (or
   `mcp_server`) and `mcp_tool`; the label is the catalog's name only for
-  a server that launches the catalog's own package. An event with `args_truncated: true` is
+  a server that launches the catalog's own package at a plain version. An event with `args_truncated: true` is
   too long to show in full: offer only a deny, and never approve that
   call by policy. The agent refuses an approval of it.
 - A shell command that runs a Python file carries the script in
-  `prompt_context.script`; show it with the command. A script card
-  offers no "always", and comes with `args_truncated: true` (deny only)
-  when the agent can't pin the one file Python runs (`"unsure": true`)
+  `prompt_context.script`; show it with the command. No command that
+  starts Python offers "always" (no `always_scope`, `always_label` or
+  `changes_scope`), and a script card comes with `args_truncated: true` (deny only)
+  when the agent can't pin the one file Python runs or vouch for what it
+  loads at start (`"unsure": true`; `unsure_reason` is `"file"` or
+  `"environment"`, and a missing or unknown one means `"file"`)
   or the front end is a messaging app (`"deny_only": true`). A script
   edited after the card is refused at run time, and `wait_for_condition`
   never runs a Python file.

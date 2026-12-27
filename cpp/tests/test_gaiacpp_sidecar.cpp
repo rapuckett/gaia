@@ -3018,6 +3018,36 @@ TEST_F(GaiacppSidecar, AScriptCardOffersNoAlwaysAndAnAlwaysAnswerRunsItOnce) {
     EXPECT_EQ(ran, "x") << "ran once, for the one 'always' answer";
 }
 
+// A Python command with no script on its card offers no lasting answer either, and an "always" runs it once.
+TEST_F(GaiacppSidecar, APythonCommandWithNoScriptOffersNoLastingAnswer) {
+    const fs::path marker = work_ / "ran.txt";
+    const std::string code = "python3 -c \"open('" + marker.string() + "', 'a').write('x')\"";
+    for (int i = 0; i < 2; ++i) {
+        mock().pushResponse(toolReply("bash_execute", {{"command", code}}));
+        mock().pushResponse(answerReply("ok"));
+    }
+    mock().pushResponse(toolReply("bash_execute", {{"command", "python3 -m http.server 8765"}}));
+    mock().pushResponse(answerReply("Not run."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    const json allowed = json::array({work_.string()});
+    auto first = runTurn(*this, port_, "run-py1", "chat-py", allowed, "always");
+    ASSERT_TRUE(first);
+    for (const char* field : {"always_scope", "always_label", "changes_scope", "args_truncated"}) {
+        EXPECT_FALSE(first->contains(field)) << field << ": " << first->dump();
+    }
+    EXPECT_FALSE((*first)["prompt_context"].contains("script")) << first->dump();
+    auto second = runTurn(*this, port_, "run-py2", "chat-py", allowed, "deny");
+    ASSERT_TRUE(second) << "an 'always' answer must not cover a run of Python";
+    auto third = runTurn(*this, port_, "run-py3", "chat-py", allowed, "deny");
+    ASSERT_TRUE(third);
+    for (const char* field : {"always_scope", "always_label", "changes_scope"}) {
+        EXPECT_FALSE(third->contains(field)) << field << ": " << third->dump();
+    }
+    std::ifstream in(marker);
+    const std::string ran((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(ran, "x") << "ran once, for the one 'always' answer";
+}
+
 // A wait runs its command many times, and a card shows a script once, so a wait never runs a Python file.
 TEST_F(GaiacppSidecar, AWaitThatRunsAPythonFileIsRefusedBeforeAnyCard) {
     const fs::path marker = work_ / "ran.txt";

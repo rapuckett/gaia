@@ -418,8 +418,9 @@ A batch of writes can use `action: "write_files"` with `args.folder` and
 `args.files`. For reads, `allow_path_access` can describe several paths.
 Show the complete scope before asking for a choice. A connector's call
 also carries `mcp_server`, `mcp_server_label` (the connector's name, such as
-"GitHub", given only when the server launches the catalog's own package; any
-other server is labeled by its config name) and `mcp_tool`; show them, so the user sees which service acts. An
+"GitHub", given only when the server launches the catalog's own package at a
+plain version and sets only the catalog's variables; any other server is
+labeled by its config name) and `mcp_tool`; show them, so the user sees which service acts. An
 event with `args_truncated: true` is too long to show in full: offer only a
 deny, and never approve that call by policy. The agent refuses an `allow` or
 `always` for it and runs nothing.
@@ -427,13 +428,23 @@ deny, and never approve that call by policy. The agent refuses an `allow` or
 A shell command that runs a Python file (`python3 job.py`) carries the script in
 `prompt_context.script`: `{"text", "hidden_lines"}`, or `{"unreadable":
 "missing" | "not_text" | "too_large" | "unreadable"}`. Show it with the command.
-A script card never carries `always_scope`: an `always` answer allows that one
-run, and no saved grant covers a later one. When the agent can't be sure which
-one file Python runs (a wrapper such as `timeout` or `sudo`, a second Python
-run on the line, a `cd` that may not happen, a word the shell expands, a
-`PYTHON*` variable on the line or in the session), the script is
-`{"unreadable": "unreadable", "unsure": true}`. A credential file, or a file
-whose coding line names anything but UTF-8, is never shown. A card for a
+No command that starts Python (a file, `-m`, `-c`) carries `always_scope`,
+`always_label` or `changes_scope`: an `always` answer allows that one run, and
+no saved grant covers a later one. When the agent can't be sure which one file
+Python runs, or what it loads at start, the script is `{"unreadable":
+"unreadable", "unsure": true}`: a wrapper such as `timeout` or `sudo`, a second
+Python run on the line, a `cd` that may not happen, a word the shell expands,
+any `VAR=` on the run, a session that changed `PATH`, `HOME`, a `PYTHON*` or
+loader variable, an interpreter named by a path the agent could have written or
+inside a virtual environment, a shell that isn't POSIX, `py`, `-x`, or `-m`
+with a module outside a short list (such as `http.server` and `json.tool`) or
+in a folder holding Python files. `unsure_reason` says why: `"file"` (with
+`"unreadable": "unreadable"`) when the agent can't pin or show the file, and
+`"environment"` when it pins the file but Python may load other code at start;
+an environment card carries the whole script as `text` (and no `unreadable`)
+when it runs a file, or neither when it runs none (`-m pytest`). Treat a
+missing or unknown reason as `"file"`. A credential file, a compiled or zipped
+file, or a file whose coding line names anything but UTF-8, is never shown. A card for a
 messaging app (`GAIA_AGENT_SURFACE=messaging`) shows the script with
 `"deny_only": true`. Each of these, and a script cut short or unreadable,
 comes with `args_truncated: true`. If the file changes between the card and

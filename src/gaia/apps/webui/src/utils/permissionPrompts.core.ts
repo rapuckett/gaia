@@ -217,7 +217,8 @@ export function cutShort(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 't
 export function cutNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): MessageKey | null {
   if (!cutShort(n)) return null;
   const reason = shownScript(n.tool, n.toolArgs ?? {})?.unreadable;
-  return reason ? (reason === 'unsure' ? SCRIPT_UNREADABLE.unsure : 'prompt.scriptCantRead') : 'prompt.cutShort';
+  if (!reason) return 'prompt.cutShort';
+  return reason === 'unsure' || reason === 'environment' ? SCRIPT_UNREADABLE[reason] : 'prompt.scriptCantRead';
 }
 
 /**
@@ -892,6 +893,7 @@ export const SCRIPT_UNREADABLE = {
   too_large: 'prompt.scriptUnreadable.too_large',
   unreadable: 'prompt.scriptUnreadable.unreadable',
   unsure: 'prompt.scriptUnsure',
+  environment: 'prompt.scriptLoadsOther',
 } as const;
 
 /**
@@ -905,9 +907,9 @@ export function shownScript(tool: string | undefined, args: Record<string, unkno
 } | null {
   const script = args._script;
   if (!SCRIPT_TOOLS.has(tool ?? '') || typeof script !== 'object' || script === null) return null;
-  const { text, hidden_lines: hidden, unreadable, unsure } = script as Record<string, unknown>;
-  // The PC couldn't pin the command to one file, so there is nothing to read.
-  if (unsure === true) return { text: null, hiddenLines: 0, unreadable: 'unsure' };
+  const { text, hidden_lines: hidden, unreadable, unsure, unsure_reason: why } = script as Record<string, unknown>;
+  // The PC can only deny it: it couldn't pin the file (any reason it doesn't name), or Python may load other code at start.
+  if (unsure === true) return { text: null, hiddenLines: 0, unreadable: why === 'environment' ? 'environment' : 'unsure' };
   if (typeof text === 'string') {
     return { text, hiddenLines: typeof hidden === 'number' && hidden > 0 ? hidden : 0, unreadable: null };
   }
