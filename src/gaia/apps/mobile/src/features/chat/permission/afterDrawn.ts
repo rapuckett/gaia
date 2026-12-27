@@ -5,5 +5,8 @@ import { afterDrawnFrame } from '@webui/utils/afterDrawn.core';
 
 import { onDrawnFrame } from '@/platform/drawnFrame';
 
-/** Calls `done` once what was just committed has been on the screen for `ms`; see `afterDrawnFrame`. */
-export const afterDrawn = (ms: number, done: (due: number) => void) => afterDrawnFrame(onDrawnFrame, () => ms, done);
+/**
+ * Calls `done` once what was just committed has been on the screen for `ms`, and `undone` when that turns out not to be
+ * so; see `afterDrawnFrame`. Returns how to call it off.
+ */
+export const afterDrawn = (ms: number, done: (due: number) => void, undone: () => void) => afterDrawnFrame(onDrawnFrame, { ms: () => ms, done, undone });

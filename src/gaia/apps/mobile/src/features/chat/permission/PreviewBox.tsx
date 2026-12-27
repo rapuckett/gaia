@@ -301,7 +301,7 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
     // Any layout that moves what runs starts the wait again.
     useEffect(() => {
         if (!measured || paused) return undefined;
-        return afterDrawn(APPROVAL_ARM_MS, () => setCovered((c) => join(c, now)));
+        return afterDrawn(APPROVAL_ARM_MS, () => setCovered((c) => join(c, now)), () => { setCovered(null); setRead([]); });
     }, [measured, paused, since, now, lead, body, sizes]);
     let view: LeadView = 'measuring';
     let toward: Toward | null = null;

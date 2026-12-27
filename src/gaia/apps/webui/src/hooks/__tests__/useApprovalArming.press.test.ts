@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { act, renderHook } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APPROVAL_ARM_CAP_MS, APPROVAL_ARM_MS } from '../../utils/permissionPrompts.core';
 import { HELD_BACK_MS, useApprovalArming } from '../useApprovalArming';
@@ -22,14 +23,15 @@ type Decision = 'allow' | 'deny';
 const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 const draw = () => act(() => { frames.waiting.splice(0).forEach((drawn) => drawn()); });
 /** The pointer comes down; `at` is the press's own time. */
-const down = (at = performance.now()) => act(() => {
+const down = (at = performance.now(), pointerId?: number) => act(() => {
     const press = new MouseEvent('pointerdown', { bubbles: true });
     Object.defineProperty(press, 'timeStamp', { value: at });
+    if (pointerId !== undefined) Object.defineProperty(press, 'pointerId', { value: pointerId });
     document.body.dispatchEvent(press);
 });
 const mount = () => {
     const { result } = renderHook(() => useApprovalArming<Decision>(() => null, () => []));
-    const click = (decision: Decision = 'allow', e: { detail: number; byKey?: boolean } = { detail: 1 }) => {
+    const click = (decision: Decision = 'allow', e: { detail: number; byKey?: boolean; nativeEvent?: object } = { detail: 1 }) => {
         let counted = false;
         act(() => { counted = result.current.accepts(e, decision); });
         return counted;
@@ -100,7 +102,7 @@ describe('the press behind an allow', () => {
     it('is forgotten once it ended elsewhere', () => {
         const { click } = mount();
         down();
-        act(() => { document.body.click(); });
+        act(() => { document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
         wait(APPROVAL_ARM_MS);
         expect(click()).toBe(true);
     });
@@ -114,6 +116,42 @@ describe('the press behind an allow', () => {
         down();
         wait(APPROVAL_ARM_MS);
         expect(click('allow', { detail: 1, byKey: true })).toBe(true);
+    });
+
+    it('that began before the card did is early', () => {
+        const { click } = mount();
+        const shown = performance.now();
+        wait(APPROVAL_ARM_MS);
+        down(shown - 50);
+        expect(click()).toBe(false);
+    });
+
+    it('is told from another pointer\'s', () => {
+        const { click } = mount();
+        const by = (pointerId: number) => ({ detail: 1, nativeEvent: { pointerId } });
+        wait(150);
+        down(performance.now(), 1);
+        wait(APPROVAL_ARM_MS);
+        down(performance.now(), 2);
+        expect(click('allow', by(1))).toBe(false);
+        expect(click('allow', by(2))).toBe(true);
+        // One that came down before the card did was never heard of; a click no pointer made says -1.
+        expect(click('allow', by(3))).toBe(false);
+        expect(click('allow', by(-1))).toBe(true);
+    });
+
+    it('is heard from the moment the card is there', () => {
+        const { result } = renderHook(() => {
+            const arming = useApprovalArming<Decision>(() => null, () => []);
+            useLayoutEffect(() => {
+                document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+            }, []);
+            return arming;
+        });
+        wait(APPROVAL_ARM_MS);
+        let counted = true;
+        act(() => { counted = result.current.accepts({ detail: 1 }, 'allow'); });
+        expect(counted).toBe(false);
     });
 
     it('changes nothing for Deny', () => {
@@ -146,6 +184,46 @@ describe('the wait', () => {
         expect(result.current.armed).toBe(false);
         wait(1);
         expect(result.current.armed).toBe(true);
+    });
+
+    it('of an allow the cap let through starts over at the first frame, and until then only a key may answer', () => {
+        const { result, click } = mount();
+        wait(APPROVAL_ARM_CAP_MS + APPROVAL_ARM_MS + 700);
+        expect(result.current.armed).toBe(true);
+        down();
+        expect(click()).toBe(false);
+        expect(click('allow', { detail: 1, byKey: true })).toBe(true);
+        draw();
+        expect(result.current.armed).toBe(false);
+        expect(click('deny')).toBe(true);
+        wait(APPROVAL_ARM_MS - 1);
+        expect(result.current.armed).toBe(false);
+        wait(1);
+        down();
+        expect(click()).toBe(true);
+    });
+
+    it('of an allow starts over when the window is hidden, and is whole again once it shows', () => {
+        frames.held = false;
+        const { result, click } = mount();
+        wait(APPROVAL_ARM_MS);
+        expect(result.current.armed).toBe(true);
+        frames.held = true;
+        act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+        expect(result.current.armed).toBe(false);
+        expect(click('deny')).toBe(true);
+        wait(5000);
+        // The click that brings the window back may come before the page hears that it shows.
+        down();
+        expect(click()).toBe(false);
+        act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+        expect(result.current.armed).toBe(false);
+        draw();
+        wait(APPROVAL_ARM_MS - 1);
+        expect(result.current.armed).toBe(false);
+        wait(1);
+        down();
+        expect(click()).toBe(true);
     });
 
     it('is whole from that frame though the buttons moved as it was drawn', () => {

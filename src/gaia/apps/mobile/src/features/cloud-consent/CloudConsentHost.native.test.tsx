@@ -4,6 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { AccessibilityInfo, Platform } from 'react-native';
+import * as reanimated from 'react-native-reanimated';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
@@ -13,8 +14,9 @@ import { setAppActivity } from '@/state/appActivity';
 import { askConsent, cancelConsentAsks, type ConsentAsk } from '@/state/cloudConsentPrompt';
 import { useConnectionStore } from '@/state/connection';
 import { Sheet, Text, ThemeProvider } from '@/ui';
-import { SheetHost } from '@/ui/overlays/SheetHost';
+import { ARRIVED_MARGIN_MS, SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
+import { motion } from '@/ui/tokens/generated';
 
 import { AllowedProviders } from './AllowedProviders';
 import { CloudConsentHost } from './CloudConsentHost';
@@ -457,6 +459,93 @@ describeNative('the cloud question', () => {
         expect(saysWait()).toBe(true);
         await touch(performance.now());
         expect(go).toBe(true);
+    });
+
+    it('a finger that came down before the wait was over, slid off the button and back answers nothing', async () => {
+        jest.useFakeTimers();
+        await mount();
+        let go: boolean | undefined;
+        await act(async () => void askConsent(FIREWORKS).then((v) => (go = v)));
+        const start = performance.now() + 150;
+        await act(async () => { jest.advanceTimersByTime(1000); });
+        await act(async () => {
+            const { props } = screen.getByTestId('cloud-consent-continue', HIDDEN);
+            const part = (name: string, timestamp: number, pageX: number) => {
+                const touch = { identifier: 0, timestamp, pageX, pageY: 10 };
+                props[name]({ persist: () => {}, dispatchConfig: { registrationName: name }, touchHistory: { touchBank: [{ startTimeStamp: start }] }, currentTarget: { measure: (cb: (...box: number[]) => void) => cb(0, 0, 100, 48, 1, 1) }, nativeEvent: { ...touch, touches: [touch], changedTouches: [touch] } });
+            };
+            part('onResponderGrant', start, 10);
+            part('onResponderMove', start + 10, 900);
+            part('onResponderMove', performance.now(), 10);
+            part('onResponderRelease', performance.now(), 10);
+        });
+        expect(go).toBeUndefined();
+        expect(saysWait()).toBe(true);
+    });
+
+    describe('with motion on', () => {
+        const slides: (() => void)[] = [];
+        beforeEach(() => {
+            jest.useFakeTimers();
+            slides.length = 0;
+            Object.assign(reanimated, { runOnJS: (run: unknown) => run });
+            jest.spyOn(reanimated, 'useReducedMotion').mockReturnValue(false);
+            jest.spyOn(reanimated, 'withTiming').mockImplementation(((value: number, _config: unknown, over?: (finished: boolean) => void) => {
+                if (over) slides.push(() => over(true));
+                return value;
+            }) as unknown as typeof reanimated.withTiming);
+        });
+        afterEach(() => jest.restoreAllMocks());
+        const pass = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
+        const ask = async () => {
+            await mount();
+            const answer: { go?: boolean } = {};
+            await act(async () => void askConsent(FIREWORKS).then((v) => (answer.go = v)));
+            return answer;
+        };
+        const tap = () => fireEvent.press(screen.getByTestId('cloud-consent-continue', HIDDEN));
+
+        it('its wait starts once the sheet has slid in', async () => {
+            const answer = await ask();
+            await pass(900);
+            await tap();
+            expect(answer.go).toBeUndefined();
+            await act(async () => slides.splice(0).forEach((arrive) => arrive()));
+            await pass(APPROVAL_ARM_MS - 1);
+            await tap();
+            expect(answer.go).toBeUndefined();
+            expect(saysWait()).toBe(true);
+            await pass(1);
+            await tap();
+            expect(answer.go).toBe(true);
+        });
+
+        it('or once it must have, when nothing says so', async () => {
+            const answer = await ask();
+            await pass(motion.duration.standard + ARRIVED_MARGIN_MS);
+            await pass(APPROVAL_ARM_MS);
+            await tap();
+            expect(answer.go).toBe(true);
+        });
+    });
+
+    it('in a browser the line over the yes is hidden until an early press, which is read out', async () => {
+        jest.useFakeTimers();
+        const os = jest.replaceProperty(Platform, 'OS', 'web');
+        try {
+            await mount();
+            await act(async () => void askConsent(FIREWORKS));
+            const line = () => screen.getByTestId('cloud-consent-wait', HIDDEN).props['aria-hidden'];
+            const spoken = screen.getByTestId('cloud-consent-wait-spoken', HIDDEN);
+            expect(line()).toBe(true);
+            expect(spoken.props['aria-live']).toBe('polite');
+            expect(spoken).toHaveTextContent('');
+            await fireEvent.press(screen.getByTestId('cloud-consent-continue', HIDDEN));
+            expect(line()).toBeUndefined();
+            expect(spoken).toHaveTextContent('Read it first. The buttons work in a moment.');
+        } finally {
+            os.restore();
+        }
     });
 
     it('leaves it to voice mode while that covers the app', async () => {

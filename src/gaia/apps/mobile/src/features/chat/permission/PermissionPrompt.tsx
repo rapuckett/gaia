@@ -104,10 +104,10 @@ import { countBlanks } from './blankRuns';
 import { markJoiners } from './joiners';
 import { heldLtr, heldWords, LtrText, ProseText } from './ltrText';
 import { BoxPartContext, boxPartStore, Lead, LeadBox, LeadText, PreviewBox, usePreviewSizes, type LeadView, type Toward } from './PreviewBox';
-import { touchTime } from './touchTime';
 import { useApprovalArm } from './useApprovalArm';
 import { useCovered } from './useCovered';
 import { useCountdown } from './useCountdown';
+import { useEntered } from './useEntered';
 
 export type PermissionChoice = 'once' | 'always' | 'always_changes' | 'deny';
 
@@ -1797,7 +1797,8 @@ function ApprovalCard({
     const cardId = useId();
     const pageScope = useId();
     const { covered, panel, times } = useCovered(cardId, fullScreen && !expired ? pageScope : null);
-    const arm = useApprovalArm({ keyboard: true, hold: covered || loading || lead === 'measuring' || mustScroll || unreached });
+    const entered = useEntered();
+    const arm = useApprovalArm({ keyboard: true, hold: covered || loading || lead === 'measuring' || mustScroll || unreached, arriving: !entered });
     // One that came and went at once restarts the wait too.
     const timesSeen = useRef(times);
     useLayoutEffect(() => {
@@ -1923,7 +1924,7 @@ function ApprovalCard({
         const act = allows ? () => press() : answer;
         return {
             // By the touch's own time: a finger already down while Allow waits must lift and press again, however late the app hears of it.
-            ...(allows ? { onPressIn: (e: GestureResponderEvent) => { pressBegan.current[choice] = arm.pressBegan(touchTime(e)); } } : {}),
+            ...(allows ? { onPressIn: (e: GestureResponderEvent) => { pressBegan.current[choice] = arm.pressIn(e, pressBegan.current[choice]); } } : {}),
             onPress: () => {
                 const began = choice && pressBegan.current[choice];
                 if (choice) delete pressBegan.current[choice];
@@ -2107,7 +2108,7 @@ function ApprovalCard({
     const waitToRead = useCallback(() => {
         stopReading.current();
         previewRead.current = false;
-        if (previewShows.current) stopReading.current = afterDrawn(APPROVAL_ARM_MS, () => (previewRead.current = true));
+        if (previewShows.current) stopReading.current = afterDrawn(APPROVAL_ARM_MS, () => void (previewRead.current = true), () => void (previewRead.current = false));
     }, []);
     const onPreviewShows = useCallback(
         (shows: boolean) => {

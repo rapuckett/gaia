@@ -80,6 +80,9 @@ jest.mock('./src/platform/drawnFrame', () => ({
     },
 }));
 
+// Nor does the card fade in: useEntered's own test does without this.
+jest.mock('./src/features/chat/permission/useEntered', () => ({ CARD_FADE_MS: 300, useEntered: () => true }));
+
 // A query's cache timer (5 min after its screen unmounts) must not hold Jest open; a run of a few suites is in band.
 const { timeoutManager } = require('@tanstack/react-query');
 const unref = (timer) => {

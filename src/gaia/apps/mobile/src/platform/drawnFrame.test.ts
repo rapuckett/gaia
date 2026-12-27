@@ -41,6 +41,11 @@ describe('onDrawnFrame', () => {
             uiTurn();
         }
         expect(drawn).not.toHaveBeenCalled();
+        // The UI thread's next frame may lay the views out only after its callbacks.
+        if (Platform.OS !== 'web') {
+            frame();
+            expect(drawn).not.toHaveBeenCalled();
+        }
         frame();
         expect(drawn).toHaveBeenCalledTimes(1);
         frame();
@@ -48,15 +53,18 @@ describe('onDrawnFrame', () => {
         expect(drawn).toHaveBeenCalledTimes(1);
     });
 
-    it.each([0, 1])('reports nothing once called off after %i frames', (n) => {
+    it.each([0, 1, 2])('reports nothing once called off after %i frames', (n) => {
         const drawn = jest.fn();
         const stop = onDrawnFrame(drawn);
-        for (let i = 0; i < n; i++) frame();
-        uiTurn();
+        for (let i = 0; i < n && !(Platform.OS === 'web' && i > 0); i++) {
+            frame();
+            uiTurn();
+        }
         stop();
-        frame();
-        uiTurn();
-        frame();
+        for (let i = 0; i < 3; i++) {
+            frame();
+            uiTurn();
+        }
         expect(drawn).not.toHaveBeenCalled();
     });
 });

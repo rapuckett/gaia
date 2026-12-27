@@ -32,8 +32,8 @@ jest.mock('@/platform/drawnFrame', () => ({
 const draw = () => act(() => mockFrames.waiting.splice(0).forEach((drawn) => drawn()));
 
 const seen: { arm?: ApprovalArm } = {};
-function Probe() {
-    const value = useApprovalArm();
+function Probe({ arriving }: { arriving?: boolean }) {
+    const value = useApprovalArm({ arriving });
     useEffect(() => {
         seen.arm = value;
     });
@@ -260,17 +260,27 @@ describe("an allow's wait starts at the first drawn frame", () => {
         expect(arm().armed()).toBe(true);
     });
 
-    it('and starts over at a frame that comes after the cap, but not once an allow is open', async () => {
+    it.each([200, APPROVAL_ARM_MS + 700])('and starts over at a first frame %i ms after the cap, an allow already open included', async (late) => {
         await mountProbe();
-        pass(APPROVAL_ARM_CAP_MS + 200);
-        const late = [...mockFrames.waiting];
-        act(() => late.forEach((drawn) => drawn()));
+        pass(APPROVAL_ARM_CAP_MS + late);
+        const open = late > APPROVAL_ARM_MS;
+        expect(arm().armed()).toBe(open);
+        const held = arm().pressBegan(performance.now());
+        const frame = [...mockFrames.waiting];
+        const tell = () => act(() => frame.forEach((drawn) => drawn()));
+        tell();
+        expect(arm().armed()).toBe(false);
+        expect(arm().ready).toBe(false);
+        expect(arm().denyArmed()).toBe(true);
         pass(APPROVAL_ARM_MS - 1);
         expect(arm().armed()).toBe(false);
         pass(1);
         expect(arm().armed()).toBe(true);
-        act(() => late.forEach((drawn) => drawn()));
-        pass(APPROVAL_ARM_MS);
+        // A finger that came down before that frame answers nothing after it.
+        expect(held > 0).toBe(open);
+        expect(held).not.toBe(arm().turn());
+        // Once drawn, no later report closes it.
+        tell();
         expect(arm().armed()).toBe(true);
     });
 
@@ -278,6 +288,43 @@ describe("an allow's wait starts at the first drawn frame", () => {
         const r = await mountProbe();
         await act(async () => r.unmount());
         expect(mockFrames.waiting).toEqual([]);
+    });
+});
+
+describe('while the buttons arrive', () => {
+    it("no allow's wait runs, and Deny's does", async () => {
+        const r = createRoot();
+        await act(async () => r.render(<Probe arriving />));
+        pass(APPROVAL_ARM_MS);
+        expect(arm().denyArmed()).toBe(true);
+        pass(2000);
+        expect(arm().armed()).toBe(false);
+        act(() => arm().rearm());
+        pass(2000);
+        expect(arm().armed()).toBe(false);
+        await act(async () => r.render(<Probe arriving={false} />));
+        expect(arm().denyArmed()).toBe(true);
+        pass(APPROVAL_ARM_MS - 1);
+        expect(arm().armed()).toBe(false);
+        pass(1);
+        expect(arm().armed()).toBe(true);
+        expect(arm().ready).toBe(true);
+        await act(async () => r.render(<Probe arriving />));
+        expect(arm().armed()).toBe(false);
+        expect(arm().ready).toBe(false);
+        expect(arm().denyArmed()).toBe(true);
+    });
+
+    it("and arriving halfway through Deny's wait doesn't start that over", async () => {
+        const r = createRoot();
+        await act(async () => r.render(<Probe arriving />));
+        pass(300);
+        await act(async () => r.render(<Probe arriving={false} />));
+        pass(APPROVAL_ARM_MS - 300);
+        expect(arm().denyArmed()).toBe(true);
+        expect(arm().armed()).toBe(false);
+        pass(300);
+        expect(arm().armed()).toBe(true);
     });
 });
 

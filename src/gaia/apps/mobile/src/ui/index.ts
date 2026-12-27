@@ -49,7 +49,7 @@ export { Skeleton, ListSkeleton, type SkeletonProps } from './lists/Skeleton';
 export { EmptyState, ErrorState, LoadingState, type StateAction } from './lists/states';
 export { Sheet, type SheetCloseReason, type SheetProps } from './overlays/Sheet';
 export { sheetDrafts, useSheetDraft } from './overlays/sheetDrafts';
-export { SheetScope, SheetScrollContext, useSheetScroll, type SheetScrollHandle } from './overlays/SheetHost';
+export { SheetScope, SheetScrollContext, useSheetArrived, useSheetScroll, type SheetScrollHandle } from './overlays/SheetHost';
 export { useBackStep } from './overlays/useBackStep';
 export { ActionSheet, type ActionSheetProps, type SheetAction } from './overlays/ActionSheet';
 export { CalmFailures, useCalmFailures } from './feedback/CalmFailures';

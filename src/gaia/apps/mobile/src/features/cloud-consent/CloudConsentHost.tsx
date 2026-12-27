@@ -2,21 +2,21 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Platform, View } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { isolate, isolateUnit, ref } from '@webui/i18n/registry';
 import { cutAtEnd } from '@webui/utils/format';
 import { BUTTON_NAME_CHARS } from '@webui/utils/heldImages';
 
-import { touchTime } from '@/features/chat/permission/touchTime';
-import { useApprovalArm } from '@/features/chat/permission/useApprovalArm';
+import { useApprovalArm, type PressTurn } from '@/features/chat/permission/useApprovalArm';
 import { useT } from '@/i18n/useT';
 import { openLink } from '@/platform/openLink';
 import { useAppActivity } from '@/state/appActivity';
 import { answerConsent, isUnplacedServer, useCloudConsentPrompt, type ConsentAsk } from '@/state/cloudConsentPrompt';
-import { Button, Notice, Presence, Row, Sheet, Stack, Text, useMotion } from '@/ui';
+import { Button, Notice, Presence, Row, Sheet, Stack, Text, useMotion, useSheetArrived } from '@/ui';
 import { ExternalLink } from '@/ui/icons';
+import { a11yVisibility } from '@/ui/theme/a11y';
 import { joinLines } from '@/ui/text/catalogForms';
 
 import { rememberedAs } from './guard';
@@ -33,11 +33,13 @@ export function CloudConsentHost({ inVoice = false }: { inVoice?: boolean }) {
     return <ConsentSheet key={ask.key} ask={ask} onAnswer={(go) => answerConsent(ask.key, go)} />;
 }
 
+const OUT_OF_SIGHT = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 } as const;
+
 /** How long "Read it first" stays after an early tap, as on the approval card. */
 const EARLY_LINE_MS = 1500;
 
 /**
- * Its tap counts as an allow on the approval card does: one made once this question has been drawn for APPROVAL_ARM_MS, so
+ * Its tap counts as an allow on the approval card does: one made once this question has slid in and stayed for APPROVAL_ARM_MS, so
  * the second tap of a double tap can't answer the next question. An earlier one says to read it first, in a line that
  * always has its room.
  */
@@ -45,8 +47,8 @@ function YesButton({ label, full, onPress }: { label: string; full: string; onPr
     const t = useT();
     const motion = useMotion();
     // The sheet's host mounts this when the question shows, not while it waits its turn.
-    const arm = useApprovalArm();
-    const began = useRef<number | undefined>(undefined);
+    const arm = useApprovalArm({ arriving: !useSheetArrived() });
+    const began = useRef<PressTurn>(undefined);
     const [early, setEarly] = useState(0);
     const shown = useSharedValue(0);
     useEffect(() => {
@@ -68,12 +70,18 @@ function YesButton({ label, full, onPress }: { label: string; full: string; onPr
     };
     return (
         <Stack gap="xs">
-            <Animated.View style={line} accessibilityElementsHidden={!early} importantForAccessibility={early ? 'auto' : 'no-hide-descendants'} testID="cloud-consent-wait">
+            <Animated.View style={line} {...a11yVisibility({ accessibilityElementsHidden: !early, importantForAccessibility: early ? 'auto' : 'no-hide-descendants' })} testID="cloud-consent-wait">
                 <Text role="caption" tone="warning" align="center">
                     {t('prompt.armingWait')}
                 </Text>
             </Animated.View>
-            <Button full quiet={!arm.ready} variant="primary" label={label} accessibilityLabel={full} onPressIn={(e) => (began.current = arm.pressBegan(touchTime(e)))} onPress={press} testID="cloud-consent-continue" />
+            {/* A browser has no announcement to ask for: it reads out what changes in here. */}
+            {Platform.OS === 'web' ? (
+                <View aria-live="polite" style={OUT_OF_SIGHT} testID="cloud-consent-wait-spoken">
+                    <Text role="caption">{early ? t('prompt.armingWaitSpoken') : ''}</Text>
+                </View>
+            ) : null}
+            <Button full quiet={!arm.ready} variant="primary" label={label} accessibilityLabel={full} onPressIn={(e) => (began.current = arm.pressIn(e, began.current))} onPress={press} testID="cloud-consent-continue" />
         </Stack>
     );
 }

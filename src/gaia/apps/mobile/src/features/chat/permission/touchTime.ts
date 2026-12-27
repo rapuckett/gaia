@@ -3,13 +3,23 @@
 
 import type { GestureResponderEvent } from 'react-native';
 
+interface TouchEvent {
+    dispatchConfig?: { registrationName?: string };
+    touchHistory?: { touchBank?: ({ startTimeStamp?: unknown } | undefined)[] };
+    nativeEvent?: { identifier?: unknown; timestamp?: unknown; timeStamp?: unknown };
+}
+
 /** When a finger came down by the phone's own clock, which React Native shares with `performance.now()`; undefined when the event doesn't say. */
 export function touchTime(e?: GestureResponderEvent): number | undefined {
-    const native = e?.nativeEvent as { timestamp?: unknown; timeStamp?: unknown } | undefined;
-    // A browser's own event spells it timeStamp.
-    const at = native?.timestamp ?? native?.timeStamp;
+    const { nativeEvent: native, touchHistory } = (e ?? {}) as TouchEvent;
+    // The event's own finger, with others down too. A browser's own event spells its time timeStamp.
+    const start = touchHistory?.touchBank?.[Number(native?.identifier)]?.startTimeStamp;
+    const at = start ?? native?.timestamp ?? native?.timeStamp;
     return typeof at === 'number' ? at : undefined;
 }
+
+/** Whether `onPressIn` is a finger sliding back onto the button it came down on, which React Native reports again. */
+export const slidBack = (e?: GestureResponderEvent): boolean => (e as TouchEvent | undefined)?.dispatchConfig?.registrationName === 'onResponderMove';
 
 /** A touch's whole milliseconds may round past `performance.now()`'s fractions. */
 const ROUNDING_MS = 1;
