@@ -4,6 +4,8 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { AlertTriangle, FileText, Image, MessageSquare, Palette, Sparkles } from 'lucide-react';
 import { useT } from '../../i18n/useT';
+import { markLtr } from '../MarkedText';
+import { IdRuns } from '../IdRuns';
 import type { SetupCatalogEntry, SetupPlan } from '../../types';
 import { ExperimentalWarning } from '../ExperimentalTag';
 import { SupportTag } from '../SupportTag';
@@ -200,7 +202,7 @@ export function JobModels({ plan, selection, onSelection, disabled }: Props) {
                         )}
                     </div>
                 ) : (
-                    <p className="setup-hint">{t(chat?.vision_label ? 'setup.job.visionUntested' : 'setup.job.visionNeeded', { name: chat?.name ?? '' })}</p>
+                    <p className="setup-hint"><IdRuns text={t(chat?.vision_label ? 'setup.job.visionUntested' : 'setup.job.visionNeeded', { name: markLtr(chat?.name ?? '') })} /></p>
                 )}
                 {!onNpu && (!builtIn || showVision) && (
                     <ul className="mc-list" role="radiogroup" aria-labelledby={`${groupId}-vision`}>
@@ -268,7 +270,7 @@ export function JobModels({ plan, selection, onSelection, disabled }: Props) {
             {onServer.length > 0 && (
                 <section className="mc-job" aria-labelledby={`${groupId}-images`}>
                     <h3 className="mc-job-title" id={`${groupId}-images`}><Palette size={18} className="duo" data-hue="moss" aria-hidden="true" /> {t('setup.job.images')}</h3>
-                    <p className="setup-hint">{imagesAllowed ? t('setup.job.imagesOnServer') : t('setup.job.imagesBlocked', { name: chat?.name ?? '' })}</p>
+                    <p className="setup-hint">{imagesAllowed ? t('setup.job.imagesOnServer') : <IdRuns text={t('setup.job.imagesBlocked', { name: markLtr(chat?.name ?? '') })} />}</p>
                     <ul className="mc-list" role="radiogroup" aria-labelledby={`${groupId}-images`}>
                         {onServer.map((e) => (
                             <ImageRow key={e.id} name={`${groupId}-image-model`} label={e.name} id={e.id} size={t(onDiskKey(remote))} checked={selection.image === e.id} disabled={disabled || !imagesAllowed} onPick={() => chooseImage(e.id)} />
