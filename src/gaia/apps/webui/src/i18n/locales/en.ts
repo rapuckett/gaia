@@ -5327,6 +5327,7 @@ export const enMessages = {
     'server.serverDown': "The model server isn't answering, so GAIA couldn't reply.",
     'server.serverDownHint': 'Send your message again and GAIA will start its model server. If it keeps happening, close GAIA and open it again.',
     'server.otherServerDownHint': "GAIA doesn't run this model server, so it can't start it. Start it the way you usually do, then send your message again.",
+    'server.agentTooOldForFiles': "This message wasn't answered. It could have sent images from Documents to a model they weren't added for, and the GAIA agent on your PC is too old to leave them out. Update GAIA on your PC in Settings › General › Updates, then send your message again.",
     'server.reply.subject.local': 'The local model server',
     'server.reply.subject.model': 'The model server',
     'server.reply.subject.gaiaEngine': "GAIA's AI engine",

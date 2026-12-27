@@ -213,6 +213,11 @@ RESTART_NOTICE = (
     "(The agent was restarted after it stopped responding, so it no longer "
     "remembers your earlier messages.)"
 )
+#: The same after a restart that changed whether the agent reads images.
+IMAGES_RESTART_NOTICE = (
+    "(The agent was restarted because of your image settings, so it no longer "
+    "remembers your earlier messages.)"
+)
 
 #: Said when a channel has given up on its agent; adapters pass their own.
 DEFAULT_RESTART_HINT = "Restart the messaging bridge to serve messages again."
@@ -259,6 +264,38 @@ def resolve_agent_argv() -> List[str]:
             f"turn off {', '.join(left_on)}."
         )
     return [str(binary), "--stdio", *flags]
+
+
+#: Starts gaiacpp without an image reader.
+NO_VISION_FLAG = "--no-vision"
+
+
+def _agent_stamp() -> Any:
+    """What tells the installed gaiacpp from another one; None when there is none."""
+    from gaia.daemon.sidecars import fetch
+
+    try:
+        binary = fetch.native_flagship()
+        stat = binary.stat() if binary is not None else None
+    except OSError as e:
+        log.warning("Could not look at the installed agent: %s", e)
+        return None
+    return (str(binary), stat.st_mtime_ns, stat.st_size) if stat else None
+
+
+def _starts_without_images() -> bool:
+    """Whether the installed gaiacpp takes ``--no-vision``."""
+    from gaia.daemon.sidecars import fetch
+    from gaia.daemon.sidecars.errors import SidecarError
+
+    try:
+        binary = fetch.native_flagship()
+        return binary is not None and NO_VISION_FLAG in fetch.native_flagship_flags(
+            binary
+        )
+    except SidecarError as e:
+        log.warning("Could not ask the agent which options it takes: %s", e)
+        return False
 
 
 def _gaiacpp_env() -> Dict[str, str]:
@@ -615,9 +652,15 @@ class AgentChannel:
         #: Senders the current child has answered, and those whose conversation
         #: a restart wiped and who have not been told yet.
         self._senders: Set[str] = set()
-        self._reset_unannounced: Set[str] = set()
+        self._reset_unannounced: Dict[str, str] = {}
         #: Senders who heard that the agent is too old for the library's rules.
         self._told_to_update: Set[str] = set()
+        #: The channel starts its agent without an image reader, and the file
+        #: that agent was started from.
+        self._images_off = False
+        self._images_off_stamp: Any = None
+        #: The saved settings turn image reading off for the current child.
+        self._images_off_in_settings = False
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -637,6 +680,9 @@ class AgentChannel:
             argv = list(self._argv)
         else:
             argv = resolve_agent_argv() + self._native_args
+            self._images_off_in_settings = NO_VISION_FLAG in argv
+            if self._images_off and not self._images_off_in_settings:
+                argv.append(NO_VISION_FLAG)
             if self._inbox is not None:
                 try:
                     self._inbox.mkdir(parents=True, exist_ok=True)
@@ -909,7 +955,7 @@ class AgentChannel:
             # the first while insisting it had seen everything.
             query: Dict[str, Any] = {QUERY_KEY: turn.text}
             try:
-                refusal = self._add_image_rule(state, query)
+                refusal = self._add_image_rule(state, query, new_sender)
             except Exception:  # noqa: BLE001 - the writer has to outlive any turn
                 log.exception("Could not find the rule for images in a turn")
                 return RULE_NOT_CHECKED
@@ -937,19 +983,33 @@ class AgentChannel:
             resent = True
 
     def _add_image_rule(
-        self, state: _TurnState, query: Dict[str, Any]
+        self, state: _TurnState, query: Dict[str, Any], new_sender: bool
     ) -> Optional[str]:
         """Add to *query* what holds images back; returns why it can't run, or None.
 
-        An agent that doesn't take the fields ignores them. A turn GAIA started
-        then may not run, so its agent's model ping is waited for: it says whether
-        this one does. A person's message is asked either way.
+        An agent that doesn't take the fields ignores them; its model ping says
+        whether this one does. A turn GAIA started then may not run. A person's
+        message goes to that agent started without an image reader, while a
+        library file has a stricter rule than the reader it has.
         """
         from gaia.messaging import unattended
 
         if not state.turn.unattended:
-            query.update(unattended.library_field())
+            field = unattended.library_field()
+            query.update(field)
+            return self._hold_images(state, field[LIBRARY_FILES_KEY], new_sender)
+        problem = self._await_greeting(state)
+        greeting = self._greeting
+        if problem is not None or not greeting.arrived.is_set():
+            return problem
+        if greeting.takes_unattended:
+            query.update(unattended.query_fields())
             return None
+        return unattended.why_not_run(greeting.model, self._argv or self._native_args)
+
+    def _await_greeting(self, state: _TurnState) -> Optional[str]:
+        """Wait for the child's model ping. Returns why none came in time; None
+        when it did, or when the turn is over or stopped."""
         greeting = self._greeting
         while not greeting.arrived.wait(self._poll_seconds):
             if state.saw_terminal or state.turn.stopped or self._closing.is_set():
@@ -960,10 +1020,82 @@ class AgentChannel:
                     f"{_format_duration(self._idle_limit)}, so this did not run."
                 )
         state.last_progress = self._clock()
-        if greeting.takes_unattended:
-            query.update(unattended.query_fields())
+        return None
+
+    def _hold_images(
+        self, state: _TurnState, library: Any, new_sender: bool
+    ) -> Optional[str]:
+        """Give a person's message no reader that could break a library file's rule.
+
+        An agent too old for the rules is restarted without an image reader, and
+        with one again once the agent, the library or the reader has changed.
+        Returns why the message may not be sent, or None.
+        """
+        from gaia.messaging import unattended
+
+        whole = isinstance(library, dict) and library.get("complete") is True
+        if whole and not library.get("files") and not self._images_off:
             return None
-        return unattended.why_not_run(greeting.model, self._argv or self._native_args)
+        if self._images_off and self._images_off_stamp != _agent_stamp():
+            # Another agent is installed now: it says itself what it takes.
+            problem = self._restart_for_images(state, False, new_sender)
+            if problem is not None:
+                return problem
+        problem = self._await_greeting(state)
+        greeting = self._greeting
+        if problem is not None or not greeting.arrived.is_set():
+            return problem
+        held = False
+        if not greeting.takes_unattended and not self._images_off_in_settings:
+            try:
+                held = bool(
+                    unattended.why_update(
+                        greeting.model, self._argv or self._native_args
+                    )
+                )
+            except Exception:  # noqa: BLE001 - what can't be told counts against it
+                log.exception("Could not check who reads images for the agent")
+                held = True
+        if held == self._images_off:
+            return None
+        if held and (self._argv is not None or not _starts_without_images()):
+            return unattended.IMAGES_NOT_HELD
+        return self._restart_for_images(state, held, new_sender)
+
+    def _restart_for_images(
+        self, state: _TurnState, images_off: bool, new_sender: bool
+    ) -> Optional[str]:
+        """Restart the child with or without an image reader, between two turns.
+
+        Returns why the message may not be sent, or None once the new child runs.
+        """
+        from gaia.messaging import unattended
+
+        with self._active_lock:
+            # No turn is lost with this child: the message hasn't been sent yet.
+            self._active = None
+            self._retiring = self._proc
+        self._images_off = images_off
+        self._images_off_stamp = _agent_stamp() if images_off else None
+        self._told_to_update.clear()
+        problem = self._replace_child(
+            told=state.turn.sender if new_sender else None, planned=True
+        )
+        while problem is None and not self._greeting.arrived.wait(self._poll_seconds):
+            if state.turn.stopped or self._closing.is_set():
+                break
+            with self._active_lock:
+                exited = self._exited is self._proc
+            if exited or self._clock() - state.last_progress >= self._idle_limit:
+                problem = "The agent did not start."
+        if problem is not None:
+            log.error("Could not restart the agent for its image rule: %s", problem)
+            return unattended.IMAGES_NOT_HELD if images_off else problem
+        state.last_progress = self._clock()
+        with self._active_lock:
+            self._active = state
+            self._senders.add(state.turn.sender)
+        return None
 
     def _await_turn(self, state: _TurnState) -> None:
         """Wait for ``state``'s terminal event, stopping it if it goes idle."""
@@ -1062,16 +1194,19 @@ class AgentChannel:
             self._retiring = self._proc
         return self._replace_child()
 
-    def _replace_child(self, told: Optional[str] = None) -> Optional[str]:
+    def _replace_child(
+        self, told: Optional[str] = None, planned: bool = False
+    ) -> Optional[str]:
         """Shut down ``_retiring`` and start another, within the restart budget.
 
         Everyone it had talked to except ``told`` hears of the restart on their
-        next answer. Returns why no new child is running, or None.
+        next answer. A ``planned`` one, of a child that works, costs no budget.
+        Returns why no new child is running, or None.
         """
         self._stop_child(self._retiring)
         if self._closing.is_set():
             return SHUTTING_DOWN
-        if not self._restart_budget_left():
+        if not planned and not self._restart_budget_left():
             self._dead = (
                 f"The agent stopped responding {len(self._restart_times) + 1} "
                 "times and was shut down, so this message was not answered. "
@@ -1096,13 +1231,19 @@ class AgentChannel:
                 orphan, fresh = fresh, None  # closed while it started
             else:
                 self._proc = fresh
-                self._restart_times.append(self._clock())
-                self._reset_unannounced |= self._senders - {told}
+                if not planned:
+                    self._restart_times.append(self._clock())
+                notice = IMAGES_RESTART_NOTICE if planned else RESTART_NOTICE
+                for sender in self._senders - {told}:
+                    self._reset_unannounced[sender] = notice
                 self._senders = set()
         if fresh is None:
             self._stop_child(orphan)
             return SHUTTING_DOWN
         self._start_reader(fresh)
+        if planned:
+            log.info("Restarted the agent child for its image rule")
+            return None
         log.error(
             "Restarted the agent child (%d in the last %.0fs); its conversation "
             "starts over",
@@ -1227,18 +1368,16 @@ class AgentChannel:
                 event.get("type") == "final"
                 and state.turn.sender in self._reset_unannounced
             ):
-                self._reset_unannounced.discard(state.turn.sender)
+                notice = self._reset_unannounced.pop(state.turn.sender)
                 event = dict(event)
-                event["answer"] = (
-                    f"{RESTART_NOTICE}\n\n{event.get('answer') or ''}".rstrip()
-                )
+                event["answer"] = f"{notice}\n\n{event.get('answer') or ''}".rstrip()
         if etype == NEEDS_CONFIRMATION:
             confirm_id = event.get("confirm_id")
             if confirm_id:
                 state.pending_confirm_ids.append(str(confirm_id))
 
         if event.get("type") == "final":
-            self._note_old_agent(state.turn, greeting)
+            self._note_old_agent(state.turn)
         try:
             self._on_event(event, state.turn)
         except Exception:
@@ -1263,24 +1402,15 @@ class AgentChannel:
         except AgentChannelError as e:
             log.warning("Could not send the stop to the agent again: %s", e)
 
-    def _note_old_agent(self, turn: Turn, greeting: _Greeting) -> None:
-        """Say once per sender that the agent can't follow the library's rules."""
+    def _note_old_agent(self, turn: Turn) -> None:
+        """Say once per sender that the agent runs without an image reader."""
         from gaia.messaging import unattended
 
-        if greeting.takes_unattended or turn.unattended or turn.stopped:
+        if not self._images_off or turn.unattended or turn.stopped:
             return
-        if turn.sender in self._told_to_update:
-            return
-        try:
-            note = unattended.why_update(
-                greeting.model, self._argv or self._native_args
-            )
-        except Exception:  # noqa: BLE001 - the answer is still shown
-            log.exception("Could not check whether the agent is too old")
-            return
-        if note:
+        if turn.sender not in self._told_to_update:
             self._told_to_update.add(turn.sender)
-            turn.note = note
+            turn.note = unattended.UPDATE_AGENT
 
     def _claim_terminal(self, state: _TurnState) -> bool:
         """Take the right to end ``state`` for the user. False if already ended."""

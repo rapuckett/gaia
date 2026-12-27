@@ -37,7 +37,7 @@ from gaia.ui import library_reading
 from gaia.ui.document_monitor import DocumentMonitor
 from gaia.ui.library_reading import ReaderNow, held_for_response
 from gaia.ui.sse_handler import SSEOutputHandler
-from gaia.ui.unread_images import UnreadImages
+from gaia.ui.unread_images import AGENT_TOO_OLD_FOR_FILES, UnreadImages
 
 from .library_readers import (
     CLOUD_A,
@@ -1692,6 +1692,155 @@ def test_an_agent_that_lists_the_field_is_sent_it_at_any_version(
     )
     assert errors == []
     assert body.get("library_files") == (library if takes else None)
+
+
+def _kept(image_reader):
+    entry = {"path": "/a.pdf", "image_reader": image_reader, "sha256": "0" * 64}
+    return {"complete": True, "files": [entry]}
+
+
+OLDER_GAIACPP = {"vision_model": True, "library_files": False}
+
+
+@pytest.mark.parametrize(
+    "library, reads",
+    [
+        (_kept("this_pc"), False),
+        (_kept(None), True),
+        (_kept("fireworks"), True),
+        ({"complete": False, "files": []}, False),
+        ({"complete": True, "files": []}, True),
+    ],
+)
+def test_an_agent_that_cannot_hold_a_files_rule_gets_no_reader_off_the_pc(
+    sent, monkeypatch, library, reads
+):
+    from .test_image_consent import CLOUD_READER, _configure, _turn
+
+    _configure(vision_model=CLOUD_READER)
+    [body], errors = _turn(monkeypatch, OLDER_GAIACPP, library_files=library)
+    assert errors == [], "the message itself still goes through"
+    assert "library_files" not in body
+    assert body.get("vision_model") == (CLOUD_READER if reads else None)
+    if reads:
+        assert "vision_unavailable" not in body
+    else:
+        assert "Update GAIA" in body["vision_unavailable"]
+
+
+def test_that_agent_keeps_a_reader_on_the_pc_and_a_newer_one_any(sent, monkeypatch):
+    from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME
+
+    from .test_image_consent import CLOUD_READER, _configure, _turn
+
+    _configure()
+    [body], _ = _turn(monkeypatch, OLDER_GAIACPP, library_files=_kept("this_pc"))
+    assert body["vision_model"] == DEFAULT_MODEL_NAME
+    _configure(vision_model=CLOUD_READER)
+    newer = {"vision_model": True, "library_files": True}
+    [body], _ = _turn(monkeypatch, newer, library_files=_kept("this_pc"))
+    assert body["vision_model"] == CLOUD_READER, "it holds the rule itself"
+
+
+def test_a_phones_own_yes_decides_for_that_agent_too(sent, monkeypatch):
+    from .test_image_consent import CLOUD_READER, _configure, _turn
+
+    _configure(vision_model=CLOUD_READER)
+    [body], _ = _turn(
+        monkeypatch,
+        OLDER_GAIACPP,
+        away=True,
+        images_allowed=["fireworks"],
+        library_files=_kept("this_pc"),
+    )
+    assert body["vision_model"] == CLOUD_READER
+
+
+#: A gaiacpp that takes neither field reads images with the chat's own model.
+OLDEST_GAIACPP = {"skills": True}
+
+
+@pytest.mark.parametrize("capabilities", [OLDEST_GAIACPP, {}])
+def test_an_agent_that_takes_neither_field_stops_the_turn(
+    sent, monkeypatch, capabilities
+):
+    from .test_image_consent import CLOUD_READER, _turn
+
+    bodies, [error] = _turn(
+        monkeypatch, capabilities, model=CLOUD_READER, library_files=_kept("this_pc")
+    )
+    assert bodies == [], "the agent is not given the message"
+    assert error["content"] == AGENT_TOO_OLD_FOR_FILES
+    assert helpers._turn_retryable(None, None, error["content"]) is not False
+
+
+@pytest.mark.parametrize(
+    "model, library",
+    [
+        (None, _kept("this_pc")),
+        ("fireworks.qwen3-vl", {"complete": True, "files": []}),
+        ("fireworks.qwen3-vl", _kept("fireworks")),
+    ],
+)
+def test_everyone_else_on_that_agent_is_answered(sent, monkeypatch, model, library):
+    from .test_image_consent import CLOUD_READER, _configure, _turn
+
+    # The picked reader is off this PC, and this agent never uses it.
+    _configure(vision_model=CLOUD_READER)
+    [body], errors = _turn(
+        monkeypatch, OLDEST_GAIACPP, model=model, library_files=library
+    )
+    assert errors == []
+    assert "vision_unavailable" not in body
+
+
+def test_the_message_it_was_not_given_stays_in_the_chat(sent, monkeypatch, tmp_path):
+    from unittest.mock import AsyncMock, patch
+
+    from gaia.ui.database import ChatDatabase
+    from gaia.ui.models import ChatRequest
+    from gaia.ui.run_manager import RunManager
+    from gaia.ui.sidecar import daemon_client
+
+    from .test_image_consent import CLOUD_READER, _Proxy
+
+    proxy = _Proxy(OLDEST_GAIACPP)
+    handle = SimpleNamespace(api_version="2.27", program="gaiacpp", proxy=lambda: proxy)
+    monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
+    monkeypatch.setattr(helpers, "_replay_cloud_key_for_relay", lambda *_a: True)
+    monkeypatch.setattr(helpers, "_should_relay_to_sidecar", lambda *_a, **_k: True)
+    monkeypatch.setattr(helpers, "_maybe_update_session_title", AsyncMock())
+    monkeypatch.setattr(helpers, "_library_told", lambda *_a: _kept("this_pc"))
+    db = ChatDatabase(str(tmp_path / "kept.db"))
+    session = db.create_session(model=CLOUD_READER, agent_type="gaia")
+    request = ChatRequest(session_id=session["id"], message="Read a.pdf", stream=True)
+
+    async def frames():
+        return [
+            json.loads(line[len("data: ") :])
+            async for frame in helpers._stream_chat_response(db, session, request)
+            for line in frame.splitlines()
+            if line.startswith("data: ")
+        ]
+
+    with patch("gaia.ui.run_manager.run_manager", RunManager()):
+        events = asyncio.run(asyncio.wait_for(frames(), timeout=30))
+
+    assert proxy.bodies == []
+    question, answer = db.get_messages(session["id"])
+    db.close()
+    assert (question["role"], question["content"]) == ("user", "Read a.pdf")
+    assert answer["content"] == AGENT_TOO_OLD_FOR_FILES
+    [done] = [e for e in events if e["type"] == "done"]
+    assert done["failed"] is True, "so the app offers Try again"
+    assert done.get("retryable") is not False
+
+
+def test_a_file_with_no_reader_is_kept_from_a_model_that_was_not_picked():
+    told = _kept(None)
+    assert library_files.kept_from(told, "fireworks.x") == []
+    [kept] = library_files.kept_from(told, "fireworks.x", picked=False)
+    assert kept["path"] == "/a.pdf"
 
 
 # ── Pages the reader could not read ────────────────────────────────────────

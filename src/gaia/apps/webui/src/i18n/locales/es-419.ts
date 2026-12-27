@@ -4867,6 +4867,7 @@ const messages: Messages = {
     'server.serverDown': 'El servidor de modelos no responde, así que GAIA no pudo responder.',
     'server.serverDownHint': 'Envía tu mensaje otra vez y GAIA iniciará su servidor de modelos. Si sigue pasando, cierra GAIA y ábrelo de nuevo.',
     'server.otherServerDownHint': 'GAIA no administra este servidor de modelos, así que no puede iniciarlo. Inícialo como lo haces normalmente y luego envía tu mensaje otra vez.',
+    'server.agentTooOldForFiles': "Este mensaje no se respondió. Podría haber enviado imágenes de Documentos a un modelo para el que no se agregaron, y el agente de GAIA en tu PC es demasiado antiguo para omitirlas. Actualiza GAIA en tu PC en Configuración › General › Actualizaciones y luego envía tu mensaje otra vez.",
     'server.reply.subject.local': 'El servidor de modelos local',
     'server.reply.subject.model': 'El servidor de modelos',
     'server.reply.subject.gaiaEngine': 'El motor de IA de GAIA',

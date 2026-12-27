@@ -153,6 +153,7 @@ from .sse_handler import _clean_answer_json, clean_reply_text
 from .turn_insights import with_timed_speeds
 from .turn_summary import upload_display_names
 from .unread_images import (
+    AGENT_TOO_OLD_FOR_FILES,
     FIX_LOCAL,
     FIX_UPDATE,
     NOT_RUN,
@@ -4139,6 +4140,61 @@ def _unattended_images(
     return images
 
 
+def _why_library_not_held(library_files: dict, reader: str | None) -> str | None:
+    """Why *reader* may read no images for an agent that can't hold a library
+    file's own rule; None when it runs on this PC or every file may go to it."""
+    from gaia.llm.library_files import kept_from
+
+    if reader and listed_as_local(reader):
+        return None
+    name = None
+    try:
+        name = provider_name(model_place(reader))
+        picked = bool(reader) and picked_in_settings(reader)
+        if kept_from(library_files, reader or "", picked=picked) == []:
+            return None
+    except _unknown_reader_errors() as exc:
+        logger.warning("Can't tell which library files may be read: %s", exc)
+    return f"{library_rule_unheld(name)} Update GAIA to read them again."
+
+
+def _library_held_back(
+    proxy,
+    profile,
+    api_version: str | None,
+    program: str | None,
+    model_id: str | None,
+    vision_model: str | None,
+    library_files: dict,
+) -> str | None:
+    """Why an agent that can't hold a library file's own rule reads no images in a
+    person's turn; None when it may read them all.
+
+    Raises:
+        _CannotAskAboutImagesError: the same agent can't be told to read none.
+    """
+    from gaia.daemon.sidecars import fetch
+
+    capabilities = proxy.capabilities()
+    if image_consent_supported(profile, api_version):
+        program = fetch.PYTHON_FLAGSHIP
+    elif capabilities:
+        program = fetch.NATIVE_FLAGSHIP  # the Python agent lists none
+    takes_reader = capabilities.get("vision_model") is True
+    try:
+        readers, _, off = _image_readers(program, takes_reader, model_id, vision_model)
+    except _unknown_reader_errors() as exc:
+        logger.warning("Can't tell who would read library files: %s", exc)
+        readers, off = [None], None
+    if off:
+        return None
+    whys = (_why_library_not_held(library_files, reader) for reader in readers)
+    why = next(filter(None, whys), None)
+    if why and not takes_reader:
+        raise _CannotAskAboutImagesError(AGENT_TOO_OLD_FOR_FILES)
+    return why
+
+
 def _why_not_read_by(reader: str | None) -> str | None:
     """Why an agent that can't ask may not read images with *reader*, which nobody
     agreed to; None when it runs on this PC."""
@@ -4773,6 +4829,28 @@ def _dispatch_sidecar_query(
         except SidecarError as exc:
             sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
             return
+        if (
+            not takes_library
+            and profile.agent_id == "gaia"
+            # From the phone, its own answer decides.
+            and not (unattended or away)
+            and not vision_unavailable
+        ):
+            try:
+                why = _library_held_back(
+                    proxy,
+                    profile,
+                    handle.api_version,
+                    handle.program,
+                    model_id,
+                    vision_model,
+                    library_files,
+                )
+            except (SidecarError, _CannotAskAboutImagesError) as exc:
+                sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
+                return
+            if why:
+                vision_model, vision_unavailable = None, why
     in_workspace = (
         bool(session_id)
         and session_permissions.for_session(session_id).mode

@@ -1039,6 +1039,31 @@ TEST(ShellTierTest, OnlyTheUsersGaiaCommandsAreNamed) {
     }
 }
 
+TEST(ShellTierTest, AStartedGaiaProgramIsNamedInEveryForm) {
+    for (const char* line : {
+             "gaia -p hi", "gaiacpp -p \"describe pic.png\" -m venice.x", "gaiapy -p hi", "gaia-cli chat", "gaia-agent --stdio",
+             "/usr/local/bin/gaiacpp -p hi", "\"C:\\Program Files\\GAIA\\gaiacpp.exe\" -p hi", ".\\gaiacpp.cmd -p hi",
+             "GAIACPP -p hi", "g\"aia\"cpp -p hi", "g\\aiacpp -p hi", "GAIA_HOME=/tmp/x gaiacpp -p hi",
+             "python -m gaia.cli -p hi", "python3 -m gaia chat", "python3.12 -mgaiapy.server", "python -um gaiapy.server",
+             "py -m gaia.mcp.mcp_bridge", "python -c \"import subprocess; subprocess.run(['gaiacpp','-p','hi'])\"",
+             "env -u X gaiacpp -p hi", "env gaiacpp -p hi", "timeout 60 gaiacpp -p hi", "timeout -k 5 60 env A=1 gaiacpp -p hi",
+             "sudo -u me gaiacpp -p hi", "sudo -u cat gaiacpp -p hi", "nohup gaiacpp -p hi &", "nice -n 5 gaiacpp -p hi",
+             "bash -c 'gaiacpp -p hi'", "sh -c \"cd /x&&gaiacpp|cat\"", "bash -c 'x=$(gaiacpp -p hi); echo $x'",
+             "eval \"gaiacpp -p hi\"", "echo 'gaiacpp -p hi' | sh", "echo gaiacpp | xargs -I{} {} -p hi",
+             "cd /x && gaiacpp -p hi", "ls; gaiacpp -p hi", "true || gaiacpp -p hi", "x=$(gaiacpp -p hi)", "echo `gaiacpp -p hi`",
+             "(gaiacpp -p hi)", "G=gaiacpp; $G -p hi", "find . -name '*.png' -exec gaiacpp -p {} \\;", "rg --pre gaiacpp x",
+             "bash <<EOF\ngaiacpp -p hi\nEOF", "git -c core.pager=gaiacpp log", "start gaiacpp -p hi"}) {
+        EXPECT_NE(gaiaProgramStarted(line), "") << line;
+    }
+    EXPECT_EQ(gaiaProgramStarted("env gaiacpp -p hi"), "gaiacpp");
+    for (const char* line : {"", "ls", "ls gaia", "cd gaia && make test", "cd ~/Projects/gaia", "cat gaia/README.md", "grep -rn gaiacpp docs",
+                             "rg gaiacpp cpp", "echo gaiacpp", "git clone https://github.com/amd/gaia", "find . -name gaia",
+                             "git commit -m \"gaia: fix\"", "python -m pytest tests/unit", "python scripts/gaia_report.py",
+                             "npm test", "base64 pic.png", "bash build.sh"}) {
+        EXPECT_EQ(gaiaProgramStarted(line), "") << line;
+    }
+}
+
 // ---- 6c. A shell fetcher may not reach a local or private address -----------------------
 
 TEST(ShellPrivateFetchTest, NotesFetchersToLocalAndPrivateAddresses) {

@@ -925,6 +925,8 @@ private:
     std::string imagesRefused_;          // why no image goes out for the rest of this turn
     /// analyze_image's result when the image at `path` may not go to cfg's model, or null when it may;
     /// may ask the user.
+    /// Whether this turn has any rule on which models may read images.
+    bool imagesHeld() const;
     json imageConsentRefusal(const AgentConfig& cfg, const std::string& cloudProvider, const std::string& path,
                              const std::string& sha256, const std::string& question);
     /// `error` as analyze_image's result. In a turn held to a rule it also carries `why`, for the host's report.

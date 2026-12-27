@@ -2162,7 +2162,7 @@ private:
         return kept;
     }
 
-    // library_files: who may read each library file's images. Not in a turn whose question decides.
+    // library_files: who may read each library file's images. Not in a turn where a person's answer decides.
     static std::shared_ptr<const LibraryFiles> libraryFilesField(const json& body, bool asks) {
         if (!body.contains("library_files")) return nullptr;
         if (!body["library_files"].is_object()) {
@@ -2430,9 +2430,18 @@ private:
             throw BadRequest(422, "send vision_model or vision_unavailable, not both");
         }
         GaiaAgent::ImageConsent imageConsent = imageConsentField(body);
+        if (body.contains("unattended") && !body["unattended"].is_boolean()) {
+            throw BadRequest(422, "unattended must be true or false");
+        }
         imageConsent.unattended = flagField(body, "unattended");
         imageConsent.kept = imagesKeptField(body, imageConsent.unattended);
-        imageConsent.library = libraryFilesField(body, imageConsent.required && !imageConsent.unattended);
+        // As on the Python agent: a card needs a chat to hold the answer and a caller who can give one.
+        // A warm-up has no chat yet but primes the attended prompt the chat's first turn sends.
+        const bool nobodyAnswers = (sid.empty() && !warmUp) ||
+                                   (body.contains("can_answer_questions") && body["can_answer_questions"].is_boolean() &&
+                                    !body["can_answer_questions"].get<bool>());
+        imageConsent.library =
+            libraryFilesField(body, imageConsent.required && !imageConsent.unattended && !nobodyAnswers);
         // A voice turn asks for a <spoken> lead; absent or null is a typed turn.
         const std::string replyStyle = body.contains("reply_style") && !body["reply_style"].is_null()
                                            ? textField("reply_style", "text or voice")
@@ -2523,11 +2532,7 @@ private:
 
         auto run = std::make_shared<Run>();
         run->id = runId;
-        // As on the Python agent: a card needs a chat to hold the answer and a caller who can give one.
-        // A warm-up has no chat yet but primes the attended prompt the chat's first turn sends.
-        run->unattended = (sid.empty() && !warmUp) ||
-                          (body.contains("can_answer_questions") && body["can_answer_questions"].is_boolean() &&
-                           !body["can_answer_questions"].get<bool>());
+        run->unattended = nobodyAnswers;
         if (body.contains("surface") && body["surface"].is_string()) run->surface = body["surface"].get<std::string>();
         run->skipPermissions = skipPermissions || fullAccess;
         run->timeLimit = timeLimit;

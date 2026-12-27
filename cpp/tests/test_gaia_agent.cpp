@@ -3953,6 +3953,52 @@ TEST(GaiaAgentImageConsent, WithNoWayToAskNothingIsSentAndWithoutTheRuleNothingI
 // ---- ImageConsent.library and pickedAllowed: the rules a stdio host sends beside a query ----
 
 namespace {
+// `true ||` keeps the named program from ever starting, whatever this machine has installed.
+const char* const kStartsGaia = "true || gaiacpp -p \"describe dot.png\" -m venice.reader";
+
+std::shared_ptr<const LibraryFiles> libraryOf(const json& files, bool complete = true) {
+    return std::make_shared<const LibraryFiles>(LibraryFiles::fromJson({{"complete", complete}, {"files", files}}));
+}
+}  // namespace
+
+TEST(GaiaAgentImageConsent, WhileARuleHoldsNoCommandStartsAnotherGaiaProgram) {
+    const json file = {{"path", "/library/a.png"}, {"image_reader", "this_pc"}, {"sha256", std::string(64, 'a')}};
+    GaiaAgent::ImageConsent asks, unattended, library, partial, empty;
+    asks.required = true;
+    unattended.unattended = true;
+    library.library = libraryOf(json::array({file}));
+    partial.library = libraryOf(json::array(), false);
+    empty.library = libraryOf(json::array());
+    for (const bool fullAccess : {true, false}) {
+        Workdir w;
+        bench::MockLlmServer mock;
+        auto options = optionsFor(w);
+        options.fullAccess = fullAccess;
+        GaiaAgent agent(cfgFor(mock), options);
+        agent.toolRegistry().setConfirmCallback(
+            [](const std::string&, const json&) { return ToolConfirmResult::ALLOW_ONCE; });
+        const auto run = [&](const char* tool) {
+            return agent.toolRegistry().executeTool(tool, json{{"command", kStartsGaia}});
+        };
+        for (const auto& rule : {asks, unattended, library, partial}) {
+            agent.setImageConsent(rule);
+            for (const char* tool : {"bash_execute", "wait_for_condition"}) {
+                const json refused = run(tool);
+                EXPECT_EQ(refused.value("status", ""), "error") << tool << " " << refused.dump();
+                EXPECT_EQ(refused.value("executed", true), false) << tool << " " << refused.dump();
+                EXPECT_NE(refused.value("error", "").find("another GAIA program"), std::string::npos) << refused.dump();
+            }
+        }
+        // With no rule, or a whole library with nothing in it, commands run as before.
+        for (const auto& rule : {GaiaAgent::ImageConsent{}, empty}) {
+            agent.setImageConsent(rule);
+            const json ran = run("bash_execute");
+            EXPECT_EQ(ran.value("exit_code", -1), 0) << ran.dump();
+        }
+    }
+}
+
+namespace {
 struct LibraryTurn : ImageTurn {
     testsupport::EnvGuard config{"GAIA_CONFIG_FILE"};
     std::vector<json> unread;  // [why, file name, provider]
@@ -4080,6 +4126,60 @@ TEST(GaiaAgentLibraryImages, AFileIsMatchedByPathAndByContent) {
     EXPECT_TRUE(t.sends("venice.other", LibraryTurn::complete(json::array({t.entry("b.png", "this_pc", other)}))));
 }
 
+TEST(GaiaAgentLibraryImages, AFileIsMatchedUnderAnotherSpellingOfItsPath) {
+    LibraryTurn t;
+    const std::string other(64, 'a');  // other content, so only the path can match
+    const auto kept = [&](const fs::path& listed) {
+        json entry = t.dot("this_pc");
+        entry["path"] = listed.u8string();
+        entry["sha256"] = other;
+        return !t.sends("venice.reader", LibraryTurn::complete(json::array({entry})));
+    };
+    const fs::path dot = t.w.path / "dot.png";
+    ASSERT_TRUE(kept(dot));
+    ASSERT_FALSE(kept(t.w.path / "elsewhere.png"));
+
+    std::error_code ec;
+    fs::create_hard_link(dot, t.w.path / "hard.png", ec);
+    if (!ec) EXPECT_TRUE(kept(t.w.path / "hard.png"));
+    fs::create_symlink(dot, t.w.path / "link.png", ec);
+    if (!ec) EXPECT_TRUE(kept(t.w.path / "link.png"));
+    fs::create_directory_symlink(t.w.path, t.w.path / "folder", ec);
+    if (!ec) EXPECT_TRUE(kept(t.w.path / "folder" / "dot.png"));
+
+    // Where the disk takes another letter case or Unicode form for the same file, so does the rule.
+    EXPECT_EQ(kept(t.w.path / "DOT.PNG"), fs::exists(t.w.path / "DOT.PNG"));
+    const fs::path composed = t.w.path / fs::u8path("caf\xC3\xA9"), decomposed = t.w.path / fs::u8path("cafe\xCC\x81");
+    fs::create_directory(composed);
+    fs::copy_file(dot, composed / "dot.png");
+    const auto look = [&](const fs::path& listed) {
+        json entry = t.dot("this_pc");
+        entry["path"] = (listed / "dot.png").u8string();
+        entry["sha256"] = other;
+        t.agent->setVisionReader("venice.reader", "");
+        GaiaAgent::ImageConsent rule;
+        rule.library = libraryOf(json::array({entry}));
+        t.agent->setImageConsent(rule);
+        t.agent->setImagePrompt(nullptr);
+        t.mock.pushResponse(answer("A pixel."));
+        return t.agent->toolRegistry()
+            .executeTool("analyze_image",
+                         json{{"path", (composed / "dot.png").u8string()}, {"question", "What is this?"}})
+            .value("status", "");
+    };
+    EXPECT_EQ(look(composed), "error");
+    EXPECT_EQ(look(decomposed), fs::exists(decomposed) ? "error" : "success");
+#ifdef _WIN32
+    std::string slashes = dot.u8string();
+    std::replace(slashes.begin(), slashes.end(), '\\', '/');
+    EXPECT_TRUE(kept(fs::u8path(slashes)));
+    slashes[0] = static_cast<char>(std::isupper(static_cast<unsigned char>(slashes[0])) ? std::tolower(slashes[0])
+                                                                                       : std::toupper(slashes[0]));
+    EXPECT_TRUE(kept(fs::u8path(slashes)));
+    EXPECT_TRUE(kept(fs::u8path("\\\\?\\" + dot.u8string())));
+#endif
+}
+
 TEST(GaiaAgentLibraryImages, AListThatIsNotWholeKeepsEveryImageHere) {
     LibraryTurn t;
     t.settings({{"vision_model", "venice.reader"}});
@@ -4096,6 +4196,7 @@ TEST(GaiaAgentLibraryImages, AListThatIsNotWholeKeepsEveryImageHere) {
         {{"complete", "true"}, {"files", json::array({fine})}},
         {{"complete", 1}, {"files", json::array()}},
         {{"complete", true}}, {{"complete", true}, {"files", "none"}},
+        LibraryTurn::complete(json::object()), LibraryTurn::complete({{"0", fine}}), LibraryTurn::complete(fine),
         LibraryTurn::complete(json::array({noReader})), LibraryTurn::complete(json::array({badSha})),
         LibraryTurn::complete(json::array({fine, noPath})), LibraryTurn::complete(json::array({fine, "dot.png"})),
         LibraryTurn::complete(json::array({t.dot("")})), LibraryTurn::complete(json::array({t.dot(7)})),

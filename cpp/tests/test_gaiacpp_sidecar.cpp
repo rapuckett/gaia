@@ -6571,6 +6571,11 @@ protected:
                 {"vision_model", reader},
                 {"image_consent", {{"required", true}, {"allowed_model", nullptr}, {"provider_name", "Venice AI"}}}};
     }
+    // A whole library holding only the picture, added for `reader`.
+    json libraryKeeping(const json& reader) const {
+        const json entry = {{"path", pic_.string()}, {"image_reader", reader}, {"sha256", fileSha256(pic_)}};
+        return {{"complete", true}, {"files", json::array({entry})}};
+    }
     int imagesSent() {
         int n = 0;
         for (const auto& req : modelRequests()) n += req.dump().find("data:image/") != std::string::npos ? 1 : 0;
@@ -6832,15 +6837,105 @@ TEST_F(ImageConsentTurn, ALibraryFileKeepsItsRuleInATurnThatAsksNothing) {
 
 TEST_F(ImageConsentTurn, AQuestionDecidesForALibraryFileToo) {
     ASSERT_NO_FATAL_FAILURE(startSidecar());
+    json body = turnBody();
+    body["library_files"] = libraryKeeping("this_pc");
     mock().pushResponse(look());
     mock().pushResponse(answerReply("Done."));
-    json body = turnBody();
-    body["library_files"] = {{"complete", true}, {"files", json::array()}};
-    expectAskedAndDenied("run-library-asked", body);
+    ASSERT_NO_FATAL_FAILURE(expectAskedAndDenied("run-library-no", body));
+
+    mock().pushResponse(look());
+    mock().pushResponse(reply("APPLE"));
+    mock().pushResponse(answerReply("It says APPLE."));
+    Turn yes(port_, queryBody("run-library-yes", "What does the picture say?", body));
+    const auto card = yes.waitType("needs_confirmation");
+    ASSERT_TRUE(card) << yes.describe();
+    ASSERT_TRUE(decide("run-library-yes", "allow", card->value("confirm_id", "")));
+    ASSERT_TRUE(yes.waitDone()) << yes.describe();
+    EXPECT_EQ(imagesSent(), 1) << "the person's yes is stronger than the file's own rule: " << yes.describe();
+
     body["library_files"] = "all";
     const auto odd = send("POST", "/v1/gaia/query", bearer(), queryBody("run-library-odd", "x", body).dump());
     ASSERT_TRUE(odd);
     EXPECT_EQ(odd->status, 422) << odd->body;
+}
+
+// A question nobody can answer decides nothing, so the file's own rule holds.
+TEST_F(ImageConsentTurn, ALibraryFileKeepsItsRuleWhereNobodyCanAnswer) {
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    json noAnswers = turnBody(), noChat = turnBody();
+    noAnswers["can_answer_questions"] = false;
+    noChat.erase("session_id");
+    int n = 0;
+    for (json body : {noAnswers, noChat}) {
+        SCOPED_TRACE(body.dump());
+        body["image_consent"]["allowed_model"] = "venice.reader";
+        for (const bool kept : {true, false}) {
+            const int before = imagesSent();
+            body["library_files"] = libraryKeeping(kept ? "this_pc" : "venice@unplaced");
+            mock().clearQueue();
+            mock().pushResponse(look());
+            if (!kept) mock().pushResponse(reply("APPLE"));
+            mock().pushResponse(answerReply("Done."));
+            Turn t(port_, queryBody("run-nobody-" + std::to_string(++n), "What does the picture say?", body));
+            ASSERT_TRUE(t.waitDone()) << t.describe();
+            EXPECT_EQ(countOf(t.events(), "needs_confirmation"), 0) << t.describe();
+            EXPECT_EQ(imagesSent() - before, kept ? 0 : 1) << t.describe();
+            const auto result = t.waitType("tool_result");
+            ASSERT_TRUE(result) << t.describe();
+            EXPECT_EQ((*result)["data"].value("images_unread", ""), kept ? "file_rule" : "") << result->dump();
+        }
+    }
+}
+
+TEST_F(ImageConsentTurn, UnattendedIsTrueOrFalseAndNothingElse) {
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    int n = 0;
+    for (const json& bad : {json(nullptr), json("true"), json(1), json(0), json::array(), json::object()}) {
+        json body = queryBody("run-odd-" + std::to_string(++n), "hi", turnBody());
+        body["unattended"] = bad;
+        const auto r = send("POST", "/v1/gaia/query", bearer(), body.dump());
+        ASSERT_TRUE(r);
+        EXPECT_EQ(r->status, 422) << bad.dump() << " " << r->body;
+        EXPECT_NE(r->body.find("unattended"), std::string::npos) << r->body;
+    }
+}
+
+TEST_F(ImageConsentTurn, TwoChatsAtOnceEachKeepTheirOwnRule) {
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    json asks = turnBody(), nobody = turnBody();
+    asks["session_id"] = "chat-asks";
+    nobody["session_id"] = "chat-nobody";
+    nobody["unattended"] = true;
+    nobody["library_files"] = libraryKeeping("this_pc");
+
+    mock().pushResponse(look());
+    Turn first(port_, queryBody("run-asks", "What does the picture say?", asks));
+    const auto card = first.waitType("needs_confirmation");
+    ASSERT_TRUE(card) << first.describe();
+
+    // The other chat runs from start to end while the first one waits for its answer.
+    const auto runNobody = [&](const std::string& run) {
+        mock().pushResponse(look());
+        mock().pushResponse(answerReply("I couldn't see it."));
+        Turn t(port_, queryBody(run, "What does the picture say?", nobody));
+        ASSERT_TRUE(t.waitDone()) << t.describe();
+        EXPECT_EQ(countOf(t.events(), "needs_confirmation"), 0) << t.describe();
+        const auto result = t.waitType("tool_result");
+        ASSERT_TRUE(result) << t.describe();
+        EXPECT_EQ((*result)["data"].value("images_unread", ""), "file_rule") << result->dump();
+    };
+    ASSERT_NO_FATAL_FAILURE(runNobody("run-nobody-1"));
+    EXPECT_EQ(imagesSent(), 0);
+
+    mock().pushResponse(reply("APPLE"));
+    mock().pushResponse(answerReply("It says APPLE."));
+    ASSERT_TRUE(decide("run-asks", "allow", card->value("confirm_id", "")));
+    ASSERT_TRUE(first.waitDone()) << first.describe();
+    EXPECT_EQ(imagesSent(), 1) << first.describe();
+
+    // The first chat's yes is its own.
+    ASSERT_NO_FATAL_FAILURE(runNobody("run-nobody-2"));
+    EXPECT_EQ(imagesSent(), 1);
 }
 
 TEST_F(ImageConsentTurn, FullAccessDoesNotAnswerIt) {
@@ -6927,6 +7022,19 @@ TEST_F(ImageConsentTurn, WithoutTheFieldACloudReaderIsUsedUnasked) {
     ASSERT_TRUE(t.waitDone()) << t.describe();
     EXPECT_EQ(countOf(t.events(), "needs_confirmation"), 0) << t.describe();
     EXPECT_EQ(imagesSent(), 1);
+}
+
+TEST_F(ImageConsentTurn, AOneShotRunWithoutImageFieldsUsesItsOwnReader) {
+    mock().pushResponse(look());
+    mock().pushResponse(reply("APPLE"));
+    mock().pushResponse(answerReply("It says APPLE."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    json body = turnBody();
+    body.erase("image_consent");
+    body.erase("session_id");
+    Turn t(port_, queryBody("run-one-shot", "What does the picture say?", body));
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    EXPECT_EQ(imagesSent(), 1) << t.describe();
 }
 
 TEST_F(GaiacppSidecar, OneShotFieldsBesideASessionOrOfTheWrongTypeAre422) {

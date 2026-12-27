@@ -44,6 +44,9 @@ public:
     /// let it go.
     std::string keeps(const std::string& path, const std::string& sha256, const ImageReader& reader) const;
 
+    /// False only for a whole list with no files in it.
+    bool holdsAny() const { return !complete_ || !files_.empty(); }
+
 private:
     struct File {
         std::string path;

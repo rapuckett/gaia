@@ -184,7 +184,7 @@ class LibraryFiles(_Strict):
     )
 
 
-# The reference loop also reads library_files, which gaiacpp does not take.
+# The reference loop holds library_files to a document's scanned pages too.
 class QueryRequest(QueryRequest):  # noqa: F811
     # Not Optional: a null is a 422, never read as "no library".
     library_files: LibraryFiles = Field(

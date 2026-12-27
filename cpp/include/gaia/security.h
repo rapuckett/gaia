@@ -104,6 +104,11 @@ GAIA_API std::string humanOnlyShellCommand(const std::string& command);
 /// The refusal for `command`, which runs what humanOnlyShellCommand() gave as `spelled`.
 GAIA_API std::string humanOnlyRefusal(const std::string& command, const std::string& spelled);
 
+/// The GAIA program `command` starts ("gaia", "gaiacpp", "gaiapy", ...), or "" when none: by name, by
+/// path, with python -m, behind a wrapper (env, sudo, timeout) or inside a script given to an
+/// interpreter. A program name that is only read, listed or searched for doesn't count.
+GAIA_API std::string gaiaProgramStarted(const std::string& command);
+
 /// The approval note for `command` when a fetcher on it (curl, wget, fetch, or a
 /// PowerShell Invoke-WebRequest/Invoke-RestMethod under any spelling) reaches
 /// a local or private address, or "" when none does. A host written as an IP

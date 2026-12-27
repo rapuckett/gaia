@@ -4958,6 +4958,7 @@ const messages: Messages = {
     'server.serverDown': 'Der Modellserver antwortet nicht, daher konnte GAIA nicht antworten.',
     'server.serverDownHint': 'Sende deine Nachricht noch einmal, dann startet GAIA seinen Modellserver. Wenn das weiter passiert, schließe GAIA und öffne es erneut.',
     'server.otherServerDownHint': 'GAIA betreibt diesen Modellserver nicht und kann ihn daher nicht starten. Starte ihn wie gewohnt und sende deine Nachricht dann noch einmal.',
+    'server.agentTooOldForFiles': "Diese Nachricht wurde nicht beantwortet. Sie hätte Bilder aus „Dokumente“ an ein Modell senden können, für das sie nicht hinzugefügt wurden, und der GAIA-Agent auf deinem PC ist zu alt, um sie wegzulassen. Aktualisiere GAIA auf deinem PC unter Einstellungen › Allgemein › Updates und sende deine Nachricht dann noch einmal.",
     'server.reply.subject.local': 'Der lokale Modellserver',
     'server.reply.subject.model': 'Der Modellserver',
     'server.reply.subject.gaiaEngine': 'GAIAs KI-Engine',

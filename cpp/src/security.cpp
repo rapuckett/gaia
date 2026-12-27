@@ -1003,21 +1003,23 @@ bool isTrustModule(const std::string& bare) {
     }
     return false;
 }
+
+// Programs that run a string they are given as a script.
+bool runsGivenScript(const std::vector<std::string>& words) {
+    static const std::set<std::string> interpreters = {
+        "sh", "bash", "zsh", "dash", "ksh", "fish", "cmd", "powershell", "pwsh", "python", "python3", "py",
+        "node", "perl", "ruby", "php", "eval", "ssh", "wsl", "su", "watch", "timeout", "xargs", "env", "sudo"};
+    return std::any_of(words.begin(), words.end(),
+                       [](const std::string& word) { return interpreters.count(detail::programName(word)) != 0; });
+}
 }  // namespace
 
 std::string humanOnlyShellCommand(const std::string& command) {
     // Clearing the marker is the one way past the commands' own refusal.
     if (lowerAscii(command).find(lowerAscii(kAgentChildEnvVar)) != std::string::npos) return kAgentChildEnvVar;
-    // Programs that run a string they are given as a script.
-    static const std::set<std::string> interpreters = {
-        "sh", "bash", "zsh", "dash", "ksh", "fish", "cmd", "powershell", "pwsh", "python", "python3", "py",
-        "node", "perl", "ruby", "php", "eval", "ssh", "wsl", "su", "watch", "timeout", "xargs", "env", "sudo"};
     for (const auto& seg : detail::shellWords(command).segments) {
         std::vector<std::string> words = seg;
-        const bool runsScript = std::any_of(seg.begin(), seg.end(), [&](const std::string& word) {
-            return interpreters.count(detail::programName(word)) != 0;
-        });
-        if (runsScript) {
+        if (runsGivenScript(seg)) {
             // A script's strings are read too: one of them may be what it runs.
             for (const std::string& word : seg) {
                 for (size_t from = 0; from < word.size();) {
@@ -1033,6 +1035,78 @@ std::string humanOnlyShellCommand(const std::string& command) {
         }
         const std::string call = humanOnlyGaiaCall(words);
         if (!call.empty()) return call;
+    }
+    return "";
+}
+
+namespace {
+// The GAIA program `word` names, or "". `before` is the word it follows, which may be python's -m.
+std::string gaiaProgramNamed(const std::string& word, const std::string& before) {
+    static const std::set<std::string> programs = {"gaia",   "gaia-cli",   "gaia.cli", "gaiacpp",
+                                                   "gaiapy", "gaia-agent", "gaia-mcp"};
+    const auto shortOption = [](const std::string& w) { return w.size() > 1 && w[0] == '-' && w[1] != '-'; };
+    std::string unescaped;
+    for (const char c : word) {
+        if (c != '\\') unescaped += c;
+    }
+    std::vector<std::string> spellings = {word, unescaped};
+    if (const size_t eq = word.rfind('='); eq != std::string::npos) spellings.push_back(word.substr(eq + 1));
+    bool module = shortOption(before) && before.back() == 'm';
+    if (const size_t m = word.find('m'); shortOption(word) && m != std::string::npos) {
+        spellings.push_back(word.substr(m + 1));
+        module = true;
+    }
+    for (const std::string& spelling : spellings) {
+        const std::string bare = bareWord(spelling);
+        if (programs.count(bare)) return bare;
+        const std::string package = bare.substr(0, bare.find('.'));
+        if (package == "gaiapy" || package == "gaia_reference" || bare.rfind("gaia.cli.", 0) == 0) return bare;
+        if (module && package == "gaia") return bare;
+    }
+    return "";
+}
+
+// True when `seg` only reads, lists or searches for what its words name.
+bool onlyNamesFiles(const std::vector<std::string>& seg) {
+    static const std::set<std::string> readers = {"ls",   "cat",  "head", "tail",  "wc",    "stat", "file", "grep",
+                                                  "rg",   "find", "echo", "printf", "mkdir", "touch", "tree", "du"};
+    static const std::set<std::string> gitReads = {"add", "clone", "commit", "diff", "log", "show", "status"};
+    const std::string program = detail::programName(seg[0]);
+    if (program == "git") return seg.size() > 1 && gitReads.count(seg[1]) != 0;
+    return readers.count(program) != 0 && std::none_of(seg.begin(), seg.end(), [](const std::string& word) {
+        return word.rfind("-exec", 0) == 0 || word.rfind("-ok", 0) == 0 || word.rfind("--pre", 0) == 0;
+    });
+}
+}  // namespace
+
+std::string gaiaProgramStarted(const std::string& command) {
+    static const std::set<std::string> takesCommands = {"parallel", "at", "batch", "source", "."};
+    const auto segments = detail::shellWords(command).segments;
+    const bool scripted = std::any_of(segments.begin(), segments.end(), [&](const auto& seg) {
+        return runsGivenScript(seg) || std::any_of(seg.begin(), seg.end(), [&](const std::string& word) {
+                   const std::string name = detail::programName(word);
+                   return takesCommands.count(name) != 0 || name.rfind("python", 0) == 0;
+               });
+    });
+    for (const auto& seg : segments) {
+        if (seg.empty() || seg[0] == "cd" || (!scripted && onlyNamesFiles(seg))) continue;
+        std::string before;
+        for (const std::string& word : seg) {
+            if (const std::string named = gaiaProgramNamed(word, before); !named.empty()) return named;
+            before = word;
+            if (!scripted) continue;
+            // What an interpreter is given may be what it runs.
+            std::string last;
+            for (size_t from = 0; from < word.size();) {
+                const size_t stop = (std::min)(word.find_first_of(" \t\r\n'\",;()[]{}|&`<>=", from), word.size());
+                if (stop > from) {
+                    const std::string piece = word.substr(from, stop - from);
+                    if (const std::string named = gaiaProgramNamed(piece, last); !named.empty()) return named;
+                    last = piece;
+                }
+                from = stop + 1;
+            }
+        }
     }
     return "";
 }

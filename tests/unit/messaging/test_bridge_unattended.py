@@ -12,7 +12,7 @@ from dataclasses import replace
 import pytest
 
 from gaia.config import GaiaConfig
-from gaia.messaging import unattended
+from gaia.messaging import bridge, unattended
 from gaia.messaging.bridge import (
     CONTROL_CANCEL,
     CONTROL_KEY,
@@ -100,6 +100,7 @@ def test_a_persons_message_is_asked_when_the_library_cant_be_looked_up(
 ):
     channel, proc, _seen = started
     monkeypatch.setattr("gaia.ui.library_reading.saved_library_files", _broken)
+    proc.stdout.emit(_ping(unattended=True))
 
     channel.submit(Turn(text="hi"))
 
@@ -369,7 +370,8 @@ def test_the_person_hears_of_it_when_a_file_may_not_go_to_the_reader(reader, kep
     reader(CLOUD)
     assert unattended.why_update("local-model", []) == (
         "The GAIA agent on your PC is too old to follow the image choices you made "
-        "in Documents. Update GAIA on your PC in Settings › General › Updates."
+        "in Documents, so it reads no images here. Update GAIA on your PC in "
+        "Settings › General › Updates."
     )
     reader(CLOUD, picked=True)
     assert unattended.why_update("local-model", [])
@@ -395,7 +397,20 @@ def test_the_person_hears_nothing_when_every_file_may_go(reader, monkeypatch):
         "gaia.ui.library_reading.saved_library_files",
         lambda: {"complete": True, "files": files},
     )
+    reader(CLOUD, picked=True)
     assert unattended.why_update("local-model", []) is None
+
+
+def test_a_file_nobody_was_asked_about_goes_only_to_the_picked_model(
+    reader, monkeypatch
+):
+    files = [{**KEPT_HERE["files"][0], "image_reader": None}]
+    monkeypatch.setattr(
+        "gaia.ui.library_reading.saved_library_files",
+        lambda: {"complete": True, "files": files},
+    )
+    reader(CLOUD)
+    assert unattended.why_update("local-model", [])
 
 
 @pytest.mark.parametrize(
@@ -424,33 +439,236 @@ def test_the_person_hears_of_it_when_the_reader_cant_be_told(
     assert unattended.why_update("hybrid", []) is None
 
 
-def _answered(channel, proc, seen, sender, **ping):
-    """The note under the answer to one message from *sender*."""
-    turn, before = Turn(text="hi", sender=sender), len(_questions(proc))
-    channel.submit(turn)
-    assert _wait_for(lambda: len(_questions(proc)) > before)
-    ends = sum(e["type"] == "final" for e in seen)
-    proc.stdout.emit(_ping(**ping))
-    proc.stdout.emit({"type": "final", "answer": "ok"})
-    assert _wait_for(lambda: sum(e["type"] == "final" for e in seen) > ends)
-    assert _wait_for(lambda: not channel.busy)
-    return turn.note
+class ExitingProc(FakeProc):
+    """Like a real process, its output ends once it is terminated."""
+
+    def terminate(self):
+        super().terminate()
+        self.stdout.eof()
 
 
-def test_each_chat_hears_it_once_and_its_message_is_still_asked(
-    started, reader, kept_here
+class Agents:
+    """A channel on an agent of the user's PC, and every child it started."""
+
+    def __init__(self, monkeypatch, flags=("--no-vision",), ping=None):
+        self.procs, self.images_off, self.seen = [], [], []
+        self.ping = ping or {}  # what the installed agent says it takes
+        self.starts = True
+        self.stamp = 1
+        monkeypatch.setattr(bridge, "_agent_stamp", lambda: self.stamp)
+        monkeypatch.setattr(
+            bridge, "_starts_without_images", lambda: "--no-vision" in flags
+        )
+        self.channel = AgentChannel(
+            on_event=lambda event, turn: self.seen.append((event, turn)),
+            spawn=self._spawn,
+            poll_seconds=0.01,
+            idle_limit=5,
+        )
+        self.channel.start()
+
+    def _spawn(self):
+        proc = ExitingProc()
+        off = getattr(self, "channel", None) is not None and self.channel._images_off
+        if off and not self.starts:
+            proc.stdout.eof()
+        else:
+            proc.stdout.emit(_ping(**self.ping))
+        self.procs.append(proc)
+        self.images_off.append(off)
+        return proc
+
+    def send(self, text, sender="ann"):
+        turn = Turn(text=text, sender=sender)
+        self.channel.submit(turn)
+        return turn
+
+    def asked(self):
+        """Each question with the child that got it."""
+        return [
+            (number, question[QUERY_KEY])
+            for number, proc in enumerate(self.procs)
+            for question in _questions(proc)
+        ]
+
+    def answer(self):
+        self.procs[-1].stdout.emit({"type": "final", "answer": "ok"})
+
+    def end_of(self, turn):
+        ends = ("final", "error")
+        assert _wait_for(
+            lambda: any(t is turn and e["type"] in ends for e, t in self.seen)
+        )
+        assert _wait_for(lambda: not self.channel.busy)
+        return [e for e, t in self.seen if t is turn and e["type"] in ends][-1]
+
+    def ask(self, text, sender="ann"):
+        """One message and its answer: ``(answer, note)``."""
+        before = len(self.asked())
+        turn = self.send(text, sender)
+        assert _wait_for(lambda: len(self.asked()) > before)
+        self.answer()
+        return self.end_of(turn)["answer"], turn.note
+
+
+@pytest.fixture
+def agents(monkeypatch):
+    made = []
+
+    def make(**kwargs):
+        made.append(Agents(monkeypatch, **kwargs))
+        return made[-1]
+
+    yield make
+    for one in made:
+        one.channel.close()
+
+
+def test_an_old_agent_answers_without_an_image_reader(agents, reader, kept_here):
+    reader(CLOUD)
+    pc = agents()
+
+    assert pc.ask("one") == ("ok", unattended.UPDATE_AGENT)
+    assert pc.ask("two") == ("ok", "")
+    assert pc.ask("three", "bob") == ("ok", unattended.UPDATE_AGENT)
+
+    assert pc.images_off == [False, True], "one restart, before the first message"
+    assert pc.asked() == [(1, "one"), (1, "two"), (1, "three")]
+    assert pc.procs[0].terminated
+
+
+@pytest.mark.parametrize("case", ["new agent", "reader here", "nothing stricter"])
+def test_an_agent_keeps_its_reader_unless_all_three_hold(
+    agents, reader, monkeypatch, case
+):
+    monkeypatch.setattr(
+        "gaia.ui.library_reading.saved_library_files",
+        lambda: dict(LIBRARY if case == "nothing stricter" else KEPT_HERE),
+    )
+    reader(
+        "local-vision" if case == "reader here" else CLOUD, local=case == "reader here"
+    )
+    pc = agents(ping={UNATTENDED_KEY: True} if case == "new agent" else {})
+
+    assert pc.ask("one") == ("ok", "")
+    assert pc.images_off == [False]
+
+
+def test_a_running_turn_ends_before_the_restart(agents, reader, monkeypatch):
+    library = dict(LIBRARY)
+    monkeypatch.setattr("gaia.ui.library_reading.saved_library_files", lambda: library)
+    reader(CLOUD)
+    pc = agents()
+    first = pc.send("one")
+    assert _wait_for(lambda: pc.asked() == [(0, "one")])
+    library = dict(KEPT_HERE)
+    second = pc.send("two")
+    assert not _wait_for(lambda: pc.procs[0].terminated, timeout=0.2)
+
+    pc.answer()
+
+    assert pc.end_of(first)["answer"] == "ok"
+    assert _wait_for(lambda: pc.asked() == [(0, "one"), (1, "two")])
+    pc.answer()
+    said = pc.end_of(second)["answer"]
+    assert said == f"{bridge.IMAGES_RESTART_NOTICE}\n\nok"
+
+
+def test_the_reader_is_back_once_nothing_stricter_is_left(agents, reader, monkeypatch):
+    library = dict(KEPT_HERE)
+    monkeypatch.setattr("gaia.ui.library_reading.saved_library_files", lambda: library)
+    reader(CLOUD)
+    pc = agents()
+    pc.ask("one")
+    library = dict(LIBRARY)
+    assert pc.ask("two")[1] == ""
+    library = dict(KEPT_HERE)
+    reader("local-vision", local=True)
+    assert pc.ask("three")[1] == ""
+    reader(CLOUD)
+    assert pc.ask("four")[1] == unattended.UPDATE_AGENT
+    reader("local-vision", local=True)
+    assert pc.ask("five")[1] == ""
+    assert pc.images_off == [False, True, False, True, False]
+
+
+def test_an_updated_agent_gets_its_reader_back(agents, reader, kept_here):
+    reader(CLOUD)
+    pc = agents()
+    pc.ask("one")
+    pc.stamp, pc.ping = 2, {UNATTENDED_KEY: True}
+    assert pc.ask("two")[1] == ""
+    assert pc.images_off == [False, True, False]
+
+
+def test_another_old_agent_still_gets_no_reader(agents, reader, kept_here):
+    reader(CLOUD)
+    pc = agents()
+    pc.ask("one")
+    pc.stamp = 2
+    pc.ask("two")
+    assert pc.images_off == [False, True, False, True]
+    assert pc.asked() == [(1, "one"), (3, "two")]
+
+
+def test_an_agent_without_that_option_gets_no_message(agents, reader, kept_here):
+    reader(CLOUD)
+    pc = agents(flags=())
+    assert pc.end_of(pc.send("one"))["detail"] == unattended.IMAGES_NOT_HELD
+    assert pc.asked() == []
+    assert pc.images_off == [False]
+
+
+def test_an_agent_that_does_not_start_that_way_gets_no_message(
+    agents, reader, kept_here
 ):
     reader(CLOUD)
-    assert _answered(*started, "ann") == unattended.UPDATE_AGENT
-    assert _answered(*started, "ann") == ""
-    assert _answered(*started, "bob") == unattended.UPDATE_AGENT
+    pc = agents()
+    pc.starts = False
+    assert pc.end_of(pc.send("one"))["detail"] == unattended.IMAGES_NOT_HELD
+    assert pc.asked() == []
+    assert pc.images_off == [False, True], "tried once for this message"
+    assert pc.procs[0].terminated
 
 
-def test_an_agent_that_takes_the_rules_is_not_called_old(started, reader, kept_here):
-    reader(CLOUD)
-    assert _answered(*started, "ann", unattended=True) == ""
-
-
-def test_the_answer_is_shown_when_the_check_fails(started, monkeypatch):
+def test_what_cannot_be_checked_counts_against_the_reader(
+    agents, kept_here, monkeypatch
+):
     monkeypatch.setattr(unattended, "why_update", _broken)
-    assert _answered(*started, "ann") == ""
+    pc = agents()
+    assert pc.ask("one") == ("ok", unattended.UPDATE_AGENT)
+    assert pc.images_off == [False, True]
+
+
+def test_a_stop_during_the_restart_leaves_the_message_unasked(
+    agents, reader, kept_here, monkeypatch
+):
+    reader(CLOUD)
+    pc = agents()
+    replace_child = pc.channel._replace_child
+
+    def stopped_meanwhile(**kwargs):
+        pc.channel._current.stopped = True
+        return replace_child(**kwargs)
+
+    monkeypatch.setattr(pc.channel, "_replace_child", stopped_meanwhile)
+    assert pc.end_of(pc.send("one"))["detail"] == STOPPED_BEFORE_START
+    assert pc.asked() == []
+
+
+@pytest.mark.parametrize("already", [False, True])
+def test_the_restarted_agent_is_launched_with_image_reading_off(monkeypatch, already):
+    launched = []
+    settings = ["--no-vision"] if already else []
+    monkeypatch.setattr(bridge, "resolve_agent_argv", lambda: ["gaiacpp", *settings])
+    monkeypatch.setattr(bridge, "_gaiacpp_env", dict)
+    monkeypatch.setattr(bridge, "_start_model_server", lambda: None)
+    monkeypatch.setattr(
+        bridge.subprocess, "Popen", lambda argv, **_kwargs: launched.append(argv)
+    )
+    channel = AgentChannel(on_event=lambda event, turn: None, env={})
+    channel._default_spawn()
+    channel._images_off = True
+    channel._default_spawn()
+    assert launched == [["gaiacpp", *settings], ["gaiacpp", "--no-vision"]]
+    assert channel._images_off_in_settings is already

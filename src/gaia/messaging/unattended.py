@@ -16,10 +16,19 @@ from gaia.logger import get_logger
 
 log = get_logger(__name__)
 
-#: Under a reply from an agent that can't hold a library file's own rule.
+#: Under a reply from an agent that can't hold a library file's own rule, and so
+#: runs without an image reader.
 UPDATE_AGENT = (
     "The GAIA agent on your PC is too old to follow the image choices you made in "
-    "Documents. Update GAIA on your PC in Settings › General › Updates."
+    "Documents, so it reads no images here. Update GAIA on your PC in Settings › "
+    "General › Updates."
+)
+#: Instead of a reply, when that agent can't be run without an image reader.
+IMAGES_NOT_HELD = (
+    "The GAIA agent on your PC is too old to follow the image choices you made in "
+    "Documents, and GAIA couldn't start it with image reading off, so your message "
+    "was not answered. Update GAIA on your PC in Settings › General › Updates, then "
+    "send it again."
 )
 
 
@@ -73,12 +82,14 @@ def why_not_run(model: Optional[str], argv: Sequence[str]) -> Optional[str]:
 
 
 def why_update(model: Optional[str], argv: Sequence[str]) -> Optional[str]:
-    """What a person hears once from an agent too old for ``library_files``.
+    """What a person hears once from an agent too old for ``library_files``, which
+    then runs without an image reader.
 
     None while images stay on this PC, or when every library file may go to their
     reader. What GAIA can't tell counts against that. *model* and *argv* are as for
     :func:`why_not_run`.
     """
+    from gaia.llm.image_gate import picked_in_settings
     from gaia.llm.inference_location import listed_as_local
     from gaia.llm.library_files import kept_from
     from gaia.ui.library_reading import saved_library_files
@@ -90,7 +101,10 @@ def why_update(model: Optional[str], argv: Sequence[str]) -> Optional[str]:
     if readers is None:
         return UPDATE_AGENT
     away = [reader for reader in readers if not listed_as_local(reader)]
-    if all(kept_from(library, reader) == [] for reader in away):
+    if all(
+        kept_from(library, reader, picked=picked_in_settings(reader)) == []
+        for reader in away
+    ):
         return None
     return UPDATE_AGENT
 

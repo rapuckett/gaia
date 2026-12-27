@@ -5,9 +5,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MessageBubble } from '../MessageBubble';
 import { useChatStore } from '../../stores/chatStore';
-import { describeFailedTurn, retryWontHelp } from '../../utils/failedTurn';
+import { describeFailedTurn, retryWontHelp, serverMessageText } from '../../utils/failedTurn';
 import type { AgentStep, Message } from '../../types';
 import { stripIsolates } from '../../i18n/registry';
+import { translator } from '../../i18n/useT';
 
 vi.mock('../../services/api');
 
@@ -33,6 +34,31 @@ const WORDED = 'There is no model called `no-such-model-xyz-123` to download: th
 
 afterEach(() => {
     useChatStore.setState({ settingsSection: null, settingsProvider: null, settingsJump: null });
+});
+
+describe('a turn an agent too old for the file rules was not given', () => {
+    const TEXT = stripIsolates(translator('en')('server.agentTooOldForFiles'));
+
+    it('says so as written, opens Updates and lets the person ask again', () => {
+        const onTryAgain = vi.fn();
+        const { container } = renderFailed(TEXT, { onTryAgain });
+        expect(container.textContent).toContain('Update GAIA on your PC');
+        expect(container.querySelector('details.msg-failed-details')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Open Settings › General' }));
+        expect(useChatStore.getState().settingsJump).toEqual({ section: 'general', target: '#updates-label' });
+        fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(onTryAgain).toHaveBeenCalledOnce();
+        expect(retryWontHelp(TEXT)).toBe(false);
+    });
+
+    it.each(['ar', 'de', 'es-419', 'pt-BR'] as const)('is translated in %s, by the names Settings uses', (code) => {
+        const t = translator(code);
+        const said = serverMessageText(t, TEXT);
+        expect(said).toBe(t('server.agentTooOldForFiles'));
+        for (const key of ['settings.title', 'settings.section.general', 'update.settings.title'] as const) {
+            expect(said).toContain(t(key).replace(/\u00AD/g, ''));
+        }
+    });
 });
 
 describe('a turn that failed on a model the server does not have', () => {

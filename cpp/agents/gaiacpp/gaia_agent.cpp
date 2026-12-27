@@ -1672,6 +1672,16 @@ void GaiaAgent::registerTools() {
                                      "that: GAIA will not run this command as written, so never ask the user to "
                                      "approve it."}};
             }
+            // Another GAIA program reads images by its own settings, not by this turn's rule.
+            if (const std::string program = imagesHeld() ? gaiaProgramStarted(asRun) : ""; !program.empty()) {
+                return json{{"status", "error"},
+                            {"error", "Not run: `" + briefCommand(asRun) + "` starts " + program +
+                                          ", another GAIA program. In this turn only some models may read images, and "
+                                          "that program would not know which. No approval changes that."},
+                            {"executed", false},
+                            {"hint", "Look at images with analyze_image only. If the user wants this command, give it "
+                                     "to them to run in their own terminal."}};
+            }
             const GhVerdict gh = grantedGh(asRun);
             if (gh.access == GhAccess::Refused) {
                 return json{{"status", "error"},
@@ -4439,6 +4449,11 @@ json GaiaAgent::imageUnread(const std::string& error, const std::string& path, c
         if (imageUnreadReport_) imageUnreadReport_(why, path, provider);
     }
     return out;
+}
+
+bool GaiaAgent::imagesHeld() const {
+    return imageConsent_.required || imageConsent_.unattended ||
+           (imageConsent_.library && imageConsent_.library->holdsAny());
 }
 
 json GaiaAgent::imageConsentRefusal(const AgentConfig& cfg, const std::string& cloudProvider, const std::string& path,

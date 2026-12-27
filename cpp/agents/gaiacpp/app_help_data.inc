@@ -1763,9 +1763,12 @@ constexpr SectionEntry kSections[] = {
          "The same goes for folders a chat watches. A changed scan nobody has read again is\n"
          "left out of answers rather than quoted from its old version.\n"
          "\n"
-         "An agent program older than this version of the app doesn't know these rules. In\n"
-         "its chats, attaching or opening a document sends its images to the model that\n"
-         "reads images, even when they are waiting for your answer in the library.\n"
+         "An agent program older than this version of the app doesn't know these rules. If\n"
+         "a file in your library may not go to the model that reads images, and that model\n"
+         "isn't on your PC, such an agent reads no images in its chats. The oldest ones\n"
+         "can't be told that, so your message isn't answered and the reply says so. It\n"
+         "stays in the chat: update GAIA in **Settings \342\200\272 General \342\200\272 Updates**, then press\n"
+         "**Try again**.\n"
          "\n"
          "Some documents aren't covered by these rules yet:\n"
          "\n"
@@ -1778,7 +1781,7 @@ constexpr SectionEntry kSections[] = {
          "  Full-featured agent (`gaiapy`), opening a waiting document there sends its\n"
          "  images to the model that reads images.",
      "",
-     "settings.agent"},
+     "settings.agent|settings.general"},
     {"agent_ui",
      "Documents, files and history \342\200\272 Ask about a document \342\200\272 Limits, indexing progress and links to pages",
      "A chat searches at most 100 documents, or 10,000 passages (about nine long\n"
@@ -3004,10 +3007,13 @@ constexpr SectionEntry kSections[] = {
          "as written. With **Ask before acting**, the default, GAIA doesn't ask about a\n"
          "delete but refuses it (it tells you the command to run yourself), so to have it\n"
          "delete something, switch the chat to Full access first. A calendar change and an\n"
-         "outgoing email still ask. Opening a step that ran without asking shows a small shield note\n"
-         "inside it (\"Full access: ran without asking\"), instead of adding a separate\n"
-         "line under each step. Older chats that listed a \"didn't ask first\" line under\n"
-         "each step show that note inside the step instead.",
+         "outgoing email still ask, and so does sending an image to a cloud model in a\n"
+         "chat turn started from your phone. With Full access, commands run without\n"
+         "asking, so the image question doesn't cover files a command sends. Opening a\n"
+         "step that ran without asking shows a small shield note inside it (\"Full access:\n"
+         "ran without asking\"), instead of adding a separate line under each step. Older\n"
+         "chats that listed a \"didn't ask first\" line under each step show that note\n"
+         "inside the step instead.",
      "settings.permissions",
      "settings.permissions"},
     {"agent_ui",
