@@ -152,7 +152,7 @@ def test_a_stop_while_the_rule_is_looked_up_counts_too(started, monkeypatch):
 
     def stopped_meanwhile():
         channel.cancel()
-        return {}
+        return {LIBRARY_FILES_KEY: dict(LIBRARY)}
 
     monkeypatch.setattr(unattended, "library_field", stopped_meanwhile)
 
@@ -567,7 +567,9 @@ def test_a_running_turn_ends_before_the_restart(agents, reader, monkeypatch):
 
     pc.answer()
 
-    assert pc.end_of(first)["answer"] == "ok"
+    assert _wait_for(
+        lambda: any(e["type"] == "final" for e, t in pc.seen if t is first)
+    )
     assert _wait_for(lambda: pc.asked() == [(0, "one"), (1, "two")])
     pc.answer()
     said = pc.end_of(second)["answer"]

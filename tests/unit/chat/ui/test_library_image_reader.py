@@ -1667,6 +1667,7 @@ def test_only_an_agent_that_takes_the_field_is_sent_it(
     [body], errors = _turn(
         monkeypatch,
         {},
+        model=HERE,
         contract=contract,
         documents=[path],
         library_files=library,
@@ -1687,6 +1688,7 @@ def test_an_agent_that_lists_the_field_is_sent_it_at_any_version(
     [body], errors = _turn(
         monkeypatch,
         {"library_files": takes},
+        model=HERE,
         contract="2.27",
         library_files=library,
     )
@@ -1777,7 +1779,7 @@ def test_an_agent_that_takes_neither_field_stops_the_turn(
 @pytest.mark.parametrize(
     "model, library",
     [
-        (None, _kept("this_pc")),
+        (HERE, _kept("this_pc")),
         ("fireworks.qwen3-vl", {"complete": True, "files": []}),
         ("fireworks.qwen3-vl", _kept("fireworks")),
     ],
@@ -1794,43 +1796,35 @@ def test_everyone_else_on_that_agent_is_answered(sent, monkeypatch, model, libra
     assert "vision_unavailable" not in body
 
 
-def test_the_message_it_was_not_given_stays_in_the_chat(sent, monkeypatch, tmp_path):
-    from unittest.mock import AsyncMock, patch
-
-    from gaia.ui.database import ChatDatabase
-    from gaia.ui.models import ChatRequest
-    from gaia.ui.run_manager import RunManager
+def test_the_message_it_was_not_given_stays_in_the_chat(client, monkeypatch):
     from gaia.ui.sidecar import daemon_client
 
-    from .test_image_consent import CLOUD_READER, _Proxy
+    from .test_image_consent import _Proxy
 
     proxy = _Proxy(OLDEST_GAIACPP)
+    proxy.list_grants = lambda _session_id: {"grants": []}
     handle = SimpleNamespace(api_version="2.27", program="gaiacpp", proxy=lambda: proxy)
     monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
     monkeypatch.setattr(helpers, "_replay_cloud_key_for_relay", lambda *_a: True)
     monkeypatch.setattr(helpers, "_should_relay_to_sidecar", lambda *_a, **_k: True)
-    monkeypatch.setattr(helpers, "_maybe_update_session_title", AsyncMock())
     monkeypatch.setattr(helpers, "_library_told", lambda *_a: _kept("this_pc"))
-    db = ChatDatabase(str(tmp_path / "kept.db"))
-    session = db.create_session(model=CLOUD_READER, agent_type="gaia")
-    request = ChatRequest(session_id=session["id"], message="Read a.pdf", stream=True)
+    session = client.db.create_session(model=CLOUD_A, agent_type="gaia")
 
-    async def frames():
-        return [
-            json.loads(line[len("data: ") :])
-            async for frame in helpers._stream_chat_response(db, session, request)
-            for line in frame.splitlines()
-            if line.startswith("data: ")
-        ]
+    response = client.post(
+        "/api/chat/send",
+        json={"session_id": session["id"], "message": "Read a.pdf", "stream": True},
+    )
 
-    with patch("gaia.ui.run_manager.run_manager", RunManager()):
-        events = asyncio.run(asyncio.wait_for(frames(), timeout=30))
-
+    assert response.status_code == 200, response.text
     assert proxy.bodies == []
-    question, answer = db.get_messages(session["id"])
-    db.close()
+    question, answer = client.db.get_messages(session["id"])
     assert (question["role"], question["content"]) == ("user", "Read a.pdf")
     assert answer["content"] == AGENT_TOO_OLD_FOR_FILES
+    events = [
+        json.loads(line[len("data: ") :])
+        for line in response.text.splitlines()
+        if line.startswith("data: ")
+    ]
     [done] = [e for e in events if e["type"] == "done"]
     assert done["failed"] is True, "so the app offers Try again"
     assert done.get("retryable") is not False
