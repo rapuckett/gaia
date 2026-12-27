@@ -339,7 +339,7 @@ async function undo(client: ReturnType<typeof createFakeClient>) {
                 </GaiaClientProvider>
             </QueryClientProvider>,
         );
-        expect(await screen.findByTestId('turn-changes-untracked-chip')).toHaveTextContent(/^[^(]*\(2 commands outside Undo\)[^(]*$/);
+        expect(await screen.findByTestId('turn-changes-untracked-chip')).toHaveTextContent(/^[^(]*\(Undo doesn't cover 2 commands\)[^(]*$/);
     });
 
     it('folds the warning into one chip that opens to the sentence and the grouped list', async () => {
@@ -360,7 +360,7 @@ async function undo(client: ReturnType<typeof createFakeClient>) {
                 </GaiaClientProvider>
             </QueryClientProvider>,
         );
-        await screen.findByText(/outside Undo/);
+        await screen.findByText(/Undo doesn't cover/);
         expect(screen.queryByText(/Undo only restores files/)).toBeNull();
         await fireEvent.press(screen.getByTestId('turn-changes-untracked-chip'));
         expect(await screen.findByText(/Undo only restores files/)).toBeTruthy();
