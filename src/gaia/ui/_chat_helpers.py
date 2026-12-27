@@ -3867,6 +3867,25 @@ def _relayed_vision_reader(
     return model, _agent_ui_wording(why) if why else None
 
 
+def _agents_own_model() -> str | None:
+    """The model gaiacpp runs a turn on that names none (``resolveGaiaModel``);
+    None when the settings can't say."""
+    from gaia.config import GaiaConfig, GaiaConfigError
+    from gaia.llm.hybrid import start_model
+    from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME
+
+    try:
+        config = GaiaConfig.load()
+        for saved in (config.default_model, config.last_model):
+            model = start_model(saved, config)
+            if model and not model.startswith("claude-"):
+                return model
+    except (GaiaConfigError, HybridConfigError) as exc:
+        logger.warning("Can't tell which model the agent starts with: %s", exc)
+        return None
+    return DEFAULT_MODEL_NAME
+
+
 class _CannotAskAboutImagesError(RuntimeError):
     """This agent would send images to a model off the PC without asking."""
 
@@ -4719,6 +4738,13 @@ def _dispatch_sidecar_query(
             return
 
     try:
+        if (
+            not model_id
+            and profile.agent_id == "gaia"
+            and proxy.capabilities().get("vision_model") is not True
+        ):
+            # Its chat model may read the images, so name the one judged below.
+            model_id = _agents_own_model()
         vision_model, vision_unavailable = _relayed_vision_reader(
             proxy, agent_type, model_id
         )

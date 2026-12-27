@@ -1796,7 +1796,42 @@ def test_everyone_else_on_that_agent_is_answered(sent, monkeypatch, model, libra
     assert "vision_unavailable" not in body
 
 
-def test_the_message_it_was_not_given_stays_in_the_chat(client, monkeypatch):
+@pytest.mark.parametrize("saved", ["", None])
+@pytest.mark.parametrize("away", [False, True])
+@pytest.mark.parametrize(
+    "settings, runs_on",
+    [
+        # The model picked last is off this PC, and such a turn doesn't use it.
+        ({"default_model": HERE, "last_model": CLOUD_A}, HERE),
+        ({"default_model": "", "last_model": HERE}, HERE),
+        ({"default_model": "claude-opus-4-8", "last_model": HERE}, HERE),
+        ({"default_model": "", "last_model": ""}, HERE),
+        ({"default_model": CLOUD_A, "last_model": HERE}, None),
+        ({"default_model": "", "last_model": CLOUD_A}, None),
+    ],
+)
+def test_a_chat_with_no_saved_model_is_judged_by_the_one_it_runs_on(
+    sent, monkeypatch, saved, away, settings, runs_on
+):
+    from .test_image_consent import _turn
+
+    configure(**settings)
+    bodies, errors = _turn(
+        monkeypatch,
+        OLDEST_GAIACPP,
+        model=saved,
+        away=away,
+        library_files=_kept("this_pc"),
+    )
+    if runs_on:
+        assert errors == []
+        assert [body["model"] for body in bodies] == [runs_on], "and it is named"
+    else:
+        assert bodies == [] and len(errors) == 1
+
+
+def _send_through_the_app(client, monkeypatch, message, *, model):
+    """One message in a chat whose saved model is *model*: ``(proxy, response, chat)``."""
     from gaia.ui.sidecar import daemon_client
 
     from .test_image_consent import _Proxy
@@ -1808,16 +1843,35 @@ def test_the_message_it_was_not_given_stays_in_the_chat(client, monkeypatch):
     monkeypatch.setattr(helpers, "_replay_cloud_key_for_relay", lambda *_a: True)
     monkeypatch.setattr(helpers, "_should_relay_to_sidecar", lambda *_a, **_k: True)
     monkeypatch.setattr(helpers, "_library_told", lambda *_a: _kept("this_pc"))
-    session = client.db.create_session(model=CLOUD_A, agent_type="gaia")
+    session = client.db.create_session(agent_type="gaia")
+    client.db.update_session(session["id"], model=model)
+    assert client.db.get_session(session["id"])["model"] == model
 
     response = client.post(
         "/api/chat/send",
-        json={"session_id": session["id"], "message": "Read a.pdf", "stream": True},
+        json={"session_id": session["id"], "message": message, "stream": True},
     )
-
     assert response.status_code == 200, response.text
+    return proxy, response, client.db.get_messages(session["id"])
+
+
+def test_a_chat_saved_without_a_model_is_answered_on_the_local_default(
+    client, monkeypatch
+):
+    proxy, _response, chat = _send_through_the_app(
+        client, monkeypatch, "Read a.pdf", model=""
+    )
+    [body] = proxy.bodies
+    assert body["model"] == HERE
+    assert chat[-1]["content"] == "ok"
+
+
+def test_the_message_it_was_not_given_stays_in_the_chat(client, monkeypatch):
+    proxy, response, chat = _send_through_the_app(
+        client, monkeypatch, "Read a.pdf", model=CLOUD_A
+    )
     assert proxy.bodies == []
-    question, answer = client.db.get_messages(session["id"])
+    question, answer = chat
     assert (question["role"], question["content"]) == ("user", "Read a.pdf")
     assert answer["content"] == AGENT_TOO_OLD_FOR_FILES
     events = [
