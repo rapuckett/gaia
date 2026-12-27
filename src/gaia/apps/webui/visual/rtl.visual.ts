@@ -12827,11 +12827,11 @@ for (const locale of ['ar', 'en'] as const) {
         await expect(card).toBeVisible();
         const always = card.getByTestId('perm-always');
         if (locale === 'en') {
-            await expect(always).toHaveAttribute('title', `changing files in ${FOLDER}`);
+            expect(stripIsolates((await always.getAttribute('title'))!)).toBe(`changing files in ${FOLDER}`);
             await expect(always.locator('.perm-steady > :first-child')).toHaveText(`Always allow changing files in ${FOLDER} in this chat`);
         } else {
             const title = await always.getAttribute('title');
-            expect(title?.replace(/[\u2066-\u2069]/g, '')).toBe(`تغيير الملفات في ${FOLDER}`);
+            expect(stripIsolates(title!)).toBe(`تغيير الملفات في ${FOLDER}`);
             await expect(always).toContainText(FOLDER);
             expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
         }
@@ -24115,6 +24115,7 @@ for (const locale of ['en', 'ar']) {
     });
 }
 
+<<<<<<< HEAD
 for (const dir of ['ltr', 'rtl'] as const) {
     test(`the browser pane cursor's label stays whole at every edge (${dir} page)`, async ({ page }) => {
         const world = readFileSync(new URL('../services/browser-pane/cursor-world.js', import.meta.url), 'utf8');
@@ -24170,6 +24171,218 @@ for (const dir of ['ltr', 'rtl'] as const) {
         await page.setViewportSize({ width: 300, height: 215 });
         await expect.poll(async () => (await look()).cut, 'a pane made smaller places it again').toBe(false);
     });
+=======
+// Right to left, the floating sidebar button's corner is where Windows draws its own buttons.
+for (const locale of ['ar', 'en']) {
+    test(`in a small window the sidebar button stays clear of the window controls and the page's header (${locale})`, async ({ page }, info) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, withWindowsControls, 'dark');
+        const toggle = page.locator('.sidebar-toggle');
+        const check = async (where: string) => {
+            await page.setViewportSize({ width: 480, height: 420 });
+            await expect(toggle).toBeVisible();
+            await page.waitForTimeout(500);
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            // Stand-ins for the three window buttons, for the picture only.
+            const drawn = await page.addStyleTag({ content: `body::after { content: "— ▢ ✕"; position: fixed; right: 0; top: 0; width: ${WINDOW_CONTROLS_W}px; height: 40px; display: flex; align-items: center; justify-content: space-evenly; direction: ltr; background: #555; color: #fff; z-index: 999; pointer-events: none; }` });
+            await page.screenshot({ path: shots ? `${shots}/titlebar-${where}-${locale}.png` : info.outputPath(`titlebar-${where}-${locale}.png`) });
+            await drawn.evaluate((el) => (el as Element).remove());
+            const problems = await page.evaluate((w) => {
+                const button = document.querySelector('.sidebar-toggle')!.getBoundingClientRect();
+                const barHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--titlebar-h'));
+                const found: string[] = [];
+                if (button.right > innerWidth - w && button.top < barHeight) found.push(`under the window controls: ${Math.round(button.left)}-${Math.round(button.right)}`);
+                if (button.left < 0 || button.right > innerWidth) found.push('outside the window');
+                const walker = document.createTreeWalker(document.querySelector('.main-content')!, NodeFilter.SHOW_TEXT);
+                const boxes: Array<[string, DOMRect]> = [...document.querySelectorAll('.main-content button, .main-content input')].map((el) => [el.getAttribute('aria-label') ?? el.textContent ?? '', el.getBoundingClientRect()]);
+                for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                    if (!node.textContent!.trim()) continue;
+                    const range = document.createRange();
+                    range.selectNodeContents(node);
+                    // Only what is drawn: a cut title or a scrolled answer ends at the box that clips it.
+                    for (const box of range.getClientRects()) {
+                        let { left, top, right, bottom } = box;
+                        for (let el = node.parentElement; el; el = el.parentElement) {
+                            if (getComputedStyle(el).overflow === 'visible') continue;
+                            const clip = el.getBoundingClientRect();
+                            left = Math.max(left, clip.left);
+                            top = Math.max(top, clip.top);
+                            right = Math.min(right, clip.right);
+                            bottom = Math.min(bottom, clip.bottom);
+                        }
+                        if (right > left && bottom > top) boxes.push([node.textContent!, new DOMRect(left, top, right - left, bottom - top)]);
+                    }
+                }
+                for (const [name, box] of boxes) {
+                    if (box.width && box.left < button.right && box.right > button.left && box.top < button.bottom && box.bottom > button.top) found.push(`covers ${name.slice(0, 30)}`);
+                }
+                return found;
+            }, WINDOW_CONTROLS_W);
+            expect.soft(problems, where).toEqual([]);
+            await toggle.click({ trial: true });
+            await page.setViewportSize({ width: 1400, height: 900 });
+        };
+        await check('chat');
+        await page.locator('.sb').getByRole('button', { name: /Usage|الاستخدام/ }).first().click();
+        await expect(page.locator('.usage-header')).toBeVisible();
+        await check('usage');
+    });
+}
+
+for (const locale of ['ar', 'en']) {
+    test(`under "More choices", the checkbox has room around it (${locale}, dark)`, async ({ page }, info) => {
+        const card = await openSmallCard(page, FILE_CARDS.new, locale, 1280, 900);
+        await card.locator('.perm-card-more > .perm-card-args-toggle').click();
+        const box = card.locator('.perm-card-more .perm-card-everywhere');
+        await expect(box).toBeVisible();
+        await page.waitForTimeout(700);
+        await shotAt(page, info, `more-choices-${locale}`);
+        const gaps = await box.evaluate((el) => {
+            const own = el.getBoundingClientRect();
+            const above = el.closest('.perm-card-more')!.querySelector('.perm-card-args-toggle')!.getBoundingClientRect();
+            const below = el.closest('.perm-card-more')!.querySelector('[data-testid="perm-always-changes"]')!.getBoundingClientRect();
+            return [own.top - above.bottom, below.top - own.bottom].map(Math.round);
+        });
+        for (const gap of gaps) expect.soft(gap, `${locale}: ${gaps}`).toBeGreaterThanOrEqual(6);
+        const places = () => card.locator('[data-testid^="perm-always"], [data-testid="perm-everywhere"], .perm-card-actions .perm-btn').evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(' '); }));
+        const before = await places();
+        await box.locator('input').click();
+        await page.waitForTimeout(300);
+        expect(await places(), 'ticking moves nothing').toEqual(before);
+        await box.locator('input').click();
+    });
+}
+
+// In the smallest window a long message ends above the answers and starts under the window's own buttons.
+for (const frame of ['mac', 'overlay']) {
+    for (const locale of ['en', 'ar']) {
+        for (const closable of [false, true]) {
+            test(`a long message stays clear of the window's buttons (${frame}, ${closable ? 'with a close button' : 'passing'}, 480x373, ${locale}, dark)`, async ({ page }, info) => {
+                const { ask } = await cardAndRestore(page, locale, 480, 373, false, SHORT_CARD);
+                const sent = await answersSent(page);
+                await page.evaluate(([kind, w]) => {
+                    document.documentElement.dataset.titlebar = kind;
+                    if (kind === 'overlay') document.documentElement.style.setProperty('--titlebar-controls-w', `${w}px`);
+                }, [frame, String(WINDOW_CONTROLS_W)]);
+                await ask();
+                await page.waitForTimeout(1200);
+                await page.evaluate((withClose) => {
+                    const add = (name: string, words: string) => {
+                        const toast = document.createElement('div');
+                        toast.className = `toast probe ${name}${withClose ? ' toast-dismissible' : ''}`;
+                        toast.style.setProperty('--toast-hold', '60s');
+                        const text = document.createElement('span');
+                        text.className = 'toast-text';
+                        text.textContent = words;
+                        toast.append(text);
+                        // As the app builds one: a passing message's button shows only once its text is cut.
+                        const close = document.createElement('button');
+                        close.className = `toast-dismiss${withClose ? '' : ' toast-close'}`;
+                        close.setAttribute('aria-label', 'Dismiss');
+                        close.textContent = '✕';
+                        close.onclick = () => toast.remove();
+                        toast.append(close);
+                        document.getElementById('toast-dock')!.append(toast);
+                    };
+                    add('long', Array.from({ length: 9 }, () => "Couldn't save the probe: this is a made-up error message.").join(' '));
+                }, closable);
+                const long = page.locator('.toast.probe.long');
+                await page.waitForTimeout(700);
+                await shotAt(page, info, `long-message-${frame}-${closable ? 'close' : 'passing'}-${locale}`);
+                const box = (await long.boundingBox())!;
+                expect(box.y, 'under the title bar').toBeGreaterThanOrEqual(48);
+                for (const answer of await page.locator('.perm-card-actions .perm-btn').all()) {
+                    const b = (await answer.boundingBox())!;
+                    expect(box.y + box.height, 'above the answers').toBeLessThanOrEqual(b.y);
+                }
+                // Its text is read in full by wheel and keyboard, and its close button stays.
+                const text = long.locator('.toast-text');
+                const close = long.getByRole('button', { name: 'Dismiss' });
+                await expect(long).toHaveAttribute('data-cut');
+                await expect(close).toBeVisible();
+                await close.click({ trial: true });
+                await text.hover();
+                await expect(long).toHaveAttribute('data-held');
+                await page.mouse.wheel(0, 40);
+                await expect.poll(() => text.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+                await shotAt(page, info, `long-message-${frame}-${closable ? 'close' : 'passing'}-${locale}-scrolled`);
+                await text.focus();
+                await page.keyboard.press('End');
+                await expect.poll(() => text.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1);
+                await close.focus();
+                await shotAt(page, info, `long-message-${frame}-${closable ? 'close' : 'passing'}-${locale}-focused`);
+                await page.mouse.move(0, 372);
+                await expect(long).toHaveAttribute('data-held');
+                // A second one waits.
+                await page.evaluate(() => {
+                    const toast = document.createElement('div');
+                    toast.className = 'toast probe second';
+                    toast.style.setProperty('--toast-hold', '60s');
+                    toast.textContent = 'Saved.';
+                    document.getElementById('toast-dock')!.append(toast);
+                });
+                await page.waitForTimeout(700);
+                await expect(page.locator('.toast.probe[data-waiting]')).toHaveCount(1);
+                // Allow waits while one lies over the request.
+                const allow = page.locator('.perm-card .perm-btn.is-primary');
+                if (await allow.isVisible() && Math.max(...await Promise.all((await page.locator('.toast.probe:not([data-waiting])').all()).map(heightUnder))) > 8) {
+                    await allow.focus();
+                    await page.keyboard.press('Enter');
+                    await page.waitForTimeout(200);
+                    expect(sent).toEqual([]);
+                }
+                // With the newer one gone, the long one is back and closes by hand.
+                await page.locator('.toast.probe.second').evaluate((el) => el.remove());
+                await long.getByRole('button', { name: 'Dismiss' }).click();
+                await expect(long).toHaveCount(0);
+                expect(sent).toEqual([]);
+            });
+        }
+    }
+}
+
+// The command box and the card both count lines; one of them speaks at a time, and the handover moves nothing.
+for (const locale of ['en', 'ar']) {
+    for (const [width, height] of [[900, 500], [500, 600]]) {
+        test(`one line count at a time under a long command (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, LONG_COMMAND_CARD, locale, width, height);
+            await page.waitForTimeout(700);
+            const seen = () => card.evaluate((c) => {
+                const view = c.querySelector('.perm-card-head')!.getBoundingClientRect();
+                const own = c.querySelector('[data-testid="perm-lines-below"]');
+                const box = own?.getBoundingClientRect();
+                const line = c.querySelector('.perm-card-scroll.is-shown .presence:not(.is-exiting)');
+                return {
+                    card: /\d/.test(line?.textContent ?? ''),
+                    box: !!own && Number(getComputedStyle(own).opacity) > 0.02 && box!.bottom > view.top && box!.top < view.bottom,
+                    hidden: own?.getAttribute('aria-hidden') === 'true',
+                    height: Math.round(box?.height ?? 0),
+                    said: !!line?.textContent?.trim(),
+                    lines: /\d/.test(own?.textContent ?? ''),
+                };
+            });
+            const places = () => card.locator('.perm-card-actions .perm-btn, [data-testid="perm-lines-below"]').evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return [r.width, r.height].map(Math.round).join(' '); }));
+            const first = await places();
+            const heights = new Set<number>();
+            let handed = false;
+            for (let at = 0; at <= 10; at++) {
+                await card.locator('.perm-card-head').evaluate((el, share) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * share; }, at / 10);
+                await page.waitForTimeout(700);
+                const now = await seen();
+                await shotAt(page, info, `one-count-${locale}-${width}-${at}`);
+                expect(now.card && now.box, `two counts at step ${at}`).toBe(false);
+                expect(now.hidden, `read out as drawn at step ${at}`).toBe(now.card);
+                if (!now.said && now.lines) expect(now.box, `no count and no hint at step ${at}`).toBe(true);
+                heights.add(now.height);
+                handed ||= now.card;
+                expect(await places(), `sizes at step ${at}`).toEqual(first);
+            }
+            expect([...heights]).toHaveLength(1);
+            if (width === 900) expect(handed, 'the card counts when the box\'s line is out of view').toBe(true);
+        });
+    }
+}
+
+>>>>>>> mobile/unasked-image-reading
 for (const locale of ['en', 'ar'] as const) {
     test(`a run that never started says why in its history (${locale}, dark)`, async ({ page }, info) => {
         await open(page, `#${ANSWER_SESSION}`, locale, withRunNotStarted, 'dark');

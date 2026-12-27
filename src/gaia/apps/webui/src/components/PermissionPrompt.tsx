@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { Fragment, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { ChevronRight, ShieldQuestion } from 'lucide-react';
 import {
     useNotificationStore,
@@ -72,9 +72,10 @@ import {
     recipientArgs,
     summarizeField,
     takesAnyArgs,
+    alwaysScopeWith,
     type MailHeader,
 } from '../utils/permissionPrompts.core';
-import { bracketParts, pluralKey, stripIsolates, type MessageKey } from '../i18n/registry';
+import { bracketParts, isolate, pluralKey, stripIsolates, type MessageKey } from '../i18n/registry';
 import { useT } from '../i18n/useT';
 import { automationArgsPhrase } from '../utils/automationSchedule';
 import { MarkedText, markLtr } from './MarkedText';
@@ -192,6 +193,9 @@ const PART_ORDER: readonly Part[] = [
     'readsAs', 'imageBlock', 'commandBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBox',
     'relayedLines', 'consentLine',
 ];
+
+/** Each line as its own left-to-right island: an isolate ends at a line break. */
+const isolateLines = (text: string) => text.replace(/[^\r\n]+/g, (line) => isolate(line, 'ltr'));
 
 /** A marked line as a screen reader says it: in the UI's language, with no mark or isolate. */
 const spokenText = (text: string) => stripIsolates(bracketParts(text)[0]).replace(/[\ue000\ue001]/g, '').trim();
@@ -338,6 +342,9 @@ export function CodeBlock({ code, previewLines = CODE_PREVIEW_LINES, testId = 'p
     );
 }
 
+/** True while the card's own line counts what is left, so a box's count steps back without giving up its room. */
+const CountedByCard = createContext(false);
+
 /**
  * What a call runs, never collapsed: every line in a box that scrolls, each real line
  * marked so a wrapped one can't pass for a new one, and a count of the lines still below.
@@ -352,6 +359,7 @@ export function RunnableText({ text, testId, className = '', cut = false }: {
     const t = useT();
     const boxRef = useRef<HTMLPreElement>(null);
     const [below, setBelow] = useState(0);
+    const counted = useContext(CountedByCard);
     const lines = text.replace(/^\n+|\n+$/g, '').split('\n');
     const cutMark = cut ? CUT_MARK.exec(lines[lines.length - 1]) : null;
     useEffect(() => {
@@ -396,7 +404,7 @@ export function RunnableText({ text, testId, className = '', cut = false }: {
                 })}
             </pre>
             <Presence show={below > 0} kind="height">
-                <p className="perm-card-detail perm-card-below" data-testid="perm-lines-below">
+                <p className={`perm-card-detail perm-card-below${counted ? ' is-counted' : ''}`} aria-hidden={counted || undefined} data-testid="perm-lines-below">
                     {below > 0 ? t.plural('prompt.linesBelow', below, { n: below }) : ''}
                 </p>
             </Presence>
@@ -513,6 +521,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const markedNotice = { ...notification, alwaysScope: markedScope };
     const scopeText = alwaysScopeText(markedNotice, t)
         ?? visibleStrict(notification.alwaysLabel ?? scope ?? '');
+    // Tooltips are plain text, so each inserted path or command carries its own left-to-right isolate.
+    const scopeTitle = alwaysScopeWith(markedNotice, (key, params) => t.bare(key, params), isolateLines)
+        ?? isolateLines(visibleStrict(notification.alwaysLabel ?? scope ?? ''));
     // A multi-line grant that isn't the command shown is spelled out, its line breaks as "↵".
     const buttonScope = notification.alwaysScope && /^bash_execute:(?:exact|cmd):/.test(notification.alwaysScope)
         ? visibleStrict(notification.alwaysScope.replace(/\r?\n/g, ' ↵ '))
@@ -924,7 +935,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             className={`perm-btn is-lasting${suggestAlways ? ' is-suggested' : ''}${early === 'always' || early === 'always_everywhere' ? ' is-pressed' : ''}`}
             onClick={clicked(everywhere && !chatOnlyAnswer ? 'always_everywhere' : 'always')}
             disabled={busy}
-            title={scopeText}
+            title={scopeTitle}
             aria-label={alwaysAria ?? spokenGrant(lastingText)}
             data-testid="perm-always"
         >
@@ -1165,6 +1176,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 onKeyDown={(e) => { if (e.repeat && e.key === 'Enter' && (e.target as Element).closest('button')) e.preventDefault(); }}
             >
                 {/* The body: all of it scrolls, above buttons that stay put. */}
+                <CountedByCard.Provider value={more && !squeezed && !!left}>
                 <div className="perm-card-head" data-testid="perm-card-head">
                     <ShieldQuestion size={16} className="perm-card-icon" aria-hidden="true" />
                     <div className="perm-card-text">
@@ -1202,7 +1214,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                                         className="perm-btn is-lasting"
                                         onClick={clicked(everywhere ? 'always_changes_everywhere' : 'always_changes')}
                                         disabled={busy}
-                                        title={notification.changesScope ? visibleStrict(notification.changesScope) : undefined}
+                                        title={notification.changesScope ? isolateLines(visibleStrict(notification.changesScope)) : undefined}
                                         aria-label={spokenGrant(changesText)}
                                         data-testid="perm-always-changes"
                                     >
@@ -1219,6 +1231,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         {headTimer ? countdown : null}
                     </Presence>
                 </div>
+                </CountedByCard.Provider>
                 {/* A caption only while something is out of view; closing, it gives its room to the body, not the buttons. */}
                 <Presence show={more && !squeezed} kind="height" className="perm-card-slot">
                     <div className="perm-card-scroll is-shown" data-testid="perm-more-below">

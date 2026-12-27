@@ -5,13 +5,17 @@ import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import { enteringAnimations, TOASTS_PLACED } from '../utils/approvalCover';
 import { durationMs } from '../utils/motion';
-import { isWaiting, WAITING } from '../utils/toastClock';
+import { HELD, isWaiting, WAITING } from '../utils/toastClock';
 
 const GAP = 8;
 const LIFTED = 'is-lifted';
 const MESSAGES = '.toast, .undo-toast, .mem-toast';
 /** The dock follows a card that moves in steps up to this; a longer way it fades across. */
 const STEP_PX = 24;
+/** The style sheet's breakpoint below which the dock spans the window. */
+const PHONE_DOCK_PX = 480;
+/** One line of a message with its padding. */
+const MIN_MESSAGE_PX = 44;
 export const TOAST_DOCK_EVENT = 'gaia:toast-dock';
 
 /**
@@ -39,13 +43,39 @@ let arrivals = 0;
 const came = new WeakMap<HTMLElement, number>();
 let at = { bottom: 0, left: 0 };
 
-/** Just above the card, or at the very top of the window where that is too little room. */
+/** Where a message `wide` px wide may start: under the title bar strip if it would touch the window's own buttons. */
+function ceilingFor(el: HTMLElement, over: DOMRect): number {
+    const style = getComputedStyle(el);
+    // The style sheet puts the buttons' widths here, where they compute to px.
+    const fromLeft = parseFloat(style.scrollMarginLeft) || 0;
+    const fromRight = parseFloat(style.scrollMarginRight) || 0;
+    const wide = Math.max(0, ...messagesIn(el).map((message) => message.offsetWidth));
+    const centre = window.innerWidth <= PHONE_DOCK_PX ? window.innerWidth / 2 : over.left + over.width / 2;
+    const touches = (fromLeft > 0 && centre - wide / 2 < fromLeft) || (fromRight > 0 && centre + wide / 2 > window.innerWidth - fromRight);
+    return touches ? parseFloat(style.getPropertyValue('--titlebar-h')) || 0 : 0;
+}
+
+/** The top of the first answer in view, else the card's own end: no message reaches past it. */
+function answersTop(over: HTMLElement): number {
+    const own = over.getBoundingClientRect();
+    const tops = [...over.querySelectorAll('.perm-card-actions .perm-btn, .perm-card-head .perm-btn.is-primary')]
+        .map((button) => button.getBoundingClientRect())
+        .filter((box) => box.height > 0 && box.top >= own.top && box.top < own.bottom)
+        .map((box) => box.top);
+    return Math.min(window.innerHeight, own.bottom, ...tops);
+}
+
+/** Just above the card, or at the top of the window where that is too little room, its height limited to end above the answers. */
 function spot(el: HTMLElement, over: HTMLElement) {
-    const { top, left, width } = over.getBoundingClientRect();
+    const box = over.getBoundingClientRect();
+    const ceiling = ceilingFor(el, box);
+    const room = Math.max(MIN_MESSAGE_PX, Math.floor(answersTop(over) - GAP - ceiling));
+    const height = Math.min(Math.ceil(el.getBoundingClientRect().height), room);
     return {
-        bottom: Math.floor(Math.min(window.innerHeight - top + GAP, window.innerHeight - Math.ceil(el.getBoundingClientRect().height))),
-        left: Math.round(left),
-        width: Math.round(width),
+        bottom: Math.floor(Math.min(window.innerHeight - box.top + GAP, window.innerHeight - ceiling - height)),
+        left: Math.round(box.left),
+        width: Math.round(box.width),
+        room,
     };
 }
 
@@ -55,12 +85,58 @@ const messagesIn = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(MES
 function turns(all: HTMLElement[]): HTMLElement[] {
     if (!card || all.length < 2) return all;
     const height = all.reduce((sum, message) => sum + message.offsetHeight + GAP, -GAP);
-    if (height <= card.getBoundingClientRect().top) return all;
+    const over = card.getBoundingClientRect();
+    const dockEl = document.getElementById('toast-dock');
+    if (height <= over.top - (dockEl ? ceilingFor(dockEl, over) : 0)) return all;
     // Undo has seconds to be used, so it never waits; nor does a message someone is on.
     const first = all.find((message) => message.matches('.undo-toast'))
         ?? all.find((message) => !isWaiting(message) && message.matches(':hover, :focus-within'))
         ?? all.reduce((a, b) => ((came.get(b) ?? 0) > (came.get(a) ?? 0) ? b : a));
     return [first];
+}
+
+/** Set on a message whose text doesn't all show: it can then be scrolled and closed, and takes the pointer. */
+const CUT = 'data-cut';
+
+function hold(message: Element, on: boolean): void {
+    if (message.hasAttribute(HELD) === on) return;
+    message.toggleAttribute(HELD, on);
+    window.dispatchEvent(new Event(TOASTS_PLACED));
+}
+
+const overflows = (box: HTMLElement) => box.scrollHeight - box.clientHeight > 1;
+
+/** Marks the messages whose text is cut, and lets the keyboard reach what scrolls in them. */
+function markCut(el: HTMLElement): void {
+    for (const message of messagesIn(el)) {
+        if (message.matches('.undo-bar')) continue;
+        const text = message.querySelector<HTMLElement>(':scope > .toast-text');
+        const cut = !isWaiting(message) && (overflows(message) || (!!text && overflows(text)));
+        message.toggleAttribute(CUT, cut);
+        const scroller = text ?? message;
+        if (cut) scroller.tabIndex = 0;
+        else {
+            scroller.removeAttribute('tabindex');
+            hold(message, false);
+        }
+    }
+}
+
+/** Keeps a cut message on screen while the pointer or the focus is in it. */
+function holdWhileRead(el: HTMLElement): void {
+    const cutAt = (e: Event) => (e.target as Element).closest<HTMLElement>(`[${CUT}]`);
+    const left = (e: Event, message: Element) => !message.contains((e as FocusEvent).relatedTarget as Node | null);
+    for (const type of ['pointerover', 'focusin']) {
+        el.addEventListener(type, (e) => { const message = cutAt(e); if (message) hold(message, true); });
+    }
+    el.addEventListener('pointerout', (e) => {
+        const message = cutAt(e);
+        if (message && left(e, message) && !message.contains(document.activeElement)) hold(message, false);
+    });
+    el.addEventListener('focusout', (e) => {
+        const message = cutAt(e);
+        if (message && left(e, message) && !message.matches(':hover')) hold(message, false);
+    });
 }
 
 /** Hides a message until its turn, or shows it. It stays in the page, so a screen reader hears it once, as it comes. */
@@ -82,6 +158,7 @@ function put(el: HTMLElement): void {
     for (const message of all) wait(message, !shown.includes(message));
     el.classList.toggle('is-one', shown.length < all.length);
     place(el);
+    markCut(el);
     window.dispatchEvent(new Event(TOASTS_PLACED));
 }
 
@@ -89,7 +166,8 @@ function place(el: HTMLElement): void {
     el.style.removeProperty('--toast-floor');
     el.classList.toggle(LIFTED, !!card);
     if (!card) return;
-    const { bottom, left, width } = spot(el, card);
+    const { bottom, left, width, room } = spot(el, card);
+    el.style.setProperty('--toast-room', `${room}px`);
     at = { bottom, left };
     el.style.setProperty('--toast-lift', `${bottom}px`);
     el.style.setProperty('--toast-lift-left', `${left}px`);
@@ -137,7 +215,10 @@ function placeToasts(): void {
     const arrived = !hadMessages;
     hadMessages = all.length > 0;
     const switching = el.classList.contains(LIFTED) !== !!card;
-    if (!switching && !card) return;
+    if (!switching && !card) {
+        markCut(el);
+        return;
+    }
     if (all.length && typeof all[0].animate === 'function') {
         const to = !switching && !arrived && card ? spot(el, card) : null;
         const turned = !arrived && all.some((message) => isWaiting(message) === next.includes(message));
@@ -183,6 +264,8 @@ function dock(): HTMLElement {
             }
             placeToasts();
         }).observe(el, { childList: true, characterData: true, subtree: true });
+        holdWhileRead(el);
+        window.addEventListener('resize', placeToasts);
         for (const left of ['pointerout', 'focusout']) el.addEventListener(left, () => { if (card) requestAnimationFrame(placeToasts); });
         if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { placeToasts(); syncToastDock(); }).observe(el);
         placeToasts();

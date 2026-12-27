@@ -3,6 +3,7 @@
 
 /** A permission card asks in the user's words: "Run this Python script?", a folder by its name. */
 
+import { stripIsolates } from '../../i18n/registry';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PermissionPrompt, shortScope } from '../PermissionPrompt';
@@ -76,7 +77,7 @@ describe('plain permission wording', () => {
         show({ tool: 'write_file', toolLabel: 'writing file', toolArgs: { file_path: 'a.md', content: 'x' }, alwaysScope: `changes to files in ${folder}`, alwaysLabel: label });
 
         const always = screen.getByRole('button', { name: `Always allow ${label} in this chat` });
-        expect(always).toHaveAttribute('title', label);
+        expect(stripIsolates(always.title)).toBe(label);
     });
 
     it('says "this exact command" for a multi-line one, with the whole command on hover', () => {
