@@ -304,6 +304,7 @@ describeNative('the cloud question', () => {
         ['a server the person added', STUDIO, STUDIO_ASKS, 'Studio server is a server you added.'],
         ['a reader nobody can place', UNKNOWN, asksOf('a model off your PC', 'that model'), null],
     ] as const)("leaves a job's images to the PC's setting: %s", async (_what, place, body, where) => {
+        jest.useFakeTimers();
         await mount();
         for (const [answeredHere, kind] of [[true, 'schedule'], [false, 'goal'], [true, 'automation']] as const) {
             let go: boolean | undefined;
