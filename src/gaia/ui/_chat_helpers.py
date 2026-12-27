@@ -4872,8 +4872,14 @@ def _dispatch_sidecar_query(
                     vision_model,
                     library_files,
                 )
-            except (SidecarError, _CannotAskAboutImagesError) as exc:
+            except SidecarError as exc:
                 sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
+                return
+            except _CannotAskAboutImagesError as exc:
+                # Fatal, so its text is the saved reply, with the way to Updates.
+                sse_handler._emit(
+                    {"type": "agent_error", "content": plain_error(exc), "fatal": True}
+                )
                 return
             if why:
                 vision_model, vision_unavailable = None, why
