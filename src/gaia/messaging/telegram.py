@@ -36,7 +36,11 @@ from gaia.llm.lemonade_client import resolve_default_chat_model
 from gaia.logger import get_logger
 from gaia.mcp.ports import TELEGRAM_HEALTH_PORT
 from gaia.messaging.bridge import split_reply, turn_idle_message
-from gaia.messaging.ingest import ingest_document_to_rag, ingest_image_to_vlm
+from gaia.messaging.ingest import (
+    ingest_document_to_rag,
+    ingest_image_to_vlm,
+    library_rule,
+)
 from gaia.messaging.telegram_api import (
     TelegramAPIError,
     TelegramBotAPI,
@@ -48,6 +52,7 @@ from gaia.messaging.telegram_api import (
     require_token,
 )
 from gaia.stream_timeout import stream_timeout_from_env
+from gaia.ui.unread_images import UnreadImages
 
 log = get_logger(__name__)
 
@@ -439,6 +444,7 @@ class TelegramAdapter:
         # Ingestion blocks on the model, so it runs off the event loop.
         loop = asyncio.get_running_loop()
         media_note = ""
+        unread = UnreadImages(person=True)
         if update.message.photo:
             tmp_path = await self._download(
                 update.message, update.message.photo[-1], ".jpg"
@@ -467,11 +473,17 @@ class TelegramAdapter:
             )
             if tmp_path is None:
                 return
+
+            def index() -> bool:
+                def left_out(image) -> None:
+                    unread.add(image._replace(file=file_name or "the document"))
+
+                with library_rule(tmp_path, left_out):
+                    return ingest_document_to_rag(tmp_path, chat)
+
             try:
                 chat = await loop.run_in_executor(None, get_or_create_session, user.id)
-                indexed = await loop.run_in_executor(
-                    None, ingest_document_to_rag, tmp_path, chat
-                )
+                indexed = await loop.run_in_executor(None, index)
             except Exception:
                 log.exception("Could not index %s for user %s", file_name, user.id)
                 indexed = False
@@ -481,6 +493,8 @@ class TelegramAdapter:
                 media_note = f"[file indexed: {file_name}]"
             else:
                 media_note = f"[file uploaded: {file_name} - index failed]"
+            if unread.notice:
+                media_note += " [some of its images were not read]"
         elif any(
             getattr(update.message, media_type, None)
             for media_type in (
@@ -621,6 +635,7 @@ class TelegramAdapter:
 
         if not accumulated.strip():
             accumulated = "The model returned no text."
+        accumulated = unread.added_to(accumulated)
         first, *rest = split_reply(accumulated, TELEGRAM_MESSAGE_LIMIT, telegram_length)
         outcome = EditOutcome.DELIVERED
         if first == rejected:

@@ -6,7 +6,7 @@ import { View } from 'react-native';
 
 import type { MessageKey, Say } from '@webui/i18n/registry';
 
-import type { Schedule } from '@/api/client.types';
+import type { Schedule, ScheduleResult } from '@/api/client.types';
 import { useScheduleResults } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { ActionSheet, Button, Disclosure, Icon, IconButton, Notice, Pressable, Row, Stack, Surface, Text, useTheme, type SheetAction, FirstLine, LockGroup } from '@/ui';
@@ -15,6 +15,8 @@ import { Clock, Ellipsis, Pause, Pencil, Play, Trash2, Zap } from '@/ui/icons';
 
 import { dateLocale, translator } from '@webui/i18n/translator';
 import { describeSchedule, formatTime, nextRunLine } from '@webui/utils/scheduleText.core';
+import { splitUnreadImages } from '@webui/utils/unreadImages.core';
+import { UnreadImagesNotice, type UnreadImagesPlace } from '@/features/states/UnreadImagesNotice';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 const STATUS: Record<Schedule['status'], { label: MessageKey; tone: 'success' | 'warning' | 'muted' }> = {
@@ -22,6 +24,24 @@ const STATUS: Record<Schedule['status'], { label: MessageKey; tone: 'success' | 
     paused: { label: 'schedules.status.paused', tone: 'warning' },
     cancelled: { label: 'schedules.status.cancelled', tone: 'muted' },
 };
+
+/** A run's answer, shortened, or its error; what it says of images it left out always shows whole. */
+function RunOutcome({ run, onOpenUnreadImages }: { run: ScheduleResult; onOpenUnreadImages: (place: UnreadImagesPlace) => void }) {
+    const t = useT();
+    const text = run.error || run.result || '';
+    const unread = splitUnreadImages(t, text, run.unread_images);
+    const body = unread ? unread.body : text || t('schedules.noOutput');
+    return (
+        <>
+            {body ? (
+                <Text role="label" tone={unread?.refused ? 'warning' : run.error ? 'danger' : 'secondary'} numberOfLines={run.error ? undefined : 6}>
+                    {body}
+                </Text>
+            ) : null}
+            {unread ? <UnreadImagesNotice note={unread.note} setting={unread.setting} documents={unread.documents} onOpen={onOpenUnreadImages} /> : null}
+        </>
+    );
+}
 
 /** The desktop's `.schedule-card-status`: a small tinted tag with square-ish corners, not a pill. */
 function StatusTag({ label, tone }: { label: string; tone: 'success' | 'warning' | 'muted' }) {
@@ -41,11 +61,11 @@ function capitalized(label: string, locale: string | undefined): string {
     return label.charAt(0).toLocaleUpperCase(locale) + label.slice(1);
 }
 
-/** The desktop's `.schedule-card-error`: a tinted strip with a danger hairline border. */
-function ErrorStrip({ children }: { children: ReactNode }) {
+/** The desktop's `.schedule-card-error`: a tinted strip with a hairline border, amber for a run that never started. */
+function ErrorStrip({ refused, children }: { refused: boolean; children: ReactNode }) {
     const { colors } = useTheme();
     return (
-        <View style={{ borderWidth: 1, borderColor: colors.danger, borderRadius: 6, backgroundColor: colors.dangerDim, paddingHorizontal: 8, paddingVertical: 6 }}>
+        <View style={{ borderWidth: 1, borderColor: refused ? colors.accentYellow : colors.danger, borderRadius: 6, backgroundColor: refused ? colors.accentYellowDim : colors.dangerDim, paddingHorizontal: 8, paddingVertical: 6 }}>
             {children}
         </View>
     );
@@ -57,6 +77,8 @@ export interface ScheduleCardProps {
     /** A run started from this phone has not been answered yet. */
     runPending: boolean;
     onOpenChat: (sessionId: string) => void;
+    /** The PC's image setting or Documents, from the notice of images a run left out. */
+    onOpenUnreadImages: (place: UnreadImagesPlace) => void;
     onRunNow: () => void;
     onToggleStatus: () => void;
     onDelete: () => void;
@@ -65,7 +87,7 @@ export interface ScheduleCardProps {
     initialHistoryOpen?: boolean;
 }
 
-export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, onToggleStatus, onDelete, onEdit, initialHistoryOpen = false }: ScheduleCardProps) {
+export function ScheduleCard({ schedule, now, runPending, onOpenChat, onOpenUnreadImages, onRunNow, onToggleStatus, onDelete, onEdit, initialHistoryOpen = false }: ScheduleCardProps) {
     const pc = useNeedsPc();
     const t = useT();
     const [menuOpen, setMenuOpen] = useState(false);
@@ -73,6 +95,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
     const history = useScheduleResults(schedule.name, schedule.last_run_at, historyOpen);
     const runs = history.data?.results ?? [];
     const historyShowsFailure = historyOpen && runs.some((r) => r.error);
+    const lastUnread = schedule.last_error ? splitUnreadImages(t, schedule.last_error, schedule.last_unread_images) : null;
 
     const described = describeSchedule(schedule.description_parts, t);
     const running = schedule.running === true || runPending;
@@ -138,15 +161,16 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                             </Text>
                         </Row>
                         {schedule.last_error && !historyShowsFailure ? (
-                            <ErrorStrip>
+                            <ErrorStrip refused={!!lastUnread?.refused}>
                                 <Stack gap="xs">
-                                    <Text role="label">{t('mobileApp.schedules.card.lastFailedLabel')}</Text>
-                                    <Text role="label" dir="ltr">{schedule.last_error}</Text>
+                                    {lastUnread?.refused ? null : <Text role="label">{t('mobileApp.schedules.card.lastFailedLabel')}</Text>}
+                                    <Text role="label" dir={lastUnread?.refused ? 'auto' : 'ltr'}>{lastUnread ? lastUnread.body : schedule.last_error}</Text>
                                 </Stack>
                             </ErrorStrip>
                         ) : null}
                     </Stack>
                 </Pressable>
+                {lastUnread && !historyShowsFailure ? <UnreadImagesNotice note={lastUnread.note} setting={lastUnread.setting} documents={lastUnread.documents} onOpen={onOpenUnreadImages} /> : null}
                 <LockGroup locked={pc}>
                     <Row gap="xs" wrap>
                         <Button locked={pc} size="sm"
@@ -184,15 +208,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                                 <Text role="label" tone="muted">
                                     {when((say, locale) => formatTime(run.executed_at, say, now, locale))}
                                 </Text>
-                                {run.error ? (
-                                    <Text role="label" tone="danger">
-                                        {run.error}
-                                    </Text>
-                                ) : (
-                                    <Text role="label" tone="secondary" numberOfLines={6}>
-                                        {run.result || t('schedules.noOutput')}
-                                    </Text>
-                                )}
+                                <RunOutcome run={run} onOpenUnreadImages={onOpenUnreadImages} />
                             </Stack>
                         ))}
                     </Stack>

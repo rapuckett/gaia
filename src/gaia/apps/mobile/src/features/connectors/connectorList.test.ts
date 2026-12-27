@@ -4,11 +4,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { isolate } from '@webui/i18n/registry';
 import { translator } from '@webui/i18n/translator';
 
 import type { ConnectorListEntry, ConnectorRow, UnavailableConnectorRow } from '@/api/client.types';
 
-import { disconnectNotice, groupConnectors, MCP_GUIDE_URL, setupPayload, setupProblem, tileStatus, unavailableHint } from './connectorList';
+import { disconnectNotice, disconnectWarning, groupConnectors, MCP_GUIDE_URL, setupPayload, setupProblem, tileStatus, unavailableHint } from './connectorList';
 
 const t = translator('en');
 
@@ -80,6 +81,26 @@ describe('tileStatus', () => {
         expect(tileStatus(row('a', { configured: true, type: 'mcp_server', enabled: false }))).toEqual({ kind: 'paused' });
         expect(tileStatus(row('a', { configurable: false }))).toEqual({ kind: 'setupRequired' });
         expect(tileStatus(row('a'))).toEqual({ kind: 'none' });
+    });
+});
+
+describe('disconnectWarning', () => {
+    const name = isolate('Linear', 'ltr');
+    const server = (over: Partial<ConnectorRow> = {}) => row('linear', { display_name: 'Linear', type: 'mcp_server', mcp_env_keys: ['KEY'], ...over });
+    const ask = (shown: string) => t('settings.connectors.disconnectAsk', { name: shown });
+    it('warns about losing a key GAIA can generate', () => {
+        expect(disconnectWarning(server({ can_generate: true }), t)).toEqual({
+            title: t('settings.connectors.disconnectGeneratedTitle'),
+            message: t('settings.connectors.disconnectGeneratedBody'),
+        });
+    });
+    it('names a saved key, a server with no key, and a sign-in with its account', () => {
+        expect(disconnectWarning(server(), t)).toEqual({ title: ask(name), message: t('settings.connectors.disconnectKeysBody', { name }) });
+        expect(disconnectWarning(server({ mcp_env_keys: [] }), t)).toEqual({ title: ask(name), message: t('settings.connectors.disconnectServerBody', { name }) });
+        expect(disconnectWarning(server({ type: 'oauth_pkce', mcp_env_keys: [], account_id: 'avery@example.com' }), t)).toEqual({
+            title: ask(`${name} (${isolate('avery@example.com', 'ltr')})`),
+            message: t('settings.connectors.disconnectSignInBody', { name }),
+        });
     });
 });
 

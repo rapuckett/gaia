@@ -206,6 +206,22 @@ export function disconnectNotice(outcome: DisconnectOutcome | null, connector: C
     return t('settings.connectors.noRevokeApi');
 }
 
+/** The disconnect sheet's words, picked as the desktop picks them: by sign-in, a key GAIA can generate, no key, or a saved key. */
+export function disconnectWarning(connector: ConnectorRow, t: Translate): { title: string; message: string } {
+    const name = isolate(connector.display_name, 'ltr');
+    const oauth = connector.type === 'oauth_pkce';
+    if (!oauth && connector.can_generate) {
+        return { title: t('settings.connectors.disconnectGeneratedTitle'), message: t('settings.connectors.disconnectGeneratedBody') };
+    }
+    const account = connector.account_id ? ` (${isolate(connector.account_id, 'ltr')})` : '';
+    const body = oauth
+        ? 'settings.connectors.disconnectSignInBody'
+        : (connector.mcp_env_keys ?? []).length === 0
+          ? 'settings.connectors.disconnectServerBody'
+          : 'settings.connectors.disconnectKeysBody';
+    return { title: t('settings.connectors.disconnectAsk', { name: `${name}${account}` }), message: t(body, { name }) };
+}
+
 /** The saved OAuth client as a label and its id (null when none is set), so the id is shown as a literal value of its own. */
 export function oauthClientStatus(connector: ConnectorRow, t: Translate): { label: string; id: string | null } {
     const client = connector.oauth_client;

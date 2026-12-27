@@ -46,6 +46,7 @@
 #include "gaia/database.h"
 #include "gaia/memory_store.h"
 #include "gaia/types.h"
+#include "sha256.h"
 #include "support/child_process.h"
 #include "support/mock_llm_server.h"
 #include "support/wait_until.h"
@@ -5466,6 +5467,7 @@ TEST_F(GaiacppSidecar, VersionAdvertisesTheOneShotFieldsWithoutClaimingContract2
         EXPECT_EQ(v["capabilities"]["one_shot_fields"].get<std::vector<std::string>>(), want) << path;
         EXPECT_EQ(v["capabilities"]["vision_model"], true) << path;
         EXPECT_EQ(v["capabilities"]["image_consent"], true) << path;
+        EXPECT_EQ(v["capabilities"]["unattended"], true) << path;
         EXPECT_EQ(v["capabilities"]["reasoning_effort"], true) << path;
         EXPECT_EQ(v["capabilities"]["ctx_size"], true) << path;
         EXPECT_EQ(v["capabilities"]["turns_complete"], true) << path;
@@ -5862,6 +5864,13 @@ TEST_F(GaiacppSidecar, WithNoModelToReadImagesThePictureGoesNowhereAndTheUserIsT
 
 class ImageConsentTurn : public GaiacppSidecar {
 protected:
+    static std::string fileSha256(const fs::path& p) {
+        std::ifstream in(p, std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        gaia::Sha256 sha;
+        sha.update(bytes.data(), bytes.size());
+        return sha.hex();
+    }
     void SetUp() override {
         GaiacppSidecar::SetUp();
         pic_ = work_ / "pic.png";
@@ -6042,6 +6051,74 @@ TEST_F(ImageConsentTurn, AYesThatCrossesAStopRunsNothingAndKeepsNoGrant) {
     }
 }
 #endif
+
+TEST_F(ImageConsentTurn, AnUnattendedTurnAsksNobodyAndReportsWhatItLeftOut) {
+    mock().pushResponse(look());
+    mock().pushResponse(answerReply("I couldn't see it."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    json body = turnBody();
+    body["unattended"] = true;
+    Turn t(port_, queryBody("run-unattended", "What does the picture say?", body));
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    EXPECT_EQ(countOf(t.events(), "needs_confirmation"), 0) << t.describe();
+    EXPECT_EQ(imagesSent(), 0) << t.describe();
+    const auto result = t.waitType("tool_result");
+    ASSERT_TRUE(result) << t.describe();
+    EXPECT_EQ((*result)["data"].value("images_unread", ""), "not_picked") << result->dump();
+    EXPECT_EQ((*result)["data"].value("image_path", ""), pic_.string()) << result->dump();
+}
+
+TEST_F(ImageConsentTurn, AKeptLibraryFileStaysBackFromTheAllowedModelUnderAnyName) {
+    // tiny.png's own content, so a copy under another name is the same library file.
+    const fs::path copy = work_ / "copy.png";
+    fs::copy_file(pic_, copy);
+    const std::string sha = fileSha256(pic_);
+    struct Case {
+        json kept;
+        bool sent;
+    };
+    const std::vector<Case> cases = {
+        {json::array({{{"path", copy.string()}, {"sha256", sha}}}), false},
+        {json::array({{{"path", pic_.string()}}}), false},
+        {json::array({{{"path", pic_.string()}, {"sha256", std::string(64, '0')}}}), true},  // changed since
+        {json::array(), true},
+    };
+    for (const Case& c : cases) {
+        mock().pushResponse(look());
+        if (c.sent) mock().pushResponse(reply("APPLE"));
+        mock().pushResponse(answerReply("Done."));
+    }
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    int run = 0, sent = 0;
+    for (const Case& c : cases) {
+        SCOPED_TRACE(c.kept.dump());
+        json body = turnBody();
+        body["session_id"] = "chat-kept-" + std::to_string(++run);
+        body["image_consent"]["allowed_model"] = "venice.reader";
+        body["unattended"] = true;
+        body["images_kept"] = c.kept;
+        Turn t(port_, queryBody("run-kept-" + std::to_string(run), "What does the picture say?", body));
+        ASSERT_TRUE(t.waitDone()) << t.describe();
+        sent += c.sent ? 1 : 0;
+        EXPECT_EQ(imagesSent(), sent) << t.describe();
+        const auto result = t.waitType("tool_result");
+        ASSERT_TRUE(result) << t.describe();
+        EXPECT_EQ((*result)["data"].value("images_unread", ""), c.sent ? "" : "file_rule") << result->dump();
+    }
+}
+
+TEST_F(ImageConsentTurn, AMalformedKeptListIsRefused) {
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    int run = 0;
+    for (const json& bad : {json("x"), json::array({"x"}), json::array({{{"sha256", "0"}}}), json(nullptr)}) {
+        json body = queryBody("run-badkept-" + std::to_string(++run), "hi", turnBody());
+        body["unattended"] = true;
+        body["images_kept"] = bad;
+        const auto r = send("POST", "/v1/gaia/query", bearer(), body.dump());
+        ASSERT_TRUE(r);
+        EXPECT_EQ(r->status, 422) << bad.dump() << " " << r->body;
+    }
+}
 
 TEST_F(ImageConsentTurn, FullAccessDoesNotAnswerIt) {
     mock().pushResponse(answerReply("hi"));

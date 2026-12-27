@@ -9,6 +9,6 @@ jest.mock('@/features/nav/ScreenHeader', () => ({ ScreenHeader: () => null }));
 
 describeLoadStates({
     name: 'MemoryScreen',
-    screen: () => <MemoryScreen onBack={() => undefined} onOpenChat={() => undefined} />,
+    screen: () => <MemoryScreen onOpenUnreadImages={() => undefined} onBack={() => undefined} onOpenChat={() => undefined} />,
     emptyText: /./,
 });

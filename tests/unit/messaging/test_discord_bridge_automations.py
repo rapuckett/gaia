@@ -8,7 +8,7 @@ import io
 
 import pytest
 
-from gaia.automations import store
+from gaia.automations import outbox, store
 from gaia.messaging.discord import cli, github_watch, state
 
 from .test_discord_adapter import DM, make, message
@@ -83,6 +83,180 @@ def test_an_alert_shows_nothing_until_it_has_news():
     )
     assert ad.transport.sent[-1]["text"].startswith(
         "🔔 **Rainier window**\nSat 14 looks climbable"
+    )
+
+
+def _unread(**fields):
+    image = {"kind": "not_picked", "file": "/pics/a.png", "provider": "Fireworks AI"}
+    return {"type": "status", "message": "", "images_unread": [{**image, **fields}]}
+
+
+def test_an_automation_says_nobody_can_be_asked_and_a_message_does_not():
+    ad, clock = make()
+    ad.on_ready()
+    _summary(clock)
+    ad.tick()
+    ad.handle_message(message(clock, "what's in a.png?"))
+    automation, typed = ad._agent().turns
+    assert automation.unattended is True
+    assert typed.unattended is False
+
+
+def test_the_message_ends_with_the_images_left_out_here_and_in_the_app():
+    ad, clock = make()
+    ad.on_ready()
+    _summary(clock)
+    ad.tick()
+    (turn,) = ad._agent().turns
+    sent = len(ad.transport.sent)
+    ad._on_agent_event(_unread(), turn)
+    assert len(ad.transport.sent) == sent, "a report is not a line to show"
+    ad._on_agent_event({"type": "final", "answer": "3 merged."}, turn)
+
+    said = ad.transport.sent[-1]["text"]
+    assert said.startswith(
+        "🗓️ **Digest**\n3 merged.\n\nImages GAIA didn't read: `a.png`."
+    )
+    assert "Fireworks AI" in said
+    (copy,) = [d for d in outbox.pending() if d.to == outbox.TO_APP]
+    assert copy.text.startswith("3 merged.\n\nImages GAIA didn't read: a.png.")
+    assert copy.unread_images["items"][0]["files"] == ["a.png"]
+    assert said.replace("`", "").endswith(copy.unread_images["text"])
+
+
+def test_a_failed_automation_names_the_images_too():
+    ad, clock = make()
+    ad.on_ready()
+    _summary(clock)
+    ad.tick()
+    (turn,) = ad._agent().turns
+    ad._on_agent_event(_unread(), turn)
+    ad._on_agent_event({"type": "error", "detail": "The model stopped."}, turn)
+
+    assert "The model stopped.\n\nImages GAIA didn't read: `a.png`." in (
+        ad.transport.sent[-1]["text"]
+    )
+    (copy,) = [d for d in outbox.pending() if d.to == outbox.TO_APP]
+    assert copy.failed and copy.unread_images["items"][0]["files"] == ["a.png"]
+
+
+def _alert(clock):
+    return store.add(
+        store.Automation(
+            "",
+            "Door camera",
+            store.KIND_ALERT,
+            prompt="look at the last picture",
+            every_seconds=6 * 3600,
+            next_at=clock.now - 1,
+        )
+    )
+
+
+def test_a_quiet_alert_says_once_which_images_it_left_out():
+    ad, clock = make()
+    ad.on_ready()
+    alert = _alert(clock)
+
+    def run(**image):
+        clock.now = max(clock.now, store.load()[0].next_at)
+        ad.tick()
+        turn = ad._agent().turns[-1]
+        before = len(ad.transport.sent)
+        ad._on_agent_event(_unread(**image), turn)
+        ad._on_agent_event({"type": "final", "answer": "NOTHING_TO_REPORT"}, turn)
+        return [sent["text"] for sent in ad.transport.sent[before:]]
+
+    (said,) = run()
+    assert said.startswith("🔔 **Door camera**\nImages GAIA didn't read: `a.png`.")
+    assert said.count("a.png") == 1 and "NOTHING_TO_REPORT" not in said
+    (copy,) = [d for d in outbox.pending() if d.to == outbox.TO_APP]
+    assert copy.text == copy.unread_images["text"]
+    assert not store.find(store.load(), alert.id).last_alert
+
+    assert run() == []
+    assert run(file="/pics/b.png") == [], "once a day, whatever the names"
+    (changed,) = run(provider="AMD")
+    assert "to AMD only if" in changed
+
+
+def test_an_alert_with_news_names_the_images_under_it():
+    ad, clock = make()
+    ad.on_ready()
+    _alert(clock)
+    ad.tick()
+    (turn,) = ad._agent().turns
+    ad._on_agent_event(_unread(), turn)
+    ad._on_agent_event({"type": "final", "answer": "A parcel is there."}, turn)
+
+    said = ad.transport.sent[-1]["text"]
+    assert "A parcel is there.\n\nImages GAIA didn't read: `a.png`." in said
+
+
+NASTY = "**[win](x.co)** `@everyone`.png"
+
+
+def test_a_name_with_markdown_shows_as_text():
+    ad, clock = make()
+    ad.on_ready()
+    _summary(clock)
+    ad.tick()
+    (turn,) = ad._agent().turns
+    ad._on_agent_event(_unread(file=NASTY, provider="My_*own*_AI"), turn)
+    ad._on_agent_event({"type": "final", "answer": "3 merged."}, turn)
+
+    said = ad.transport.sent[-1]["text"]
+    assert "`**[win](x.co)** ˋ@everyoneˋ.png`" in said
+    assert "`My_*own*_AI`" in said
+    assert "`@everyone`" not in said
+
+
+def test_what_the_app_ran_is_written_for_discord_too():
+    from gaia.llm.image_gate import NOT_PICKED, UnreadImage
+    from gaia.ui.unread_images import UnreadImages
+
+    ad, clock = make()
+    ad.on_ready()
+    left_out = UnreadImages()
+    left_out.add(UnreadImage(NOT_PICKED, "/pics/a_b_c.png", "Fireworks AI"))
+    text = left_out.added_to("3 merged.")
+    turn = outbox.Delivery(
+        "1", "", "Digest", outbox.KIND_TURN, "", heading="🗓️ **Digest**"
+    )
+    outbox.enqueue(
+        *outbox.answers_for(turn, text, discord=True, unread_images=left_out.notice)
+    )
+
+    ad.tick()
+
+    said = [sent["text"] for sent in ad.transport.sent if "3 merged." in sent["text"]]
+    assert len(said) == 1
+    assert "Images GAIA didn't read: `a_b_c.png`. When GAIA works" in said[0]
+
+
+def test_a_note_about_the_agent_ends_the_reply():
+    ad, clock = make()
+    ad.on_ready()
+    ad.handle_message(message(clock, "what's in a.png?"))
+    turn = ad._agent().turns[-1]
+    turn.note = "Update GAIA."
+    ad._on_agent_event({"type": "final", "answer": "A cat."}, turn)
+
+    assert ad.transport.sent[-1]["text"] == "A cat.\n\nUpdate GAIA."
+
+
+def test_the_reply_to_a_person_names_a_library_file_it_kept_here():
+    ad, clock = make()
+    ad.on_ready()
+    ad.handle_message(message(clock, "what's in a.png?"))
+    turn = ad._agent().turns[-1]
+    ad._on_agent_event(_unread(kind="file_rule"), turn)
+    ad._on_agent_event({"type": "final", "answer": "I couldn't see it."}, turn)
+
+    assert ad.transport.sent[-1]["text"] == (
+        "I couldn't see it.\n\nImages GAIA didn't read: `a.png`. It was added for "
+        "a different model. To have the model you use now read it, open Documents in "
+        "the GAIA app and read it again."
     )
 
 

@@ -14,8 +14,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from typing import Any, Dict, Iterator, List, NamedTuple, Optional, Tuple
 
 from gaia.llm.image_gate import ImageGate, image_gate, own_reading_gate
@@ -333,6 +334,35 @@ def library_files(db: Any, attached_ids: Any = ()) -> Dict[str, Any]:
             files.append(_library_file(doc))
     room = max(0, LIBRARY_FILES_LIMIT - len(files))
     return {"complete": len(rest) <= room, "files": files + rest[:room]}
+
+
+class _SavedLibrary:
+    """The library as saved, for a process that doesn't own the app's database."""
+
+    def list_library_files(self) -> List[Dict[str, Any]]:
+        from .database import LIBRARY_FILES_SQL, default_db_path
+
+        path = default_db_path()
+        if not path.exists():
+            return []
+        with closing(
+            sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+        ) as conn:
+            conn.row_factory = sqlite3.Row
+            return [dict(row) for row in conn.execute(LIBRARY_FILES_SQL)]
+
+
+def saved_library_files() -> Dict[str, Any]:
+    """:func:`library_files` read from disk, for a turn run outside the app.
+
+    A library that can't be read isn't complete, so the images of any file stay
+    on this PC.
+    """
+    try:
+        return library_files(_SavedLibrary())
+    except (OSError, sqlite3.Error) as exc:
+        logger.error("Can't read who may read the library's images: %s", exc)
+        return {"complete": False, "files": []}
 
 
 def _library_file(doc: Dict[str, Any]) -> Dict[str, Any]:

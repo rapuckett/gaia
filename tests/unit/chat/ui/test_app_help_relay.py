@@ -74,9 +74,10 @@ def test_a_relayed_card_is_streamed_and_saved_with_its_step(
 
     class _Handle:
         api_version = "2.20"
+        program = None
 
         def proxy(self):
-            return SimpleNamespace(init=lambda: (200, {}))
+            return SimpleNamespace(init=lambda: (200, {}), capabilities=lambda: {})
 
     async def _noop(**kwargs):
         return None

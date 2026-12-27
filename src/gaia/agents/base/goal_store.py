@@ -36,7 +36,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Literal, Optional, get_args
+from typing import Any, Dict, List, Literal, Optional, get_args
 from uuid import uuid4
 
 from gaia.utils.sqlite_wal import enable_wal
@@ -202,6 +202,8 @@ class Goal:
     retry_at: Optional[float] = None
     #: Background runs in a row that ended asking to check back later.
     check_backs: int = 0
+    #: The images its last run left out, ``{text, items}``; the notes end with *text*.
+    unread_images: Optional[Dict[str, Any]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -228,7 +230,8 @@ CREATE TABLE IF NOT EXISTS goals (
     updated_at        TEXT    NOT NULL,
     attempts          INTEGER NOT NULL DEFAULT 0,
     retry_at          REAL,
-    check_backs       INTEGER NOT NULL DEFAULT 0
+    check_backs       INTEGER NOT NULL DEFAULT 0,
+    unread_images     TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_goals_status    ON goals(status);
@@ -258,12 +261,32 @@ _ADDED_GOAL_COLUMNS = {
     "attempts": "ALTER TABLE goals ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0",
     "retry_at": "ALTER TABLE goals ADD COLUMN retry_at REAL",
     "check_backs": "ALTER TABLE goals ADD COLUMN check_backs INTEGER NOT NULL DEFAULT 0",
+    "unread_images": "ALTER TABLE goals ADD COLUMN unread_images TEXT",
 }
 
 
 # ---------------------------------------------------------------------------
 # GoalStore
 # ---------------------------------------------------------------------------
+
+
+def _notice_from(text: Optional[str], goal_id: str) -> Optional[Dict[str, Any]]:
+    if not text:
+        return None
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        logger.warning("Goal %s has unreadable saved details: %s", goal_id, exc)
+        return None
+
+
+def _save_notice(
+    conn: sqlite3.Connection, goal_id: str, unread_images: Optional[Dict[str, Any]]
+) -> None:
+    conn.execute(
+        "UPDATE goals SET unread_images=? WHERE id=?",
+        (json.dumps(unread_images) if unread_images else None, goal_id),
+    )
 
 
 class GoalStore:
@@ -369,6 +392,7 @@ class GoalStore:
             attempts=row["attempts"],
             retry_at=row["retry_at"],
             check_backs=row["check_backs"],
+            unread_images=_notice_from(row["unread_images"], row["id"]),
         )
         if include_tasks:
             goal.tasks = self._get_tasks_unlocked(goal.id)
@@ -495,6 +519,7 @@ class GoalStore:
         goal_id: str,
         status: GoalStatus,
         progress_notes: Optional[str] = None,
+        unread_images: Optional[Dict[str, Any]] = None,
     ) -> Optional[Goal]:
         """Update a goal's status and optionally append progress notes.
 
@@ -502,7 +527,8 @@ class GoalStore:
         retry budget: the unfinished-run and check-back counts and any pause
         are cleared, so a re-queued goal gets the full number of tries again.
         A status update that leaves the goal ``queued`` (a progress note, for
-        instance) keeps the counts it has.
+        instance) keeps the counts it has. *unread_images* goes with
+        ``progress_notes``: new notes without it carry none.
 
         Raises:
             ValueError: ``status`` is not a ``GoalStatus``.
@@ -529,6 +555,8 @@ class GoalStore:
                     "UPDATE goals SET status=?, progress_notes=COALESCE(?, progress_notes), updated_at=? WHERE id=?",
                     (status, progress_notes, now, goal_id),
                 )
+            if progress_notes is not None:
+                _save_notice(conn, goal_id, unread_images)
             conn.commit()
         return self.get_goal(goal_id)
 
@@ -789,7 +817,13 @@ class GoalStore:
             return [self._row_to_goal(r) for r in rows]
 
     def record_unfinished_run(
-        self, goal_id: str, note: str, *, max_tries: int, first_wait_s: float
+        self,
+        goal_id: str,
+        note: str,
+        *,
+        max_tries: int,
+        first_wait_s: float,
+        unread_images: Optional[Dict[str, Any]] = None,
     ) -> Optional[Goal]:
         """Count a background run that ended with *goal_id* neither done nor failed.
 
@@ -835,6 +869,7 @@ class GoalStore:
                         goal_id,
                     ),
                 )
+            _save_notice(conn, goal_id, unread_images)
             conn.commit()
         return self.get_goal(goal_id)
 
@@ -845,6 +880,7 @@ class GoalStore:
         note: str,
         *,
         max_check_backs: Optional[int] = None,
+        unread_images: Optional[Dict[str, Any]] = None,
     ) -> Optional[Goal]:
         """Hold a queued goal *wait_s* seconds without counting a try.
 
@@ -882,10 +918,18 @@ class GoalStore:
                     "updated_at=? WHERE id=?",
                     (check_backs, time.time() + max(0, wait_s), note, now, goal_id),
                 )
+            _save_notice(conn, goal_id, unread_images)
             conn.commit()
         return self.get_goal(goal_id)
 
-    def end_goal(self, goal_id: str, status: GoalStatus, note: str) -> Optional[Goal]:
+    def end_goal(
+        self,
+        goal_id: str,
+        status: GoalStatus,
+        note: str,
+        *,
+        unread_images: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Goal]:
         """Mark a queued or in-progress goal ``completed`` or ``failed`` with *note*.
 
         A goal already in another state (cancelled while it ran) is left alone.
@@ -896,11 +940,13 @@ class GoalStore:
             )
         with self._lock:
             conn = self._get_conn()
-            conn.execute(
+            ended = conn.execute(
                 "UPDATE goals SET status=?, retry_at=NULL, progress_notes=?, "
                 "updated_at=? WHERE id=? AND status IN ('queued', 'in_progress')",
                 (status, note, _now_iso(), goal_id),
             )
+            if ended.rowcount:
+                _save_notice(conn, goal_id, unread_images)
             conn.commit()
         return self.get_goal(goal_id)
 

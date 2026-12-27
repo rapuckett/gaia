@@ -373,6 +373,25 @@ def test_installer_placed_agent_is_started_with_its_recorded_version(gaia_home):
     assert res.sha256 == AGENT_SHA
 
 
+def test_the_installed_version_is_read_without_starting_the_agent(
+    gaia_home, monkeypatch
+):
+    monkeypatch.delenv(fetchmod.NATIVE_FLAGSHIP_PATH_ENV, raising=False)
+    monkeypatch.setattr(fetchmod, "checkout_native_flagships", lambda: [])
+    assert fetchmod.installed_flagship_version("gaiapy") is None
+    _installer_place(gaia_home / "bin")
+    assert fetchmod.installed_flagship_version("gaiapy") == "0.3.9"
+
+    assert fetchmod.installed_flagship_version("gaiacpp") is None
+    native = gaia_home / "bin" / fetchmod.native_flagship_executable_name()
+    native.write_bytes(b"native")
+    native.chmod(0o755)
+    (gaia_home / "bin" / "gaiacpp.install.json").write_text(
+        json.dumps({"version": "0.28.2", "sha256": "a" * 64}), encoding="utf-8"
+    )
+    assert fetchmod.installed_flagship_version("gaiacpp") == "0.28.2"
+
+
 def test_installer_record_from_windows_powershell_with_a_bom_is_read(gaia_home):
     body = json.dumps({"id": "gaia", "version": "0.3.9", "sha256": AGENT_SHA.upper()})
     agent = _installer_place(gaia_home / "bin", record="\ufeff" + body)

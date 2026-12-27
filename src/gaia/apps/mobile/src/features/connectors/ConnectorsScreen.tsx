@@ -59,6 +59,7 @@ import {
     agentMcpKey,
     connectorDescription,
     disconnectNotice,
+    disconnectWarning,
     GOOGLE_CONNECTOR_ID,
     groupConnectors,
     isUnavailable,
@@ -670,9 +671,7 @@ function ConnectorTile({
                     <ActionSheet
                         open={confirmOpen}
                         onClose={() => setConfirmOpen(false)}
-                        title={t('mobileApp.connectors.disconnectConfirm', {
-                            name: connector.account_id ? `${connector.display_name} (${connector.account_id})` : connector.display_name,
-                        })}
+                        {...disconnectWarning(connector, t)}
                         actions={[{ label: t('settings.connectors.disconnect'), icon: Trash2, destructive: true, testID: 'connector-disconnect-confirm', locked: pc, onPress: () => run('disconnect') }]}
                     />
                     <ActionSheet

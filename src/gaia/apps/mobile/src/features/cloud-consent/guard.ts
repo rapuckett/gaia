@@ -7,7 +7,7 @@ import type { ActiveModel, AddFileOptions, GaiaClient, RequestOptions, Session }
 import { IMAGE_READER_RETRY_MS, IMAGE_READER_TIMEOUT_MS, SEND_HEADER_TIMEOUT_MS } from '@/api/constants';
 import { GaiaApiError, GaiaConsentDeclinedError, GaiaMemoryLocalOnlyError, GaiaStreamTimeoutError } from '@/api/errors';
 import { allowCloud, allowImagesInChat, imageYeses, isCloudAllowed, isImagesYesInChat, lastImageCloud, loadCloudConsent, noteImageCloud } from '@/state/cloudConsent';
-import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, takeTurn, waitTurn, type Adding, type AskingChat, type ConsentAsk, type ConsentSubject, type ModelPlace } from '@/state/cloudConsentPrompt';
+import { askConsent, holdForConsent, isOwnServer, isUnplacedServer, takeTurn, waitTurn, type Adding, type AskingChat, type ConsentAsk, type ConsentSubject, type JobKind, type ModelPlace } from '@/state/cloudConsentPrompt';
 import { pcOf, useConnectionStore } from '@/state/connection';
 
 const modelName = (model: string | null | undefined): string | null => (model ? shortModelName(model) : null);
@@ -61,10 +61,10 @@ const placeOfFileImages = (active: ActiveModel): ModelPlace =>
 /** The reader a yes to `place` covers, by the name the PC holds it to; `named` is the one it uses now. */
 const readerAt = (place: ModelPlace, named: string): string => (place.where === 'local' ? 'this_pc' : (rememberedAs(place) ?? named));
 
-/** What the sheet needs to know about files the PC holds. */
-type OnPc = Pick<ConsentAsk, 'byPath' | 'subfolders' | 'rereads'> & { held?: boolean };
+/** What the sheet needs to know about files the PC holds, or about how it runs a job. */
+type OnPc = Pick<ConsentAsk, 'byPath' | 'subfolders' | 'rereads' | 'imagesPickedOnly'> & { held?: boolean };
 
-const asked = (onPc?: () => OnPc): Pick<ConsentAsk, 'byPath' | 'subfolders' | 'rereads' | 'again'> => {
+const asked = (onPc?: () => OnPc): Pick<ConsentAsk, 'byPath' | 'subfolders' | 'rereads' | 'imagesPickedOnly' | 'again'> => {
     const { held, ...shown } = onPc?.() ?? {};
     return held ? { ...shown, again: true } : shown;
 };
@@ -287,12 +287,16 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
         return takesYeses;
     };
     /** A schedule or goal runs the same agent as a chat, so it can open images too. */
-    const forJob = (options?: RequestOptions) =>
-        clear('job', ownScope('job'), async (o) => {
+    const forJob = (kind: JobKind, options?: RequestOptions) => {
+        let onPc: OnPc = {};
+        const read = async (o: RequestOptions) => {
             const active = await readActive(o);
+            onPc = active.unattended_images_picked_only === true ? { imagesPickedOnly: kind } : {};
             const answered = placeOfActive(active);
             return needsOf(answered, placeOfTurnImages(active, answered, active.model));
-        }, options?.signal);
+        };
+        return clear('job', ownScope('job'), read, options?.signal, undefined, undefined, undefined, () => onPc);
+    };
     /** Null when it isn't known: files then follow the active model, as they do outside a chat. */
     const modelOfChat = async (chat: string, options: RequestOptions): Promise<string | null> => {
         try {
@@ -361,8 +365,8 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             yield* client.sendMessage(sessionId, message, { ...options, imagesAllowed: takesYeses ? imageYeses(pc, sessionId) : undefined });
         },
         async sendFollowUp(sessionId, text, options) {
-            await forTurn(sessionId, text, options);
-            return client.sendFollowUp(sessionId, text, options);
+            const takesYeses = await forTurn(sessionId, text, options);
+            return client.sendFollowUp(sessionId, text, { ...options, imagesAllowed: takesYeses ? imageYeses(pc, sessionId) : undefined });
         },
         async sendUserInput(request, options) {
             await forTurn(request.session_id, '', options);
@@ -395,35 +399,35 @@ export function withCloudConsent(client: GaiaClient, pc: string): GaiaClient {
             return client.reindexDocument(docId, await forFile(options, async () => 'file', { byPath: true, held: options?.held }));
         },
         async createSchedule(request, options) {
-            await forJob(options);
+            await forJob('schedule', options);
             return client.createSchedule(request, options);
         },
         async editSchedule(name, request, options) {
-            await forJob(options);
+            await forJob('schedule', options);
             return client.editSchedule(name, request, options);
         },
         async runSchedule(name, options) {
-            await forJob(options);
+            await forJob('schedule', options);
             return client.runSchedule(name, options);
         },
         async updateScheduleStatus(name, status, options) {
-            if (status === 'active') await forJob(options);
+            if (status === 'active') await forJob('schedule', options);
             return client.updateScheduleStatus(name, status, options);
         },
         async automationAction(ref, action, options) {
-            if (action === 'resume') await forJob(options);
+            if (action === 'resume') await forJob('automation', options);
             return client.automationAction(ref, action, options);
         },
         async createGoal(body, options) {
-            await forJob(options);
+            await forJob('goal', options);
             return client.createGoal(body, options);
         },
         async approveGoal(goalId, options) {
-            await forJob(options);
+            await forJob('goal', options);
             return client.approveGoal(goalId, options);
         },
         async retryGoal(goalId, options) {
-            await forJob(options);
+            await forJob('goal', options);
             return client.retryGoal(goalId, options);
         },
         async consolidateMemory(options) {
