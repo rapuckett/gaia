@@ -88,10 +88,10 @@ describe('disconnectWarning', () => {
     const name = isolate('Linear', 'ltr');
     const server = (over: Partial<ConnectorRow> = {}) => row('linear', { display_name: 'Linear', type: 'mcp_server', mcp_env_keys: ['KEY'], ...over });
     const ask = (shown: string) => t('settings.connectors.disconnectAsk', { name: shown });
-    it('warns that a key GAIA can generate may be the only copy, and says where the phone stands', () => {
+    it('warns about losing a key GAIA can generate', () => {
         expect(disconnectWarning(server({ can_generate: true }), t)).toEqual({
             title: t('settings.connectors.disconnectGeneratedTitle'),
-            message: `${t('settings.connectors.disconnectGeneratedBody')}\n\n${t('mobileApp.connectors.disconnectGeneratedNote')}`,
+            message: t('settings.connectors.disconnectGeneratedBody'),
         });
     });
     it('names a saved key, a server with no key, and a sign-in with its account', () => {

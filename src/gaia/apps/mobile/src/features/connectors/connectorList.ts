@@ -211,10 +211,7 @@ export function disconnectWarning(connector: ConnectorRow, t: Translate): { titl
     const name = isolate(connector.display_name, 'ltr');
     const oauth = connector.type === 'oauth_pkce';
     if (!oauth && connector.can_generate) {
-        return {
-            title: t('settings.connectors.disconnectGeneratedTitle'),
-            message: [t('settings.connectors.disconnectGeneratedBody'), '', t('mobileApp.connectors.disconnectGeneratedNote')].join('\n'),
-        };
+        return { title: t('settings.connectors.disconnectGeneratedTitle'), message: t('settings.connectors.disconnectGeneratedBody') };
     }
     const account = connector.account_id ? ` (${isolate(connector.account_id, 'ltr')})` : '';
     const body = oauth

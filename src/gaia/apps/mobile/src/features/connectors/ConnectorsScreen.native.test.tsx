@@ -161,7 +161,7 @@ describeNative('ConnectorsScreen disconnect warning', () => {
         fireEvent.press(await screen.findByLabelText(/^Cloudish(,|$)/));
         await open();
         expect(await screen.findByText('Are you sure your API key is saved?')).toBeTruthy();
-        expect(screen.getByText(/GAIA keeps the only copy of this key[\s\S]*This phone can't show the key/)).toBeTruthy();
+        expect(screen.getByText(/deletes the key from your PC, and it can't be shown again/)).toBeTruthy();
         expect(await stillThere(client)).toBe(true);
 
         fireEvent.press(screen.getByTestId('connector-disconnect-confirm'));
