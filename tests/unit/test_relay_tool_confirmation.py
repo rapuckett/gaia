@@ -389,6 +389,28 @@ class TestReservedArgumentNames:
         assert handler.relay_deny_only("c-1") is True
         assert not {"always_scope", "always_label", "changes_scope"} & card.keys()
 
+    @pytest.mark.parametrize("args", [{"file_path": "build.py"}, {}])
+    def test_a_python_file_that_came_without_its_script_can_only_be_denied(
+        self, monkeypatch, args
+    ):
+        monkeypatch.setattr(relay.saved_grants, "allows", lambda *_: True)
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        event = {
+            **_CONFIRM,
+            "action": "execute_python_file",
+            "args": args,
+            "always_scope": "execute_python_file:build.py",
+        }
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+
+        [card] = _drain(handler)
+        assert card["args"][SCRIPT_ARG] == {"unreadable": "unreadable"}
+        assert card["args_truncated"] is True
+        assert "always_scope" not in card
+        assert handler.relay_deny_only("c-1") is True
+        assert proxy.decisions == []
+
     def test_a_command_with_no_script_keeps_its_lasting_answers(self, monkeypatch):
         card, handler = self._script_card(monkeypatch, {})
         assert SCRIPT_ARG not in card["args"]
@@ -497,6 +519,9 @@ def _confirm(client, session_id, **body):
     )
 
 
+_WHOLE = {"text": "print(1)", "hidden_lines": 0}
+
+
 class TestConfirmToolRoute:
     @pytest.mark.parametrize("approved, decision", [(True, "allow"), (False, "deny")])
     def test_answer_reaches_the_sidecar(self, client, relayed, approved, decision):
@@ -518,6 +543,71 @@ class TestConfirmToolRoute:
         assert "allow once or deny" in resp.json()["detail"]
         assert proxy.decisions == []
         assert handler.relay_confirmation_pending()
+
+    def _relay_script(self, handler, script):
+        event = {
+            **_CONFIRM,
+            "action": "bash_execute",
+            "args": {"command": "python3 build.py"},
+            "prompt_context": {"script": script},
+            "always_scope": "bash_execute:exact:python3 build.py",
+        }
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+
+    @pytest.mark.parametrize("always", [False, True])
+    @pytest.mark.parametrize(
+        "script",
+        [
+            {},
+            {"hidden_lines": 0},
+            {"text": None, "hidden_lines": 0},
+            {"text": ["print(1)"], "hidden_lines": 0},
+            {"text": "print(1)"},
+            *(
+                {"text": "print(1)", "hidden_lines": hidden}
+                for hidden in (None, -1, 3, "12", "0", 0.0, False, True)
+            ),
+            {**_WHOLE, "unreadable": None},
+            {**_WHOLE, "unreadable": "missing"},
+            {"unsure": True},
+            *({**_WHOLE, "unsure": mark} for mark in (True, "true", 1, 0, "")),
+            *({**_WHOLE, "deny_only": mark} for mark in (True, "true", 1, 0, "")),
+        ],
+    )
+    def test_a_script_not_shown_whole_is_never_allowed(
+        self, client, relayed, script, always
+    ):
+        session_id, handler, proxy = relayed
+        self._relay_script(handler, script)
+
+        resp = _confirm(
+            client, session_id, approved=True, always=always, confirm_id="c-1"
+        )
+        assert resp.status_code == 409, resp.text
+        assert proxy.decisions == []
+
+        resp = _confirm(client, session_id, approved=False, confirm_id="c-1")
+        assert resp.status_code == 200, resp.text
+        assert proxy.decisions == [("r1", "deny", "c-1")]
+
+    @pytest.mark.parametrize(
+        "script", [_WHOLE, {**_WHOLE, "unsure": False, "deny_only": None}]
+    )
+    def test_a_script_shown_whole_is_allowed_once_and_never_always(
+        self, client, relayed, script
+    ):
+        session_id, handler, proxy = relayed
+        self._relay_script(handler, script)
+
+        resp = _confirm(
+            client, session_id, approved=True, always=True, confirm_id="c-1"
+        )
+        assert resp.status_code == 409, resp.text
+        assert proxy.decisions == []
+
+        resp = _confirm(client, session_id, approved=True, confirm_id="c-1")
+        assert resp.status_code == 200, resp.text
+        assert proxy.decisions == [("r1", "allow", "c-1")]
 
     def test_a_stale_click_is_a_409(self, client, relayed):
         session_id, _, proxy = relayed

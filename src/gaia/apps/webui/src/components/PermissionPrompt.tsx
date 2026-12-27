@@ -550,7 +550,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const [everywhereOn, setEverywhere] = useState(readEverywhere);
     // The backend refuses "every chat" for a prompt it can't name, so one without an id isn't offered it.
     const offerEverywhere = !!scope && !!notification.confirmId;
-    const offerChanges = !cut && !!changesFolder;
+    const offerChanges = !!scope && !!changesFolder;
     const everywhere = everywhereOn && offerEverywhere;
     const alwaysSentenceIn = (every: boolean) => t.compose((say) => alwaysSentence(
         { ...notification, alwaysScope: buttonScope },

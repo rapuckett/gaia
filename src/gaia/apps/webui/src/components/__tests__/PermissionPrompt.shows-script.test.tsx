@@ -179,3 +179,23 @@ describe('the card for a command that runs a Python file', () => {
         expect(screen.getByTestId('perm-cut-short')).toHaveTextContent('لا يمكن إلا رفضه');
     });
 });
+
+describe('the card for a command the backend offers no lasting answer on', () => {
+    it.each([
+        ['python3 -m http.server 8000', {}],
+        ["python3 -c 'print(1)'", {}],
+        ["python3 -c 'print(1)'", { alwaysLabel: 'python3', changesScope: 'changes to files in /work' }],
+        ['python3 a.py', { alwaysScope: 'bash_execute:cmd:python3', changesScope: 'changes to files in /work', toolArgs: { command: 'python3 a.py', _script: { text: 'print(1)', hidden_lines: 0 } } }],
+    ])('offers Allow once and Deny only: %s %j', (command, more) => {
+        useNotificationStore.getState().addNotification({
+            id: 'perm-3', type: 'permission_request', agentId: 'chat-1', sessionId: 'chat-1',
+            agentName: 'GAIA', title: 'Allow running a command?', message: '', timestamp: 1,
+            read: false, dismissed: false, priority: 'high', tool: 'run_shell_command', confirmId: 'c-3',
+            toolArgs: { command }, ...more,
+        });
+        const { container } = render(<PermissionPrompt sessionId="chat-1" />);
+        expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+        expect(container).not.toHaveTextContent(/Always allow|every chat|More choices/i);
+    });
+});

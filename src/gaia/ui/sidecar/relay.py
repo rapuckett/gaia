@@ -44,6 +44,7 @@ from typing import Any, Callable, ContextManager, Dict, List, Optional, TypeGuar
 from gaia.agents.base.call_risk import RISK_NOTE_ARG, SCRIPT_ARG, script_cut
 from gaia.agents.base.live_output import COMMAND_OUTPUT_PHASE
 from gaia.agents.base.person_approval import visible_line
+from gaia.agents.base.script_preview import SCRIPT_TOOL
 from gaia.agents.base.tool_grants import (
     PATH_ACCESS_PROMPT_TOOL,
     PROJECT_TRUST_PROMPT_TOOL,
@@ -614,6 +615,9 @@ def _dispatch_one(
                     checked = dict(context["shown_args"])
                     reserved += _take_reserved(checked)
                     args.update(checked)
+            # A card for a script always shows it, so one that came without it says so.
+            if tool == SCRIPT_TOOL and SCRIPT_ARG not in args:
+                args[SCRIPT_ARG] = {"unreadable": "unreadable"}
             _, args = as_flagship_call(tool, args)
             # Part of the call isn't on the card, so it can be denied and nothing else.
             deny_only = (

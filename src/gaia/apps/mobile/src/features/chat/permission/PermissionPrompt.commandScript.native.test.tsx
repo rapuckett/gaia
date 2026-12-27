@@ -28,7 +28,7 @@ const runs = (tool: string, script: unknown, more: Partial<GaiaNotification> = {
 const CANT_READ = /This script can't be read, so it can't be allowed/;
 const UNSURE = /GAIA can't tell which file this command will run, so it can only be denied/;
 const NOT_HERE = /This script can't be allowed from here, so it can only be denied/;
-const LASTING = { alwaysScope: 'bash_execute:exact:python3 build_report.py', alwaysLabel: 'python3 build_report.py', changesScope: 'file_change:/Users/Shared/Projects' };
+const LASTING = { alwaysScope: 'bash_execute:exact:python3 build_report.py', alwaysLabel: 'python3 build_report.py', changesScope: 'changes to files in /Users/Shared/Projects' };
 const LASTING_IDS = ['perm-always', 'perm-everywhere', 'perm-more'];
 
 describeNative.each(['run_shell_command', 'bash_execute', 'wait_for_condition'])('a command that runs a Python file, through %s', (tool) => {
@@ -108,6 +108,23 @@ describeNative.each(['run_shell_command', 'bash_execute', 'wait_for_condition'])
     it('says a script is empty', async () => {
         await shownWhenAllowed(runs(tool, { text: '\n', hidden_lines: 0 }), USUAL);
         expect(screen.getByTestId('perm-script-empty')).toBeTruthy();
+    });
+});
+
+describeNative('a command the PC offers no lasting answer on', () => {
+    withApprovalPhone();
+
+    it.each([
+        ['python3 -m http.server 8000', {}],
+        ["python3 -c 'print(1)'", {}],
+        ["python3 -c 'print(1)'", { alwaysLabel: LASTING.alwaysLabel, changesScope: LASTING.changesScope }],
+    ])('is allowed once or denied: %s %j', async (command, more) => {
+        const { shown } = await shownWhenAllowed(prompt('run_shell_command', { command }, more), USUAL, jest.fn());
+        expect(shown).not.toBeNull();
+        expect(screen.getByTestId('perm-allow')).toBeTruthy();
+        expect(screen.getByTestId('perm-deny')).toBeTruthy();
+        for (const id of LASTING_IDS) expect(screen.queryByTestId(id)).toBeNull();
+        expect(screen.queryByText(/Always allow|every chat/i)).toBeNull();
     });
 });
 

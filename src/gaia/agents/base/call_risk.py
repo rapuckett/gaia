@@ -62,19 +62,28 @@ SCRIPT_ARG = "_script"
 
 
 def script_cut(args: Any) -> bool:
-    """Whether the prompt shows only part of the script a call runs, or none of it.
+    """Whether the prompt shows anything but the whole script a call runs.
 
-    A script marked ``deny_only`` (a front end that can't show it) counts too.
+    Whole means text with ``hidden_lines`` exactly 0 and no mark: ``unreadable``,
+    ``unsure``, or ``deny_only`` (a front end that can't show it).
     """
-    script = args.get(SCRIPT_ARG) if isinstance(args, dict) else None
-    if not isinstance(script, dict):
+    if not isinstance(args, dict) or SCRIPT_ARG not in args:
         return False
+    script = args[SCRIPT_ARG]
+    if not isinstance(script, dict):
+        return True
     hidden = script.get("hidden_lines")
-    return (
-        "unreadable" in script
-        or script.get("deny_only") is True
-        or (isinstance(hidden, int) and hidden > 0)
+    whole = (
+        isinstance(script.get("text"), str)
+        and type(hidden) is int  # True and False are ints too
+        and hidden == 0
+        and "unreadable" not in script
+        and all(
+            script.get(mark) is None or script[mark] is False
+            for mark in ("unsure", "deny_only")
+        )
     )
+    return not whole
 
 
 SHELL_TOOLS = frozenset({"run_shell_command", "wait_for_condition"})

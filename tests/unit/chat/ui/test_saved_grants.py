@@ -315,6 +315,35 @@ class TestRelayedTurns:
         assert [e for e in _emitted(handler) if e["type"] == "permission_request"]
         handler.set_relay_confirmation(None)
 
+    @pytest.mark.parametrize(
+        "command, scope",
+        [
+            ("python3 build.py", "bash_execute:exact:python3 build.py"),
+            ("python -m http.server", "bash_execute:exact:python -m http.server"),
+            ("python -m http.server", "bash_execute:cmd:python"),
+            ("python -c 'print(1)'", "bash_execute:cmd:python"),
+        ],
+    )
+    def test_a_command_that_offers_no_lasting_answer_is_asked_about(
+        self, command, scope
+    ):
+        saved_grants.save("bash_execute", scope, command)
+        prompt = _relayed_prompt(
+            action="bash_execute", args={"command": command}, always_scope=scope
+        )
+        handler, proxy = _relayed_handler()
+        relay._dispatch_one(handler, prompt, GAIA_PROFILE, True, True)
+        assert proxy.decisions == [("run-1", "allow", "c-1")], "the grant matches"
+
+        del prompt["always_scope"], prompt["always_label"]
+        handler, proxy = _relayed_handler()
+        relay._dispatch_one(handler, prompt, GAIA_PROFILE, True, True)
+        assert proxy.decisions == []
+        (card,) = [e for e in _emitted(handler) if e["type"] == "permission_request"]
+        assert not {"always_scope", "always_label", "changes_scope"} & card.keys()
+        assert "args_truncated" not in card, "it may still be allowed once"
+        handler.set_relay_confirmation(None)
+
 
 # ── Routes ────────────────────────────────────────────────────────────────
 
