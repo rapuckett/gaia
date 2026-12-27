@@ -1703,6 +1703,7 @@ gaia::GaiaAgent::Options agentOptions(const Cli& cli, const Settings& settings) 
     if (!cli.noMedia) o.transcribeModel = settings.transcribeModel;
     o.audioBaseUrl = settings.audioBaseUrl;
     o.allFeatures = cli.allFeatures;
+    o.media = !cli.noMedia;
     o.mail = !cli.noEmail;
     if (o.imageTools) o.imageModel = settings.imageModel;
     o.visionModel = cli.visionModel;

@@ -17,9 +17,9 @@ The comparison below uses the full catalog. Shared names do not prove equivalent
 
 `add_watch_directory`, `analyze_data_file`, `analyze_image`, `analyze_transcript`, `app_help`, `bookmark`, `browser_back`, `browser_click`, `browser_find`, `browser_login`, `browser_open`, `browser_sessions`, `browser_snapshot`, `browser_type`, `browser_upload`, `capture_skill`, `check_cli_setup`, `check_mailbox_access`, `clear_code_index`, `create_table`, `dictate_document`, `download_file`, `drop_table`, `export_transcript`, `forget`, `forget_everything`, `generate_image`, `generate_music`, `generate_sound_effect`, `get_generation_history`, `get_index_status`, `get_shell_state`, `get_system_info`, `get_thread`, `index_codebase`, `index_document`, `insert_data`, `install_cli`, `install_skill`, `list_audio_generation_models`, `list_connected_mailboxes`, `list_files`, `list_inbox`, `list_indexed_documents`, `list_mail_folders`, `list_sd_models`, `list_skills`, `list_tables`, `list_waiting_on_you`, `list_windows`, `load_skill`, `notify_desktop`, `open_url`, `query_data`, `query_documents`, `read_clipboard`, `read_email`, `read_tool_output`, `recall`, `refine_transcript`, `remember`, `remember_skill_lesson`, `remove_skill`, `request_user_input`, `reset_shell_session`, `search_documentation`, `search_email`, `search_past_conversations`, `search_skill_hub`, `search_tools`, `set_loop_state`, `sign_in_cli`, `skill_status`, `sleep`, `summarize_document`, `take_screenshot`, `text_to_speech`, `transcribe_media`, `unload_skill`, `update_memory`, `update_plan`, `wait_for_condition`, `write_clipboard`
 
-### Python reference only (26)
+### Python reference only (27)
 
-`answer_question_about_image`, `browse_directory`, `dump_document`, `edit_file`, `evaluate_retrieval`, `execute_python_file`, `fetch_page`, `fetch_webpage`, `file_info`, `find_files`, `get_file_info`, `index_directory`, `list_recent_files`, `query_specific_file`, `rag_status`, `read_file`, `run_python`, `run_shell_command`, `search_code_index`, `search_directory`, `search_file`, `search_file_content`, `search_indexed_chunks`, `search_web`, `tree`, `write_file`
+`answer_question_about_image`, `browse_directory`, `dump_document`, `edit_file`, `evaluate_retrieval`, `execute_python_file`, `fetch_page`, `fetch_webpage`, `file_info`, `find_files`, `get_file_info`, `index_directory`, `list_recent_files`, `query_specific_file`, `rag_status`, `read_file`, `run_python`, `run_shell_command`, `search_code_index`, `search_directory`, `search_file`, `search_file_content`, `search_indexed_chunks`, `search_web`, `set_voice_setting`, `tree`, `write_file`
 
 ### Native catalog only (47)
 
@@ -47,6 +47,7 @@ These are workflow suggestions. Inspect the live parameter schemas before portin
 | `evaluate_retrieval` | `query_documents` | Set evaluate for keyword coverage. This does not check answer accuracy. |
 | `rag_status` | `list_indexed_documents` | Inspect files, chunk counts, watched folders and retrieval mode. |
 | `dump_document` | `file_write` | Use from_document and a separate text or Markdown destination. Requires approval. |
+| `set_voice_setting` | `app_help` | The native agent can't change voice settings. Point the user to the voice settings in Settings. |
 
 ## Historical Python baseline
 

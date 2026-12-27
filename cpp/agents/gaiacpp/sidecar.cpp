@@ -1069,6 +1069,7 @@ private:
         o.scratchpad = !opts_.noScratchpad;
         o.audioGeneration = !opts_.noMedia && !opts_.noAudioGeneration;
         o.imageTools = !opts_.noMedia && !opts_.noImageGeneration && !opts_.noPictures;
+        o.media = !opts_.noMedia;
         o.mail = !opts_.noEmail;
         o.enable3dTools = o.imageTools && opts_.enable3dTools;
         o.enableImageEditing = o.imageTools && opts_.enableImageEditing;
@@ -1186,9 +1187,13 @@ private:
         agent->setToolConfirmCallback(
             [this, raw](const std::string& tool, const json& args) { return confirm(*raw, tool, args); });
         // With nobody asked, the audit log is the only record of what the shell ran.
-        agent->toolRegistry().setRunObserver(shellAuditObserver([raw] { return raw->bypass.load(); }, [raw] {
+        const ToolRunObserver audit = shellAuditObserver([raw] { return raw->bypass.load(); }, [raw] {
             return raw->shell && !raw->shell->cwd().empty() ? raw->shell->cwd() : raw->workingDirectory;
-        }));
+        });
+        agent->toolRegistry().setRunObserver([checker = agent.get(), audit](const ToolInfo& tool, const json& args) {
+            checker->refuseChangedScript(tool, args);
+            audit(tool, args);
+        });
         if (opts_.preApproveTools) {
             agent->setPreApproval([raw] {
                 if (raw->bypass.load()) return false;
@@ -1474,6 +1479,10 @@ private:
         bool cut = false;
         const auto fileText = fileChange ? fileApprovalText(tool, args, &cut) : std::pair<std::string, std::string>{};
         const std::string fullText = fileChange ? "" : approvalFullSummary(tool, args, &cut);
+        // The Python file a command runs goes on its card; part of one, or none, can only be denied.
+        const std::optional<json> script =
+            shell && s.agent ? s.agent->shellScriptPreview(args.value("command", "")) : std::nullopt;
+        if (script && scriptPreviewCut(*script)) cut = true;
         const std::string summary = !question.empty()         ? question
                                     : shell                   ? "Run: " + visible(args.value("command", ""), Shown::Command)
                                     : fileChange              ? fileText.first
@@ -1519,6 +1528,7 @@ private:
             if (!note.empty()) ev["prompt_context"]["risk_note"] = note;
         }
         if (!riskNote.empty()) ev["prompt_context"]["risk_note"] = visible(riskNote, Shown::Line);
+        if (script) ev["prompt_context"]["script"] = *script;
         run->push(ev);
         // Other chats may run while this one waits for its user.
         if (s.agent) s.agent->releaseNpu();

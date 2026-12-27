@@ -117,3 +117,30 @@ describe('the card that asks to run a Python file', () => {
         expect(screen.getByTestId('perm-cut-short')).toHaveTextContent('لا يمكن السماح');
     });
 });
+
+describe('the card for a command that runs a Python file', () => {
+    function showCommand(script: unknown, argsTruncated?: boolean) {
+        const request: GaiaNotification = {
+            id: 'perm-2', type: 'permission_request', agentId: 'chat-1', sessionId: 'chat-1',
+            agentName: 'GAIA', title: 'Allow running a command?', message: '', timestamp: 1,
+            read: false, dismissed: false, priority: 'high', tool: 'run_shell_command', argsTruncated,
+            toolArgs: { command: 'python3 build_recon.py', _script: script },
+        };
+        useNotificationStore.getState().addNotification(request);
+        render(<PermissionPrompt sessionId="chat-1" />);
+        return screen.getByRole('alertdialog');
+    }
+
+    it('shows the command and the script it runs', () => {
+        const card = showCommand({ text: 'import shutil\nshutil.rmtree("out")', hidden_lines: 0 });
+        expect(card).toHaveTextContent('python3 build_recon.py');
+        expect(screen.getByTestId('perm-code').textContent).toBe('import shutil\nshutil.rmtree("out")');
+        expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
+    });
+
+    it('offers only Deny when the script is missing', () => {
+        showCommand({ unreadable: 'missing' }, true);
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent("This script can't be read");
+        expect(screen.queryByRole('button', { name: /Allow|Always/ })).toBeNull();
+    });
+});

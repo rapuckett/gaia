@@ -17,6 +17,7 @@
 #include <vector>
 
 #include <gaia/agent.h>
+#include <gaia/approval_text.h>
 #include <gaia/automation_store.h>
 #include <gaia/browser_pane.h>
 #include <gaia/document_index.h>
@@ -107,6 +108,7 @@ public:
         bool audioGeneration = true; // Lemonade music and sound effects
         bool enable3dTools = false;  // requires a local TRELLIS model and enabled image tools
         bool imageTools = true;      // generate_image / list_sd_models (reads GAIA config.json)
+        bool media = true;           // music, sound effects, speech and transcription (the media part)
         bool mail = true;            // the mail tools, and the email and calendar skills' tools (the email part)
         std::string imageModel;      // empty = read image_model from config.json (default SDXL-Turbo)
         bool desktop = false;        // interactive desktop tools require approval each time
@@ -272,6 +274,12 @@ public:
     /// What the approval card for a shell command must say besides the command: that GAIA can't
     /// check where it reads or writes, and why. "" when the command was checked.
     std::string shellApprovalNote(const std::string& command) const;
+    /// What the card for `command` shows of the Python file it runs, read from the shell's folder
+    /// (shellScriptPreview()); nullopt when it runs none.
+    std::optional<json> shellScriptPreview(const std::string& command) const;
+    /// Throws when the Python file the card for this call showed has changed since: what was
+    /// approved is not what would run. For the registry's run observer; consumes the record.
+    void refuseChangedScript(const ToolInfo& tool, const json& args) const;
 
     /// The approval line for an automation call, naming the automation an id points to; "" for any other tool.
     std::string automationConfirmSummary(const std::string& tool, const json& args) const;
@@ -860,6 +868,8 @@ private:
     std::vector<SkillRoot> sessionSkillRoots() const;
     std::string skillMatchNote_;
     mutable std::mutex shownCardsMu_;
+    mutable std::mutex shownScriptsMu_;
+    mutable std::map<std::string, ShownScript> shownScripts_;  // command -> the script its card showed
     mutable std::mutex toolMaterialMu_;
     std::vector<std::string> toolMaterial_;  // this session's latest tool results, whitespace folded
     mutable std::map<std::string, std::string> shownCards_;  // suggestion id -> the approval card last built for it

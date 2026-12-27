@@ -229,6 +229,9 @@ To offer questions and approvals, supply a stable `session_id` and
   `mcp_server`) and `mcp_tool`. An event with `args_truncated: true` is
   too long to show in full: offer only a deny, and never approve that
   call by policy. The agent refuses an approval of it.
+- A shell command that runs a Python file carries the script in
+  `prompt_context.script`; show it with the command. A script edited
+  after the card is refused at run time.
 - Reject stale prompts. A 404 indicates an unknown run and 409 a
   conflicting or expired request. Show validation errors on 422.
 

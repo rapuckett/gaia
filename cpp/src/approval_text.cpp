@@ -4,18 +4,24 @@
 #include "gaia/approval_text.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <utility>
 #include <vector>
 
 #include "gaia/file_tools.h"
 #include "gaia/mcp_registry.h"
 #include "gaia/media_tools.h"
+#include "sha256.h"
+#include "text_util.h"
+#include "gaia/security.h"
 #include "gaia/shell_guard.h"
 #include "gaia/tool_access.h"
 #include "gaia/utf8.h"
+#include "gaia/visible_text.h"
 #include "gaia/web_tools.h"
 
 namespace gaia {
@@ -442,6 +448,171 @@ std::string grantLabel(const std::string& key) {
         }
     }
     return "Use " + visible(key.substr(0, colon), Shown::Name);
+}
+
+namespace {
+// script_preview.py's caps: lines and characters shown, and bytes read at all.
+constexpr size_t kScriptShownLines = 400;
+constexpr size_t kScriptShownChars = 48000;
+constexpr size_t kScriptMaxBytes = 1000000;
+
+json unreadableScript(const char* why) { return {{"unreadable", why}}; }
+
+json readScriptPreview(const std::filesystem::path& path, std::string* digest = nullptr) {
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) return unreadableScript(ec ? "unreadable" : "missing");
+    if (!std::filesystem::is_regular_file(path, ec)) return unreadableScript("unreadable");
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return unreadableScript("unreadable");
+    std::string data(kScriptMaxBytes + 1, '\0');
+    in.read(data.data(), static_cast<std::streamsize>(data.size()));
+    if (in.bad()) return unreadableScript("unreadable");
+    data.resize(static_cast<size_t>(in.gcount()));
+    if (data.size() > kScriptMaxBytes) return unreadableScript("too_large");
+    if (digest) {
+        Sha256 hash;
+        hash.update(data.data(), data.size());
+        *digest = hash.hex();
+    }
+    if (data.rfind("\xEF\xBB\xBF", 0) == 0) data.erase(0, 3);
+    std::vector<std::string> lines;
+    std::string line;
+    for (size_t i = 0; i < data.size();) {
+        const auto [cp, len] = decodeUtf8At(data, i);
+        if (len == 0 || cp == 0) return unreadableScript("not_text");
+        if (cp == '\n' || cp == '\r') {
+            lines.push_back(line);
+            line.clear();
+            i += (cp == '\r' && i + 1 < data.size() && data[i + 1] == '\n') ? 2 : 1;
+            continue;
+        }
+        line.append(data, i, len);
+        i += len;
+    }
+    if (!line.empty()) lines.push_back(line);
+    std::vector<std::string> shown;
+    size_t chars = 0;
+    for (size_t n = 0; n < lines.size() && n < kScriptShownLines; ++n) {
+        size_t points = 0;
+        for (size_t i = 0; i < lines[n].size(); i += (std::max)(decodeUtf8At(lines[n], i).second, size_t{1})) ++points;
+        chars += points + 1;
+        if (chars > kScriptShownChars) break;
+        shown.push_back(lines[n]);
+    }
+    if (!lines.empty() && shown.empty()) return unreadableScript("too_large");
+    std::string text;
+    for (size_t n = 0; n < shown.size(); ++n) text += (n ? "\n" : "") + shown[n];
+    return {{"text", text}, {"hidden_lines", lines.size() - shown.size()}};
+}
+
+
+bool pythonProgram(const std::string& word) {
+    std::string name = detail::lowerAscii(std::filesystem::u8path(word).filename().u8string());
+    if (name.size() > 4 && name.compare(name.size() - 4, 4, ".exe") == 0) name.resize(name.size() - 4);
+    if (name == "py") return true;
+    size_t i = name.rfind("python", 0) == 0 ? 6 : name.rfind("pypy", 0) == 0 ? 4 : std::string::npos;
+    if (i == std::string::npos) return false;
+    while (i < name.size() && (std::isdigit(static_cast<unsigned char>(name[i])) || name[i] == '.')) ++i;
+    if (i < name.size() && name[i] == 'w') ++i;
+    return i == name.size();
+}
+
+// The file `python [flags] file` runs in one segment; "" for -c, -m, stdin or none.
+std::string pythonFileRun(const std::vector<std::string>& words) {
+    // Only as the program, or behind a wrapper that runs the rest: `grep python notes` runs no script.
+    static const std::vector<std::string> wrappers = {"env", "time", "nice", "nohup", "exec", "command"};
+    size_t i = 0;
+    while (i < words.size()) {
+        const std::string& w = words[i];
+        if (std::find(wrappers.begin(), wrappers.end(), w) != wrappers.end() ||
+            (w.find('=') != std::string::npos && w[0] != '-' && w[0] != '=')) {
+            ++i;
+        } else if ((w == "uv" || w == "poetry" || w == "pipenv") && i + 1 < words.size() && words[i + 1] == "run") {
+            i += 2;
+        } else {
+            break;
+        }
+    }
+    if (i >= words.size() || !pythonProgram(words[i])) return "";
+    for (++i; i < words.size(); ++i) {
+        const std::string& w = words[i];
+        if (w == "-" || w == "--") return w == "--" && i + 1 < words.size() ? words[i + 1] : "";
+        if (w.size() < 2 || w[0] != '-') return w;
+        if (w.rfind("-W", 0) == 0 || w.rfind("-X", 0) == 0) {
+            if (w.size() == 2) ++i;
+            continue;
+        }
+        if (w[1] != '-' && (w.find('c') != std::string::npos || w.find('m') != std::string::npos)) return "";
+        if (w == "--check-hash-based-pycs") ++i;
+    }
+    return "";
+}
+}  // namespace
+
+std::optional<json> shellScriptPreview(const std::string& command, const std::string& cwd,
+                                       const std::map<std::string, std::string>& env, ShownScript* shown) {
+    namespace fs = std::filesystem;
+    std::vector<std::string> paths;
+    const auto add = [&](const fs::path& p) {
+        const std::string s = p.lexically_normal().u8string();
+        if (std::find(paths.begin(), paths.end(), s) == paths.end()) paths.push_back(s);
+    };
+    std::vector<std::vector<std::string>> segments;
+    if (splitShellCommand(dropQuietRedirects(command, true), true, segments)) {
+        fs::path at = fs::u8path(cwd);
+        for (const auto& words : segments) {
+            if (words.size() == 2 && words[0] == "cd") {
+                at = fs::u8path(words[1]).is_absolute() ? fs::u8path(words[1]) : at / fs::u8path(words[1]);
+                continue;
+            }
+            const std::string file = pythonFileRun(words);
+            if (file.empty()) continue;
+            add(fs::u8path(file).is_absolute() || at.empty() ? fs::u8path(file) : at / fs::u8path(file));
+        }
+    } else {
+        // A line the split can't read (a redirection, an expansion): the shell guard's reading of it.
+        for (const auto& [language, path] : judgeShellCommand(command, cwd, env, nullptr).scripts) {
+            if (language == "python") add(fs::u8path(path));
+        }
+    }
+    if (paths.empty()) return std::nullopt;
+    // One card shows one script: a line that runs several can only be denied.
+    if (paths.size() > 1) return unreadableScript("unreadable");
+    fs::path file = fs::u8path(paths.front());
+    if (file.is_relative() && !cwd.empty()) file = fs::u8path(cwd) / file;
+    std::string digest;
+    json preview = readScriptPreview(file, &digest);
+    if (shown && !scriptPreviewCut(preview)) *shown = {file.u8string(), digest};
+    return preview;
+}
+
+bool scriptChangedSince(const ShownScript& shown) {
+    std::string digest;
+    const json now = readScriptPreview(std::filesystem::u8path(shown.path), &digest);
+    return now.contains("unreadable") || digest != shown.digest;
+}
+
+bool scriptPreviewCut(const json& script) {
+    if (!script.is_object()) return false;
+    const auto hidden = script.find("hidden_lines");
+    return script.contains("unreadable") ||
+           (hidden != script.end() && hidden->is_number_integer() && hidden->get<long long>() > 0);
+}
+
+std::string scriptPreviewText(const json& script) {
+    if (!script.is_object()) return "";
+    if (script.contains("text") && script["text"].is_string()) {
+        const std::string text = script["text"].get<std::string>();
+        if (text.find_first_not_of(" \t\r\n") == std::string::npos) return "The script is empty.";
+        const long long hidden = script.value("hidden_lines", 0LL);
+        return "The script it runs:\n" + codeHiddenCharacters(text) +
+               (hidden > 0 ? "\n[" + std::to_string(hidden) + " more lines not shown]" : "");
+    }
+    const std::string why = script.value("unreadable", "unreadable");
+    return why == "missing"     ? "GAIA can't show the script it runs: the file isn't there."
+           : why == "not_text"  ? "GAIA can't show the script it runs: the file isn't text."
+           : why == "too_large" ? "GAIA can't show the script it runs: the file is too large to show."
+                                : "GAIA can't show the script it runs: the file couldn't be read.";
 }
 
 json connectorCardFields(const ToolInfo& tool) {

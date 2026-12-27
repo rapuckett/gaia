@@ -423,6 +423,12 @@ event with `args_truncated: true` is too long to show in full: offer only a
 deny, and never approve that call by policy. The agent refuses an `allow` or
 `always` for it and runs nothing.
 
+A shell command that runs a Python file (`python3 job.py`) carries the script in
+`prompt_context.script`: `{"text", "hidden_lines"}`, or `{"unreadable":
+"missing" | "not_text" | "too_large" | "unreadable"}`. Show it with the command.
+A script cut short or unreadable comes with `args_truncated: true`. If the file
+changes between the card and the run, the agent refuses to run it and says so.
+
 Send the event's `confirm_id` with `decision` to `/tool_decision` on the
 matching run. Choices include `allow`, `deny`, `always`, `always_changes`
 and `timeout`. Offer a standing answer only for the scope advertised by

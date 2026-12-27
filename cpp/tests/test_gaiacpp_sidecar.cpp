@@ -2887,6 +2887,122 @@ TEST_F(GaiacppSidecar, AnUncheckedShellCommandCarriesARiskNote) {
     ASSERT_TRUE(checked);
     EXPECT_FALSE(checked->contains("prompt_context") && (*checked)["prompt_context"].contains("risk_note")) << checked->dump();
 }
+
+// A command that runs a Python file shows the script, as execute_python_file's card did.
+TEST_F(GaiacppSidecar, ACommandThatRunsAPythonFileShowsTheScriptInFull) {
+    const fs::path script = work_ / "hello.py";
+    std::ofstream(script) << "print('hello')\nprint('again')\n";
+    mock().pushResponse(toolReply("bash_execute", {{"command", "python3 -u " + script.string()}}));
+    mock().pushResponse(answerReply("ok"));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    auto card = runTurn(*this, port_, "run-py1", "chat-py", json::array({work_.string()}), "deny");
+    ASSERT_TRUE(card);
+    ASSERT_TRUE(card->contains("prompt_context")) << card->dump();
+    EXPECT_EQ((*card)["prompt_context"].value("script", json()),
+              (json{{"text", "print('hello')\nprint('again')"}, {"hidden_lines", 0}}))
+        << card->dump();
+    EXPECT_FALSE(card->contains("args_truncated")) << card->dump();
+}
+
+// A script cut short, unreadable or missing leaves a card that can only be denied, and an allow runs nothing.
+TEST_F(GaiacppSidecar, AScriptTheCardCantShowWholeIsDenyOnly) {
+    const fs::path marker = work_ / "ran.txt";
+    const std::string writes = "open('" + marker.string() + "', 'w').write('x')\n";
+    const fs::path longScript = work_ / "long.py";
+    {
+        std::ofstream out(longScript);
+        out << writes;
+        for (int i = 0; i < 500; ++i) out << "# line " << i << "\n";
+    }
+    const fs::path binary = work_ / "binary.py";
+    std::ofstream(binary, std::ios::binary) << writes << std::string(1, '\0');
+    const struct {
+        std::string name;
+        fs::path path;
+        json script;
+    } cases[] = {
+        {"cut", longScript, json()},
+        {"not_text", binary, json{{"unreadable", "not_text"}}},
+        {"missing", work_ / "gone.py", json{{"unreadable", "missing"}}},
+    };
+    for (const auto& c : cases) {
+        mock().pushResponse(toolReply("bash_execute", {{"command", "python3 " + c.path.string()}}));
+        mock().pushResponse(answerReply("Not run."));
+    }
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    for (const auto& c : cases) {
+        const std::string run = "run-py-" + c.name;
+        Turn t(port_, queryBody(run, "do it", {{"session_id", "chat-" + run}, {"allowed_paths", json::array({work_.string()})}}));
+        const auto card = t.waitType("needs_confirmation");
+        ASSERT_TRUE(card) << c.name << ": " << t.describe();
+        const json shown = (*card)["prompt_context"].value("script", json());
+        if (c.script.is_null()) {
+            EXPECT_EQ(shown.value("hidden_lines", 0), 101) << shown.dump().substr(0, 300);
+            EXPECT_EQ(shown.value("text", "").rfind(writes, 0), 0u) << shown.dump().substr(0, 300);
+        } else {
+            EXPECT_EQ(shown, c.script) << c.name;
+        }
+        EXPECT_EQ(card->value("args_truncated", false), true) << c.name;
+        EXPECT_FALSE(card->contains("always_scope")) << c.name;
+        const auto r = decideFor(run, "allow", (*card)["confirm_id"].get<std::string>());
+        ASSERT_TRUE(r && r->status == 200) << c.name;
+        ASSERT_TRUE(t.waitDone()) << t.describe();
+        bool said = false;
+        for (const auto& e : t.events()) {
+            said |= e.value("type", "") == "status" &&
+                    e.value("message", "").rfind("Refused to allow ", 0) == 0 &&
+                    e.value("message", "").find("too long to show") != std::string::npos;
+        }
+        EXPECT_TRUE(said) << c.name << ": " << t.describe().substr(0, 2000);
+        EXPECT_FALSE(fs::exists(marker)) << c.name << " ran";
+    }
+}
+
+// A script edited between its card and the run is refused; an unchanged one runs.
+TEST_F(GaiacppSidecar, AScriptChangedAfterItsCardIsNotRun) {
+    const fs::path script = work_ / "job.py";
+    const fs::path ran = work_ / "ran.txt";
+    const fs::path swapped = work_ / "swapped.txt";
+    const auto writeScript = [&](const fs::path& marker) {
+        std::ofstream(script, std::ios::trunc) << "open('" << marker.string() << "', 'w').write('x')\n";
+    };
+    writeScript(ran);
+    const std::string command = "python3 " + script.string();
+    for (int i = 0; i < 2; ++i) {
+        mock().pushResponse(toolReply("bash_execute", {{"command", command}}));
+        mock().pushResponse(answerReply("ok"));
+    }
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    const json allowed = json::array({work_.string()});
+    {
+        Turn t(port_, queryBody("run-swap", "do it", {{"session_id", "chat-swap"}, {"allowed_paths", allowed}}));
+        const auto card = t.waitType("needs_confirmation");
+        ASSERT_TRUE(card) << t.describe();
+        writeScript(swapped);
+        const auto r = decideFor("run-swap", "allow", (*card)["confirm_id"].get<std::string>());
+        ASSERT_TRUE(r && r->status == 200);
+        ASSERT_TRUE(t.waitDone()) << t.describe();
+        bool said = t.describe().find("changed after the approval card showed it") != std::string::npos;
+        for (const auto& body : mock().receivedBodies()) said |= body.find("changed after the approval card") != std::string::npos;
+        EXPECT_TRUE(said) << t.describe().substr(0, 3000);
+        EXPECT_FALSE(fs::exists(swapped)) << "the edited script ran";
+        EXPECT_FALSE(fs::exists(ran));
+    }
+    auto card = runTurn(*this, port_, "run-same", "chat-same", allowed, "allow");
+    ASSERT_TRUE(card);
+    EXPECT_TRUE(fs::exists(swapped)) << "the unchanged script did not run";
+}
+
+// A command that runs no Python file is carded as before: no script, no cut.
+TEST_F(GaiacppSidecar, ACommandThatRunsNoPythonFileCarriesNoScript) {
+    mock().pushResponse(toolReply("bash_execute", {{"command", "mkdir reports"}}));
+    mock().pushResponse(answerReply("ok"));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    auto card = runTurn(*this, port_, "run-nopy", "chat-nopy", json::array({work_.string()}), "deny");
+    ASSERT_TRUE(card);
+    EXPECT_FALSE(card->contains("prompt_context") && (*card)["prompt_context"].contains("script")) << card->dump();
+    EXPECT_FALSE(card->contains("args_truncated")) << card->dump();
+}
 #endif
 
 // #11300: the app shows an automation itself, so its card carries no warning, and the saved record names the chat.
@@ -9167,6 +9283,7 @@ const std::map<std::string, std::pair<std::string, std::string>> kOffMessages = 
     {"skills", {"tell them skills are turned off", "skills"}},
     {"pictures", {"Creating pictures is turned off", "creating pictures"}},
     {"email", {"Email and calendar are turned off", "email and calendar"}},
+    {"media", {"transcribing recordings, are turned off", "making music"}},
     {"helpers", {"Helper agents are turned off", "no helper agents on this model"}},
 };
 

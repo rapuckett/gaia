@@ -58,6 +58,11 @@ struct JsonEventOptions {
     /// One more line a tool's card carries under its summary, "" for none: something the
     /// person should know before approving that the call's arguments don't show.
     std::function<std::string(const std::string& tool)> toolNote;
+    /// What a shell command's card shows of the Python file it runs (shellScriptPreview()), or
+    /// nullopt when it runs none. Its text goes under `full_summary`; a script cut, unreadable
+    /// or missing makes the card deny-only (`args_truncated`). With gaiacpp's GaiaAgent:
+    /// `[&agent](const std::string& c) { return agent.shellScriptPreview(c); }`.
+    std::function<std::optional<json>(const std::string& command)> scriptPreview;
     /// The grant key "always" covers on this card in place of the tool's own ("" offers none), or
     /// nullopt to leave it to the tool. "Always" is then returned as ALWAYS_ALLOW; saving it is the embedder's.
     std::function<std::optional<std::string>(const std::string& tool)> grantOffer;

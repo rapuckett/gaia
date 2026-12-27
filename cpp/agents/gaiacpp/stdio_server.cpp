@@ -1213,6 +1213,7 @@ int StdioServer::run() {
         };
         wire.shellNote = [this](const std::string& command) { return agent_.shellApprovalNote(command); };
         wire.toolNote = [this](const std::string& tool) { return agent_.automationDeliveryWarning(tool); };
+        wire.scriptPreview = [this](const std::string& command) { return agent_.shellScriptPreview(command); };
         wire.grantOffer = [this](const std::string& tool) -> std::optional<std::string> {
             if (tool == kPathAccessPrompt) return readGrant_;
             const GaiaAgent::FileCard& card = agent_.fileCard();
@@ -1252,12 +1253,16 @@ int StdioServer::run() {
             return fullAccess_;
         });
         // With nobody asked, the audit log is the only record of what the shell ran.
-        agent_.toolRegistry().setRunObserver(shellAuditObserver(
+        const ToolRunObserver audit = shellAuditObserver(
             [this] {
                 std::lock_guard<std::mutex> lock(mutex_);
                 return fullAccess_;
             },
-            [] { return BashTools::defaultSession().cwd(); }));
+            [] { return BashTools::defaultSession().cwd(); });
+        agent_.toolRegistry().setRunObserver([this, audit](const ToolInfo& tool, const json& args) {
+            agent_.refuseChangedScript(tool, args);
+            audit(tool, args);
+        });
         agent_.setGrantedPathOpener([this](const std::string& path) { return !declinedThisTurn(path); });
         if (options_.preApproveTools) {
             agent_.setPreApproval([this] {
