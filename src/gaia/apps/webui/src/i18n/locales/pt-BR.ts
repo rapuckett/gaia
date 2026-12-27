@@ -7172,7 +7172,7 @@ const messages: Messages = {
     'mobileApp.connectors.empty.title': 'Ainda não há conectores',
     'mobileApp.connectors.empty.body': 'Os conectores permitem que o GAIA use suas contas e ferramentas, como Google ou GitHub. Adicione um no GAIA no seu PC e ele aparece aqui.',
     'mobileApp.connectors.personalizeFailedShort': 'Não foi possível iniciar a personalização.',
-    'mobileApp.connectors.disconnectConfirm': 'Desconectar {name}? O login ou token salvo dele é excluído do seu PC.',
+    'mobileApp.connectors.disconnectGeneratedNote': 'Este celular não mostra a chave, e seu PC a mostra só uma vez, quando ela é criada. Se você não salvou uma cópia nesse momento, desative o Cloudish no chat por este celular.',
     'mobileApp.connectors.connectPcOnly': 'Seu PC conclui este login e guarda a conta. Conecte isto no seu PC.',
     'mobileApp.connectors.codeExpired': 'O código expirou antes de o login terminar. Entre com um código de novo para obter outro.',
     'mobileApp.connectors.reconnectNeeded': 'Este conector precisa entrar de novo. Reconecte-o pela lista de Conectores.',

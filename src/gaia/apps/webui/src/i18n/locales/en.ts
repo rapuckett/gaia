@@ -6997,7 +6997,7 @@ export const enMessages = {
     'mobileApp.connectors.empty.title': 'No connectors yet',
     'mobileApp.connectors.empty.body': 'Connectors let GAIA use your accounts and tools, like Google or GitHub. Add one in GAIA on your PC and it shows up here.',
     'mobileApp.connectors.personalizeFailedShort': "Couldn't start personalization.",
-    'mobileApp.connectors.disconnectConfirm': "Disconnect {name}? Its saved sign-in or token is deleted from your PC.",
+    'mobileApp.connectors.disconnectGeneratedNote': "This phone can't show the key, and your PC shows it only once, when it's made. Without a copy you saved then, turn Cloudish off for chat from this phone instead.",
     'mobileApp.connectors.connectPcOnly': "Your PC finishes this sign-in and keeps the account. Connect this on your PC.",
     'mobileApp.connectors.codeExpired': "The code expired before sign-in finished. Sign in with a code again to get a new one.",
     'mobileApp.connectors.reconnectNeeded': "This connector needs to sign in again. Reconnect it from the Connectors list.",

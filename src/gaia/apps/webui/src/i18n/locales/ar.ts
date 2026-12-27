@@ -6992,7 +6992,7 @@ const messages: Messages = {
     'mobileApp.connectors.empty.title': 'لا توجد موصلات بعد',
     'mobileApp.connectors.empty.body': 'تتيح الموصلات لـ GAIA استخدام حساباتك وأدواتك، مثل Google أو GitHub. أضف واحدًا في GAIA على الكمبيوتر وسيظهر هنا.',
     'mobileApp.connectors.personalizeFailedShort': 'تعذّر بدء التخصيص.',
-    'mobileApp.connectors.disconnectConfirm': 'فصل {name}؟ سيُحذف تسجيل الدخول أو الرمز المحفوظ من الكمبيوتر.',
+    'mobileApp.connectors.disconnectGeneratedNote': 'لا يمكن لهذا الهاتف عرض المفتاح، والكمبيوتر يعرضه مرة واحدة فقط عند إنشائه. إن لم تكن قد حفظت نسخة منه حينها، فأوقف Cloudish في الدردشة من هذا الهاتف بدلًا من فصله.',
     'mobileApp.connectors.connectPcOnly': 'يُكمل الكمبيوتر تسجيل الدخول هذا ويحتفظ بالحساب. اربطه من الكمبيوتر.',
     'mobileApp.connectors.codeExpired': 'انتهت صلاحية الرمز قبل اكتمال تسجيل الدخول. سجّل الدخول برمز مرة أخرى للحصول على رمز جديد.',
     'mobileApp.connectors.reconnectNeeded': 'يحتاج هذا الموصل إلى تسجيل الدخول مرة أخرى. أعد ربطه من قائمة الموصلات.',
