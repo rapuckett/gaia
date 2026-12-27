@@ -56,7 +56,9 @@ describe('a turn an agent too old for the file rules was not given', () => {
         const said = serverMessageText(t, TEXT);
         expect(said).toBe(t('server.agentTooOldForFiles'));
         for (const key of ['settings.title', 'settings.section.general', 'update.settings.title'] as const) {
-            expect(said).toContain(t(key).replace(/\u00AD/g, ''));
+            // Arabic adds the English in brackets after each text.
+            const label = stripIsolates(t(key)).replace(/\u00AD/g, '').replace(/ \(.*\)$/, '');
+            expect(said).toContain(label);
         }
     });
 });
