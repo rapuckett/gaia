@@ -883,7 +883,8 @@ def test_a_runs_result_hears_of_every_file_not_only_the_named(sent, tmp_path):
     assert len(result["images_not_read"]) == 5
     assert "; and 2 more" in result["instruction"]
     [item] = run.notice["items"]
-    assert item["files"] == [f"{n}.pdf" for n in range(7)]
+    assert item["files"] == ["0.pdf", "1.pdf", "2.pdf"]
+    assert item["more"] == 4
 
 
 def test_a_changed_file_never_has_its_text_split_by_a_cloud(sent, tmp_path):
