@@ -6136,7 +6136,7 @@ protected:
         digest.update(bytes.data(), bytes.size());
         sha_ = digest.hex();
         mock_.setModelsList(R"({"data":[
-            {"id":"mock-model","recipe":"cloud","cloud_provider":"venice","labels":["vision","tool-calling"]},
+            {"id":"venice.chat","recipe":"cloud","cloud_provider":"venice","labels":["vision","tool-calling"]},
             {"id":"venice.reader","recipe":"cloud","cloud_provider":"venice","labels":["vision"]},
             {"id":"my-own-vlm","recipe":"llamacpp","labels":["vision"]}]})");
         settings(json::object());
@@ -6158,6 +6158,7 @@ protected:
     }
     void begin(bool fullAccess = false) {
         Start s;
+        s.model = "venice.chat";
         s.vision = true;
         s.fullAccess = fullAccess;
         start(s);
