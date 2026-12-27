@@ -77,8 +77,13 @@ class TailnetRoute(AwayRoute):
         return self._wanted and tailnet_ipv4() is not None
 
     @property
+    def wanted(self) -> bool:
+        return self._wanted
+
+    @property
     def error_code(self) -> Optional[AwayRouteErrorCode]:
-        if (self._wanted or self._refused) and tailnet_ipv4() is None:
+        # A wanted route waiting for Tailscale isn't an error; ``wanted`` says so.
+        if self._refused and tailnet_ipv4() is None:
             return "no_tailscale_address"
         return None
 
@@ -105,6 +110,11 @@ class TailnetRoute(AwayRoute):
                 f"address ({TAILNET_NETWORK}). Start Tailscale and sign in, "
                 "then turn this on again."
             )
+        self._wanted, self._refused = True, False
+
+    async def resume(self) -> None:
+        """Keep a saved "on" across a restart before Tailscale has an address;
+        :attr:`on` follows the interface once it appears."""
         self._wanted, self._refused = True, False
 
     async def stop(self) -> None:
