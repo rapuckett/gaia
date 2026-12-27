@@ -95,7 +95,7 @@ it('stay above the next card when one follows at once', async () => {
 });
 
 describe('with room above the card for one of them', () => {
-    const shown = () => [...dock().querySelectorAll('.toast, .undo-bar')].filter((el) => !el.hasAttribute('data-waiting')).map((el) => el.textContent);
+    const shown = () => [...dock().querySelectorAll('.toast, .undo-toast')].filter((el) => !el.hasAttribute('data-waiting')).map((el) => el.textContent);
     /** The change is seen, one fades out and the next is in its place. */
     const turned = async () => { for (let i = 0; i < 3; i++) await settled(); };
     const Messages = ({ which }: { which: string[] }) => (
@@ -103,7 +103,7 @@ describe('with room above the card for one of them', () => {
             {which.includes('old') && <InToastDock><div className="toast">old</div></InToastDock>}
             {which.includes('error') && <InToastDock><div className="toast toast-dismissible">error<button type="button" /></div></InToastDock>}
             {which.includes('new') && <InToastDock><div className="toast">new</div></InToastDock>}
-            {which.includes('undo') && <InToastDock><div className="undo-region"><div className="undo-bar">undo<button type="button" /></div></div></InToastDock>}
+            {which.includes('undo') && <InToastDock><div className="undo-region"><div className="undo-toast">undo<button type="button" /></div></div></InToastDock>}
         </>
     );
     let height: ReturnType<typeof vi.spyOn>;

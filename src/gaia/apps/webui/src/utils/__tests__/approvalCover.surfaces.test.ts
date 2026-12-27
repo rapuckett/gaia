@@ -48,7 +48,7 @@ describe('over an approval card', () => {
     };
 
     it.each([
-        ['toast', 'passing'], ['undo-bar', 'passing'], ['mem-toast', 'passing'],
+        ['toast', 'passing'], ['undo-toast', 'passing'], ['mem-toast', 'passing'],
         ['toast toast-dismissible', 'covered'], ['info-bubble', 'covered'], ['skill-tip', 'covered'], ['resource-tip', 'covered'], ['drag-overlay', 'covered'],
     ])('%s counts while it is drawn there', (name, why) => {
         const el = card();

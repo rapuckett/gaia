@@ -4,7 +4,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sidebar } from '../Sidebar';
-import { UndoBar } from '../UndoBar';
+import { UndoToast } from '../UndoToast';
 import { useChatStore } from '../../stores/chatStore';
 import { resetUndo } from '../../stores/undoStore';
 import { DURATION, EXIT_MARGIN } from '../motion/spec';
@@ -41,7 +41,7 @@ function deleteChat(title: string) {
 }
 
 function show() {
-    render(<><Sidebar onNewChat={vi.fn()} /><UndoBar /></>);
+    render(<><Sidebar onNewChat={vi.fn()} /><UndoToast /></>);
 }
 
 beforeEach(() => {
