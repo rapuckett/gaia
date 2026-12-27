@@ -941,6 +941,8 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     position: absolute !important;
     opacity: 0 !important;
     animation-play-state: paused !important;
+    /* A running transition outranks !important, so easing into the wait would draw it for a frame. */
+    transition: none !important;
 }
 .toast-dock [data-waiting],
 .toast-dock [data-waiting] * { pointer-events: none !important; }
