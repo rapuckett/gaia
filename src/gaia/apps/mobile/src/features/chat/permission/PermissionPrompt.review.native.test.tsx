@@ -15,6 +15,7 @@ import { prompt, shownWhenAllowed, SMALL_LARGE_TEXT, SMALLEST, thirty, USUAL, wi
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 jest.mock('react-native/Libraries/Modal/Modal', () => ({
     __esModule: true,
     default: ({ children }: { children?: ReactNode }) => children ?? null,
