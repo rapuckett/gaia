@@ -85,6 +85,10 @@ class FakeProc:
         self.terminated = True
 
 
+#: Every query says whose images may go where; this PC's library is empty.
+NO_LIBRARY = {"library_files": {"complete": True, "files": []}}
+
+
 @pytest.fixture
 def channel():
     """A started channel plus its fake child and a record of dispatched events."""
@@ -181,7 +185,7 @@ def test_a_second_message_waits_for_the_running_turn(channel):
 
     proc.stdout.emit({"type": "final", "answer": "one"})
     assert _wait_for(lambda: len(proc.stdin.lines) == 2)
-    assert json.loads(proc.stdin.lines[1]) == {QUERY_KEY: "second"}
+    assert json.loads(proc.stdin.lines[1]) == {QUERY_KEY: "second", **NO_LIBRARY}
 
 
 def test_on_busy_fires_only_for_a_queued_turn():
@@ -428,9 +432,9 @@ def test_a_control_turn_is_sent_in_its_place_and_ends_at_once(channel):
     proc.stdout.emit({"type": "final", "answer": "one"})
     assert _wait_for(lambda: len(proc.stdin.lines) == 3)
     assert [json.loads(line) for line in proc.stdin.lines] == [
-        {QUERY_KEY: "first"},
+        {QUERY_KEY: "first", **NO_LIBRARY},
         {CONTROL_KEY: CONTROL_CLEAR_HISTORY},
-        {QUERY_KEY: "after"},
+        {QUERY_KEY: "after", **NO_LIBRARY},
     ]
     assert _wait_for(lambda: any(turn is clear for _event, turn in seen))
     assert [event["type"] for event, turn in seen if turn is clear] == ["final"]
