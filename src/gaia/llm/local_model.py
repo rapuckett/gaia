@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Optional
+
 from gaia.llm.hybrid import HybridConfigError
 from gaia.llm.inference_location import known_cloud_provider, runs_on_this_pc
 from gaia.logger import get_logger
@@ -58,8 +60,8 @@ class LocalModelNotDownloadedError(LocalModelError):
 cloud_provider_of = known_cloud_provider
 
 
-def downloaded_on_this_pc(model_id: str) -> bool:
-    """True when Lemonade lists *model_id* as downloaded.
+def downloaded_on_this_pc(model_id: str, *, catalog: Optional[dict] = None) -> bool:
+    """True when the supplied or default Lemonade catalog lists a downloaded copy.
 
     Raises:
         LemonadeClientError: the catalog couldn't be read, or wasn't a model list.
@@ -67,11 +69,15 @@ def downloaded_on_this_pc(model_id: str) -> bool:
     from gaia.llm.lemonade_client import LemonadeClient, _model_ids_match
 
     # list_models raises on anything but {"data": [{...}, ...]}.
-    catalog = LemonadeClient(verbose=False).list_models(show_all=True)
-    return any(
-        _model_ids_match(entry.get("id"), model_id) and entry.get("downloaded") is True
-        for entry in catalog["data"]
-    )
+    if catalog is None:
+        catalog = LemonadeClient(verbose=False).list_models(show_all=True)
+    # Match recipes_in_catalog: an exact id takes precedence over aliases.
+    # Otherwise any matching entry could be served, so all must be on disk.
+    entries = catalog["data"]
+    matches = [entry for entry in entries if entry.get("id") == model_id] or [
+        entry for entry in entries if _model_ids_match(entry.get("id"), model_id)
+    ]
+    return bool(matches) and all(entry.get("downloaded") is True for entry in matches)
 
 
 def local_chat_model() -> str:

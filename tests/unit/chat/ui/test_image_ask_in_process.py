@@ -432,7 +432,8 @@ async def test_a_scheduled_run_is_never_asked_and_sends_nothing_past_a_gate(
     monkeypatch.setitem(sys.modules, "gaiapy.agent", fake)
 
     runs = server._ScheduledRuns(ChatDatabase(":memory:"), timeout=30)
-    assert await runs.run("read the picture") == "done"
+    answer = await runs.run("read the picture")
+    assert answer.startswith("done\n\nImages GAIA didn't read: a.png.")
 
     assert agent.console.background_mode is True
     assert _asked(agent.console) == []

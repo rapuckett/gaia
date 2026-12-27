@@ -17,6 +17,7 @@ Tests cover:
 All tests use temp-file SQLite — no real ~/.gaia directory touched.
 """
 
+import sqlite3
 import threading
 import time
 
@@ -691,3 +692,41 @@ class TestStatusValuesValidated:
         goal = _make_goal(store)
         for status in get_args(GoalStatus):
             assert store.update_goal_status(goal.id, status).status == status
+
+
+# ===========================================================================
+# Images a run left out
+# ===========================================================================
+
+NOTICE = {"text": "Images GAIA didn't read: a.png.", "items": []}
+
+
+def test_a_goals_notice_goes_with_the_notes_it_ends(store):
+    goal = _make_goal(store, source="user")
+    store.record_unfinished_run(
+        goal.id, "Half.", max_tries=5, first_wait_s=0, unread_images=NOTICE
+    )
+    assert store.get_goal(goal.id).unread_images == NOTICE
+    # No new notes, so the old ones keep theirs.
+    store.update_goal_status(goal.id, "queued")
+    assert store.get_goal(goal.id).unread_images == NOTICE
+    store.end_goal(goal.id, "completed", "Done.")
+    assert store.get_goal(goal.id).unread_images is None
+
+
+def test_a_goal_from_before_the_notice_has_none(tmp_path):
+    path = tmp_path / "goals.db"
+    old = GoalStore(db_path=path)
+    goal = _make_goal(old, source="user")
+    old.update_goal_status(goal.id, "queued", progress_notes=NOTICE["text"])
+    old.close()
+    conn = sqlite3.connect(path)
+    conn.execute("ALTER TABLE goals DROP COLUMN unread_images")
+    conn.commit()
+    conn.close()
+    now = GoalStore(db_path=path)
+    try:
+        kept = now.get_goal(goal.id)
+        assert (kept.progress_notes, kept.unread_images) == (NOTICE["text"], None)
+    finally:
+        now.close()

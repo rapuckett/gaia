@@ -73,6 +73,9 @@ import { describeFailedTurn, failedTurnBodyKey, failedTurnDetails, retryWontHelp
 import { localizeServerDownReply } from '../utils/serverDownReply';
 import { localizeReplyCut, splitReplyCut } from '../utils/replyCut.core';
 import { splitUploadedImages } from '../utils/messageImages';
+import { localizeUnreadImages, splitUnreadImages } from '../utils/unreadImages.core';
+import { markLtr } from './MarkedText';
+import { UnreadImagesNotice } from './UnreadImagesNotice';
 import { ImageThumbs } from './ImageThumbs';
 import {
     buildCitationIndex, docForToken, findCitations, findPages,
@@ -340,11 +343,17 @@ function MessageEditor({ original, draft, onDraft, onSend, onCancel, confirming 
 export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActive, cards, onDelete, onResend, replying, onStopReply, resendState, extraActions, onTryAgain, onContinue, onRegenerate, onEditStart, editing = false, editDraft = null, onEditDraft, onEdit, onEditCancel, laterCount = 0, latest = false, latencyMs, fixShownBelow = false, liveStatus, toolStatus, awaitingUser, turnStartedAt }: MessageBubbleProps) {
     const t = useT();
     useModelNames();
+    // The images a run GAIA did on its own left out, shown apart from its answer.
+    const unread = useMemo(
+        () => ((message.role === 'assistant' && !isStreaming) || message.automation ? splitUnreadImages(t, message.content, message.unread_images, markLtr) : null),
+        [message.automation, message.content, message.role, message.unread_images, isStreaming, t],
+    );
+    const written = unread ? unread.body : message.content;
     const echo = useMemo(() => {
         if (message.role !== 'assistant' || !agentSteps) return { steps: agentSteps, echoed: false, endedBy: null };
-        const steps = dropAnswerDrafts(agentSteps, message.content);
-        return isStreaming ? { steps, echoed: false, endedBy: null } : dropErrorsEchoedInAnswer(steps, message.content);
-    }, [agentSteps, message.content, message.role, isStreaming]);
+        const steps = dropAnswerDrafts(agentSteps, written);
+        return isStreaming ? { steps, echoed: false, endedBy: null } : dropErrorsEchoedInAnswer(steps, written);
+    }, [agentSteps, written, message.role, isStreaming]);
     const isError = message.role === 'assistant'
         && (echo.echoed || message.failed === true || message.stalled === true || isErrorContent(message.content));
     const place = useInferencePlace();
@@ -352,20 +361,20 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     const openSettings = useChatStore((s) => s.openSettings);
     const jumpToSetting = useChatStore((s) => s.jumpToSetting);
     const replyCut = useMemo(
-        () => (message.role === 'assistant' && !isStreaming ? splitReplyCut(message.content, message.failure) : null),
-        [message.content, message.failure, message.role, isStreaming],
+        () => (message.role === 'assistant' && !isStreaming ? splitReplyCut(written, message.failure) : null),
+        [written, message.failure, message.role, isStreaming],
     );
     // A partial answer's own words say nothing about the failure; its note does.
     const failedTurn = useMemo(
-        () => (isError && !isStreaming ? describeFailedTurn(replyCut?.note ?? message.content) : null),
-        [isError, isStreaming, message.content, replyCut],
+        () => (isError && !isStreaming ? describeFailedTurn(replyCut?.note ?? written) : null),
+        [isError, isStreaming, written, replyCut],
     );
     const stopState = message.role === 'assistant'
         ? message.stopState ?? (message.content.trim() === SERVER_CANCELLED_TEXT ? 'stopped' : undefined)
         : undefined;
     const cutOff = useMemo(
-        () => (message.role === 'assistant' && !isStreaming ? splitCutOff(message.content) : null),
-        [message.content, message.role, isStreaming],
+        () => (message.role === 'assistant' && !isStreaming ? splitCutOff(written) : null),
+        [written, message.role, isStreaming],
     );
     // The error that ended a partly written answer, shown apart from the answer.
     const endedBy = cutOff ? null : replyCut?.note ?? echo.endedBy;
@@ -380,10 +389,10 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
             if (userParts) return markStrayDirection(userParts.text);
             const body = cutOff ?? replyCut
                 ? (cutOff ?? replyCut)!.body
-                : endedBy ? message.content.trimEnd().slice(0, -endedBy.length) : message.content;
+                : endedBy ? written.trimEnd().slice(0, -endedBy.length) : written;
             return cleanToolCallContent(body, Boolean(isStreaming));
         },
-        [message.content, userParts, isStreaming, cutOff, replyCut, endedBy],
+        [written, userParts, isStreaming, cutOff, replyCut, endedBy],
     );
     // A reply the model server's outage ended reads in the interface language;
     // unmatched wording stays as the backend sent it.
@@ -430,7 +439,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
         () => (message.role === 'assistant' ? leadLine(cleanedContent) : { lead: '', body: cleanedContent }),
         [cleanedContent, message.role],
     );
-    const readText = lead ? `${lead}\n\n${body}`.trim() : cleanedContent;
+    const readText = [lead ? `${lead}\n\n${body}`.trim() : cleanedContent, unread?.note].filter(Boolean).join('\n\n');
     // A picture or track GAIA generated already has its own card in the answer.
     const summaryOutputs = message.turnSummary?.outputs;
     const cardFiles = useMemo(() => {
@@ -439,7 +448,6 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     }, [writtenFiles, summaryOutputs]);
     const readAloudId = `${message.session_id}:${message.id}`;
     const [copyState, copy] = useCopyFeedback();
-    const [confirmDelete, setConfirmDelete] = useState(false);
     const collapsibleUser = message.role === 'user' && isLongUserMessage(message.content);
     const excerpt = useMemo(() => (collapsibleUser ? messageExcerpt(message.content) : null), [collapsibleUser, message.content]);
     const [userExpanded, setUserExpanded] = useState(false);
@@ -456,18 +464,10 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
         scrollAfterCollapseRef.current = false;
         userBodyRef.current?.scrollIntoView?.({ block: 'nearest' });
     }, [userExpanded]);
-    const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    // Clean up timers on unmount to avoid setState on unmounted component
-    useEffect(() => {
-        return () => {
-            if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
-        };
-    }, []);
 
     const handleCopy = useCallback(() => {
-        copy(message.role === 'assistant' ? plainAnswerText(hasAnswerText ? readText : stoppedNotes) : message.content);
-    }, [copy, readText, hasAnswerText, stoppedNotes, message.content, message.role]);
+        copy(message.role === 'assistant' ? plainAnswerText(hasAnswerText || unread ? readText : stoppedNotes) : message.automation ? localizeUnreadImages(t, message.content, message.unread_images) : message.content);
+    }, [copy, readText, hasAnswerText, unread, stoppedNotes, message.automation, message.content, message.role, message.unread_images, t]);
 
     const [replyingHint, setReplyingHint] = useState<'delete' | 'resend' | null>(null);
     const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -484,17 +484,8 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
             showReplyingHint('delete');
             return;
         }
-        if (!confirmDelete) {
-            setConfirmDelete(true);
-            if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
-            deleteTimerRef.current = setTimeout(() => setConfirmDelete(false), 3000);
-            return;
-        }
-        // Second click = confirmed
-        setConfirmDelete(false);
-        if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
         onDelete?.(message.id);
-    }, [replying, showReplyingHint, confirmDelete, message.id, onDelete]);
+    }, [replying, showReplyingHint, message.id, onDelete]);
 
     const [pendingDrop, setPendingDrop] = useState<(() => void) | null>(null);
     const askBeforeDropping = useCallback((go: () => void) => {
@@ -544,10 +535,10 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                             {onDelete && (
                                 <button
                                     type="button"
-                                    className={`msg-action-btn msg-delete ${confirmDelete ? 'confirm' : ''}`}
+                                    className="msg-action-btn msg-delete"
                                     onClick={handleDelete}
-                                    title={confirmDelete ? t('msg.confirmDelete') : t('msg.delete')}
-                                    aria-label={confirmDelete ? t('msg.confirmDeleteAria') : t('msg.delete')}
+                                    title={t('msg.delete')}
+                                    aria-label={t('msg.delete')}
                                 >
                                     <Trash2 size={12} />
                                 </button>
@@ -555,7 +546,8 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                         </div>
                     )}
                 >
-                    <RenderedContent content={message.content} sessionId={message.session_id} />
+                    <RenderedContent content={unread ? unread.body : message.content} sessionId={message.session_id} />
+                    {unread && <UnreadImagesNotice note={unread.drawn} setting={unread.setting} documents={unread.documents} />}
                 </AutomationNote>
             </div>
         );
@@ -610,7 +602,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                             {message.role === 'assistant' && !isError && hasAnswerText && (
                                 <ReadAloudButton messageId={readAloudId} content={readText} />
                             )}
-                            {(hasAnswerText || stoppedNotes) && (
+                            {(hasAnswerText || unread || stoppedNotes) && (
                                 <button
                                     className={`msg-copy ${copyState === 'idle' ? '' : copyState}`}
                                     onClick={handleCopy}
@@ -623,10 +615,10 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                             {/* Delete button */}
                             {onDelete && (
                                 <button
-                                    className={`msg-action-btn msg-delete ${confirmDelete ? 'confirm' : ''}`}
+                                    className="msg-action-btn msg-delete"
                                     onClick={handleDelete}
-                                    title={confirmDelete ? t('msg.confirmDelete') : t('msg.delete')}
-                                    aria-label={confirmDelete ? t('msg.confirmDeleteAria') : t('msg.delete')}
+                                    title={t('msg.delete')}
+                                    aria-label={t('msg.delete')}
                                 >
                                     <Trash2 size={12} />
                                 </button>
@@ -770,6 +762,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                     {endedBy && (
                         <p className="msg-cut-off" role="note" dir="auto">{replyCut ? localizeReplyCut(t, endedBy) : serverMessageText(t, endedBy)}</p>
                     )}
+                    {message.role === 'assistant' && unread && <UnreadImagesNotice note={unread.drawn} setting={unread.setting} documents={unread.documents} />}
                     {message.notSaved && !isError && (
                         <p className="msg-cut-off is-error" role="alert" dir="auto">
                             {serverMessageText(t, message.notSaved)}

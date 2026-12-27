@@ -12,6 +12,7 @@ import { useChatStore } from '../stores/chatStore';
 import { useGoalHealthStore } from '../stores/goalHealthStore';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { useUndoableDelete } from '../hooks/useUndoableDelete';
 import * as memoryApi from '../services/memoryApi';
 import { log } from '../utils/logger';
 import { formatSize } from '../utils/format';
@@ -19,10 +20,14 @@ import { ref, type MessageKey } from '../i18n/registry';
 import { dateLocale, useT, type Translate } from '../i18n/useT';
 import {
     ACTIVITY_RANGES, ACTIVITY_RANGE_LABELS, CATEGORY_KEYS, DEFAULT_ACTIVITY_DAYS, KNOWLEDGE_CATEGORIES, KNOWLEDGE_PAGE_SIZE, ROLE_KEYS, UPCOMING_DAYS,
-    confidenceLevel, formatDate, formatDateFull, formatDateRange, formatDuration, formatRelativeDate, isOverdue, successRateClass, todayCount,
+    confidenceLevel, formatDate, formatDateFull, formatDateRange, formatDuration, formatRelativeDate, isOverdue, oneLineQuote, successRateClass, todayCount,
     type ActivityDay, type ConvSession, type ConvTurn, type EntityInfo, type KnowledgeEntry, type TemporalItem, type ToolStat,
 } from '../utils/memoryFormat.core';
 import { MEMORY_SOURCE_KEYS, MemoryDashboardAboutYou } from './MemoryDashboardAboutYou';
+import { splitUnreadImages } from '../utils/unreadImages.core';
+import { markLtr } from './MarkedText';
+import { UnreadImagesNotice } from './UnreadImagesNotice';
+import { UndoBar } from './UndoBar';
 import { ConfirmSheet } from './setup/ConfirmSheet';
 import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 import { InToastDock } from './ToastDock';
@@ -172,6 +177,19 @@ function activateOnKey(fn: () => void) {
     };
 }
 
+/** What GAIA noted on a goal; the images it left out show under it. */
+function GoalNotes({ goal }: { goal: Goal }) {
+    const t = useT();
+    const unread = splitUnreadImages(t, goal.progress_notes, goal.unread_images, markLtr);
+    const notes = unread ? unread.body : goal.progress_notes;
+    return (
+        <>
+            {notes && <p className="mem-goal-progress"><bdi>{notes}</bdi></p>}
+            {unread && <UnreadImagesNotice note={unread.drawn} setting={unread.setting} documents={unread.documents} />}
+        </>
+    );
+}
+
 export function MemoryDashboard() {
     const formUid = useId();
     const t = useT();
@@ -240,7 +258,6 @@ export function MemoryDashboard() {
     const [systemDiscoveryConsent, setSystemDiscoveryConsent] = useState(false);
     const [settingsLoading, setSettingsLoading] = useState(false);
     const [deleteConfirm, setDeleteConfirm] = useState(false);
-    const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [reinitConfirm, setReinitConfirm] = useState(false);
     const [betaConfirm, setBetaConfirm] = useState<null | 'memory' | 'mcp' | 'discovery'>(null);
     // The scan whose button opened the discovery confirmation; it starts once consent is on.
@@ -251,7 +268,7 @@ export function MemoryDashboard() {
     const [aboutReloadKey, setAboutReloadKey] = useState(0);
 
     // Goals tab state
-    const [goals, setGoals] = useState<Goal[]>([]);
+    const [loadedGoals, setGoals] = useState<Goal[]>([]);
     const [goalStats, setGoalStats] = useState<GoalStats | null>(null);
     const [goalsLoading, setGoalsLoading] = useState(false);
     const goalStoreError = useGoalHealthStore((s) => s.error);
@@ -260,7 +277,6 @@ export function MemoryDashboard() {
     const [goalFormError, setGoalFormError] = useState<string | null>(null);
     const [resettingGoalStore, setResettingGoalStore] = useState(false);
     const [expandedGoalId, setExpandedGoalId] = useState<string | null>(null);
-    const [confirmGoalDeleteId, setConfirmGoalDeleteId] = useState<string | null>(null);
     const [showAddGoalForm, setShowAddGoalForm] = useState(false);
     const memNeeds = useFormNeeds();
     const [goalForm, setGoalForm] = useState({ title: '', description: '', priority: 'medium' as memoryApi.Priority });
@@ -536,11 +552,20 @@ export function MemoryDashboard() {
             await action();
         } catch (err) {
             log.system.error(`Goal action failed (${failure})`, err);
-            showToast(t('mem.goals.failed', { what: ref(failure), error: errorText(err) }), 'error');
-            return;
+            const words = t('mem.goals.failed', { what: ref(failure), error: errorText(err) });
+            showToast(words, 'error');
+            return words;
         }
         loadGoals();
     }, [loadGoals, showToast, t]);
+
+    const { pending: deletedGoal, gone: goneGoals, remove: deleteGoal, undo: undoDeleteGoal, flush: flushGoalDelete } = useUndoableDelete<Goal>(
+        (goal, keepalive) => runGoalAction(async () => {
+            await memoryApi.deleteGoal(goal.id, { keepalive });
+            setGoals((prev) => prev.filter((g) => g.id !== goal.id));
+        }, 'mem.goals.deleteFailed'),
+    );
+    const goals = useMemo(() => loadedGoals.filter((g) => !goneGoals.some((x) => x.id === g.id)), [loadedGoals, goneGoals]);
 
     const createGoal = useCallback(async () => {
         if (!memNeeds.check([{ id: 'mem-goal-title', missing: !goalForm.title.trim(), message: t('formNeed.goalTitle') }])) return;
@@ -584,12 +609,6 @@ export function MemoryDashboard() {
         const timer = setInterval(() => { void loadGoals({ quiet: true }); }, GOAL_POLL_MS);
         return () => clearInterval(timer);
     }, [goalActive, store?.supports.goals, loadGoals]);
-
-    useEffect(() => {
-        if (!confirmGoalDeleteId) return;
-        const t = setTimeout(() => setConfirmGoalDeleteId(null), 3000);
-        return () => clearTimeout(t);
-    }, [confirmGoalDeleteId]);
 
     const loadAll = useCallback(async () => {
         setLoading(true);
@@ -754,28 +773,32 @@ export function MemoryDashboard() {
         }
     }, [editingId, formData, refreshKnowledgeViews, showToast, t]);
 
-    const handleDeleteKnowledge = useCallback(async (id: string) => {
-        if (confirmDeleteId !== id) {
-            setConfirmDeleteId(id);
-            return;
-        }
-        setConfirmDeleteId(null);
-        try {
-            await memoryApi.deleteKnowledge(id);
+    const { pending: deletedEntry, gone: goneEntries, remove: deleteEntry, undo: undoDeleteEntry, flush: flushEntryDelete } = useUndoableDelete<KnowledgeEntry>(
+        async (entry, keepalive) => {
+            try {
+                const result = await memoryApi.deleteKnowledge(entry.id, { keepalive });
+                log.ui.info(`Deleted knowledge ${entry.id}`);
+                setKnowledge((prev) => prev && { ...prev, items: prev.items.filter((e) => e.id !== entry.id) });
+                // The server drops every copy of the fact, and the Undo bar named only one row.
+                const count = result.knowledge_ids?.length ?? 1;
+                if (count > 1) {
+                    showToast(entry.sensitive || result.sensitive
+                        ? t('mem.about.forgottenSensitiveMany', { count })
+                        : t('mem.about.forgottenMany', { content: oneLineQuote(entry.content), count }), 'info');
+                }
+            } catch (err) {
+                log.system.error('Failed to delete knowledge', err);
+                const words = t('mem.toast.deleteFailed', { error: errorText(err) });
+                showToast(words, 'error');
+                refreshKnowledgeViews();
+                return words;
+            }
             refreshKnowledgeViews();
-            log.ui.info(`Deleted knowledge ${id}`);
-            showToast(t('mem.toast.deleted'), 'info');
-        } catch (err) {
-            log.system.error('Failed to delete knowledge', err);
-            showToast(t('mem.toast.deleteFailed', { error: errorText(err) }), 'error');
-        }
-    }, [confirmDeleteId, refreshKnowledgeViews, showToast, t]);
-
-    useEffect(() => {
-        if (!confirmDeleteId) return;
-        const t = setTimeout(() => setConfirmDeleteId(null), 3000);
-        return () => clearTimeout(t);
-    }, [confirmDeleteId]);
+        },
+    );
+    const shownEntries = (knowledge?.items ?? []).filter((entry) => !goneEntries.some((x) => x.id === entry.id));
+    // An Undo bar shows on its own tab only, so leaving the tab settles it.
+    useEffect(() => () => { void flushEntryDelete(); void flushGoalDelete(); }, [activeTab, flushEntryDelete, flushGoalDelete]);
 
     const handleToggleSensitive = useCallback(async (entry: KnowledgeEntry) => {
         try {
@@ -1012,7 +1035,8 @@ export function MemoryDashboard() {
                         ? t('mem.log.foundSensitive')
                         : t.bare('mem.log.found', { content: item.content });
                     setDiscLogs(prev => [...prev, { text, kind: 'finding' }]);
-                    setDiscItems(prev => [...prev, { ...item, _checked: true }]);
+                    // Saving something sensitive is the user's choice, never the default.
+                    setDiscItems(prev => [...prev, { ...item, _checked: !item.sensitive }]);
                 } else if (data.type === 'error') {
                     if (data.source === 'consent') {
                         setSystemDiscoveryConsent(false);
@@ -1699,7 +1723,14 @@ export function MemoryDashboard() {
                                 )}
 
                                 {/* Knowledge table */}
-                                {knowledge && knowledge.items.length > 0 ? (
+                                {deletedEntry && (
+                                    <UndoBar key={deletedEntry.id} onUndo={undoDeleteEntry}>
+                                        {deletedEntry.sensitive
+                                            ? t('mem.row.deletedSensitive')
+                                            : t.compose((say) => say('schedules.deleted', { name: oneLineQuote(deletedEntry.content) }))}
+                                    </UndoBar>
+                                )}
+                                {knowledge && shownEntries.length > 0 ? (
                                     <>
                                         <div style={{ overflowX: 'auto' }}>
                                             <table className="mem-knowledge-table">
@@ -1728,7 +1759,7 @@ export function MemoryDashboard() {
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    {knowledge.items.map(entry => {
+                                                    {shownEntries.map(entry => {
                                                         const isExpanded = expandedRowId === entry.id;
                                                         const hasEmbed = entry.has_embedding;
                                                         // Hidden sensitive text is never rendered — not even blurred or in a tooltip.
@@ -1855,12 +1886,12 @@ export function MemoryDashboard() {
                                                                         <Copy size={13} />
                                                                     </button>
                                                                     <button
-                                                                        className={`mem-row-action-btn delete${confirmDeleteId === entry.id ? ' is-confirm' : ''}`}
-                                                                        onClick={() => handleDeleteKnowledge(entry.id)}
-                                                                        title={t(confirmDeleteId === entry.id ? 'mem.row.clickAgain' : 'mem.row.delete')}
-                                                                        aria-label={t(confirmDeleteId === entry.id ? 'mem.row.confirmDeleteAria' : 'mem.row.deleteAria')}
+                                                                        className="mem-row-action-btn delete"
+                                                                        onClick={() => deleteEntry(entry)}
+                                                                        title={t('mem.row.delete')}
+                                                                        aria-label={t('mem.row.deleteAria')}
                                                                     >
-                                                                        {confirmDeleteId === entry.id ? <span className="mem-row-delete-label">{t('mem.row.deleteConfirm')}</span> : <Trash2 size={13} />}
+                                                                        <Trash2 size={13} />
                                                                     </button>
                                                                 </div>
                                                             </td>
@@ -2345,7 +2376,7 @@ export function MemoryDashboard() {
                                     <button
                                         className="mem-btn-danger"
                                         disabled={settingsLoading}
-                                        onClick={() => setDeleteConfirm(true)}
+                                        onClick={() => { void flushEntryDelete(); setDeleteConfirm(true); }}
                                     >
                                         {t('mem.settings.deleteButton')}
                                     </button>
@@ -2718,6 +2749,12 @@ export function MemoryDashboard() {
                                 </div>
                             )}
 
+                            {deletedGoal && (
+                                <UndoBar key={deletedGoal.id} onUndo={undoDeleteGoal}>
+                                    {t.compose((say) => say('schedules.deleted', { name: deletedGoal.title }))}
+                                </UndoBar>
+                            )}
+
                             {/* Goal list */}
                             {goalsLoading ? (
                                 <div className="mem-loading"><div className="mem-spinner" /> {t('mem.goals.loading')}</div>
@@ -2784,22 +2821,11 @@ export function MemoryDashboard() {
                                                             {t('mem.goals.retry')}
                                                         </button>
                                                     )}
-                                                    {confirmGoalDeleteId === goal.id ? (
-                                                        <button className="mem-goal-action-btn mem-goal-delete-btn mem-goal-delete-confirm"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                setConfirmGoalDeleteId(null);
-                                                                runGoalAction(() => memoryApi.deleteGoal(goal.id), 'mem.goals.deleteFailed');
-                                                            }}>
-                                                            {t('mem.row.deleteConfirm')}
-                                                        </button>
-                                                    ) : (
-                                                        <button className="mem-goal-action-btn mem-goal-delete-btn"
-                                                            aria-label={t('mem.goals.deleteAria', { title: goal.title })}
-                                                            onClick={(e) => { e.stopPropagation(); setConfirmGoalDeleteId(goal.id); }}>
-                                                            <Trash2 size={12} />
-                                                        </button>
-                                                    )}
+                                                    <button className="mem-goal-action-btn mem-goal-delete-btn"
+                                                        aria-label={t('mem.goals.deleteAria', { title: goal.title })}
+                                                        onClick={(e) => { e.stopPropagation(); deleteGoal(goal); }}>
+                                                        <Trash2 size={12} />
+                                                    </button>
                                                     <ChevronDown size={14} className={expandedGoalId === goal.id ? 'mem-chevron-open' : ''} />
                                                 </div>
                                             </div>
@@ -2810,7 +2836,7 @@ export function MemoryDashboard() {
                                                         <p className="mem-goal-desc"><bdi>{goal.description}</bdi></p>
                                                     )}
                                                     {goal.progress_notes && (
-                                                        <p className="mem-goal-progress"><bdi>{goal.progress_notes}</bdi></p>
+                                                        <GoalNotes goal={goal} />
                                                     )}
                                                     {goal.tasks.length > 0 ? (
                                                         <div className="mem-task-list">

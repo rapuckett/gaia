@@ -347,6 +347,7 @@ def _agent_turn_problem(model_id: str) -> Optional[str]:
             model_id=model_id,
             memory="off",
             max_steps=1,
+            unattended=False,
         )
         why = None if (answer or "").strip() else "it ended without an answer"
     except ModelServerDownError as e:

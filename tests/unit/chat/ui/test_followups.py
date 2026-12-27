@@ -15,7 +15,7 @@ import threading
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from gaia.agents.base.agent import Agent
 from gaia.ui import _chat_helpers as helpers
@@ -24,6 +24,8 @@ from gaia.ui.database import ChatDatabase
 from gaia.ui.models import ChatRequest
 from gaia.ui.routers import chat
 from gaia.ui.run_manager import RunManager
+
+FROM_PC = Request({"type": "http", "client": ("127.0.0.1", 50000), "headers": []})
 
 
 class _Agent:
@@ -93,7 +95,7 @@ async def _turn_with_followup(db, agent, text):
     task = asyncio.create_task(consume())
     assert await asyncio.to_thread(agent.started.wait, 5)
     delivered = await chat.send_followup(
-        chat.FollowUpRequest(session_id=session["id"], text=text)
+        chat.FollowUpRequest(session_id=session["id"], text=text), FROM_PC
     )
     agent.may_finish.set()
     await asyncio.wait_for(task, timeout=15)
@@ -142,7 +144,9 @@ async def test_an_untaken_followup_comes_back_before_done(runtime):
 @pytest.mark.asyncio
 async def test_followup_without_a_running_turn_is_a_404(runtime):
     with pytest.raises(HTTPException) as exc:
-        await chat.send_followup(chat.FollowUpRequest(session_id="nope", text="hi"))
+        await chat.send_followup(
+            chat.FollowUpRequest(session_id="nope", text="hi"), FROM_PC
+        )
     assert exc.value.status_code == 404
 
 
@@ -151,7 +155,7 @@ async def test_followup_a_running_turn_cannot_take_is_a_409(runtime):
     with patch.object(chat.run_manager, "is_running", return_value=True):
         with pytest.raises(HTTPException) as exc:
             await chat.send_followup(
-                chat.FollowUpRequest(session_id="relayed", text="hi")
+                chat.FollowUpRequest(session_id="relayed", text="hi"), FROM_PC
             )
     assert exc.value.status_code == 409
 
@@ -159,7 +163,9 @@ async def test_followup_a_running_turn_cannot_take_is_a_409(runtime):
 @pytest.mark.asyncio
 async def test_empty_followup_is_rejected():
     with pytest.raises(HTTPException) as exc:
-        await chat.send_followup(chat.FollowUpRequest(session_id="s", text="   "))
+        await chat.send_followup(
+            chat.FollowUpRequest(session_id="s", text="   "), FROM_PC
+        )
     assert exc.value.status_code == 422
 
 

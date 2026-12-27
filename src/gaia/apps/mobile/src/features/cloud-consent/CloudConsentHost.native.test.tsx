@@ -30,7 +30,7 @@ jest.mock('expo-web-browser', () => ({ openBrowserAsync: (...args: unknown[]) =>
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const HIDDEN = { includeHiddenElements: true };
 const FIREWORKS: ConsentAsk = { key: 'provider:fireworks', about: 'chat', place: { where: 'cloud', provider: 'fireworks', name: 'Fireworks AI', model: 'glm', network: null } };
-const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, '');
+const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, '').replace(/\u00A0›/g, ' ›');
 const all = () => screen.queryAllByText(/./, HIDDEN).map((n) => bare([n.props.children].flat(9).join(''))).join('\n');
 
 /** Time passes on fake timers: first the sheet arrives, then the yes's wait runs. */
@@ -302,6 +302,74 @@ describeNative('the cloud question', () => {
         expect(all()).not.toMatch(/This chat|saved memories|other chats|won't ask again/);
     });
 
+    const jobOf = (more: Partial<ConsentAsk>): ConsentAsk => ({ ...FIREWORKS, key: 'job', about: 'job', ...more });
+    const PATH = 'Settings › Models › Reading images';
+    const asksOf = (to: string, picked: string) => `When GAIA works on its own, it sends images and scanned pages to ${to} only if you chose ${picked} in your PC's ${PATH}. Otherwise it goes on without them.`;
+    const STUDIO_ASKS = asksOf('Studio server', 'a model from Studio server');
+    const STUDIO = { ...NOBODY, provider: 'studio', name: 'Studio server' } as const;
+    it.each([
+        ['a named provider', NAMED, asksOf('Fireworks AI', 'a model from Fireworks AI'), null],
+        ['a provider with no name', NOBODY, asksOf('a cloud provider', 'a cloud model'), null],
+        ['a server on the PC', { ...STUDIO, network: 'this_pc' }, STUDIO_ASKS, 'Studio server is a server running on your PC.'],
+        ['a server on the network', { ...STUDIO, network: 'local_network' }, STUDIO_ASKS, 'Studio server is a server on your network.'],
+        ['a server the person added', STUDIO, STUDIO_ASKS, 'Studio server is a server you added.'],
+        ['a reader nobody can place', UNKNOWN, asksOf('a model off your PC', 'that model'), null],
+    ] as const)("leaves a job's images to the PC's setting: %s", async (_what, place, body, where) => {
+        jest.useFakeTimers();
+        await mount();
+        for (const [answeredHere, kind] of [[true, 'schedule'], [false, 'goal'], [true, 'automation']] as const) {
+            let go: boolean | undefined;
+            await act(async () => void askConsent(jobOf({ place, forImages: { answeredHere }, imagesPickedOnly: kind })).then((v) => (go = v)));
+            const said = all().split('\n');
+            expect(said).toContain(`Go ahead with this ${kind}?`);
+            expect(said).toContain('Go ahead');
+            expect(said).toContain(body);
+            if (where) expect(said).toContain(where);
+            expect(said.includes('GAIA asks again each time you start or change a schedule or goal.')).toBe(place.where === 'cloud');
+            expect(all()).not.toMatch(/\bUse |It gets|Send |anyway/);
+            await armed();
+            await fireEvent.press(screen.getByTestId('cloud-consent-continue', HIDDEN));
+            expect(go).toBe(true);
+        }
+    });
+
+    it.each([
+        ['a named provider', NAMED, true, 'a model from Fireworks AI'],
+        ['a provider with no name', NOBODY, false, 'a cloud model'],
+        ['a model nobody can place', UNKNOWN, false, 'a cloud model'],
+    ] as const)('says when the provider that answers a job gets images: %s', async (_what, place, chats, picked) => {
+        await mount();
+        await act(async () => void askConsent(jobOf({ place, imagesPickedOnly: 'schedule' })));
+        const flagged = all().split('\n');
+        expect(flagged).toContain('anything GAIA reads for you, such as files, email and web pages');
+        expect(flagged.includes('images and scanned pages in your chats')).toBe(chats);
+        expect(flagged).toContain(`images and scanned pages when GAIA works on its own, only if you chose ${picked} in ${PATH}`);
+        await act(async () => cancelConsentAsks());
+        await act(async () => void askConsent(jobOf({ place })));
+        const plain = all().split('\n');
+        expect(plain).toContain('anything GAIA reads for you, such as files, images, email and web pages');
+        expect(all()).not.toContain('Reading images');
+        // Only what the list says of images differs.
+        expect(plain.filter((line) => !flagged.includes(line))).toEqual(['anything GAIA reads for you, such as files, images, email and web pages']);
+    });
+
+    it.each([
+        ['de', 'Mit diesem Ziel fortfahren?', 'Einstellungen › Modelle › Bilder lesen'],
+        ['es-419', '¿Continuar con esta meta?', 'Configuración › Modelos › Leer imágenes'],
+        ['pt-BR', 'Continuar com esta meta?', 'Configurações › Modelos › Leitura de imagens'],
+        ['ar', 'هل تريد المتابعة بهذا الهدف؟', 'الإعدادات › النماذج › قراءة الصور'],
+    ] as const)("names the PC's setting in the app's language: %s", async (locale, title, page) => {
+        useLocaleStore.setState({ locale });
+        await mount();
+        for (const forImages of [{ answeredHere: true }, undefined]) {
+            await act(async () => void askConsent(jobOf({ forImages, imagesPickedOnly: 'goal' })));
+            expect(all()).toContain(page);
+            expect(all().includes(title)).toBe(!!forImages);
+            await act(async () => cancelConsentAsks());
+        }
+        await act(async () => useLocaleStore.setState({ locale: 'en' }));
+    });
+
     it("says so when the PC can't tell who reads the images in a message", async () => {
         await mount();
         await act(async () => void askConsent({ key: 'unknown:images', about: 'chat', forImages: { answeredHere: true }, place: { where: 'unknown' } }));
@@ -501,10 +569,10 @@ describeNative('the cloud question', () => {
         });
         afterEach(() => jest.restoreAllMocks());
         const pass = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
-        const ask = async () => {
+        const ask = async (question = FIREWORKS) => {
             await mount();
             const answer: { go?: boolean } = {};
-            await act(async () => void askConsent(FIREWORKS).then((v) => (answer.go = v)));
+            await act(async () => void askConsent(question).then((v) => (answer.go = v)));
             return answer;
         };
         const tap = () => fireEvent.press(screen.getByTestId('cloud-consent-continue', HIDDEN));
@@ -519,6 +587,29 @@ describeNative('the cloud question', () => {
             await tap();
             expect(answer.go).toBeUndefined();
             expect(saysWait()).toBe(true);
+            await pass(1);
+            await tap();
+            expect(answer.go).toBe(true);
+        });
+
+        it.each([
+            ['in a chat', { key: 'images', about: 'chat', forImages: { answeredHere: true } }],
+            ['with a reader nobody can place', { key: 'images', about: 'chat', forImages: { answeredHere: true }, place: UNKNOWN }],
+            ["in a job that leaves them to the PC's setting", { key: 'images', about: 'job', forImages: { answeredHere: true }, imagesPickedOnly: 'schedule' }],
+        ] as const)('and so does that of the question about images %s, whose early tap says to read it first', async (_what, about) => {
+            const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+            announce.mockClear();
+            const answer = await ask({ ...FIREWORKS, ...about });
+            await pass(900);
+            expect(saysWait()).toBe(false);
+            await tap();
+            expect(answer.go).toBeUndefined();
+            expect(saysWait()).toBe(true);
+            expect(announce.mock.calls).toEqual([['Read it first. The buttons work in a moment.']]);
+            await act(async () => slides.splice(0).forEach((arrive) => arrive()));
+            await pass(APPROVAL_ARM_MS - 1);
+            await tap();
+            expect(answer.go).toBeUndefined();
             await pass(1);
             await tap();
             expect(answer.go).toBe(true);

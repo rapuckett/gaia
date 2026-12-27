@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 
 import { MemoryScreen } from '@/features/memory';
 import { openChat } from '@/features/nav/navigation';
+import { openUnreadImages } from '@/features/states/openUnreadImages';
 import { MEMORY_FOCUS_KEYS } from '@/features/nav/focusKeys';
 import { useRefetchOnFocus } from '@/features/nav/useRefetchOnFocus';
 
@@ -15,6 +16,7 @@ export default function Memory() {
         <MemoryScreen
             onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))}
             onOpenChat={(id) => openChat(router, id)}
+            onOpenUnreadImages={openUnreadImages}
         />
     );
 }

@@ -273,6 +273,9 @@ class RelayProfile:
     #: Contract version from which ``/query`` takes ``library_files``.
     #: ``None`` means the agent can't be told who may read a library file's images.
     min_library_files_api_version: Optional[Tuple[int, int]] = None
+    #: Contract version from which ``/query`` takes ``unattended`` and reports the
+    #: images it left out. ``None`` = never.
+    min_unattended_api_version: Optional[Tuple[int, int]] = None
     #: Shown in Agent info when the installed agent can't list its tools.
     tools_upgrade_message: str = ""
     #: Contract version from which ``DELETE /sessions/{id}`` ends a session and
@@ -609,6 +612,8 @@ GAIA_PROFILE = RelayProfile(
     min_image_consent_api_version=(2, 36),
     # 2.37 added /query's library_files field.
     min_library_files_api_version=(2, 37),
+    # 2.38 added /query's unattended field and the status event's images_unread.
+    min_unattended_api_version=(2, 38),
     # 2.21 added /query's final.context.
     min_context_api_version=(2, 21),
     context_upgrade_message=(
@@ -835,6 +840,15 @@ def library_files_supported(profile: RelayProfile, api_version: Optional[str]) -
     Same evidence rule as :func:`api_version_supported`: no version, no claim.
     """
     floor = profile.min_library_files_api_version
+    return floor is not None and _meets(api_version, floor)
+
+
+def unattended_supported(profile: RelayProfile, api_version: Optional[str]) -> bool:
+    """True when *api_version* takes ``/query``'s ``unattended`` field.
+
+    Same evidence rule as :func:`api_version_supported`: no version, no claim.
+    """
+    floor = profile.min_unattended_api_version
     return floor is not None and _meets(api_version, floor)
 
 

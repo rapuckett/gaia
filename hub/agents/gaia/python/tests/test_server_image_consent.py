@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import contextvars
+import json
 import threading
 import uuid
 from unittest.mock import MagicMock
@@ -20,7 +21,13 @@ from gaiapy import caller_auth  # noqa: E402
 from gaiapy import server as server_mod  # noqa: E402
 from gaiapy import session_registry as sr  # noqa: E402
 
-from gaia.llm.image_gate import images_withheld_from, reading_document  # noqa: E402
+from gaia.llm.image_gate import (  # noqa: E402
+    ImageGate,
+    image_gate,
+    image_left_unread,
+    images_withheld_from,
+    reading_document,
+)
 
 CLOUD = "fireworks.qwen3-vl"
 
@@ -324,3 +331,101 @@ def test_the_phone_hanging_up_mid_reply_ends_the_yes(built, monkeypatch):
         assert agents[0].next_file.run(_read_a_document) == "Fireworks AI"
     finally:
         let_go.set()
+
+
+# ── Turns nobody can be asked during ───────────────────────────────────────
+
+
+def _reported(response):
+    events = [
+        json.loads(line[len("data: ") :])
+        for line in response.text.splitlines()
+        if line.startswith("data: {")
+    ]
+    kinds = [e["type"] for e in events]
+    reports = [i for i, e in enumerate(events) if "images_unread" in e]
+    assert all(i < kinds.index("final") for i in reports)
+    return [one for i in reports for one in events[i]["images_unread"]]
+
+
+def test_the_contract_advertises_unattended():
+    major, minor = (int(x) for x in server_mod.API_VERSION.split(".")[:2])
+    assert (major, minor) >= (2, 38)
+    assert "unattended" in server_mod.QueryRequest.model_fields
+
+
+@pytest.mark.parametrize(
+    "consent, withheld", [(None, "Fireworks AI"), (_asks(CLOUD), None)]
+)
+def test_an_unattended_turn_sends_images_only_to_the_allowed_model(
+    built, consent, withheld
+):
+    client, agents = built
+    fields = {"image_consent": consent} if consent else {}
+    assert _query(client, unattended=True, **fields).status_code == 200
+    [agent] = agents
+    assert agent.withheld == [withheld] and agent.withheld_when_built == withheld
+
+
+@pytest.mark.parametrize("unattended", [None, "yes", 1])
+def test_a_malformed_unattended_is_refused(built, unattended):
+    client, agents = built
+    assert _query(client, unattended=unattended).status_code == 422
+    assert agents == []
+
+
+def test_a_files_own_rule_holds_beside_an_unattended_turns(built, monkeypatch):
+    client, _agents = built
+    seen = []
+
+    def _read(self, *_args, **_kwargs):
+        with image_gate(ImageGate(standing=lambda _model: False)):
+            with reading_document("/docs/mine.pdf"):
+                seen.append(images_withheld_from(CLOUD))
+                image_left_unread()
+        seen.append(images_withheld_from(CLOUD))
+        return {"answer": "ok"}
+
+    monkeypatch.setattr(_Agent, "process_query", _read)
+    sent = _query(client, unattended=True, image_consent=_asks(CLOUD))
+    assert seen == ["Fireworks AI", None]
+    assert _reported(sent) == [
+        {"kind": "file_rule", "file": "/docs/mine.pdf", "provider": "Fireworks AI"}
+    ]
+
+
+def test_an_unattended_turn_names_what_it_left_out(built, monkeypatch):
+    client, _agents = built
+
+    def _read(self, *_args, **_kwargs):
+        with reading_document("/docs/r.pdf"):
+            images_withheld_from(CLOUD)
+            image_left_unread()
+        return {"answer": "ok"}
+
+    monkeypatch.setattr(_Agent, "process_query", _read)
+    assert _reported(_query(client, unattended=True)) == [
+        {"kind": "not_picked", "file": "/docs/r.pdf", "provider": "Fireworks AI"}
+    ]
+    assert _reported(_query(client, image_consent=_asks())) == []
+
+
+def test_a_document_under_way_that_lost_nothing_is_not_reported(built):
+    client, _agents = built
+    answer = _query(client, unattended=True)
+    assert _reported(answer) == []
+
+
+def test_images_held_back_in_the_background_are_reported_in_general(built, monkeypatch):
+    client, _agents = built
+    answer = _Agent.process_query
+
+    def _leave(self, *args, **kwargs):
+        result = answer(self, *args, **kwargs)
+        self.background.run(images_withheld_from, CLOUD)
+        return result
+
+    monkeypatch.setattr(_Agent, "process_query", _leave)
+    assert _reported(_query(client, unattended=True)) == [
+        {"kind": "maybe", "file": None, "provider": None}
+    ]

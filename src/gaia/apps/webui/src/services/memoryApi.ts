@@ -4,6 +4,7 @@
 /** API client for the GAIA memory dashboard endpoints. */
 
 import { ApiError, apiFetch } from './apiFetch';
+import type { UnreadImages } from '../types';
 import { getApiBase } from '../utils/apiBase';
 
 function toQuery(params: Record<string, unknown>): string {
@@ -153,8 +154,8 @@ export interface ForgottenCopy {
     due_at?: string | null;
 }
 
-export function deleteKnowledge(id: string) {
-    return apiFetch<KnowledgeDeleteResult>('DELETE', `/memory/knowledge/${encodeURIComponent(id)}`);
+export function deleteKnowledge(id: string, options?: { keepalive?: boolean }) {
+    return apiFetch<KnowledgeDeleteResult>('DELETE', `/memory/knowledge/${encodeURIComponent(id)}`, undefined, undefined, undefined, options?.keepalive);
 }
 
 // ── Entities & Contexts ─────────────────────────────────────────────────────
@@ -416,6 +417,8 @@ export interface Goal {
     approved_for_auto: boolean;
     priority: Priority;
     progress_notes: string;
+    /** The images its last run left out; absent from an older PC. */
+    unread_images?: UnreadImages | null;
     created_at: string;
     updated_at: string;
     tasks: GoalTask[];
@@ -475,6 +478,6 @@ export function retryGoal(goalId: string) {
     return apiFetch<Goal>('PUT', `/goals/${encodeURIComponent(goalId)}/retry`);
 }
 
-export function deleteGoal(goalId: string) {
-    return apiFetch<void>('DELETE', `/goals/${encodeURIComponent(goalId)}`);
+export function deleteGoal(goalId: string, options?: { keepalive?: boolean }) {
+    return apiFetch<void>('DELETE', `/goals/${encodeURIComponent(goalId)}`, undefined, undefined, undefined, options?.keepalive);
 }

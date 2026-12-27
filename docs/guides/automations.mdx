@@ -96,4 +96,12 @@ If the app is closed when something is due, it shows the next time you open it, 
 - **They still ask first.** If an automation needs to change something on your PC, Discord
   shows you the same **Allow / Deny** message as when you ask GAIA yourself. Without
   Discord nobody is there to answer, so it stops at that step and tells you which one.
+- **Images stay on your PC unless you chose otherwise.** When an automation opens an image
+  or a scanned page, a model on your PC reads it. GAIA sends it to a provider only if you
+  chose a model from that provider in **Settings › Models › Reading images**. Otherwise it
+  goes on without the image and the message ends by telling you which one it didn't read,
+  in the app and in Discord. An alert with no news still tells you when it couldn't read
+  images, since it can't know what they show. It says so once. If other images are
+  left out later, or the same ones after a run that read them all, it tells you again, at
+  most once a day. A new reason, or another provider, it tells you at once.
 - You can have up to 25 automations, and a repeating one runs at most every 5 minutes.

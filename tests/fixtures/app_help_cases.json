@@ -123,7 +123,7 @@
             "where": [
               "Settings › Memory"
             ],
-            "text_bytes": 375
+            "text_bytes": 460
           },
           {
             "app": "GAIA desktop app",
@@ -195,7 +195,7 @@
             "where": [
               "Settings › Memory"
             ],
-            "text_bytes": 375
+            "text_bytes": 460
           },
           {
             "app": "GAIA desktop app",
@@ -229,7 +229,7 @@
             "where": [
               "Settings › Connectors"
             ],
-            "text_bytes": 523
+            "text_bytes": 1158
           },
           {
             "app": "GAIA desktop app",
@@ -297,7 +297,7 @@
             "where": [
               "Settings › Connectors"
             ],
-            "text_bytes": 523
+            "text_bytes": 1158
           },
           {
             "app": "GAIA terminal app",
@@ -818,7 +818,7 @@
             "app": "GAIA desktop app",
             "title": "Documents, files and history › Shortcuts",
             "where": [],
-            "text_bytes": 923
+            "text_bytes": 962
           },
           {
             "app": "GAIA desktop app",
@@ -884,7 +884,7 @@
             "app": "GAIA desktop app",
             "title": "Documents, files and history › Shortcuts",
             "where": [],
-            "text_bytes": 923
+            "text_bytes": 962
           },
           {
             "app": "GAIA desktop app",
@@ -1180,9 +1180,9 @@
           },
           {
             "app": "GAIA desktop app",
-            "title": "Connect and extend › Scheduled tasks › Managing schedules: pause, edit, run now and past runs",
+            "title": "Connect and extend › Scheduled tasks",
             "where": [],
-            "text_bytes": 726
+            "text_bytes": 529
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."

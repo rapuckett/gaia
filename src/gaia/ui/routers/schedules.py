@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..devices.changes import name_label, record_device_change
-from ..models import WireModel
+from ..models import UnreadImagesNotice, WireModel
 from ..scheduler import DuplicateScheduleName, Scheduler
 from ..security import audit_approval, open_to_devices, require_pc_or_allowed_device
 
@@ -104,6 +104,8 @@ class ScheduleResponse(BaseModel):
     description: str
     description_parts: ScheduleDescription
     last_error: Optional[str] = None
+    # The images the last run left out; last_result ends with the same in words.
+    last_unread_images: Optional[UnreadImagesNotice] = None
     running: bool = False
 
 

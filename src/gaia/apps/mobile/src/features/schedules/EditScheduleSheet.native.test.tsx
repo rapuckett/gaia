@@ -141,7 +141,7 @@ async function mount(data: FakeClientData, ui: (schedule: Schedule) => React.Rea
 (Platform.OS === 'web' ? describe.skip : describe)('the card', () => {
     it('has an Edit action in its more-actions sheet that calls onEdit', async () => {
         const onEdit = jest.fn();
-        await mount({}, (s) => <ScheduleCard schedule={s} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={onEdit} />);
+        await mount({}, (s) => <ScheduleCard onOpenUnreadImages={() => undefined} schedule={s} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={onEdit} />);
         await fireEvent.press(await screen.findByTestId('schedule-more-daily-summary'));
         await fireEvent.press(await screen.findByTestId('schedule-edit-daily-summary'));
         expect(onEdit).toHaveBeenCalledTimes(1);
@@ -149,7 +149,7 @@ async function mount(data: FakeClientData, ui: (schedule: Schedule) => React.Rea
 
     it('lists past runs under the Past runs toggle', async () => {
         const runs = { 'daily-summary': [{ id: 'r1', task_id: 'x', executed_at: '2026-11-23T08:00:00Z', result: 'Four unread emails', error: null }] };
-        await mount({ scheduleResults: runs }, (s) => <ScheduleCard schedule={s} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} initialHistoryOpen />);
+        await mount({ scheduleResults: runs }, (s) => <ScheduleCard onOpenUnreadImages={() => undefined} schedule={s} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} initialHistoryOpen />);
         expect(await screen.findByText(t('schedules.history'))).toBeTruthy();
         expect(await screen.findByText('Four unread emails')).toBeTruthy();
     });

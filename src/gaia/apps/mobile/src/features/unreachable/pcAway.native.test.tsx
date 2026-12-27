@@ -79,8 +79,8 @@ const PC_SCREENS: [string, () => ReactElement][] = [
     }),
     ['Documents', () => <DocumentsScreen />],
     ['Skills', () => <SkillsScreen onTry={jest.fn()} />],
-    ['Schedules', () => <SchedulesScreen onOpenChat={jest.fn()} onOpenAutomations={jest.fn()} />],
-    ['Memory', () => <MemoryScreen onBack={jest.fn()} />],
+    ['Schedules', () => <SchedulesScreen onOpenUnreadImages={jest.fn()} onOpenChat={jest.fn()} onOpenAutomations={jest.fn()} />],
+    ['Memory', () => <MemoryScreen onOpenUnreadImages={jest.fn()} onBack={jest.fn()} />],
     ['Connectors', () => <ConnectorsScreen />],
     ['Usage', () => <UsageScreen onBack={jest.fn()} />],
 ];
@@ -140,7 +140,7 @@ describeNative('with the PC away', () => {
 
     it.each([
         ['Documents', 'No documents yet', () => <DocumentsScreen />],
-        ['Schedules', 'No scheduled tasks yet', () => <SchedulesScreen onOpenChat={jest.fn()} onOpenAutomations={jest.fn()} />],
+        ['Schedules', 'No scheduled tasks yet', () => <SchedulesScreen onOpenUnreadImages={jest.fn()} onOpenChat={jest.fn()} onOpenAutomations={jest.fn()} />],
         ['Connectors', 'No connectors yet', () => <ConnectorsScreen />],
     ])('%s keeps what it read, says as of when, and counts on', async (_name, known, node) => {
         usePcReachStore.setState({ reach: 'answered' });

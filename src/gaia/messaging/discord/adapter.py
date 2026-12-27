@@ -64,6 +64,7 @@ from gaia.security import (
     SENSITIVE_FILE_NAMES,
     is_scratch_path,
 )
+from gaia.ui.unread_images import UnreadImages, written_for_chat
 
 log = get_logger(__name__)
 
@@ -412,6 +413,11 @@ def neutralize(text: str) -> str:
     return "".join(_visible(c) for c in text).replace("`", "ˋ")
 
 
+def name_as_text(name: str) -> str:
+    """A file or provider name in a code span, where no Markdown in it counts."""
+    return f"`{neutralize(name)}`"
+
+
 def tool_words(tool: str) -> str:
     """``run_shell_command`` -> "Running a shell command", as the apps say it."""
     from gaia.ui.event_narration import derive_narration
@@ -599,6 +605,8 @@ class ReplyTarget:
     answer_filter: Optional[Callable[[str], Optional[str]]] = None
     #: Told why the turn failed, in the words posted.
     on_failure: Optional[Callable[[str], None]] = None
+    #: The images left out; None where no question is asked.
+    unread_images: Optional[UnreadImages] = None
 
 
 @dataclass
@@ -952,7 +960,10 @@ class DiscordAdapter:
             note = outbox.late_note(delivery, now)
             late = f"\n{note}" if note else ""
             if delivery.kind != outbox.KIND_TURN:
-                if not sink.post(delivery.text + late):
+                text = written_for_chat(
+                    delivery.text, delivery.unread_images, name_as_text
+                )
+                if not sink.post(text + late):
                     # Kept for the next tick; the failed send is in the log.
                     continue
             else:
@@ -1285,6 +1296,7 @@ class DiscordAdapter:
             on_failure=on_failure,
             question=question if message_id else "",
             asked=question,
+            unread_images=UnreadImages(person=bool(message_id)),
         )
         if placeholder is not None and not quiet:
             target.reply_id = self._send(channel_id, placeholder, buttons=STOP_BUTTONS)
@@ -1293,6 +1305,7 @@ class DiscordAdapter:
             text=_turn_text([question]),
             context=target,
             sender=self.config.owner_id,
+            unattended=not message_id,
         )
         with self._lock:
             self._in_flight.append(target)
@@ -1538,6 +1551,9 @@ class DiscordAdapter:
             # Collected, not streamed: models think aloud in the same stream,
             # and an edit never notifies the phone. The answer is posted whole.
             target.text += str(event.get("delta") or "")
+        elif etype == "status" and event.get("images_unread") is not None:
+            if target.unread_images is not None:
+                target.unread_images.reported(event["images_unread"])
         elif etype == "status":
             # Status text can be the model's own planning notes; the placeholder
             # names tools only, so nothing half-thought reaches the DM.
@@ -1566,7 +1582,7 @@ class DiscordAdapter:
         elif etype == "needs_input":
             self._refuse_question(target, event)
         elif etype == "final":
-            self._finish(target, str(event.get("answer") or ""))
+            self._finish(target, str(event.get("answer") or ""), note=turn.note)
         elif etype == "error":
             self._finish(
                 target,
@@ -1759,7 +1775,9 @@ class DiscordAdapter:
         target.uploaded.add(key)
         return bool(self._send(target.channel_id, f"Here's {name}.", file_path=path))
 
-    def _finish(self, target: ReplyTarget, answer: str, failed: bool = False) -> None:
+    def _finish(
+        self, target: ReplyTarget, answer: str, failed: bool = False, note: str = ""
+    ) -> None:
         """Post the answer as new messages below everything else, then drop the
         progress placeholder. A new message notifies the phone; an edit does not."""
         with self._lock:
@@ -1790,23 +1808,39 @@ class DiscordAdapter:
                 names = ", ".join(
                     f"`{neutralize(PureWindowsPath(raw).name or raw)}`" for raw in asked
                 )
-                note = (
+                refusal = (
                     f"-# Not sent: {names}. You didn't ask for a file, so it "
                     'stays on your PC. Say "send me <file>" to get it.'
                 )
-                answer = f"{answer}\n\n{note}" if answer else note
+                answer = f"{answer}\n\n{refusal}" if answer else refusal
                 asked = []
+        unread = target.unread_images
+        if unread is not None and unread.notice is None:
+            unread = None
+        # As the GAIA app shows it; the names are written for Discord further down.
+        said = answer if unread is None else unread.added_to(answer)
         if failed and target.on_failure is not None:
-            target.on_failure(answer)
+            target.on_failure(said)
         # A failure is shown as it is: it is not an alert's news, nor silence.
         if target.answer_filter is not None and not failed:
-            kept = target.answer_filter(answer)
+            kept = target.answer_filter(said)
             if kept is None:
                 if target.reply_id:
                     self._delete(target.channel_id, target.reply_id)
                     target.reply_id = ""
                 return
-            answer = kept
+            answer = (
+                kept
+                if unread is None
+                else written_for_chat(kept, unread.notice, name_as_text)
+            )
+        elif unread is not None:
+            answer = unread.added_to(answer, name_as_text)
+        if unread is not None:
+            only_files = False
+        if note:
+            answer = f"{answer}\n\n{note}"
+            only_files = False
         if target.heading:
             answer = f"{target.heading}\n{answer}"
         if self._forgot_notice and target.question and target.answer_filter is None:

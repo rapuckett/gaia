@@ -17,11 +17,12 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Awaitable, Callable, Optional
+from typing import Any, Awaitable, Callable, Dict, Optional
 
 from gaia.automations import daemon_tick, files, outbox, tick
 from gaia.logger import get_logger
 from gaia.ui.database import ChatDatabase
+from gaia.ui.unread_images import notice_of
 
 log = get_logger(__name__)
 
@@ -135,6 +136,7 @@ class AutomationDelivery:
                 late=outbox.is_late(delivery, time.time()),
                 failed=delivery.failed,
                 session_id=delivery.session_id,
+                unread_images=delivery.unread_images,
             )
         outbox.remove(delivery.id)
 
@@ -162,7 +164,8 @@ class AutomationDelivery:
     async def _run_turn(self, turn: outbox.Delivery) -> None:
         failed = False
         try:
-            text: Optional[str] = await self._run_prompt(turn.text)
+            text = await self._run_prompt(turn.text)
+            unread_images = notice_of(text)
         except asyncio.CancelledError:
             # GAIA is closing: it runs again on the next start.
             await asyncio.shield(asyncio.to_thread(outbox.unclaim, turn.id))
@@ -170,22 +173,32 @@ class AutomationDelivery:
         except Exception as e:  # noqa: BLE001 - the user is told, in its place
             log.exception("Automation %r failed", turn.name)
             text, failed = str(e) or type(e).__name__, True
+            unread_images = notice_of(e)
         try:
-            await asyncio.to_thread(self._finish, turn, text, failed)
+            await asyncio.to_thread(self._finish, turn, text, failed, unread_images)
         except (files.StateFileError, OSError) as e:
             log.error("Could not save the answer of automation %r: %s", turn.name, e)
             return
         await self.deliver()
 
     @staticmethod
-    def _finish(turn: outbox.Delivery, text: str, failed: bool) -> None:
+    def _finish(
+        turn: outbox.Delivery,
+        text: str,
+        failed: bool,
+        unread_images: Optional[Dict[str, Any]] = None,
+    ) -> None:
         keep = None if failed else outbox.answer_filter(turn)
         kept = keep(text) if keep is not None else text
         answers = (
             []
             if kept is None
             else outbox.answers_for(
-                turn, kept, discord=daemon_tick.discord_paired(), failed=failed
+                turn,
+                kept,
+                discord=daemon_tick.discord_paired(),
+                failed=failed,
+                unread_images=unread_images,
             )
         )
         if not outbox.finish_turn(turn, answers):

@@ -60,10 +60,10 @@ export const PAGE_SCENES: Record<string, { client: () => GaiaClient; screen?: ()
     'memory-settings': { client: settings('memory-summarize') },
     skills: { client: settings('skills-long') },
     permissions: { client: settings('perm-saved') },
-    memory: { client: () => memoryScene('on'), screen: () => <MemoryScreen onBack={noop} /> },
+    memory: { client: () => memoryScene('on'), screen: () => <MemoryScreen onBack={noop} onOpenUnreadImages={noop} /> },
     documents: { client: () => documentsSceneClient(DOCUMENTS_SCENES.library!), screen: () => <DocumentsScreen /> },
     'skills-library': { client: settings('skills-long'), screen: () => <SkillsScreen onTry={noop} /> },
-    scheduled: { client: () => schedulesSceneClient(SCHEDULE_SCENES.list), screen: () => <SchedulesScreen onOpenChat={noop} onOpenAutomations={noop} /> },
+    scheduled: { client: () => schedulesSceneClient(SCHEDULE_SCENES.list), screen: () => <SchedulesScreen onOpenChat={noop} onOpenUnreadImages={noop} onOpenAutomations={noop} /> },
     connectors: { client: () => createFakeClient({ connectors: CONNECTORS as never, agents: [CONNECTOR_AGENT] as never }), screen: () => <ConnectorsScreen /> },
     chat: { client: () => createFakeClient({ sessions: [CHAT] }), screen: () => <ChatScreen sessionId={CHAT_ID} /> },
 };

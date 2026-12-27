@@ -23,7 +23,7 @@ import pytest
 from gaiapy.chat_agent import ChatAgent, ChatAgentConfig
 
 from gaia.agents.tools.rag_tools import SUMMARY_MAX_TOKENS
-from gaia.llm.lemonade_client import MODELS, LemonadeClient
+from gaia.llm.lemonade_client import DEFAULT_EMBEDDING_MODEL, LemonadeClient
 
 EMBED_DIM = 64
 
@@ -46,7 +46,11 @@ def _fake_embeddings(input_texts, model=None, timeout=None):
 @pytest.fixture
 def lemonade():
     client = create_autospec(LemonadeClient, instance=True)
-    client.ensure_model_downloaded.return_value = True
+    client.list_models.return_value = {
+        "data": [
+            {"id": DEFAULT_EMBEDDING_MODEL, "downloaded": True, "recipe": "llamacpp"}
+        ]
+    }
     client.is_users_server.return_value = False  # GAIA's own server
     client.load_model.return_value = {"status": "success"}
     client.unload_model.return_value = {"status": "success"}
@@ -145,21 +149,15 @@ def test_index_document_by_type(agent, workdir, kind):
 def test_embedder_load_and_embed_requests_match_lemonade_contract(
     agent, workdir, lemonade
 ):
-    """The embedder is registered with its checkpoint/recipe (a ``user.``
-    model is not a Lemonade built-in), loaded scoped, and embedded by name."""
+    """Check the downloaded embedder, load just that model and embed by name."""
     path = workdir / "doc.txt"
     path.write_text("Lemonade serves the embedding model for retrieval.")
 
     _index(agent, path)
 
     model = agent.rag.config.embedding_model
-    record = next((m for m in MODELS.values() if m.model_id == model), None)
-    if record and model.startswith("user."):
-        kwargs = lemonade.ensure_model_downloaded.call_args.kwargs
-        assert lemonade.ensure_model_downloaded.call_args.args[0] == model
-        assert kwargs["checkpoint"] == record.checkpoint
-        assert kwargs["recipe"] == record.recipe
-        assert kwargs["embedding"] == record.embedding
+    lemonade.list_models.assert_called_with(show_all=True)
+    lemonade.ensure_model_downloaded.assert_not_called()
     lemonade.unload_model.assert_called_once_with(model, ignore_if_not_loaded=True)
     lemonade.load_model.assert_called_once_with(
         model, llamacpp_args="--ubatch-size 2048"
@@ -443,6 +441,56 @@ def test_watched_documents_reindex_after_save(agent, workdir, extension):
     assert any("BRAVO" in chunk for chunk in agent.rag.chunks)
     assert not any("ALPHA" in chunk for chunk in agent.rag.chunks)
     assert str(path) in agent.indexed_files
+
+
+@pytest.mark.parametrize("move", [False, True])
+def test_a_watched_file_keeps_the_rule_of_the_run_that_started_the_watch(
+    agent, workdir, monkeypatch, move
+):
+    """While it lasts; after that, the file's own rule or the Settings pick."""
+    from gaia.llm import image_gate as gates
+
+    cloud = "fireworks.qwen3-vl"
+    monkeypatch.setattr(gates, "_runs_here", lambda *_a: False)
+    monkeypatch.setattr(gates, "picked_in_settings", lambda _model: True)
+    handlers, seen = [], []
+
+    def start_observer(handler, *_args, **_kwargs):
+        handlers.append(handler)
+        return MagicMock()
+
+    monkeypatch.setattr("gaia.utils.file_watcher.start_observer", start_observer)
+    note = workdir / "note.txt"
+    note.write_text("Text.", encoding="utf-8")
+
+    def reindex(path):
+        with gates.reading_document(path):
+            seen.append(gates.images_withheld_from(cloud))
+            gates.image_left_unread()
+        return {"success": True}
+
+    monkeypatch.setattr(agent.rag, "reindex_document", reindex)
+    monkeypatch.setattr(agent, "_handle_file_move", lambda _src, dest: reindex(dest))
+    run, told = gates.ImageGate(asks=False), []
+    run.tell(told.append)
+    with gates.run_gate(run):
+        assert agent._watch_directory(str(workdir)) is True
+    [handler] = handlers
+
+    def change():
+        call = handler._on_moved if move else handler._on_modified
+        args = (str(note), str(note)) if move else (str(note),)
+        # As the watcher does: a thread that holds none of the run's rules.
+        worker = threading.Thread(target=call, args=args)
+        worker.start()
+        worker.join(30)
+
+    change()
+    assert [(u.kind, u.file) for u in told] == [(gates.NOT_PICKED, str(note))]
+    run.run_over()
+    change()
+    assert seen == ["Fireworks AI", None]
+    assert len(told) == 1
 
 
 def test_successful_reindex_clears_document_restore_failure(agent, workdir):

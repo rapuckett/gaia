@@ -79,6 +79,7 @@ from gaia.ui.sidecar.native_tools import (
     native_prompt_summary,
     native_result_summary,
     normalize_native_result,
+    unwrap_call_tool,
 )
 from gaia.ui.sidecar.profiles import GAIA_PROFILE, RelayProfile
 from gaia.ui.sse_handler import (
@@ -684,6 +685,13 @@ def _dispatch_one(
             if isinstance(timeout, (int, float)) and timeout > 0:
                 request["timeout_seconds"] = timeout
                 request["expires_at"] = time.time() + timeout
+            if (
+                getattr(handler, "background_mode", False) is True
+                and tool == SEND_IMAGE_PROMPT_TOOL
+            ):
+                # The run goes on without the image, and its result says so.
+                handler.resolve_relay_confirmation(False, confirm_id, timed_out=True)
+                return False
             if getattr(handler, "background_mode", False) is True:
                 # Unattended run (a schedule): nobody can answer, so end it here
                 # rather than race the sidecar, which ends a session-less run
@@ -696,11 +704,19 @@ def _dispatch_one(
             handler._emit(request)
             return False
 
+    unread_images = getattr(handler, "unread_images", None)
     if etype == "status" and isinstance(event.get("plan"), dict):
         plan_event = _plan_event(event["plan"])
         if plan_event:
             handler._emit(plan_event)
         # A plan's status line is empty: the checklist is the whole update.
+        if not str(event.get("message") or "").strip():
+            return False
+
+    if etype == "status" and event.get("images_unread") is not None:
+        # The agent's own report for the run's result, not a line to show.
+        if unread_images is not None:
+            unread_images.reported(event["images_unread"])
         if not str(event.get("message") or "").strip():
             return False
 
@@ -794,14 +810,17 @@ def _dispatch_one(
 
     elif etype == "tool_call":
         sent_tool = str(event.get("tool") or "unknown")
-        tool, args = as_flagship_call(sent_tool, event.get("args") or {})
+        ran_tool, args = unwrap_call_tool(sent_tool, event.get("args") or {})
+        tool, args = as_flagship_call(ran_tool, args)
         # The result carries no arguments, so it is named as its call was.
-        handler.relay_shown_tool = (sent_tool, tool)
+        handler.relay_shown_tool = (sent_tool, ran_tool, tool)
         handler.relay_command = args.get("command") if isinstance(args, dict) else None
         label = _tool_label(tool, profile)
         # The turn summary and the heartbeat read this state, not the events.
         handler.record_tool_started(tool)
         args_dict = args if isinstance(args, dict) else {}
+        if unread_images is not None:
+            unread_images.tool_called(tool, args_dict)
         sensitive_memory = is_private_memory_write(tool, args_dict)
         handler.relay_sensitive_memory = sensitive_memory
         safe_args = (
@@ -860,7 +879,7 @@ def _dispatch_one(
             start["model_title"] = args_event["model_title"] = True
         handler._emit(start)
         handler._emit(args_event)
-        if tool in profile.mutating_tools or sent_tool in NATIVE_MUTATING_TOOLS:
+        if tool in profile.mutating_tools or ran_tool in NATIVE_MUTATING_TOOLS:
             handler._emit(
                 {
                     "type": "status",
@@ -872,20 +891,23 @@ def _dispatch_one(
         sent_tool = str(event.get("tool") or "unknown")
         called = getattr(handler, "relay_shown_tool", None)
         if isinstance(called, tuple) and called[0] == sent_tool:
-            tool = called[1]
+            _, ran_tool, tool = called
         else:
+            ran_tool = sent_tool
             tool, _ = as_flagship_call(sent_tool, None)
         data = normalize_native_result(event.get("data"))
         was_sensitive = getattr(handler, "relay_sensitive_memory", False)
         handler.relay_sensitive_memory = False
         if was_sensitive:
             data = sanitize_memory_result(tool, data)
+        if unread_images is not None:
+            unread_images.tool_returned(tool, data)
         success = _derive_success(data)
         latency_ms = handler.record_tool_result(data, success)
         out: Dict[str, Any] = {
             "type": "tool_result",
             "tool": tool,
-            "summary": native_result_summary(sent_tool, data)
+            "summary": native_result_summary(ran_tool, data)
             or _derive_summary(tool, data, profile),
             "success": success,
             "data": data if data is not None else {},
@@ -900,7 +922,7 @@ def _dispatch_one(
             out["mcp_output"] = data["mcp_output"]
         # The step's detail and summary are cut short; this is the whole command and output.
         command_output = native_command_output(
-            sent_tool, getattr(handler, "relay_command", None), data
+            ran_tool, getattr(handler, "relay_command", None), data
         )
         if command_output is not None:
             out["command_output"] = command_output
@@ -1227,6 +1249,8 @@ def relay_query(
     vision_model: Optional[str] = None,
     vision_unavailable: Optional[str] = None,
     image_consent: Optional[Dict[str, Any]] = None,
+    unattended: bool = False,
+    images_kept: Optional[List[Dict[str, Any]]] = None,
     reasoning_effort: Optional[str] = None,
     ctx_size: Optional[int] = None,
     on_followup_taken: Optional[Callable[[str], None]] = None,
@@ -1275,6 +1299,12 @@ def relay_query(
     *image_consent* — set for a turn started away from the PC: the agent asks
     before an image goes to a model not proven to run here. For a sidecar that
     lists ``capabilities.image_consent`` (gaiacpp).
+    *unattended* — nobody can be asked during this run, for a sidecar that takes
+    it (``profiles.unattended_supported``, or ``capabilities.unattended`` for
+    gaiacpp): it asks nothing, holds a library file's own rule beside the run's,
+    and reports the images it left out.
+    *images_kept* — for gaiacpp: the library files (``path``, ``sha256``) whose
+    images *vision_model* may not have.
     *reasoning_effort* — how hard the model thinks this turn, for a sidecar
     that lists ``capabilities.reasoning_effort`` (gaiacpp).
 
@@ -1405,6 +1435,10 @@ def relay_query(
         body["vision_unavailable"] = vision_unavailable
     if image_consent is not None:
         body["image_consent"] = image_consent
+    if unattended:
+        body["unattended"] = True
+    if images_kept:
+        body["images_kept"] = images_kept
     if reasoning_effort is not None:
         body["reasoning_effort"] = reasoning_effort
     if ctx_size is not None:

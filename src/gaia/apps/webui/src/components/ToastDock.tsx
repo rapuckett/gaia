@@ -9,7 +9,7 @@ import { HELD, isWaiting, WAITING } from '../utils/toastClock';
 
 const GAP = 8;
 const LIFTED = 'is-lifted';
-const MESSAGES = '.toast, .undo-bar, .mem-toast';
+const MESSAGES = '.toast, .undo-toast, .mem-toast';
 /** The dock follows a card that moves in steps up to this; a longer way it fades across. */
 const STEP_PX = 24;
 /** The style sheet's breakpoint below which the dock spans the window. */
@@ -89,7 +89,7 @@ function turns(all: HTMLElement[]): HTMLElement[] {
     const dockEl = document.getElementById('toast-dock');
     if (height <= over.top - (dockEl ? ceilingFor(dockEl, over) : 0)) return all;
     // Undo has seconds to be used, so it never waits; nor does a message someone is on.
-    const first = all.find((message) => message.matches('.undo-bar'))
+    const first = all.find((message) => message.matches('.undo-toast'))
         ?? all.find((message) => !isWaiting(message) && message.matches(':hover, :focus-within'))
         ?? all.reduce((a, b) => ((came.get(b) ?? 0) > (came.get(a) ?? 0) ? b : a));
     return [first];
@@ -144,7 +144,7 @@ function wait(message: HTMLElement, on: boolean): void {
     if (isWaiting(message) === on) return;
     message.toggleAttribute(WAITING, on);
     // The Undo bar only waits for the fade before it, and may have been given the focus.
-    if (message.matches('.undo-bar')) return;
+    if (message.matches('.undo-toast')) return;
     for (const button of message.querySelectorAll('button')) {
         if (on) button.tabIndex = -1;
         else button.removeAttribute('tabindex');

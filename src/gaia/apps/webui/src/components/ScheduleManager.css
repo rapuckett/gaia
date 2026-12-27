@@ -276,6 +276,11 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+/* A run that never started: what to change, not a failure. */
+.schedule-card-error.is-fixable {
+    border-inline-start-color: var(--accent-yellow);
+    background: var(--accent-yellow-dim);
+}
 
 .schedule-card-prompt {
     font-size: 12px;
@@ -392,7 +397,7 @@
 .schedule-results-list {
     display: flex;
     flex-direction: column;
-    max-height: 200px;
+    max-height: 340px;
     overflow-y: auto;
 }
 
@@ -422,6 +427,7 @@
     color: var(--accent);
     max-height: none;
 }
+.schedule-result-error.is-fixable { color: var(--accent-yellow); }
 
 .schedule-results-empty {
     font-size: 12px;

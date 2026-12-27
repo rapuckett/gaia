@@ -58,6 +58,15 @@ def test_a_restarted_answer_crosses_to_the_host_every_time():
     assert translator.translate(event) == expected
 
 
+def test_images_left_out_cross_to_the_host_every_time():
+    translator = CanonicalTranslator(run_id="run-1", agent_id="gaia")
+    unread = [{"kind": "not_picked", "file": "a.png", "provider": "Fireworks AI"}]
+    event = {"type": "status", "message": "", "images_unread": unread}
+
+    for _ in range(2):
+        assert translator.translate(event) == [event]
+
+
 def test_openapi_and_human_contract_document_emitted_final_fields():
     description = json.loads(OPENAPI.read_text(encoding="utf-8"))["paths"][
         "/v1/gaia/query"
@@ -66,6 +75,7 @@ def test_openapi_and_human_contract_document_emitted_final_fields():
 
     for field in (
         "reasoning {delta, retracts_answer?}",
+        "images_unread?",
         "performance?",
         "context?",
         "context_error?",
@@ -74,6 +84,7 @@ def test_openapi_and_human_contract_document_emitted_final_fields():
         assert field in description, field
     for field in (
         "reasoning",
+        "images_unread",
         "retracts_answer",
         "performance?",
         "context?",

@@ -8,6 +8,7 @@ import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } 
 import { isolate, isolateUnit, ref } from '@webui/i18n/registry';
 import { cutAtEnd } from '@webui/utils/format';
 import { BUTTON_NAME_CHARS } from '@webui/utils/heldImages';
+import { readingImagesPath } from '@webui/utils/unreadImages.core';
 
 import { useApprovalArm, type PressTurn } from '@/features/chat/permission/useApprovalArm';
 import { useT } from '@/i18n/useT';
@@ -90,8 +91,6 @@ function YesButton({ label, full, onPress }: { label: string; full: string; onPr
 const WHOLE_NAME_CHARS = 16;
 const onOneLine = (name: string) => (name.length <= WHOLE_NAME_CHARS ? name.replace(/ /g, '\u00A0') : name);
 
-const GETS = ['messages', 'memories', 'reads'] as const;
-
 /** The sheet itself; the dev gallery mounts it directly so the app's own host stays empty. */
 export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go: boolean) => void }) {
     const t = useT();
@@ -110,7 +109,23 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
             setLinkFailed(true);
         });
     };
+    const remembered = rememberedAs(place) !== null;
+    const pickedOnly = about === 'job' ? ask.imagesPickedOnly : undefined;
+    const path = readingImagesPath();
+    /** What the provider that answers gets. A yes that is remembered counts for chats too, which send it images. */
+    const gets = () => [
+        t('mobileApp.cloudConsent.gets.messages'),
+        t('mobileApp.cloudConsent.gets.memories'),
+        ...(pickedOnly
+            ? [
+                  t('mobileApp.cloudConsent.gets.readsText'),
+                  ...(remembered ? [t('mobileApp.cloudConsent.gets.imagesChats')] : []),
+                  t(`mobileApp.cloudConsent.gets.${cloud?.name ? 'imagesPicked' : 'imagesPickedUnnamed'}`, { provider, path }),
+              ]
+            : [t('mobileApp.cloudConsent.gets.reads')]),
+    ];
     const imagesLead = (answeredHere: boolean) => {
+        if (pickedOnly) return t(`mobileApp.cloudConsent.images.${!cloud ? 'jobPickedUnknown' : cloud.name ? 'jobPicked' : 'jobPickedUnnamed'}`, { provider, path });
         if (!cloud) return t('mobileApp.cloudConsent.images.unknownBody');
         if (about === 'job') return t(`mobileApp.cloudConsent.images.${answeredHere ? 'jobHere' : 'jobElsewhere'}`, { provider });
         return t(`mobileApp.cloudConsent.images.${answeredHere ? 'here' : 'elsewhere'}`, { provider });
@@ -134,12 +149,14 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
     };
     const where = readerIsAt();
     const unknownTitle = forImages && about !== 'job' ? (forImages.onlyFiles ? 'images.filesTitle' : 'images.unknownTitle') : (`${about === 'file' ? (ask.again ? 'document' : added) : about}.unknownTitle` as const);
+    /** This yes only lets the job go on: the PC's own setting decides about its images. */
+    const goesOn = forImages && pickedOnly;
     const title = () => {
+        if (goesOn) return t(`mobileApp.cloudConsent.job.goAheadTitle.${goesOn}`);
         if (!cloud) return t(`mobileApp.cloudConsent.${unknownTitle}`);
         if (cloud.name) return t(about === 'job' ? 'mobileApp.cloudConsent.job.title' : 'mobileApp.cloudConsent.title', { provider });
         return t(about === 'job' ? 'mobileApp.cloudConsent.job.titleUnnamed' : 'mobileApp.cloudConsent.titleUnnamed');
     };
-    const remembered = rememberedAs(place) !== null;
     /** How long a yes lasts, as `withCloudConsent` keeps it; yesLasts.native.test.tsx ties the two. */
     const lasts = () => {
         if (!cloud) return null;
@@ -151,6 +168,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
     /** What the yes does, in the title's own words; a screen reader hears the whole name. */
     const yes = (): { label: string; full: string } => {
         const same = (label: string) => ({ label, full: label });
+        if (goesOn) return same(t('mobileApp.cloudConsent.job.goAhead'));
         if (!cloud) return same(t(`mobileApp.cloudConsent.${about === 'file' ? (ask.again ? 'document' : 'adding') : about}.yesAnyway`));
         const job = about === 'job';
         if (!cloud.name) return same(job ? t('mobileApp.cloudConsent.job.yesUnnamed') : t.compose((say) => say('docs.held.sendTo', { provider: ref('docs.held.someCloud') })));
@@ -181,12 +199,12 @@ export function ConsentSheet({ ask, onAnswer }: { ask: ConsentAsk; onAnswer: (go
                 {ask.rereads ? <Text role="body">{t('mobileApp.cloudConsent.readAgain')}</Text> : null}
                 {!forImages && about !== 'file' ? (
                     <Stack gap="xs">
-                        {GETS.map((what) => (
-                            <Stack key={what} accessible accessibilityLabel={t(`mobileApp.cloudConsent.gets.${what}`)}>
+                        {gets().map((what) => (
+                            <Stack key={what} accessible accessibilityLabel={what}>
                                 <Row gap="sm" align="start">
                                     <Text role="body">•</Text>
                                     <Stack flex={1}>
-                                        <Text role="body">{t(`mobileApp.cloudConsent.gets.${what}`)}</Text>
+                                        <Text role="body">{what}</Text>
                                     </Stack>
                                 </Row>
                             </Stack>

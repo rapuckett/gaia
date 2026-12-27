@@ -51,7 +51,7 @@ however you arrive at the terminal UI, it behaves identically.
   with `ldd --version`. Speaker labelling in transcripts also needs the system
   ALSA library (`libasound2`, `libasound2t64` on Ubuntu 24.04+, or `alsa-lib`);
   without it the agent still runs and the error names the package.
-- The `gaia` Python CLI **0.28.2 or newer** on `PATH` for the daemon the terminal
+- The `gaia` Python CLI **0.28.3 or newer** on `PATH` for the daemon the terminal
   UI starts. An earlier core cannot run this agent, so the UI comes up with
   nothing behind it. Install it with
   `curl -fsSL https://amd-gaia.ai/install.sh | sh` (Windows:
@@ -293,6 +293,12 @@ was stored with. An unchanged file's images go only to that reader or a model on
 this PC; a changed file's to a model on this PC or the image model picked in
 Settings. The result says which images went unread. See
 [`SPEC.md` §5.1](./SPEC.md#51-endpoints).
+
+**Is nobody there to ask, such as in a scheduled run? Send `unattended: true`**
+(contract ≥ 2.38). Images then go only to a model on this PC or the one
+`image_consent` allows, and a library file's only where its own rule lets them
+go too. The stream reports each one left out in a `status` event's
+`images_unread`. See [`SPEC.md` §5.1](./SPEC.md#51-endpoints).
 
 **A scripted one-shot run? It takes the `gaia -p` flags** (contract ≥ 2.32):
 `time_limit`, `disallowed_tools`, `no_web`, `no_skills`, `skip_permissions`
