@@ -693,6 +693,8 @@ class AgentLoop:
                     logger.warning("AgentLoop: tick timed out after %ds", _TICK_TIMEOUT)
                 cancel_event.set()
                 sse_handler.cancelled.set()
+                # A relayed run parks in a socket read; this wakes it.
+                sse_handler.close_active_relay_response()
                 finished = await wait_until_off_the_model(
                     worker, sse_handler, what=f"Tick for session {session_id[:8]}"
                 )
@@ -710,6 +712,7 @@ class AgentLoop:
         except asyncio.CancelledError:
             cancel_event.set()
             sse_handler.cancelled.set()
+            sse_handler.close_active_relay_response()
             # The session stays held until the thread has stopped.
             self._lingering_ticks[session_id] = worker
             raise

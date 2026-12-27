@@ -4695,7 +4695,7 @@ def _dispatch_sidecar_query(
             )
     except RunRefusedError as exc:
         sse_handler.unread_images.refused(exc)
-        sse_handler._emit({"type": "agent_error", "content": str(exc)})
+        sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
         return
     except _CannotAskAboutImagesError as exc:
         sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
