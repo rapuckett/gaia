@@ -63,6 +63,7 @@ struct JsonEventOutputHandler::State {
     std::chrono::milliseconds timeout{};
     std::function<std::string(const std::string&)> shellNote;
     std::function<std::string(const std::string&)> toolNote;
+    std::function<std::optional<json>(const std::string&)> scriptPreview;
     std::function<ToolConfirmResult(const std::string&, const json&, const std::function<ToolConfirmResult()>&)> policy;
     std::function<std::optional<std::string>(const std::string&)> grantOffer;
     std::function<void(const json&)> sink;
@@ -168,6 +169,15 @@ struct JsonEventOutputHandler::State {
         const std::string uncut = approvalFullSummary(tool, args, &cut);
         if (!uncut.empty()) {
             event["full_summary"] = uncut + (note.empty() ? "" : "\n\n" + visible(note, Shown::Line)) + notes;
+        }
+        // The Python file a command runs goes on the card; part of one, or none, can only be denied.
+        const std::optional<json> script =
+            scriptPreview && isShellTool(tool) ? scriptPreview(argOf(args, "command")) : std::nullopt;
+        if (script) {
+            const std::string shown = event.contains("full_summary") ? event["full_summary"].get<std::string>()
+                                                                     : event["summary"].get<std::string>();
+            event["full_summary"] = shown + "\n\n" + scriptPreviewText(*script);
+            if (scriptPreviewCut(*script)) cut = true;
         }
         // Too long to show even in full: the card can only be denied, as the Python agent's.
         if (cut) event["args_truncated"] = true;
@@ -293,6 +303,7 @@ JsonEventOutputHandler::JsonEventOutputHandler(JsonEventOptions options)
     state_->timeout = options_.confirmTimeout;
     state_->shellNote = options_.shellNote;
     state_->toolNote = options_.toolNote;
+    state_->scriptPreview = options_.scriptPreview;
     state_->grantOffer = options_.grantOffer;
     state_->policy = options_.confirmPolicy;
     state_->sink = options_.sink;

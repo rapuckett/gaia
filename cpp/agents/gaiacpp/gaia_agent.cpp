@@ -2350,6 +2350,32 @@ std::string GaiaAgent::shellProtectedFolder(const std::string& command) const {
     return "";
 }
 
+std::optional<json> GaiaAgent::shellScriptPreview(const std::string& command) const {
+    const ShellSession& session = options_.shell ? *options_.shell : BashTools::defaultSession();
+    ShownScript shown;
+    auto preview = gaia::shellScriptPreview(command, session.cwd(), session.environment(), &shown);
+    std::lock_guard<std::mutex> lock(shownScriptsMu_);
+    if (shown.path.empty()) shownScripts_.erase(command);
+    else shownScripts_[command] = shown;
+    return preview;
+}
+
+void GaiaAgent::refuseChangedScript(const ToolInfo& tool, const json& args) const {
+    if (!isShellTool(tool.name) || !args.is_object() || !args.contains("command") || !args["command"].is_string()) return;
+    ShownScript shown;
+    {
+        std::lock_guard<std::mutex> lock(shownScriptsMu_);
+        const auto it = shownScripts_.find(args["command"].get<std::string>());
+        if (it == shownScripts_.end()) return;
+        shown = it->second;
+        shownScripts_.erase(it);
+    }
+    if (!scriptChangedSince(shown)) return;
+    throw std::runtime_error(tool.name + " was NOT run: " + shown.path +
+                             " changed after the approval card showed it, so what was approved is not what would "
+                             "run. Run the command again so the user sees the current file.");
+}
+
 std::string GaiaAgent::shellApprovalNote(const std::string& command) const {
     if (!workspace_) return "";
     const ShellJudgement judged = judgeShell(command);
@@ -2746,7 +2772,7 @@ Lead with the result. Name files you actually created or changed this turn. Omit
                                      [this](const auto& name) {
                                          return featureAvailable(name) || (isMailFeature(name) && hasMailTool());
                                      },
-                                     picturesOff(), options_.maxHelpers == 0, !options_.mail) +
+                                     picturesOff(), options_.maxHelpers == 0, !options_.mail, !options_.media) +
            (tools().hasTool("create_automation") && tools().isEnabled("create_automation")
                 ? std::string(
                       "\n\n## Automations and reminders\nWhen the user asks to be reminded at a time (for example "

@@ -352,7 +352,7 @@ std::string skillUnavailableReason(const std::string& skillName, const std::vect
 
 std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vector<std::string>& notOffered,
                                       const ToolAvailable& available, bool picturesOff, bool helpersOff,
-                                      bool emailOff) {
+                                      bool emailOff, bool mediaOff) {
     std::vector<std::string> missing;
     for (const auto& [name, action] : features) {
         if (!available(name) && !(name == "transcribe_media" && available("transcribe_audio")))
@@ -398,6 +398,10 @@ std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vec
         block += " Creating pictures is turned off: the user turns it" + turnOn("pictures");
     }
     if (emailOff && !isLimited("email")) block += " Email and calendar are turned off: the user turns them" + turnOn("email");
+    if (mediaOff && !isLimited("media")) {
+        block += " Making music, sound effects and speech, and transcribing recordings, are turned off: the user turns them" +
+                 turnOn("media");
+    }
     // Work asked of helpers can still be done, so this one is no reason to stop.
     std::string helpers;
     if (isLimited("helpers")) {

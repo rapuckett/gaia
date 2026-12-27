@@ -418,6 +418,11 @@ TEST(SkillUnavailableReasonTest, PromptNamesWhatThisModelIsNotOffered) {
         << mail;
     EXPECT_NE(mail.find("/features on email"), std::string::npos) << mail;
     EXPECT_EQ(unavailableFeaturesPrompt("Qwen4-35B-A3B-GGUF", {}, all).find("Email"), std::string::npos);
+    const std::string media = unavailableFeaturesPrompt("Qwen4-35B-A3B-GGUF", {}, all, false, false, false, true);
+    EXPECT_NE(media.find("transcribing recordings, are turned off: the user turns them on in Settings"), std::string::npos)
+        << media;
+    EXPECT_NE(media.find("/features on media"), std::string::npos) << media;
+    EXPECT_EQ(unavailableFeaturesPrompt("Qwen4-35B-A3B-GGUF", {}, all).find("transcribing"), std::string::npos);
     const auto noMail = [](const std::string& name) { return name != "read_email"; };
     const std::string small = unavailableFeaturesPrompt("Qwen3.5-2B-GGUF", {"email"}, noMail, false, false, true);
     EXPECT_NE(small.find("isn't offered email and calendar"), std::string::npos) << small;

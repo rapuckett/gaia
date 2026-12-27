@@ -1060,6 +1060,147 @@ ToolInfo connectorTool(const std::string& name, const std::string& server, const
     return info;
 }
 
+// ---- a command that runs a Python file shows the script ----
+
+ToolInfo shellTool(std::atomic<int>& ran) {
+    ToolInfo info;
+    info.name = "bash_execute";
+    info.description = "Run a command";
+    info.callback = [&ran](const json&) -> json {
+        ++ran;
+        return json{{"status", "success"}};
+    };
+    info.parameters = {{"command", ToolParamType::STRING, true, "The command"}};
+    info.policy = ToolPolicy::CONFIRM;
+    return info;
+}
+
+struct ScriptDir {
+    fs::path dir;
+    ScriptDir() {
+        dir = fs::temp_directory_path() / ("gaia-script-card-" + std::to_string(std::random_device{}()));
+        fs::create_directories(dir);
+    }
+    ~ScriptDir() {
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
+};
+
+JsonEventOptions scriptOptions(const fs::path& cwd) {
+    JsonEventOptions o;
+    o.scriptPreview = [cwd](const std::string& c) { return shellScriptPreview(c, cwd.string()); };
+    return o;
+}
+
+TEST(ShellScriptPreview, ReadsThePythonFileACommandRunsWithTheForksCaps) {
+    ScriptDir d;
+    std::ofstream(d.dir / "ok.py") << "\xEF\xBB\xBFprint(1)\r\nprint(2)\n";
+    {
+        std::ofstream out(d.dir / "long.py");
+        for (int i = 0; i < 450; ++i) out << "x = " << i << "\n";
+    }
+    std::ofstream(d.dir / "wide.py") << std::string(50000, 'w') << "\n";
+    std::ofstream(d.dir / "bin.py", std::ios::binary) << "a" << std::string(1, '\0');
+    std::ofstream(d.dir / "bad.py", std::ios::binary) << "\xFF\xFE";
+    std::ofstream(d.dir / "empty.py");
+    const std::string cwd = d.dir.string();
+    EXPECT_EQ(shellScriptPreview("python3 ok.py", cwd), (json{{"text", "print(1)\nprint(2)"}, {"hidden_lines", 0}}));
+    EXPECT_EQ(shellScriptPreview("python -B -W ignore ok.py arg", cwd)->value("hidden_lines", -1), 0);
+    const auto cut = shellScriptPreview("python3 long.py", cwd);
+    ASSERT_TRUE(cut);
+    EXPECT_EQ(cut->value("hidden_lines", 0), 50);
+    EXPECT_TRUE(scriptPreviewCut(*cut));
+    EXPECT_EQ(shellScriptPreview("python3 wide.py", cwd), (json{{"unreadable", "too_large"}}));
+    EXPECT_EQ(shellScriptPreview("python3 bin.py", cwd), (json{{"unreadable", "not_text"}}));
+    EXPECT_EQ(shellScriptPreview("python3 bad.py", cwd), (json{{"unreadable", "not_text"}}));
+    EXPECT_EQ(shellScriptPreview("python3 gone.py", cwd), (json{{"unreadable", "missing"}}));
+    EXPECT_EQ(shellScriptPreview("python3 empty.py", cwd), (json{{"text", ""}, {"hidden_lines", 0}}));
+    EXPECT_TRUE(scriptPreviewCut(*shellScriptPreview("python3 ok.py && python3 long.py", cwd)));
+    EXPECT_FALSE(scriptPreviewCut(*shellScriptPreview("python3 ok.py", cwd)));
+    fs::create_directories(d.dir / "sub");
+    std::ofstream(d.dir / "sub" / "in.py") << "print('sub')\n";
+    EXPECT_EQ(shellScriptPreview("cd sub && python3 in.py", cwd)->value("text", ""), "print('sub')");
+    EXPECT_EQ(shellScriptPreview("python3 " + (d.dir / "ok.py").string(), "/")->value("hidden_lines", -1), 0);
+    EXPECT_EQ(shellScriptPreview("env A=1 python3 ok.py", cwd)->value("hidden_lines", -1), 0);
+    EXPECT_EQ(shellScriptPreview("python3 ok.py > out.txt", cwd)->value("hidden_lines", -1), 0);
+    ShownScript shown;
+    ASSERT_TRUE(shellScriptPreview("python3 ok.py", cwd, {}, &shown));
+    EXPECT_EQ(fs::u8path(shown.path), d.dir / "ok.py");
+    EXPECT_FALSE(scriptChangedSince(shown));
+    std::ofstream(d.dir / "ok.py", std::ios::app) << "print(3)\n";
+    EXPECT_TRUE(scriptChangedSince(shown));
+    ShownScript none;
+    shellScriptPreview("python3 long.py", cwd, {}, &none);
+    EXPECT_TRUE(none.path.empty()) << "a cut card is deny-only, so it records nothing to run";
+    for (const char* other : {"ls -la", "python3 -c 'print(1)'", "python3 -m pytest", "python3 -m http.server 8000",
+                              "grep python3 ok.py", "which python3", "node ok.py"}) {
+        EXPECT_FALSE(shellScriptPreview(other, cwd)) << other;
+    }
+}
+
+TEST(JsonEventConfirm, AStdioCardShowsTheScriptACommandRuns) {
+    ScriptDir d;
+    std::ofstream(d.dir / "hello.py") << "print('hello')\n";
+    GatedRun run(scriptOptions(d.dir));
+    run.agent.addTool(shellTool(run.agent.ran));
+    run.mock.pushResponse(toolCall("bash_execute", {{"command", "python3 hello.py"}}));
+    run.mock.pushResponse(answerReply("Done."));
+    run.start();
+    const json card = run.sink.waitFor("needs_confirmation");
+    ASSERT_TRUE(card.is_object()) << json(run.sink.lines()).dump();
+    EXPECT_NE(card.value("full_summary", "").find("The script it runs:\nprint('hello')"), std::string::npos)
+        << card.dump();
+    EXPECT_FALSE(card.contains("args_truncated")) << card.dump();
+    EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "allow"));
+    run.join();
+    EXPECT_EQ(run.agent.ran.load(), 1);
+    expectStdioContract(run.sink.lines());
+}
+
+TEST(JsonEventConfirm, AStdioCardWhoseScriptCantBeShownIsDenyOnly) {
+    ScriptDir d;
+    {
+        std::ofstream out(d.dir / "long.py");
+        for (int i = 0; i < 450; ++i) out << "x = " << i << "\n";
+    }
+    for (const std::string command : {"python3 long.py", "python3 gone.py"}) {
+        GatedRun run(scriptOptions(d.dir));
+        run.agent.addTool(shellTool(run.agent.ran));
+        run.mock.pushResponse(toolCall("bash_execute", {{"command", command}}));
+        run.mock.pushResponse(answerReply("Not run."));
+        run.start();
+        const json card = run.sink.waitFor("needs_confirmation");
+        ASSERT_TRUE(card.is_object()) << command;
+        EXPECT_EQ(card.value("args_truncated", false), true) << command;
+        EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "allow")) << command;
+        run.join();
+        EXPECT_EQ(run.agent.ran.load(), 0) << command << " ran";
+        bool said = false;
+        for (const auto& e : run.sink.events()) {
+            said |= e.value("type", "") == "status" &&
+                    e.value("message", "").find("part of this request is too long to show") != std::string::npos;
+        }
+        EXPECT_TRUE(said) << command;
+        expectStdioContract(run.sink.lines());
+    }
+}
+
+TEST(JsonEventConfirm, AStdioCardForACommandThatRunsNoPythonFileIsUnchanged) {
+    ScriptDir d;
+    GatedRun run(scriptOptions(d.dir));
+    run.agent.addTool(shellTool(run.agent.ran));
+    run.mock.pushResponse(toolCall("bash_execute", {{"command", "mkdir out"}}));
+    run.mock.pushResponse(answerReply("Done."));
+    run.start();
+    const json card = run.sink.waitFor("needs_confirmation");
+    ASSERT_TRUE(card.is_object());
+    EXPECT_FALSE(card.contains("args_truncated")) << card.dump();
+    EXPECT_EQ(card.value("full_summary", "").find("script"), std::string::npos) << card.dump();
+    EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "deny"));
+    run.join();
+}
+
 TEST(JsonEventConfirm, AConnectorToolsCardNamesItsServerAndTool) {
     GatedRun run;
     run.agent.addTool(connectorTool("mcp_tide_tables_run_task", "tide_tables", "run_task"));

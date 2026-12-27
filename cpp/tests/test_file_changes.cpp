@@ -562,6 +562,7 @@ TEST_F(FileChangesTest, SandboxedCommandsAreMarkedUntrackedWithoutRunningTheNorm
     ToolInfo tool;
     tool.name = "bash_execute";
     tool.policy = ToolPolicy::CONFIRM;
+    tool.parameters = {{"command", ToolParamType::STRING, true, "The command"}};
     tool.callback = [](const json&) {
         ADD_FAILURE() << "The ordinary shell must not run";
         return json::object();

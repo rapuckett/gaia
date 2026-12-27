@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <map>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -73,6 +75,27 @@ GAIA_API std::string grantLabel(const std::string& key);
 /// `mcp_tool` for a connector's tool; {} for any other tool. The server picks its names, so they
 /// are coded and cut as names.
 GAIA_API json connectorCardFields(const ToolInfo& tool);
+
+/// What a shell command's card shows of the Python file it runs, as the Python agent's
+/// execute_python_file prompt does (script_preview.py): `{"text", "hidden_lines"}`, or
+/// `{"unreadable": "missing" | "not_text" | "too_large" | "unreadable"}`. nullopt when the
+/// command runs no Python file. Relative paths are read from `cwd`. When the card shows the whole
+/// script, `shown` gets the file read and the SHA-256 of its bytes, for scriptChangedSince().
+struct ShownScript {
+    std::string path, digest;
+};
+GAIA_API std::optional<json> shellScriptPreview(const std::string& command, const std::string& cwd,
+                                                const std::map<std::string, std::string>& env = {},
+                                                ShownScript* shown = nullptr);
+
+/// Whether the file `shown` names no longer holds the bytes its card showed (or can't be read).
+GAIA_API bool scriptChangedSince(const ShownScript& shown);
+
+/// Whether a card shows only part of its script, or none of it: such a card can only be denied.
+GAIA_API bool scriptPreviewCut(const json& script);
+
+/// The script as a card's `full_summary` shows it under the command.
+GAIA_API std::string scriptPreviewText(const json& script);
 
 /// The one-line `narration` of a tool_call event, "" for a tool with none.
 GAIA_API std::string toolNarration(const std::string& tool, const json& args);

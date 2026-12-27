@@ -605,6 +605,11 @@ MIGRATION_ROUTES = (
         "file_write",
         "Use from_document and a separate text or Markdown destination. Requires approval.",
     ),
+    (
+        "set_voice_setting",
+        "app_help",
+        "The native agent can't change voice settings. Point the user to the voice settings in Settings.",
+    ),
 )
 
 

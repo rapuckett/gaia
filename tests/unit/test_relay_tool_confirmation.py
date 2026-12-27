@@ -329,6 +329,33 @@ class TestReservedArgumentNames:
         assert "args_truncated" not in card
         assert proxy.decisions == []
 
+    @pytest.mark.parametrize(
+        "script, cut",
+        [
+            ({"text": "print(1)", "hidden_lines": 0}, False),
+            ({"text": "print(1)", "hidden_lines": 40}, True),
+            ({"unreadable": "missing"}, True),
+        ],
+    )
+    def test_a_gaiacpp_command_shows_the_python_file_it_runs(self, script, cut):
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        event = {
+            **_CONFIRM,
+            "action": "bash_execute",
+            "args": {"command": "python3 build.py"},
+            "prompt_context": {"script": script},
+            "always_scope": "bash_execute:exact:python3 build.py",
+        }
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+
+        [card] = _drain(handler)
+        assert card["tool"] == "run_shell_command"
+        assert card["args"][SCRIPT_ARG] == script
+        assert card.get("args_truncated", False) is cut
+        assert ("always_scope" in card) is not cut
+        assert handler.relay_deny_only("c-1") is cut
+
 
 # ── Handler: binding the answer to the prompt shown ────────────────────────
 

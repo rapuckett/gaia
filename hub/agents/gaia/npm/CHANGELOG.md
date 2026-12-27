@@ -40,6 +40,11 @@ Requires the `gaia` Python CLI 0.28.3+ on `PATH`, released with GAIA 0.28.3.
   long to show in full, offers no standing answer for it, and refuses an
   `allow` or `always`, as `--stdio` already did. A connector's card names the
   connector in `mcp_server_label` on both.
+- **A command that runs a Python file shows the script.** The native engine's
+  card for `python3 job.py` carries the file's text in `prompt_context.script`
+  (and under `full_summary` on `--stdio`), capped as `execute_python_file`'s
+  was. A script cut short, unreadable or missing makes the card deny-only, and
+  a script edited between the card and the run is refused.
 - **Email and calendar can be turned off in the native engine.** `--no-email`
   leaves out the mail tools and refuses the email and calendar skills' tools.
   GAIA passes it when Email and calendar is off in Features.

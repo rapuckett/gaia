@@ -882,8 +882,8 @@ export function argLines(rows: ReadonlyArray<Pick<ArgRow, 'key' | 'text'>>): str
 /** Tools that run code GAIA hands over whole (`CODE_SUMMARY_TOOLS` in sse_translation.py). */
 export const CODE_TOOLS = new Set(['run_python', 'execute_python_file']);
 
-/** The tool whose prompt carries the file it runs (`SCRIPT_TOOL` in script_preview.py). */
-const SCRIPT_TOOL = 'execute_python_file';
+/** Tools whose prompt carries the file they run: `SCRIPT_TOOL` in script_preview.py, and gaiacpp's commands that run a Python file. */
+const SCRIPT_TOOLS = new Set(['execute_python_file', 'run_shell_command', 'wait_for_condition']);
 
 /** Why a script is not on its card (`unreadable` in script_preview.py), as message keys. */
 export const SCRIPT_UNREADABLE = {
@@ -903,7 +903,7 @@ export function shownScript(tool: string | undefined, args: Record<string, unkno
   unreadable: keyof typeof SCRIPT_UNREADABLE | null;
 } | null {
   const script = args._script;
-  if (tool !== SCRIPT_TOOL || typeof script !== 'object' || script === null) return null;
+  if (!SCRIPT_TOOLS.has(tool ?? '') || typeof script !== 'object' || script === null) return null;
   const { text, hidden_lines: hidden, unreadable } = script as Record<string, unknown>;
   if (typeof text === 'string') {
     return { text, hiddenLines: typeof hidden === 'number' && hidden > 0 ? hidden : 0, unreadable: null };
