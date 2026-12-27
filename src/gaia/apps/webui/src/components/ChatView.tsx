@@ -63,6 +63,7 @@ import { MoreMenu } from './MoreMenu';
 import { useHeaderFit } from '../hooks/useHeaderFit';
 import { useToastFloor } from '../hooks/useToastFloor';
 import { InToastDock, TOAST_DOCK_EVENT } from './ToastDock';
+import { ToastClose } from './ToastClose';
 import { PrivateChatButton } from './PrivateChatButton';
 import { PrivateChip } from './PrivateChip';
 import { useChatInternetItem } from './InternetChip';
@@ -2321,6 +2322,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             {policyToast && (
                 <InToastDock>
                     <div className="toast policy-alert-toast" role="alert">
+                        <span className="toast-text">
                         <span>{t('chat.policyBlocked', { tool: policyToast.tool })}</span>
                         {policyToast.receiptId ? (
                             <button
@@ -2339,6 +2341,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
                         ) : (
                             <span className="policy-alert-toast-missing">{t('activity.policy.receiptUnavailable')}</span>
                         )}
+                        </span>
+                        <ToastClose onClose={dismissPolicyToast} />
                     </div>
                 </InToastDock>
             )}
