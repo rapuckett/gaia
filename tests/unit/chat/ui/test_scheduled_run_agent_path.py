@@ -70,9 +70,6 @@ class _FakeProxy:
         self.decisions = []
         self.cancelled = []
 
-    def capabilities(self):
-        return {}
-
     def init(self):
         return 200, {"ready": True}
 
