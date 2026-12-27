@@ -68,9 +68,9 @@ type Placement = Omit<ClearOfControlsProps, 'children'>;
 
 /** How far in from each side something at this place has to start to clear whatever covers it there. */
 export function useControlsRoom({ below, height = PRESSABLE_MIN_SIZE, margin, cap }: Placement): Sides {
-    const frames = useCoveredFrames();
     const insets = useSafeAreaInsets();
     const { width } = useWindowDimensions();
+    const frames = useCoveredFrames(insets.top, width);
     const pane = useContext(PaneContext);
     const pushed = useContext(PushedDownContext);
     const sides = { left: pane.left + insets.left, right: pane.right + insets.right };
