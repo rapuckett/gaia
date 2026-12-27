@@ -1480,8 +1480,10 @@ private:
         const auto fileText = fileChange ? fileApprovalText(tool, args, &cut) : std::pair<std::string, std::string>{};
         const std::string fullText = fileChange ? "" : approvalFullSummary(tool, args, &cut);
         // The Python file a command runs goes on its card; part of one, or none, can only be denied.
-        const std::optional<json> script =
+        std::optional<json> script =
             shell && s.agent ? s.agent->shellScriptPreview(args.value("command", "")) : std::nullopt;
+        // A messaging app shows only part of a card, so a script there can only be denied.
+        if (script && s.agent->appSurface() == "messaging") (*script)["deny_only"] = true;
         if (script && scriptPreviewCut(*script)) cut = true;
         const std::string summary = !question.empty()         ? question
                                     : shell                   ? "Run: " + visible(args.value("command", ""), Shown::Command)
@@ -1511,7 +1513,8 @@ private:
         }
         if (tool == kSendImagePrompt) ev["needs_person"] = true;
         if (info) ev.update(connectorCardFields(*info));
-        if (!key.empty() && !cut) {
+        // A script is shown again on every run, so no standing answer covers one.
+        if (!key.empty() && !cut && !script) {
             const std::string folder = changedFolder(key);
             // The desktop app words a folder grant from the Python agent's phrase.
             const bool ofFiles = pathAccess || card.outside;
@@ -1603,7 +1606,7 @@ private:
             return ToolConfirmResult::ALWAYS_ALLOW;
         }
         if (d == "always" || d == "always_changes") {
-            if (d == "always" && !key.empty()) return ToolConfirmResult::ALWAYS_ALLOW;
+            if (d == "always" && !key.empty() && !script) return ToolConfirmResult::ALWAYS_ALLOW;
             if (!pathAccess) {
                 run->push({{"type", "status"},
                            {"message",

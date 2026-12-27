@@ -474,6 +474,57 @@ std::optional<std::string> connectorCatalogName(const std::string& serverId) {
     return std::nullopt;
 }
 
+namespace {
+struct CatalogLaunch {
+    const char* id;
+    const char* command;
+    std::vector<std::string> lead;  // the arguments up to the package, its version left off
+};
+
+// tests/unit/test_cpp_connector_catalog_mirror.py keeps this table equal to the catalog's mcp_command and mcp_args.
+const std::vector<CatalogLaunch>& catalogLaunches() {
+    static const std::vector<CatalogLaunch> kLaunches = {
+        {"mcp-brave-search", "npx", {"-y", "@modelcontextprotocol/server-brave-search"}},
+        {"mcp-cloudish", "npx", {"-y", "cloudish-mcp"}},
+        {"mcp-discord", "npx", {"-y", "@pasympa/discord-mcp"}},
+        {"mcp-git", "uvx", {"mcp-server-git"}},
+        {"mcp-github", "npx", {"-y", "@modelcontextprotocol/server-github"}},
+        {"mcp-memory", "npx", {"-y", "@modelcontextprotocol/server-memory"}},
+        {"mcp-notion", "npx", {"-y", "@notionhq/notion-mcp-server"}},
+        {"mcp-slack", "npx", {"-y", "slack-mcp-server"}},
+        {"mcp-tavily", "npx", {"-y", "tavily-mcp"}},
+    };
+    return kLaunches;
+}
+
+std::string withoutVersion(const std::string& package) {
+    if (const size_t pin = package.find("=="); pin != std::string::npos) return package.substr(0, pin);
+    const size_t at = package.rfind('@');
+    return at != std::string::npos && at > 0 ? package.substr(0, at) : package;
+}
+}  // namespace
+
+std::optional<std::string> connectorCatalogLabel(const std::string& serverId, const json& config) {
+    const std::optional<std::string> name = connectorCatalogName(serverId);
+    if (!name || !config.is_object()) return std::nullopt;
+    const auto command = config.find("command");
+    const auto args = config.find("args");
+    if (command == config.end() || !command->is_string() || args == config.end() || !args->is_array()) {
+        return std::nullopt;
+    }
+    for (const auto& launch : catalogLaunches()) {
+        if (serverId != launch.id || *command != launch.command || args->size() < launch.lead.size()) continue;
+        for (size_t i = 0; i < launch.lead.size(); ++i) {
+            const json& arg = (*args)[i];
+            if (!arg.is_string()) return std::nullopt;
+            const std::string given = arg.get<std::string>();
+            if ((i + 1 < launch.lead.size() ? given : withoutVersion(given)) != launch.lead[i]) return std::nullopt;
+        }
+        return name;
+    }
+    return std::nullopt;
+}
+
 std::string mcpActivationsPath() {
     const std::string home = paths::gaiaHome();
     if (home.empty()) {

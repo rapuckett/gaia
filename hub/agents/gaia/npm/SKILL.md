@@ -226,12 +226,17 @@ To offer questions and approvals, supply a stable `session_id` and
   `POST /v1/gaia/query/{run_id}/tool_decision`. Offer standing approval
   only for scopes the event explicitly describes. A question cannot
   authorize a tool. Show a connector call's `mcp_server_label` (or
-  `mcp_server`) and `mcp_tool`. An event with `args_truncated: true` is
+  `mcp_server`) and `mcp_tool`; the label is the catalog's name only for
+  a server that launches the catalog's own package. An event with `args_truncated: true` is
   too long to show in full: offer only a deny, and never approve that
   call by policy. The agent refuses an approval of it.
 - A shell command that runs a Python file carries the script in
-  `prompt_context.script`; show it with the command. A script edited
-  after the card is refused at run time.
+  `prompt_context.script`; show it with the command. A script card
+  offers no "always", and comes with `args_truncated: true` (deny only)
+  when the agent can't pin the one file Python runs (`"unsure": true`)
+  or the front end is a messaging app (`"deny_only": true`). A script
+  edited after the card is refused at run time, and `wait_for_condition`
+  never runs a Python file.
 - Reject stale prompts. A 404 indicates an unknown run and 409 a
   conflicting or expired request. Show validation errors on 422.
 

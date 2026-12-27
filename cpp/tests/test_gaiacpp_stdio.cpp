@@ -19,6 +19,7 @@
 #include <functional>
 #include <future>
 #include <istream>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <ostream>
@@ -1533,6 +1534,62 @@ TEST_F(GaiacppStdio, AZeroWidthCharacterInAShellCommandShowsAsACode) {
     }
     decide("deny", prompt["confirm_id"]);
     ASSERT_TRUE(waitTerminal(1).is_object());
+}
+
+// A card that shows a script offers no "always": an "always" answer runs it once, and the next run asks again.
+TEST_F(GaiacppStdio, AScriptCardOffersNoAlwaysAndAnAlwaysAnswerRunsItOnce) {
+    const fs::path marker = work_ / "ran.txt";
+    std::ofstream(work_ / "job.py") << "open('" << marker.string() << "', 'a').write('x')\n";
+    for (int i = 0; i < 2; ++i) {
+        mock_.pushResponse(toolCall("bash_execute", {{"command", "python3 job.py"}}));
+        mock_.pushResponse(answer("Ran."));
+    }
+    Start s;
+    s.shell = true;
+    start(s);
+    ask("run the job");
+    const json first = waitFor("needs_confirmation");
+    ASSERT_TRUE(first.is_object());
+    EXPECT_NE(first.value("full_summary", "").find("The script it runs:"), std::string::npos) << first.dump();
+    EXPECT_FALSE(first.contains("always_scope")) << first.dump();
+    EXPECT_FALSE(first.contains("args_truncated")) << first.dump();
+    decide("always", first["confirm_id"]);
+    ASSERT_TRUE(waitTerminal(1).is_object());
+    ask("run it again");
+    const json second = waitFor("needs_confirmation", 2);
+    ASSERT_TRUE(second.is_object()) << "an 'always' answer must not cover a script";
+    decide("deny", second["confirm_id"]);
+    ASSERT_TRUE(waitTerminal(2).is_object());
+    std::ifstream in(marker);
+    const std::string ran((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(ran, "x") << "ran once, for the one 'always' answer";
+}
+
+// A messaging app shows only part of a card, so there a script card can only be denied.
+TEST_F(GaiacppStdio, AScriptCardForAMessagingAppIsDenyOnly) {
+    const fs::path marker = work_ / "ran.txt";
+    std::ofstream(work_ / "job.py") << "open('" << marker.string() << "', 'w').write('x')\n";
+    mock_.pushResponse(toolCall("bash_execute", {{"command", "python3 job.py"}}));
+    mock_.pushResponse(answer("Not run."));
+    Start s;
+    s.shell = true;
+    start(s);
+    agent_->setAppSurface("messaging");
+    ask("run the job");
+    const json card = waitFor("needs_confirmation");
+    ASSERT_TRUE(card.is_object());
+    EXPECT_EQ(card.value("args_truncated", false), true) << card.dump();
+    EXPECT_FALSE(card.contains("always_scope")) << card.dump();
+    EXPECT_NE(card.value("full_summary", "").find("approve it in GAIA on your PC"), std::string::npos) << card.dump();
+    decide("allow", card["confirm_id"]);
+    ASSERT_TRUE(waitTerminal(1).is_object());
+    bool refused = false;
+    for (const auto& e : events()) {
+        refused |= e.value("type", "") == "status" &&
+                   e.value("message", "").find("too long to show, so it can't be allowed") != std::string::npos;
+    }
+    EXPECT_TRUE(refused);
+    EXPECT_FALSE(fs::exists(marker)) << "an allow from a messaging app ran the script";
 }
 
 // Joiners, direction marks, variation selectors and CR read as nothing inside a

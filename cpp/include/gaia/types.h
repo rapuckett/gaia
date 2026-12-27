@@ -329,6 +329,9 @@ struct ToolInfo {
     // MCP metadata (populated when tool comes from MCP server)
     std::optional<std::string> mcpServer;
     std::optional<std::string> mcpToolName;
+    /// The catalog's name for the server, set only when it launches the catalog's package
+    /// (connectorCatalogLabel()); the card names any other server by its config name.
+    std::optional<std::string> mcpServerLabel;
 
     /// What an "always allow" answer covers for one call. Unset = the whole
     /// tool. A shell tool returns the program ("pytest"), so one approval never

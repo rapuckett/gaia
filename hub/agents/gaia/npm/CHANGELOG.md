@@ -39,7 +39,14 @@ Requires the `gaia` Python CLI 0.28.3+ on `PATH`, released with GAIA 0.28.3.
   card for `python3 job.py` carries the file's text in `prompt_context.script`
   (and under `full_summary` on `--stdio`), capped as `execute_python_file`'s
   was. A script cut short, unreadable or missing makes the card deny-only, and
-  a script edited between the card and the run is refused.
+  a script edited between the card and the run is refused. A script card
+  offers no "always", and no saved grant skips it. A card for a Python command
+  the engine can't pin to one fully shown file is deny-only (`"unsure": true`),
+  as is any script card in a messaging app (`"deny_only": true`).
+  `wait_for_condition` refuses a command that runs a Python file.
+- **A connector is named as the catalog's only when it is.** `mcp_server_label`
+  carries the catalog's name only for a server that launches the catalog's own
+  package; a server added by hand under a catalog id shows its config name.
 - **Email and calendar can be turned off in the native engine.** `--no-email`
   leaves out the mail tools and refuses the email and calendar skills' tools.
   GAIA passes it when Email and calendar is off in Features.

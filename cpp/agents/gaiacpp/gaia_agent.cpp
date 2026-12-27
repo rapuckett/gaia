@@ -1807,6 +1807,16 @@ void GaiaAgent::registerTools() {
             if (const std::string why = onceOnlyWaitRefusal(args); !why.empty()) {
                 return json{{"status", "error"}, {"error", why}, {"executed", false}};
             }
+            // A card shows a script once, and a wait runs it many times over.
+            const ShellSession& session = options_.shell ? *options_.shell : BashTools::defaultSession();
+            if (shellCommandHasScriptCard(waitCommandAsRun(args), session.cwd(), session.environment())) {
+                return json{{"status", "error"},
+                            {"executed", false},
+                            {"error", "Not run: wait_for_condition can't poll a command that runs a Python file, "
+                                      "because the approval card shows the file only once. Run the script once with "
+                                      "bash_execute, or wait on a plain check such as `test -f <file>` or "
+                                      "`curl -sf <url>`."}};
+            }
         }
         if (!ws) return std::nullopt;
         const auto isSameOrUnder = [](const std::string& path, const std::string& refused) -> bool {
@@ -2368,7 +2378,12 @@ void GaiaAgent::refuseChangedScript(const ToolInfo& tool, const json& args) cons
         shown = it->second;
         shownScripts_.erase(it);
     }
-    if (!scriptChangedSince(shown)) return;
+    // Read again as the command would run now: the same file, by the same resolved path, with the same bytes.
+    // Python opens it by name a moment later; the approved line can't be rewritten to the checked path.
+    const ShellSession& session = options_.shell ? *options_.shell : BashTools::defaultSession();
+    ShownScript now;
+    gaia::shellScriptPreview(args["command"].get<std::string>(), session.cwd(), session.environment(), &now);
+    if (now.path == shown.path && now.digest == shown.digest) return;
     throw std::runtime_error(tool.name + " was NOT run: " + shown.path +
                              " changed after the approval card showed it, so what was approved is not what would "
                              "run. Run the command again so the user sees the current file.");

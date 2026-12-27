@@ -1213,7 +1213,12 @@ int StdioServer::run() {
         };
         wire.shellNote = [this](const std::string& command) { return agent_.shellApprovalNote(command); };
         wire.toolNote = [this](const std::string& tool) { return agent_.automationDeliveryWarning(tool); };
-        wire.scriptPreview = [this](const std::string& command) { return agent_.shellScriptPreview(command); };
+        wire.scriptPreview = [this](const std::string& command) {
+            std::optional<json> script = agent_.shellScriptPreview(command);
+            // A messaging app shows only part of a card, so a script there can only be denied.
+            if (script && agent_.appSurface() == "messaging") (*script)["deny_only"] = true;
+            return script;
+        };
         wire.grantOffer = [this](const std::string& tool) -> std::optional<std::string> {
             if (tool == kPathAccessPrompt) return readGrant_;
             const GaiaAgent::FileCard& card = agent_.fileCard();
