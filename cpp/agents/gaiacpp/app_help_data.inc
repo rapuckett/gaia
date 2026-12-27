@@ -2896,7 +2896,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     " the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file.\n"
+     " the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file. When GAIA can't tell which file a command will run, the card says so and offers only **Deny**: ask GAIA to run one file directly, as `python3 file.py`, to see it on the card. A card for a command that runs a Python file never offers **Always allow**, so each run is asked about.\n"
          "\n"
          "The answers:\n"
          "\n"

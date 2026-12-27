@@ -119,11 +119,11 @@ describe('the card that asks to run a Python file', () => {
 });
 
 describe('the card for a command that runs a Python file', () => {
-    function showCommand(script: unknown, argsTruncated?: boolean) {
+    function showCommand(script: unknown, argsTruncated?: boolean, alwaysScope?: string) {
         const request: GaiaNotification = {
             id: 'perm-2', type: 'permission_request', agentId: 'chat-1', sessionId: 'chat-1',
             agentName: 'GAIA', title: 'Allow running a command?', message: '', timestamp: 1,
-            read: false, dismissed: false, priority: 'high', tool: 'run_shell_command', argsTruncated,
+            read: false, dismissed: false, priority: 'high', tool: 'run_shell_command', argsTruncated, alwaysScope,
             toolArgs: { command: 'python3 build_recon.py', _script: script },
         };
         useNotificationStore.getState().addNotification(request);
@@ -153,6 +153,24 @@ describe('the card for a command that runs a Python file', () => {
         expect(screen.queryByTestId('perm-code')).toBeNull();
         expect(screen.queryByRole('button', { name: /Allow|Always/ })).toBeNull();
         expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+    });
+
+    it.each([
+        ['marked deny only', { text: 'print(1)', hidden_lines: 0, deny_only: true }, "This script can't be allowed from here, so it can only be denied."],
+        ['with no count of hidden lines', { text: 'print(1)' }, "This script can't be read"],
+        ['sent as plain text', 'print(1)', "This script can't be read"],
+        ['sent as null', null, "This script can't be read"],
+    ])('offers only Deny on a script %s', (_, script, why) => {
+        showCommand(script);
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(why);
+        expect(screen.queryByRole('button', { name: /Allow|Always/ })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+    });
+
+    it('is allowed for this run only, even with a lasting answer sent along', () => {
+        showCommand({ text: 'print(1)', hidden_lines: 0 }, undefined, 'bash_execute:exact:python3 build_recon.py');
+        expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Always/ })).toBeNull();
     });
 
     it('says it in Arabic when GAIA can\'t tell which file runs', () => {

@@ -22,10 +22,16 @@ jest.mock('react-native/Libraries/Modal/Modal', () => ({
 const COMMAND = 'python3 build_report.py';
 const NOTE = "GAIA can't check where this command reads or writes: python3 runs a script file, which GAIA does not read. It can reach files outside the folders this chat may use.";
 const SCRIPT = ['import shutil', ...thirty((n) => `print("step ${n}")`)].join('\n');
-const runs = (tool: string, script: object, more: Partial<GaiaNotification> = {}) =>
+const runs = (tool: string, script: unknown, more: Partial<GaiaNotification> = {}) =>
     prompt(tool, { command: COMMAND, _risk_note: NOTE, _script: script }, more);
 
-describeNative.each(['run_shell_command', 'wait_for_condition'])('a command that runs a Python file, through %s', (tool) => {
+const CANT_READ = /This script can't be read, so it can't be allowed/;
+const UNSURE = /GAIA can't tell which file this command will run, so it can only be denied/;
+const NOT_HERE = /This script can't be allowed from here, so it can only be denied/;
+const LASTING = { alwaysScope: 'bash_execute:exact:python3 build_report.py', alwaysLabel: 'python3 build_report.py', changesScope: 'file_change:/Users/Shared/Projects' };
+const LASTING_IDS = ['perm-always', 'perm-everywhere', 'perm-more'];
+
+describeNative.each(['run_shell_command', 'bash_execute', 'wait_for_condition'])('a command that runs a Python file, through %s', (tool) => {
     withApprovalPhone();
 
     it.each([
@@ -47,14 +53,49 @@ describeNative.each(['run_shell_command', 'wait_for_condition'])('a command that
         ['is not text', { unreadable: 'not_text' }, 'perm-script-unreadable', /\S/, /This script can't be read, so it can't be allowed/],
         ['is too large', { unreadable: 'too_large' }, 'perm-script-unreadable', /\S/, /This script can't be read, so it can't be allowed/],
         ['gives a reason the phone does not know', { unreadable: 'locked' }, 'perm-script-unreadable', /\S/, /This script can't be read, so it can't be allowed/],
+        ['has a reason every object has', { unreadable: 'constructor' }, 'perm-script-unreadable', /\S/, CANT_READ],
+        ['comes with no text and no reason', {}, 'perm-script-unreadable', /\S/, CANT_READ],
+        ['comes as a list', ['print(1)'], 'perm-script-unreadable', /\S/, CANT_READ],
+        ['comes as plain text', 'print(1)', 'perm-script-unreadable', /\S/, CANT_READ],
+        ['comes as null', null, 'perm-script-unreadable', /\S/, CANT_READ],
+        ['has text that is not text', { text: 7, hidden_lines: 0 }, 'perm-script-unreadable', /\S/, CANT_READ],
+        ['does not say how much is hidden', { text: SCRIPT }, 'perm-script-unreadable', /\S/, CANT_READ],
+        ['counts its hidden lines in words', { text: SCRIPT, hidden_lines: '12' }, 'perm-script-unreadable', /\S/, CANT_READ],
+        ['hides fewer than no lines', { text: SCRIPT, hidden_lines: -1 }, 'perm-script-unreadable', /\S/, CANT_READ],
+        ['has both a text and a reason', { text: SCRIPT, hidden_lines: 0, unreadable: 'missing' }, 'perm-script-unreadable', /\S/, CANT_READ],
+        ['is not certain', { unreadable: 'unreadable', unsure: true }, 'perm-cut-short', /\S/, UNSURE],
+        ['is not certain, though it has a text', { text: SCRIPT, hidden_lines: 0, unsure: true }, 'perm-cut-short', /\S/, UNSURE],
+        ['is whole and may only be denied here', { text: SCRIPT, hidden_lines: 0, deny_only: true }, 'perm-cut-short', /\S/, NOT_HERE],
+        ['has lines left out and may only be denied here', { text: SCRIPT, hidden_lines: 12, deny_only: true }, 'perm-script-more', /12/, /too long to show/],
+        ['is missing and may only be denied here', { unreadable: 'missing', deny_only: true }, 'perm-script-unreadable', /\S/, CANT_READ],
     ])('can only be denied, and says why, when the script %s', async (_, script, noteId, note, why) => {
         // Without the PC's own mark: the script alone decides.
-        const { shown } = await shownWhenAllowed(runs(tool, script, { alwaysScope: 'bash_execute:exact:python3 build_report.py' }), USUAL);
+        const { shown } = await shownWhenAllowed(runs(tool, script, LASTING), USUAL, jest.fn());
         expect(shown).toBeNull();
-        for (const id of ['perm-allow', 'perm-always']) expect(screen.queryByTestId(id)).toBeNull();
+        for (const id of ['perm-allow', ...LASTING_IDS]) expect(screen.queryByTestId(id)).toBeNull();
         expect(screen.getByTestId('perm-deny')).toBeTruthy();
         expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(why);
         expect(screen.getByTestId(noteId)).toHaveTextContent(note);
+    });
+
+    it('says once why GAIA is not certain', async () => {
+        await shownWhenAllowed(runs(tool, { unreadable: 'unreadable', unsure: true }, { argsTruncated: true }), USUAL);
+        expect(screen.getAllByText(UNSURE)).toHaveLength(1);
+        expect(screen.queryByTestId('perm-script-unreadable')).toBeNull();
+    });
+
+    it.each([['once', {}], ['with a lasting answer sent along', LASTING]])('is allowed for this run only: %s', async (_, more) => {
+        const { shown } = await shownWhenAllowed(runs(tool, { text: SCRIPT, hidden_lines: 0 }, more), USUAL, jest.fn());
+        expect(shown).not.toBeNull();
+        expect(screen.getByTestId('perm-allow')).toBeTruthy();
+        expect(screen.getByTestId('perm-deny')).toBeTruthy();
+        for (const id of LASTING_IDS) expect(screen.queryByTestId(id)).toBeNull();
+        expect(screen.queryByText(/Always allow|every chat/i)).toBeNull();
+    });
+
+    it('offers the lasting answer on the same command with no script', async () => {
+        await shownWhenAllowed(prompt(tool, { command: COMMAND }, LASTING), USUAL, jest.fn());
+        for (const id of LASTING_IDS) expect(screen.getByTestId(id)).toBeTruthy();
     });
 
     it('can only be denied when the PC says so, though the script is whole', async () => {
@@ -67,5 +108,16 @@ describeNative.each(['run_shell_command', 'wait_for_condition'])('a command that
     it('says a script is empty', async () => {
         await shownWhenAllowed(runs(tool, { text: '\n', hidden_lines: 0 }), USUAL);
         expect(screen.getByTestId('perm-script-empty')).toBeTruthy();
+    });
+});
+
+describeNative('a request marked deny only on any other tool', () => {
+    withApprovalPhone();
+
+    it('can only be denied', async () => {
+        const { shown } = await shownWhenAllowed(prompt('mcp_run_task', { name: 'tidy', _script: { text: 'print(1)', hidden_lines: 0, deny_only: true } }, { alwaysScope: 'mcp_run_task' }), USUAL);
+        expect(shown).toBeNull();
+        for (const id of ['perm-allow', 'perm-always']) expect(screen.queryByTestId(id)).toBeNull();
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(NOT_HERE);
     });
 });

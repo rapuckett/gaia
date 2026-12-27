@@ -86,14 +86,14 @@ async function layOut({ columns, line, view }: Phone) {
 const wait = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
 
 /** Drags down the request a little at a time until Allow opens: how far the box had shown by then, or null when it never does. */
-export async function shownWhenAllowed(p: GaiaNotification, phone: Phone): Promise<{ drawn: Drawn[]; content: number; shown: number | null }> {
+export async function shownWhenAllowed(p: GaiaNotification, phone: Phone, onEverywhere?: (on: boolean) => void): Promise<{ drawn: Drawn[]; content: number; shown: number | null }> {
     await act(async () => Dimensions.set({ window: { width: phone.width, height: phone.height, fontScale: phone.fontScale, scale: 2 } }));
     const allowableRef: Allowable = { current: null };
     await render(
         <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: phone.width, height: phone.height }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
             <ThemeProvider>
                 <SheetHost>
-                    <PermissionPrompt prompt={p} maxHeight={phone.page ? 300 : 560} keepClear={56} onAnswer={jest.fn()} allowableRef={allowableRef} />
+                    <PermissionPrompt prompt={p} maxHeight={phone.page ? 300 : 560} keepClear={56} onAnswer={jest.fn()} onEverywhere={onEverywhere} allowableRef={allowableRef} />
                 </SheetHost>
             </ThemeProvider>
         </SafeAreaProvider>,

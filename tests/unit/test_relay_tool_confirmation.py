@@ -359,6 +359,44 @@ class TestReservedArgumentNames:
         assert "always_scope" not in card
         assert handler.relay_deny_only("c-1") is cut
 
+    @staticmethod
+    def _script_card(monkeypatch, context):
+        """The card for a command an agent offers every lasting answer on."""
+        monkeypatch.setattr(relay.saved_grants, "allows", lambda *_: False)
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        event = {
+            **_CONFIRM,
+            "action": "bash_execute",
+            "args": {"command": "python3 build.py"},
+            "prompt_context": {"working_directory": "/work", **context},
+            "always_scope": "bash_execute:exact:python3 build.py",
+            "always_label": "python3 build.py",
+            "changes_scope": "changes to files in /work",
+        }
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+        [card] = _drain(handler)
+        assert proxy.decisions == []
+        return card, handler
+
+    @pytest.mark.parametrize("script", ["print(1)", "", ["print(1)"], None])
+    def test_a_script_that_is_not_an_object_can_only_be_denied(
+        self, monkeypatch, script
+    ):
+        card, handler = self._script_card(monkeypatch, {"script": script})
+        assert card["args"][SCRIPT_ARG] == {"unreadable": "unreadable"}
+        assert card["args_truncated"] is True
+        assert handler.relay_deny_only("c-1") is True
+        assert not {"always_scope", "always_label", "changes_scope"} & card.keys()
+
+    def test_a_command_with_no_script_keeps_its_lasting_answers(self, monkeypatch):
+        card, handler = self._script_card(monkeypatch, {})
+        assert SCRIPT_ARG not in card["args"]
+        assert "args_truncated" not in card
+        assert handler.relay_deny_only("c-1") is False
+        assert card["always_scope"] == "bash_execute:exact:python3 build.py"
+        assert card["changes_scope"] == "changes to files in /work"
+
     def test_a_saved_grant_does_not_answer_a_script_card(self, monkeypatch):
         monkeypatch.setattr(relay.saved_grants, "allows", lambda *_: True)
         proxy = _RecordingProxy()

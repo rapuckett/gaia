@@ -210,15 +210,26 @@ export const ROW_TARGET_CHARS = 512;
 export function cutShort(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs' | 'summary'>): boolean {
   if (n.argsTruncated === true) return true;
   if (n.tool === SKILL_REVIEW_TOOL && !n.summary?.trim()) return true;
+  if (markedDenyOnly(n.toolArgs)) return true;
   const script = shownScript(n.tool, n.toolArgs ?? {});
   return !!script && (script.hiddenLines > 0 || script.unreadable !== null);
 }
 
+/** The PC says the script this request carries can't be allowed from here, whatever tool it is on. */
+function markedDenyOnly(args: Record<string, unknown> | undefined): boolean {
+  const script = args?._script;
+  return typeof script === 'object' && script !== null && isMarked((script as Record<string, unknown>).deny_only);
+}
+
+/** A mark of the PC's that only takes an answer away counts unless it is plainly off. */
+const isMarked = (mark: unknown): boolean => mark !== undefined && mark !== null && mark !== false;
+
 /** What a deny-only request says about itself: that its script can't be read, else that it is too long. */
 export function cutNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs' | 'summary'>): MessageKey | null {
   if (!cutShort(n)) return null;
-  const reason = shownScript(n.tool, n.toolArgs ?? {})?.unreadable;
-  return reason ? (reason === 'unsure' ? SCRIPT_UNREADABLE.unsure : 'prompt.scriptCantRead') : 'prompt.cutShort';
+  const script = shownScript(n.tool, n.toolArgs ?? {});
+  if (script?.unreadable) return script.unreadable === 'unsure' ? SCRIPT_UNREADABLE.unsure : 'prompt.scriptCantRead';
+  return markedDenyOnly(n.toolArgs) && !script?.hiddenLines ? 'prompt.scriptDenyOnly' : 'prompt.cutShort';
 }
 
 /**
@@ -609,8 +620,9 @@ export function isChatOnlyGrant(
   );
 }
 
-/** The lasting answer a card may offer: none where every call asks afresh, but reading a folder's files is one. */
-export function offeredScope(n: Pick<GaiaNotification, 'tool' | 'alwaysScope'>): string | undefined {
+/** The lasting answer a card may offer: none where every call asks afresh or a script is shown for this run, but reading a folder's files is one. */
+export function offeredScope(n: Pick<GaiaNotification, 'tool' | 'alwaysScope' | 'toolArgs'>): string | undefined {
+  if (shownScript(n.tool, n.toolArgs ?? {})) return undefined;
   if (!requiresFreshConsent(n.tool)) return n.alwaysScope;
   return n.tool === PATH_ACCESS_TOOL && chatOnlyScope(n.alwaysScope)?.kind === 'reading' ? n.alwaysScope : undefined;
 }
@@ -884,7 +896,7 @@ export function argLines(rows: ReadonlyArray<Pick<ArgRow, 'key' | 'text'>>): str
 export const CODE_TOOLS = new Set(['run_python', 'execute_python_file']);
 
 /** Tools whose prompt carries the file they run: `SCRIPT_TOOL` in script_preview.py, and gaiacpp's commands that run a Python file. */
-const SCRIPT_TOOLS = new Set(['execute_python_file', 'run_shell_command', 'wait_for_condition']);
+const SCRIPT_TOOLS = new Set(['execute_python_file', 'run_shell_command', 'bash_execute', 'wait_for_condition']);
 
 /** Why a script is not on its card (`unreadable` in script_preview.py), as message keys. */
 export const SCRIPT_UNREADABLE = {
@@ -905,14 +917,16 @@ export function shownScript(tool: string | undefined, args: Record<string, unkno
   unreadable: keyof typeof SCRIPT_UNREADABLE | null;
 } | null {
   const script = args._script;
-  if (!SCRIPT_TOOLS.has(tool ?? '') || typeof script !== 'object' || script === null) return null;
+  if (!SCRIPT_TOOLS.has(tool ?? '') || script === undefined) return null;
+  // Anything but the shapes the PC sends is a script that can't be shown, so it is never allowed.
+  if (typeof script !== 'object' || script === null) return { text: null, hiddenLines: 0, unreadable: 'unreadable' };
   const { text, hidden_lines: hidden, unreadable, unsure } = script as Record<string, unknown>;
   // The PC couldn't pin the command to one file, so there is nothing to read.
-  if (unsure === true) return { text: null, hiddenLines: 0, unreadable: 'unsure' };
-  if (typeof text === 'string') {
-    return { text, hiddenLines: typeof hidden === 'number' && hidden > 0 ? hidden : 0, unreadable: null };
+  if (isMarked(unsure)) return { text: null, hiddenLines: 0, unreadable: 'unsure' };
+  if (typeof text === 'string' && unreadable === undefined && Number.isInteger(hidden) && (hidden as number) >= 0) {
+    return { text, hiddenLines: hidden as number, unreadable: null };
   }
-  const reason = typeof unreadable === 'string' && unreadable in SCRIPT_UNREADABLE
+  const reason = typeof unreadable === 'string' && Object.prototype.hasOwnProperty.call(SCRIPT_UNREADABLE, unreadable)
     ? unreadable as keyof typeof SCRIPT_UNREADABLE
     : 'unreadable';
   return { text: null, hiddenLines: 0, unreadable: reason };

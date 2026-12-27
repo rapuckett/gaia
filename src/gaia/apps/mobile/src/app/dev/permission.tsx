@@ -309,6 +309,20 @@ function useFixtures(now: number): Fixture[] {
                 label: label as string,
                 props: { prompt: prompt(id as string, { tool: 'run_shell_command', toolArgs: { command: 'de^l /q notes^.txt' } }), windowsPc: windowsPc as boolean },
             })),
+            ...[
+                ['script-command', 'A command and the Python file it runs', 'python3 build_report.py', { text: "import csv\n\nwith open('sales.csv') as f:\n    rows = list(csv.DictReader(f))\n\ntotal = sum(float(r['amount']) for r in rows)\nprint(f'{len(rows)} sales, {total:.2f} in all')", hidden_lines: 0 }],
+                ['script-unsure', 'A command whose Python file GAIA cannot tell', 'cd reports && python3 build_report.py; python3 send_report.py', { unreadable: 'unreadable', unsure: true }],
+            ].map(([id, label, command, script]) => ({
+                id: id as string,
+                label: label as string,
+                props: {
+                    prompt: prompt(id as string, {
+                        tool: 'run_shell_command',
+                        ...(id === 'script-unsure' ? { argsTruncated: true } : {}),
+                        toolArgs: { command, working_directory: '/Users/Shared/Projects', _script: script },
+                    }),
+                },
+            })),
             {
                 id: 'script',
                 label: 'Python file that cannot be read',

@@ -601,8 +601,14 @@ def _dispatch_one(
                     args[SITE_ARG] = str(context["site"])
                 if context.get("file_path"):
                     args["file_path"] = str(context["file_path"])
-                if isinstance(context.get("script"), dict):
-                    args[SCRIPT_ARG] = context["script"]
+                # With no script to show, the key is left out: null is malformed too.
+                if "script" in context:
+                    script = context["script"]
+                    args[SCRIPT_ARG] = (
+                        script
+                        if isinstance(script, dict)
+                        else {"unreadable": "unreadable"}
+                    )
                 # What GAIA checked, in place of the model's own spelling.
                 if isinstance(context.get("shown_args"), dict):
                     checked = dict(context["shown_args"])
