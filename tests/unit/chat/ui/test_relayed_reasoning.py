@@ -56,6 +56,7 @@ def _dispatch(monkeypatch, version):
 
     class _Handle:
         api_version = version
+        program = "gaiacpp"
 
         def proxy(self):
             return proxy

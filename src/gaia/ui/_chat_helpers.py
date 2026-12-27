@@ -4366,6 +4366,7 @@ def _dispatch_sidecar_query(
     a sidecar connection error as a Lemonade error and show the wrong remedy.
     """
     from gaia.config import GaiaConfigError
+    from gaia.daemon.sidecars import fetch
     from gaia.daemon.sidecars.errors import SidecarError
     from gaia.llm.lemonade_client import LemonadeClientError
     from gaia.llm.model_fit import ModelFitError
@@ -4738,16 +4739,17 @@ def _dispatch_sidecar_query(
             return
 
     try:
-        if (
-            not model_id
-            and profile.agent_id == "gaia"
-            and proxy.capabilities().get("vision_model") is not True
-        ):
-            # Its chat model may read the images, so name the one judged below.
-            model_id = _agents_own_model()
         vision_model, vision_unavailable = _relayed_vision_reader(
             proxy, agent_type, model_id
         )
+        if (
+            not model_id
+            and profile.agent_id == "gaia"
+            and not (vision_model or vision_unavailable)
+            and handle.program != fetch.PYTHON_FLAGSHIP
+        ):
+            # Its chat model may read the images, so name the one judged below.
+            model_id = _agents_own_model()
         image_consent = None
         unasked = None
         if unattended:
@@ -4857,6 +4859,9 @@ def _dispatch_sidecar_query(
             return
         if (
             not takes_library
+            and (
+                library_files.get("files") or library_files.get("complete") is not True
+            )
             and profile.agent_id == "gaia"
             # From the phone, its own answer decides.
             and not (unattended or away)

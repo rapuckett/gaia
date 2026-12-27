@@ -713,6 +713,7 @@ def test_relayed_turn_streams_and_persists_the_audio_card(
 
     class _Handle:
         api_version = "2.12"
+        program = "gaiacpp"
 
         def proxy(self):
             return SimpleNamespace(init=lambda: (200, {}), capabilities=lambda: {})

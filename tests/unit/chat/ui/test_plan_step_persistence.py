@@ -29,6 +29,7 @@ class _FakeProxy:
 
 class _FakeHandle:
     api_version = "2.12"
+    program = "gaiacpp"
 
     def proxy(self):
         return _FakeProxy()

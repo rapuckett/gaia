@@ -318,7 +318,7 @@ def test_a_relayed_chat_says_once_when_older_turns_leave_the_view(monkeypatch):
     from gaia.ui.sidecar.profiles import GAIA_PROFILE
 
     proxy = SimpleNamespace(init=lambda: (200, {}), capabilities=lambda: {})
-    handle = SimpleNamespace(api_version="2.17", proxy=lambda: proxy)
+    handle = SimpleNamespace(api_version="2.17", program="gaiacpp", proxy=lambda: proxy)
     monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
     monkeypatch.setattr(relay, "relay_query", lambda *a, **kw: None)
     monkeypatch.setattr(helpers, "_history_cuts", {})

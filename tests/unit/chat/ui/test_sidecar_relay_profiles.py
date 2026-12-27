@@ -245,6 +245,8 @@ _NO_FOLLOWUPS = {"type": "followup_unavailable"}
 
 
 class _FakeHandle:
+    program = "gaiacpp"
+
     def __init__(self, api_version="2.13", init_result=(200, {})):
         self.api_version = api_version
         self._proxy = _FakeProxy(init_result)

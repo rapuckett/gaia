@@ -42,7 +42,9 @@ class _Proxy:
 
 def _dispatch(monkeypatch, version, reply_style, capabilities=None):
     proxy = _Proxy(capabilities)
-    handle = SimpleNamespace(api_version=version, proxy=lambda: proxy)
+    handle = SimpleNamespace(
+        api_version=version, program="gaiacpp", proxy=lambda: proxy
+    )
     monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
     monkeypatch.setattr(helpers, "_replay_cloud_key_for_relay", lambda *_a: True)
     handler = SSEOutputHandler()

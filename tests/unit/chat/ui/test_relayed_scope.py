@@ -182,6 +182,7 @@ def _dispatch(monkeypatch, version, allowed, folders=None):
 
     class _Handle:
         api_version = version
+        program = "gaiacpp"
 
         def proxy(self):
             return proxy
@@ -238,6 +239,7 @@ def test_an_invalid_setting_stops_the_relayed_turn_with_its_remedy(tree, monkeyp
 
     class _Handle:
         api_version = "2.18"
+        program = "gaiacpp"
 
         def proxy(self):
             return proxy

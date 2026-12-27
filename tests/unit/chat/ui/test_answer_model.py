@@ -54,6 +54,7 @@ class _Proxy:
 
 class _Handle:
     api_version = "2.12"
+    program = "gaiacpp"
 
     def __init__(self, proxy):
         self._proxy = proxy
