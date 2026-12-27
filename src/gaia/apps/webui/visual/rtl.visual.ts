@@ -6763,9 +6763,9 @@ const leftoverEnglish = (root: Page, within = '.setup') =>
             const parent = node.parentElement!;
             const text = node.textContent?.trim() ?? '';
             if (!/[A-Za-z]{3,}/.test(text) || /[؀-ۿ]/.test(text)) continue;
-            // A <bdi> or ltr island is for names and paths; a sentence in one, or two plain lowercase words in a row inside a hint line ("Fireworks list price"), is a backend line the UI never translated.
+            // A <bdi> or ltr island is for names and paths (a model name in running text is always a name); a sentence in one, or two plain lowercase words in a row inside a hint line ("Fireworks list price"), is a backend line the UI never translated.
             const island = parent.closest('bdi, [dir="ltr"]');
-            const sentence = !!island && (/^(?:\S+\s+){3,}\S+\.$/.test(text) || (!!parent.closest('.settings-hint, .setup-hint') && /(?:^|\s)[a-z]{3,}\s+[a-z]{3,}(?:\s|[,.]|$)/.test(text)));
+            const sentence = !!island && !parent.closest('.id-unit') && (/^(?:\S+\s+){3,}\S+\.$/.test(text) || (!!parent.closest('.settings-hint, .setup-hint') && /(?:^|\s)[a-z]{3,}\s+[a-z]{3,}(?:\s|[,.]|$)/.test(text)));
             // What a tool sends stays as sent.
             if (parent.closest('.i18n-gloss, pre, code, .setup-result-error, .perm-card-box')) continue;
             if (island && !sentence) continue;
