@@ -4,7 +4,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sidebar } from '../Sidebar';
-import { UndoBar } from '../UndoBar';
+import { UndoToast } from '../UndoToast';
 import { PrivacySettings } from '../settings/PrivacySettings';
 import { useChatStore } from '../../stores/chatStore';
 import { useModelStore } from '../../stores/modelStore';
@@ -66,7 +66,7 @@ afterEach(() => {
 
 describe('deleting a chat says what happens to Memory', () => {
     it('puts the Memory line on the desktop delete button, where the click starts the pending delete', () => {
-        render(<><Sidebar onNewChat={vi.fn()} /><UndoBar /></>);
+        render(<><Sidebar onNewChat={vi.fn()} /><UndoToast /></>);
         const del = screen.getByRole('button', { name: 'Delete Trip plan' });
         expect(plain(del.getAttribute('title'))).toBe(`Delete\n${EN_NOTE}`);
         fireEvent.click(del);
@@ -83,7 +83,7 @@ describe('deleting a chat says what happens to Memory', () => {
 
     it('shows the Memory line in the phone menu, and deletes on one tap', () => {
         setPhone(true);
-        render(<><Sidebar onNewChat={vi.fn()} /><UndoBar /></>);
+        render(<><Sidebar onNewChat={vi.fn()} /><UndoToast /></>);
         fireEvent.click(screen.getByRole('button', { name: 'More actions for Trip plan' }));
         const menu = screen.getByRole('dialog', { name: 'Chat actions' });
         expect(within(menu).getByText(EN_NOTE)).toBeInTheDocument();
@@ -110,7 +110,7 @@ describe('deleting a chat says what happens to Memory', () => {
 
     it('says it in Arabic, with the English after it', () => {
         act(() => useChatStore.getState().setLocale('ar'));
-        render(<><Sidebar onNewChat={vi.fn()} /><UndoBar /></>);
+        render(<><Sidebar onNewChat={vi.fn()} /><UndoToast /></>);
         const del = document.querySelector('.sb-row-delete')!;
         const title = plain(del.getAttribute('title'));
         expect(title).toContain(AR_NOTE);

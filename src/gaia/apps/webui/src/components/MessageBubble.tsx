@@ -439,7 +439,6 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     }, [writtenFiles, summaryOutputs]);
     const readAloudId = `${message.session_id}:${message.id}`;
     const [copyState, copy] = useCopyFeedback();
-    const [confirmDelete, setConfirmDelete] = useState(false);
     const collapsibleUser = message.role === 'user' && isLongUserMessage(message.content);
     const excerpt = useMemo(() => (collapsibleUser ? messageExcerpt(message.content) : null), [collapsibleUser, message.content]);
     const [userExpanded, setUserExpanded] = useState(false);
@@ -456,14 +455,6 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
         scrollAfterCollapseRef.current = false;
         userBodyRef.current?.scrollIntoView?.({ block: 'nearest' });
     }, [userExpanded]);
-    const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    // Clean up timers on unmount to avoid setState on unmounted component
-    useEffect(() => {
-        return () => {
-            if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
-        };
-    }, []);
 
     const handleCopy = useCallback(() => {
         copy(message.role === 'assistant' ? plainAnswerText(hasAnswerText ? readText : stoppedNotes) : message.content);
@@ -484,17 +475,8 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
             showReplyingHint('delete');
             return;
         }
-        if (!confirmDelete) {
-            setConfirmDelete(true);
-            if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
-            deleteTimerRef.current = setTimeout(() => setConfirmDelete(false), 3000);
-            return;
-        }
-        // Second click = confirmed
-        setConfirmDelete(false);
-        if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
         onDelete?.(message.id);
-    }, [replying, showReplyingHint, confirmDelete, message.id, onDelete]);
+    }, [replying, showReplyingHint, message.id, onDelete]);
 
     const [pendingDrop, setPendingDrop] = useState<(() => void) | null>(null);
     const askBeforeDropping = useCallback((go: () => void) => {
@@ -544,10 +526,10 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                             {onDelete && (
                                 <button
                                     type="button"
-                                    className={`msg-action-btn msg-delete ${confirmDelete ? 'confirm' : ''}`}
+                                    className="msg-action-btn msg-delete"
                                     onClick={handleDelete}
-                                    title={confirmDelete ? t('msg.confirmDelete') : t('msg.delete')}
-                                    aria-label={confirmDelete ? t('msg.confirmDeleteAria') : t('msg.delete')}
+                                    title={t('msg.delete')}
+                                    aria-label={t('msg.delete')}
                                 >
                                     <Trash2 size={12} />
                                 </button>
@@ -623,10 +605,10 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                             {/* Delete button */}
                             {onDelete && (
                                 <button
-                                    className={`msg-action-btn msg-delete ${confirmDelete ? 'confirm' : ''}`}
+                                    className="msg-action-btn msg-delete"
                                     onClick={handleDelete}
-                                    title={confirmDelete ? t('msg.confirmDelete') : t('msg.delete')}
-                                    aria-label={confirmDelete ? t('msg.confirmDeleteAria') : t('msg.delete')}
+                                    title={t('msg.delete')}
+                                    aria-label={t('msg.delete')}
                                 >
                                     <Trash2 size={12} />
                                 </button>

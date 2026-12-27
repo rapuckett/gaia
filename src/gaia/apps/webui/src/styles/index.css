@@ -895,7 +895,7 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
         position: static;
         inset: auto;
     }
-    .toast-dock .undo-bar {
+    .toast-dock .undo-toast {
         max-width: none;
         width: 100%;
         justify-content: space-between;
@@ -951,7 +951,7 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     .toast-dock > [data-waiting] { inset-inline: 0 !important; }
 }
 /* At the top of the window they lie on the strip that drags it. */
-.toast-dock.is-lifted :is(.toast, .undo-bar) { -webkit-app-region: no-drag; }
+.toast-dock.is-lifted :is(.toast, .undo-toast) { -webkit-app-region: no-drag; }
 
 /* Messages stay clear of the window's buttons: ToastDock.tsx reads how far in they reach from here. */
 :root[data-titlebar="mac"] .toast-dock { scroll-margin-left: 84px; }
@@ -1032,6 +1032,8 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 @media (prefers-reduced-motion: reduce) {
     /* Near-zero, not none: elements still land on their final frame, and delays
        still hold (a toast's fade-out waits its turn). */
+    /* transition-property starts as `all`: without this the duration below gives every element a one-frame lag. */
+    *, *::before, *::after { transition-property: none; }
     *, *::before, *::after {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
