@@ -3619,6 +3619,7 @@ bool Agent::connectMcpServer(const std::string& name, const json& config, std::s
         std::string withheld;
         for (const auto& mcpTool : mcpTools) {
             ToolInfo toolInfo = mcpTool.toToolInfo(name);
+            toolInfo.mcpServerLabel = connectorCatalogLabel(name, config);
             if (tools_.isWithheld(toolInfo.name)) {
                 withheld += (withheld.empty() ? "" : ", ") + toolInfo.name;
                 continue;

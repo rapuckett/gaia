@@ -36,6 +36,42 @@ def test_the_cpp_catalog_matches_the_python_registry():
     )
 
 
+def _cpp_launches() -> dict[str, tuple[str, list[str]]]:
+    text = SOURCE.read_text(encoding="utf-8")
+    body = text[text.index("kLaunches = {") : text.index("return kLaunches;")]
+    return {
+        server: (command, re.findall(r'"([^"]+)"', lead))
+        for server, command, lead in re.findall(
+            r'\{"([^"]+)", "([^"]+)", \{([^}]*)\}\}', body
+        )
+    }
+
+
+def _without_version(package: str) -> str:
+    if "==" in package:
+        return package.split("==", 1)[0]
+    at = package.rfind("@")
+    return package[:at] if at > 0 else package
+
+
+def test_the_cpp_catalog_launches_match_the_python_registry():
+    """The card names a server as the catalog's only when it launches the catalog's package."""
+    expected = {}
+    for spec in REGISTRY.all():
+        if spec.type != "mcp_server":
+            continue
+        args = list(spec.mcp_args)
+        package = next(i for i, arg in enumerate(args) if not arg.startswith("-"))
+        lead = args[:package] + [_without_version(args[package])]
+        expected[spec.id] = (spec.mcp_command, lead)
+    cpp = _cpp_launches()
+    assert cpp, f"no launches parsed from {SOURCE}"
+    assert cpp == expected, (
+        "catalogLaunches() in cpp/src/mcp_registry.cpp and the catalog's "
+        "mcp_command / mcp_args differ; mirror the change in the same commit"
+    )
+
+
 def test_the_cpp_flagship_id_matches_python():
     match = re.search(r'kFlagshipAgentId\[\] = "([^"]+)"', HEADER.read_text("utf-8"))
     assert match, f"kFlagshipAgentId not found in {HEADER}"

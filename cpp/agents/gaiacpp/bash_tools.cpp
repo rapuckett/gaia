@@ -23,6 +23,7 @@
 #include <thread>
 #include <vector>
 
+#include <gaia/approval_text.h>
 #include <gaia/file_changes.h>
 #include <gaia/gh_policy.h>
 #include <gaia/process.h>
@@ -101,11 +102,17 @@ ToolInfo BashTools::bashExecute(std::shared_ptr<ShellSession> session) {
         return doBashExecute(session ? *session : defaultSession(), args);
     };
     info.policy = ToolPolicy::CONFIRM;
-    info.grantScope = [](const json& args) {
+    info.grantScope = [session](const json& args) {
         const std::string command = args.value("command", "");
         const bool posix = !detectShell().empty();
+        const ShellSession& shell = session ? *session : defaultSession();
         // No scope means no "always": none is offered, stored, or matched to an earlier one.
-        return approvedOneTimeOnly(command, posix) ? std::string() : shellCommandScope(command, posix);
+        // A card that shows a script is answered each time, so no grant skips it.
+        if (approvedOneTimeOnly(command, posix) ||
+            shellCommandHasScriptCard(command, shell.cwd(), shell.environment())) {
+            return std::string();
+        }
+        return shellCommandScope(command, posix);
     };
     info.needsConfirm = [session](const json& args) {
         const ShellSession& shell = session ? *session : defaultSession();

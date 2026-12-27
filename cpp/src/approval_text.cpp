@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -13,6 +14,7 @@
 #include <vector>
 
 #include "gaia/file_tools.h"
+#include "gaia/secrets.h"
 #include "gaia/mcp_registry.h"
 #include "gaia/media_tools.h"
 #include "sha256.h"
@@ -23,6 +25,12 @@
 #include "gaia/utf8.h"
 #include "gaia/visible_text.h"
 #include "gaia/web_tools.h"
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace gaia {
 
@@ -458,16 +466,84 @@ constexpr size_t kScriptMaxBytes = 1000000;
 
 json unreadableScript(const char* why) { return {{"unreadable", why}}; }
 
-json readScriptPreview(const std::filesystem::path& path, std::string* digest = nullptr) {
+// GAIA can't be sure which one file Python runs: the card can only be denied.
+json unsureScript() { return {{"unreadable", "unreadable"}, {"unsure", true}}; }
+
+// A PEP 263 coding line (first or second line) naming anything but UTF-8 or ASCII: Python would
+// decode the file differently from the text shown.
+bool foreignCoding(const std::string& data) {
+    size_t start = 0;
+    for (int n = 0; n < 2 && start < data.size(); ++n) {
+        const size_t end = data.find_first_of("\r\n", start);
+        const std::string line = data.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        const size_t hash = line.find_first_not_of(" \t\f");
+        if (hash != std::string::npos && line[hash] == '#') {
+            for (size_t at = line.find("coding", hash); at != std::string::npos; at = line.find("coding", at + 1)) {
+                size_t i = at + 6;
+                if (i >= line.size() || (line[i] != ':' && line[i] != '=')) continue;
+                for (++i; i < line.size() && (line[i] == ' ' || line[i] == '\t');) ++i;
+                std::string name;
+                for (; i < line.size(); ++i) {
+                    const unsigned char c = static_cast<unsigned char>(line[i]);
+                    if (!std::isalnum(c) && c != '-' && c != '_' && c != '.') break;
+                    name += c == '_' ? '-' : static_cast<char>(std::tolower(c));
+                }
+                if (name.empty()) continue;
+                return !(name == "utf-8" || name == "utf8" || name.rfind("utf-8-", 0) == 0 || name == "ascii" ||
+                         name == "us-ascii");
+            }
+        } else if (hash != std::string::npos) {
+            return false;  // code on the first line: the second can't declare one
+        }
+        if (end == std::string::npos) break;
+        start = end + (data[end] == '\r' && end + 1 < data.size() && data[end + 1] == '\n' ? 2 : 1);
+    }
+    return false;
+}
+
+// Up to kScriptMaxBytes + 1 bytes of a regular file; refuses a FIFO or device without blocking on it.
+json readScriptBytes(const std::filesystem::path& path, std::string& data) {
+#ifdef _WIN32
     std::error_code ec;
     if (!std::filesystem::exists(path, ec)) return unreadableScript(ec ? "unreadable" : "missing");
     if (!std::filesystem::is_regular_file(path, ec)) return unreadableScript("unreadable");
     std::ifstream in(path, std::ios::binary);
     if (!in) return unreadableScript("unreadable");
-    std::string data(kScriptMaxBytes + 1, '\0');
+    data.assign(kScriptMaxBytes + 1, '\0');
     in.read(data.data(), static_cast<std::streamsize>(data.size()));
     if (in.bad()) return unreadableScript("unreadable");
     data.resize(static_cast<size_t>(in.gcount()));
+#else
+    const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
+    if (fd < 0) return unreadableScript(errno == ENOENT ? "missing" : "unreadable");
+    struct stat st {};
+    if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        ::close(fd);
+        return unreadableScript("unreadable");
+    }
+    data.assign(kScriptMaxBytes + 1, '\0');
+    size_t got = 0;
+    while (got < data.size()) {
+        const ssize_t n = ::read(fd, data.data() + got, data.size() - got);
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) {
+            ::close(fd);
+            return unreadableScript("unreadable");
+        }
+        if (n == 0) break;
+        got += static_cast<size_t>(n);
+    }
+    ::close(fd);
+    data.resize(got);
+#endif
+    return json();
+}
+
+json readScriptPreview(const std::filesystem::path& path, std::string* digest = nullptr) {
+    // A credential file stays closed, as script_path_refusal() keeps it on the Python agent.
+    if (!credentialFileReason(path.u8string()).empty()) return unreadableScript("unreadable");
+    std::string data;
+    if (json refused = readScriptBytes(path, data); !refused.is_null()) return refused;
     if (data.size() > kScriptMaxBytes) return unreadableScript("too_large");
     if (digest) {
         Sha256 hash;
@@ -475,6 +551,7 @@ json readScriptPreview(const std::filesystem::path& path, std::string* digest = 
         *digest = hash.hex();
     }
     if (data.rfind("\xEF\xBB\xBF", 0) == 0) data.erase(0, 3);
+    if (foreignCoding(data)) return unreadableScript("not_text");
     std::vector<std::string> lines;
     std::string line;
     for (size_t i = 0; i < data.size();) {
@@ -505,10 +582,8 @@ json readScriptPreview(const std::filesystem::path& path, std::string* digest = 
     return {{"text", text}, {"hidden_lines", lines.size() - shown.size()}};
 }
 
-
 bool pythonProgram(const std::string& word) {
-    std::string name = detail::lowerAscii(std::filesystem::u8path(word).filename().u8string());
-    if (name.size() > 4 && name.compare(name.size() - 4, 4, ".exe") == 0) name.resize(name.size() - 4);
+    const std::string name = detail::programName(word);
     if (name == "py") return true;
     size_t i = name.rfind("python", 0) == 0 ? 6 : name.rfind("pypy", 0) == 0 ? 4 : std::string::npos;
     if (i == std::string::npos) return false;
@@ -517,72 +592,380 @@ bool pythonProgram(const std::string& word) {
     return i == name.size();
 }
 
-// The file `python [flags] file` runs in one segment; "" for -c, -m, stdin or none.
-std::string pythonFileRun(const std::vector<std::string>& words) {
-    // Only as the program, or behind a wrapper that runs the rest: `grep python notes` runs no script.
-    static const std::vector<std::string> wrappers = {"env", "time", "nice", "nohup", "exec", "command"};
+// Whether a word may name Python or a Python file: a program, a .py file, or a command string holding one.
+bool mentionsPython(const std::string& word) {
+    const std::string w = detail::lowerAscii(word);
+    return pythonProgram(word) || w.find("python") != std::string::npos || w.find("pypy") != std::string::npos ||
+           w.find(".py") != std::string::npos;
+}
+
+bool assignment(const std::string& w) {
+    const size_t eq = w.find('=');
+    if (eq == std::string::npos || eq == 0) return false;
+    for (size_t i = 0; i < eq; ++i) {
+        const unsigned char c = static_cast<unsigned char>(w[i]);
+        if (!(std::isalnum(c) || c == '_') || (i == 0 && std::isdigit(c))) return false;
+    }
+    return true;
+}
+
+bool pythonVariable(const std::string& name) { return detail::lowerAscii(name).rfind("python", 0) == 0; }
+
+// Programs that run another program, a command string or a Python file named later on their line.
+bool runsOthers(const std::string& program) {
+    static const std::vector<std::string> kRunners = {
+        "env", "sudo", "doas", "su", "runuser", "timeout", "nice", "ionice", "nohup", "time", "exec", "command",
+        "builtin", "xargs", "stdbuf", "chrt", "taskset", "caffeinate", "arch", "watch", "strace", "ltrace", "gdb",
+        "lldb", "valgrind", "perf", "flock", "setsid", "script", "unbuffer", "parallel", "entr", "watchexec",
+        "hyperfine", "uv", "uvx", "poetry", "pipenv", "pdm", "hatch", "rye", "conda", "mamba", "micromamba",
+        "pixi", "pipx", "pyenv", "tox", "nox", "bash", "sh", "zsh", "dash", "ksh", "fish", "csh", "tcsh", "pwsh",
+        "powershell", "cmd", "eval", "source", ".", "ssh", "find", "sg", "chroot", "firejail", "systemd-run",
+        "wsl", "start", "call", "pytest", "py.test", "coverage", "ipython", "jupyter", "scons", "invoke"};
+    return std::find(kRunners.begin(), kRunners.end(), program) != kRunners.end();
+}
+
+// Modules that run a file or a program handed to them.
+bool runsFiles(const std::string& module) {
+    static const std::vector<std::string> kModules = {
+        "runpy", "pdb", "cprofile", "profile", "trace", "ipdb", "pudb", "coverage", "debugpy", "pytest",
+        "unittest", "doctest", "idlelib", "code", "ipython", "timeit", "pyinstrument", "scalene", "memray",
+        "py_spy", "viztracer", "line_profiler", "kernprof", "pip", "venv", "ensurepip", "uv", "pipx", "tox", "nox"};
+    return std::find(kModules.begin(), kModules.end(), detail::lowerAscii(module)) != kModules.end();
+}
+
+bool pythonFileWord(const std::string& word) {
+    const std::string w = detail::lowerAscii(word);
+    for (const char* ext : {".py", ".pyw", ".pyc", ".pyz", ".zip"}) {
+        if (detail::endsWith(w, ext)) return true;
+    }
+    return false;
+}
+
+enum class PyRun { None, File, NoFile, Unsure };
+
+// What one segment's words run: a Python file (`script`), Python with no file (-c, -m `module`, --version),
+// something GAIA can't pin to one file, or no Python at all.
+struct SegmentRun {
+    PyRun kind = PyRun::None;
+    std::string script, module;
+    std::vector<std::string> moduleArgs;
+    bool pythonEnv = false;  // the line sets a PYTHON* variable
+};
+
+SegmentRun classifySegment(const std::vector<std::string>& words) {
+    SegmentRun run;
+    const auto unsure = [&run] {
+        run.kind = PyRun::Unsure;
+        return run;
+    };
     size_t i = 0;
-    while (i < words.size()) {
+    const auto skipAssignments = [&] {
+        for (; i < words.size() && assignment(words[i]); ++i) {
+            if (pythonVariable(words[i].substr(0, words[i].find('=')))) run.pythonEnv = true;
+        }
+    };
+    skipAssignments();
+    // Bare wrappers that only run the rest, by name and with no options of their own.
+    for (bool wrapped = true; wrapped && i < words.size();) {
+        wrapped = false;
         const std::string& w = words[i];
-        if (std::find(wrappers.begin(), wrappers.end(), w) != wrappers.end() ||
-            (w.find('=') != std::string::npos && w[0] != '-' && w[0] != '=')) {
+        if ((w == "env" || w == "time" || w == "exec" || w == "nohup" || w == "command") && i + 1 < words.size() &&
+            words[i + 1][0] != '-') {
             ++i;
-        } else if ((w == "uv" || w == "poetry" || w == "pipenv") && i + 1 < words.size() && words[i + 1] == "run") {
-            i += 2;
-        } else {
-            break;
+            if (w == "env") skipAssignments();
+            wrapped = true;
         }
     }
-    if (i >= words.size() || !pythonProgram(words[i])) return "";
+    if (i >= words.size()) return run;
+    const std::string program = detail::programName(words[i]);
+    const auto restMentions = [&] {
+        for (size_t j = i + 1; j < words.size(); ++j) {
+            if (mentionsPython(words[j])) return true;
+        }
+        return false;
+    };
+    if (!pythonProgram(words[i])) {
+        // A .py file run by itself picks its interpreter from its first line.
+        if (detail::endsWith(program, ".py") || detail::endsWith(program, ".pyw")) return unsure();
+        if (runsOthers(program) || mentionsPython(program)) return restMentions() ? unsure() : run;
+        return run;
+    }
+    // CPython's own option parsing: c and m end it; W and X take the rest of their word or the next.
+    bool info = false;
     for (++i; i < words.size(); ++i) {
         const std::string& w = words[i];
-        if (w == "-" || w == "--") return w == "--" && i + 1 < words.size() ? words[i + 1] : "";
-        if (w.size() < 2 || w[0] != '-') return w;
-        if (w.rfind("-W", 0) == 0 || w.rfind("-X", 0) == 0) {
-            if (w.size() == 2) ++i;
+        if (w == "-") return unsure();  // the program comes from stdin
+        if (w == "--") {
+            if (i + 1 >= words.size()) return unsure();
+            run.kind = PyRun::File;
+            run.script = words[i + 1];
+            return run;
+        }
+        if (w.size() < 2 || w[0] != '-') {
+            run.kind = PyRun::File;
+            run.script = w;
+            return run;
+        }
+        if (w[1] == '-') {
+            if (w == "--help" || w == "--version" || w.rfind("--help-", 0) == 0) {
+                info = true;
+                continue;
+            }
+            if (w == "--check-hash-based-pycs" && i + 1 < words.size()) {
+                ++i;
+                continue;
+            }
+            return unsure();
+        }
+        for (size_t k = 1; k < w.size(); ++k) {
+            const char c = w[k];
+            if (c == 'c') {
+                run.kind = PyRun::NoFile;
+                return run;
+            }
+            if (c == 'm') {
+                if (k + 1 < w.size()) {
+                    run.module = w.substr(k + 1);
+                } else if (++i < words.size()) {
+                    run.module = words[i];
+                } else {
+                    return unsure();
+                }
+                run.moduleArgs.assign(words.begin() + static_cast<std::ptrdiff_t>(i) + 1, words.end());
+                run.kind = PyRun::NoFile;
+                return run;
+            }
+            if (c == 'W' || c == 'X') {
+                if (k + 1 == w.size() && ++i >= words.size()) return unsure();
+                break;
+            }
+            if (c == 'h' || c == 'V' || c == '?') {
+                info = true;
+                continue;
+            }
+            // -i reads more code from stdin once the script ends.
+            if (std::strchr("bBdEIOPqRsStuvx", c) == nullptr) return unsure();
+        }
+    }
+    if (!info) return unsure();  // no file: the program comes from stdin
+    run.kind = PyRun::NoFile;
+    return run;
+}
+
+// `command` without output redirections to a plain file (`> out.txt`, `2>>log`, `>&2`), so the
+// split can read the rest. Input redirections stay, and so does any target with quotes or expansions.
+std::string dropOutputRedirects(const std::string& command) {
+    std::string out;
+    char quote = 0;
+    for (size_t i = 0; i < command.size(); ++i) {
+        const char c = command[i];
+        if (quote) {
+            if (c == quote) quote = 0;
+            out += c;
             continue;
         }
-        if (w[1] != '-' && (w.find('c') != std::string::npos || w.find('m') != std::string::npos)) return "";
-        if (w == "--check-hash-based-pycs") ++i;
+        if (c == '"' || c == '\'') {
+            quote = c;
+            out += c;
+            continue;
+        }
+        const bool wordStart = i == 0 || std::string(" \t;|&").find(command[i - 1]) != std::string::npos;
+        if (wordStart) {
+            size_t j = i;
+            while (j < command.size() && std::isdigit(static_cast<unsigned char>(command[j]))) ++j;
+            if (j == i && j < command.size() && command[j] == '&' && j + 1 < command.size() && command[j + 1] == '>') ++j;
+            if (j < command.size() && command[j] == '>') {
+                ++j;
+                if (j < command.size() && (command[j] == '>' || command[j] == '|')) ++j;
+                size_t target = j;
+                if (target < command.size() && command[target] == '&') {
+                    ++target;
+                    const size_t digits = target;
+                    while (target < command.size() && (std::isdigit(static_cast<unsigned char>(command[target])) ||
+                                                       command[target] == '-')) {
+                        ++target;
+                    }
+                    if (target > digits) {
+                        out += ' ';
+                        i = target - 1;
+                        continue;
+                    }
+                } else {
+                    while (target < command.size() && (command[target] == ' ' || command[target] == '\t')) ++target;
+                    const size_t from = target;
+                    static const std::string kSpecial = " \t;|&<>()'\"`$\\{}*?[]~!";
+                    while (target < command.size() && kSpecial.find(command[target]) == std::string::npos) ++target;
+                    if (target > from) {
+                        out += ' ';
+                        i = target - 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        out += c;
     }
-    return "";
+    return out;
+}
+
+// The separators between a split line's segments (";", "|", "&&", "||") and each segment's own text.
+// Only for a line splitShellCommand() accepted, so quotes are plain and balanced.
+void segmentSeparators(const std::string& line, std::vector<std::string>& seps, std::vector<std::string>& raws) {
+    char quote = 0;
+    std::string current;
+    for (size_t i = 0; i < line.size(); ++i) {
+        const char c = line[i];
+        if (quote) {
+            if (c == quote) quote = 0;
+            current += c;
+            continue;
+        }
+        if (c == '\'' || c == '"') {
+            quote = c;
+            current += c;
+            continue;
+        }
+        const bool dbl = i + 1 < line.size() && line[i + 1] == c;
+        if (c == ';' || c == '|' || (c == '&' && dbl)) {
+            seps.push_back(c == ';' ? ";" : dbl ? std::string(2, c) : "|");
+            raws.push_back(current);
+            current.clear();
+            if (dbl) ++i;
+            continue;
+        }
+        current += c;
+    }
+    raws.push_back(current);
+}
+
+// Whether the shell guard finds Python somewhere on the line: a script handed to it, or an
+// interpreter inside find -exec, eval or a variable.
+bool guardSeesPython(const std::string& command, const std::string& cwd,
+                     const std::map<std::string, std::string>& env) {
+    const ShellJudgement judged = judgeShellCommand(command, cwd, env, nullptr);
+    for (const auto& [language, path] : judged.scripts) {
+        if (language == "python" || (language == "file" && pythonFileWord(path))) return true;
+    }
+    for (const auto& line : judged.resolvedLines) {
+        for (size_t from = 0; from < line.size();) {
+            const size_t to = std::min(line.find_first_of(" \t", from), line.size());
+            std::string word = line.substr(from, to - from);
+            word.erase(std::remove(word.begin(), word.end(), '\''), word.end());
+            word.erase(std::remove(word.begin(), word.end(), '"'), word.end());
+            if (pythonProgram(word)) return true;
+            from = to + 1;
+        }
+    }
+    return !judged.hidden.empty() && mentionsPython(command);
+}
+
+struct PythonRun {
+    PyRun kind = PyRun::None;
+    std::filesystem::path file;  // for File: absolute, links resolved, as the kernel will open it
+};
+
+// The one Python file `command` runs, standing in `cwd` with `env` exported. Unsure whenever the
+// file isn't certain: anything but leading `cd x &&` before the run, a second Python run, an unread
+// word, a PYTHON* variable, or a shape of command this doesn't know.
+PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
+                           const std::map<std::string, std::string>& env) {
+    namespace fs = std::filesystem;
+    PythonRun none, unsure;
+    unsure.kind = PyRun::Unsure;
+    const std::string line = dropOutputRedirects(dropQuietRedirects(command, true));
+    std::vector<std::vector<std::string>> segments;
+    if (!splitShellCommand(line, true, segments)) {
+        return mentionsPython(command) || guardSeesPython(command, cwd, env) ? unsure : none;
+    }
+    std::vector<std::string> seps, raws;
+    segmentSeparators(line, seps, raws);
+    if (raws.size() != segments.size()) return mentionsPython(command) ? unsure : none;
+
+    std::vector<SegmentRun> runs;
+    size_t at = segments.size(), count = 0;
+    for (size_t k = 0; k < segments.size(); ++k) {
+        runs.push_back(classifySegment(segments[k]));
+        if (runs.back().kind != PyRun::None) {
+            at = k;
+            ++count;
+        }
+    }
+    if (count == 0) return guardSeesPython(command, cwd, env) ? unsure : none;
+    if (count > 1) return unsure;
+    const SegmentRun& run = runs[at];
+    if (run.kind == PyRun::Unsure || run.pythonEnv) return unsure;
+    for (const auto& [name, value] : env) {
+        if (pythonVariable(name)) return unsure;
+    }
+    if (cwd.empty()) return unsure;
+
+    // Where the run starts: only `cd <folder> &&` segments ahead of it move there.
+    std::error_code ec;
+    fs::path folder = fs::weakly_canonical(fs::u8path(cwd), ec);
+    if (ec) return unsure;
+    const bool cdPath = !getEnvVar("CDPATH").empty() || env.count("CDPATH");
+    for (size_t k = 0; k < segments.size(); ++k) {
+        const auto& words = segments[k];
+        const std::string program = detail::lowerAscii(words[0]);
+        const bool moves = program == "cd" || program == "pushd" || program == "popd" || program == "chdir";
+        if (k == at || (!moves && k > at)) continue;
+        if (!moves || program != "cd" || k > at || seps[k] != "&&" || words.size() != 2 || words[1].empty() ||
+            words[1][0] == '-' || words[1][0] == '~' || cdPath) {
+            return unsure;
+        }
+        // bash's cd folds `..` by the name written; the kernel by the folder it reaches. They must agree.
+        const fs::path target = fs::u8path(words[1]).is_absolute() ? fs::u8path(words[1]) : folder / fs::u8path(words[1]);
+        std::error_code a, b;
+        const fs::path byName = fs::canonical(target.lexically_normal(), a);
+        const fs::path byLinks = fs::canonical(target, b);
+        if (a || b || byName != byLinks || !fs::is_directory(byName, a)) return unsure;
+        folder = byName;
+    }
+    // What the run's output is piped to runs beside it, so it must only read.
+    for (size_t k = at; k < seps.size() && seps[k] == "|"; ++k) {
+        if (!isReadOnlyShellCommand(detail::trimAllSpace(raws[k + 1]), true, folder.u8string())) return unsure;
+    }
+
+    if (run.kind == PyRun::NoFile) {
+        if (run.module.empty()) return none;
+        // -m looks in the folder first, so a module there is a file this card doesn't show.
+        const std::string first = run.module.substr(0, run.module.find('.'));
+        std::error_code e1, e2, e3;
+        if (first.empty() || fs::exists(folder / fs::u8path(first + ".py"), e1) ||
+            fs::exists(folder / fs::u8path(first + ".pyc"), e2) || fs::exists(folder / fs::u8path(first), e3) ||
+            e1 || e2 || e3) {
+            return unsure;
+        }
+        for (const auto& arg : run.moduleArgs) {
+            if (pythonFileWord(arg) || (runsFiles(run.module) && !arg.empty() && arg[0] != '-')) return unsure;
+        }
+        return none;
+    }
+    const std::string& script = run.script;
+    if (script.empty() || script[0] == '~' || script.find_first_of("*?[") != std::string::npos) return unsure;
+    const fs::path named = fs::u8path(script).is_absolute() ? fs::u8path(script) : folder / fs::u8path(script);
+    PythonRun file;
+    file.kind = PyRun::File;
+    file.file = fs::weakly_canonical(named, ec);
+    if (ec) return unsure;
+    return file;
 }
 }  // namespace
 
+bool shellCommandHasScriptCard(const std::string& command, const std::string& cwd,
+                               const std::map<std::string, std::string>& env) {
+    const PyRun kind = analyzePythonRun(command, cwd, env).kind;
+    return kind == PyRun::File || kind == PyRun::Unsure;
+}
+
 std::optional<json> shellScriptPreview(const std::string& command, const std::string& cwd,
                                        const std::map<std::string, std::string>& env, ShownScript* shown) {
-    namespace fs = std::filesystem;
-    std::vector<std::string> paths;
-    const auto add = [&](const fs::path& p) {
-        const std::string s = p.lexically_normal().u8string();
-        if (std::find(paths.begin(), paths.end(), s) == paths.end()) paths.push_back(s);
-    };
-    std::vector<std::vector<std::string>> segments;
-    if (splitShellCommand(dropQuietRedirects(command, true), true, segments)) {
-        fs::path at = fs::u8path(cwd);
-        for (const auto& words : segments) {
-            if (words.size() == 2 && words[0] == "cd") {
-                at = fs::u8path(words[1]).is_absolute() ? fs::u8path(words[1]) : at / fs::u8path(words[1]);
-                continue;
-            }
-            const std::string file = pythonFileRun(words);
-            if (file.empty()) continue;
-            add(fs::u8path(file).is_absolute() || at.empty() ? fs::u8path(file) : at / fs::u8path(file));
-        }
-    } else {
-        // A line the split can't read (a redirection, an expansion): the shell guard's reading of it.
-        for (const auto& [language, path] : judgeShellCommand(command, cwd, env, nullptr).scripts) {
-            if (language == "python") add(fs::u8path(path));
-        }
-    }
-    if (paths.empty()) return std::nullopt;
-    // One card shows one script: a line that runs several can only be denied.
-    if (paths.size() > 1) return unreadableScript("unreadable");
-    fs::path file = fs::u8path(paths.front());
-    if (file.is_relative() && !cwd.empty()) file = fs::u8path(cwd) / file;
+    const PythonRun run = analyzePythonRun(command, cwd, env);
+    if (run.kind == PyRun::None || run.kind == PyRun::NoFile) return std::nullopt;
+    if (run.kind == PyRun::Unsure) return unsureScript();
     std::string digest;
-    json preview = readScriptPreview(file, &digest);
-    if (shown && !scriptPreviewCut(preview)) *shown = {file.u8string(), digest};
+    json preview = readScriptPreview(run.file, &digest);
+    if (shown && !scriptPreviewCut(preview)) *shown = {run.file.u8string(), digest};
     return preview;
 }
 
@@ -595,7 +978,7 @@ bool scriptChangedSince(const ShownScript& shown) {
 bool scriptPreviewCut(const json& script) {
     if (!script.is_object()) return false;
     const auto hidden = script.find("hidden_lines");
-    return script.contains("unreadable") ||
+    return script.contains("unreadable") || script.value("deny_only", false) ||
            (hidden != script.end() && hidden->is_number_integer() && hidden->get<long long>() > 0);
 }
 
@@ -606,7 +989,13 @@ std::string scriptPreviewText(const json& script) {
         if (text.find_first_not_of(" \t\r\n") == std::string::npos) return "The script is empty.";
         const long long hidden = script.value("hidden_lines", 0LL);
         return "The script it runs:\n" + codeHiddenCharacters(text) +
-               (hidden > 0 ? "\n[" + std::to_string(hidden) + " more lines not shown]" : "");
+               (hidden > 0 ? "\n[" + std::to_string(hidden) + " more lines not shown]" : "") +
+               (script.value("deny_only", false) ? "\n\nA script can only be denied here. To run it, approve it in GAIA on your PC."
+                                                 : "");
+    }
+    if (script.value("unsure", false)) {
+        return "GAIA can't tell for sure which Python file this command runs, so it can only be denied. Run one "
+               "file directly, as python3 file.py, to see it here.";
     }
     const std::string why = script.value("unreadable", "unreadable");
     return why == "missing"     ? "GAIA can't show the script it runs: the file isn't there."
@@ -624,8 +1013,8 @@ json connectorCardFields(const ToolInfo& tool) {
         const std::string kept = utf8Clip(raw, kMaxShownBytes);
         return visible(kept, Shown::Name) + (kept.size() < raw.size() ? "\xE2\x80\xA6" : "");
     };
-    // A server added by hand has no catalog entry; its config name is the only name it has.
-    const std::string label = connectorCatalogName(*tool.mcpServer).value_or(*tool.mcpServer);
+    // Only a server that launches the catalog's package carries its name; any other has its config name.
+    const std::string label = tool.mcpServerLabel.value_or(*tool.mcpServer);
     return {{"mcp_server", shown(*tool.mcpServer)},
             {"mcp_server_label", shown(label)},
             {"mcp_tool", shown(*tool.mcpToolName)}};

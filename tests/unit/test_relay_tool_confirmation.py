@@ -335,6 +335,8 @@ class TestReservedArgumentNames:
             ({"text": "print(1)", "hidden_lines": 0}, False),
             ({"text": "print(1)", "hidden_lines": 40}, True),
             ({"unreadable": "missing"}, True),
+            ({"unreadable": "unreadable", "unsure": True}, True),
+            ({"text": "print(1)", "hidden_lines": 0, "deny_only": True}, True),
         ],
     )
     def test_a_gaiacpp_command_shows_the_python_file_it_runs(self, script, cut):
@@ -353,8 +355,27 @@ class TestReservedArgumentNames:
         assert card["tool"] == "run_shell_command"
         assert card["args"][SCRIPT_ARG] == script
         assert card.get("args_truncated", False) is cut
-        assert ("always_scope" in card) is not cut
+        # A script is shown again on every run, so no lasting answer is offered.
+        assert "always_scope" not in card
         assert handler.relay_deny_only("c-1") is cut
+
+    def test_a_saved_grant_does_not_answer_a_script_card(self, monkeypatch):
+        monkeypatch.setattr(relay.saved_grants, "allows", lambda *_: True)
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        event = {
+            **_CONFIRM,
+            "action": "bash_execute",
+            "args": {"command": "python3 build.py"},
+            "prompt_context": {"script": {"text": "print(1)", "hidden_lines": 0}},
+            "always_scope": "bash_execute:cmd:python3",
+        }
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+
+        [card] = _drain(handler)
+        assert card["type"] == "permission_request"
+        assert "always_scope" not in card
+        assert proxy.decisions == []
 
 
 # ── Handler: binding the answer to the prompt shown ────────────────────────

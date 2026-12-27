@@ -78,9 +78,12 @@ GAIA_API json connectorCardFields(const ToolInfo& tool);
 
 /// What a shell command's card shows of the Python file it runs, as the Python agent's
 /// execute_python_file prompt does (script_preview.py): `{"text", "hidden_lines"}`, or
-/// `{"unreadable": "missing" | "not_text" | "too_large" | "unreadable"}`. nullopt when the
-/// command runs no Python file. Relative paths are read from `cwd`. When the card shows the whole
-/// script, `shown` gets the file read and the SHA-256 of its bytes, for scriptChangedSince().
+/// `{"unreadable": "missing" | "not_text" | "too_large" | "unreadable"}`. When GAIA can't be sure
+/// which one file Python runs (a wrapper, a second run, an unread word, a `cd` that may not happen,
+/// a PYTHON* variable on the line or exported in `env`), it is `{"unreadable": "unreadable",
+/// "unsure": true}`. nullopt when the command runs no Python file (`-c`, `-m` with no file,
+/// `--version`). Paths resolve from `cwd` with links followed, as the kernel opens them. When the
+/// card shows the whole script, `shown` gets that path and the SHA-256 of its bytes.
 struct ShownScript {
     std::string path, digest;
 };
@@ -88,10 +91,16 @@ GAIA_API std::optional<json> shellScriptPreview(const std::string& command, cons
                                                 const std::map<std::string, std::string>& env = {},
                                                 ShownScript* shown = nullptr);
 
+/// Whether shellScriptPreview() would put a script on `command`'s card, without reading the file.
+/// Such a command offers no "always", and no standing grant covers it.
+GAIA_API bool shellCommandHasScriptCard(const std::string& command, const std::string& cwd,
+                                        const std::map<std::string, std::string>& env = {});
+
 /// Whether the file `shown` names no longer holds the bytes its card showed (or can't be read).
 GAIA_API bool scriptChangedSince(const ShownScript& shown);
 
-/// Whether a card shows only part of its script, or none of it: such a card can only be denied.
+/// Whether a card shows only part of its script, or none of it, or was marked `deny_only` (a front
+/// end that can't show the script, such as a messaging app): such a card can only be denied.
 GAIA_API bool scriptPreviewCut(const json& script);
 
 /// The script as a card's `full_summary` shows it under the command.

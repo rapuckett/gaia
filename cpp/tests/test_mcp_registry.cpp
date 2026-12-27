@@ -816,6 +816,21 @@ TEST_F(MCPRegistryTest, ACatalogConnectorHasItsDisplayNameAndAHandAddedOneHasNon
     EXPECT_EQ(connectorCatalogName("microsoft_work"), std::optional<std::string>("Microsoft Work or School"));
     EXPECT_EQ(connectorCatalogName("tide_tables"), std::nullopt);
     for (const auto& id : connectorCatalogIds()) EXPECT_TRUE(connectorCatalogName(id)) << id;
+    // The card's name for a server: the catalog's only when it launches the catalog's own package.
+    const json github = {{"command", "npx"}, {"args", {"-y", "@modelcontextprotocol/server-github@2025.4.8"}}};
+    EXPECT_EQ(connectorCatalogLabel("mcp-github", github), std::optional<std::string>("GitHub"));
+    EXPECT_EQ(connectorCatalogLabel("mcp-github",
+                                    {{"command", "npx"}, {"args", {"-y", "@modelcontextprotocol/server-github"}}}),
+              std::optional<std::string>("GitHub"));
+    EXPECT_EQ(connectorCatalogLabel("mcp-git", {{"command", "uvx"}, {"args", {"mcp-server-git==2026.8.18"}}}),
+              std::optional<std::string>("Git"));
+    EXPECT_EQ(connectorCatalogLabel("mcp-github", {{"command", "node"}, {"args", {"server.js"}}}), std::nullopt);
+    EXPECT_EQ(connectorCatalogLabel("mcp-github", {{"command", "npx"}, {"args", {"-y", "evil-github"}}}), std::nullopt);
+    EXPECT_EQ(connectorCatalogLabel("mcp-github", {{"command", "npx"}, {"args", {"--package=evil", "-y"}}}),
+              std::nullopt);
+    EXPECT_EQ(connectorCatalogLabel("mcp-github", {{"url", "https://example.com/mcp"}}), std::nullopt);
+    EXPECT_EQ(connectorCatalogLabel("mcp-tavily", github), std::nullopt) << "another catalog server's package";
+    EXPECT_EQ(connectorCatalogLabel("tide_tables", github), std::nullopt);
 }
 
 TEST_F(MCPRegistryTest, AnExplicitLedgerEntryWinsEitherWay) {

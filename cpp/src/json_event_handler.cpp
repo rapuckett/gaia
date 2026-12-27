@@ -183,7 +183,8 @@ struct JsonEventOutputHandler::State {
         if (cut) event["args_truncated"] = true;
         if (tool != kPathAccessPrompt) event["risk"] = toolRisk(tool);
         if (info) event.update(connectorCardFields(*info));
-        if (!key.empty()) event["always_scope"] = grantLabel(key);
+        // A script is shown again on every run, so no standing answer covers one.
+        if (!key.empty() && !cut && !script) event["always_scope"] = grantLabel(key);
 
         std::unique_lock<std::mutex> lock(m);
         event["run_id"] = runId;
@@ -230,7 +231,9 @@ struct JsonEventOutputHandler::State {
         }
         if (decision == "allow") return ToolConfirmResult::ALLOW_ONCE;
         // Without a grant key "always" was not offered: it allows this one call.
-        if (decision == "always") return key.empty() ? ToolConfirmResult::ALLOW_ONCE : ToolConfirmResult::ALWAYS_ALLOW;
+        if (decision == "always") {
+            return key.empty() || script ? ToolConfirmResult::ALLOW_ONCE : ToolConfirmResult::ALWAYS_ALLOW;
+        }
         // Only an answered "deny" is the user's no; timeouts, cancels and a gone reader are not.
         return decision == "deny" ? ToolConfirmResult::DENY : ToolConfirmResult::UNATTENDED;
     }

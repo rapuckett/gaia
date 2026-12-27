@@ -613,7 +613,12 @@ def _dispatch_one(
             deny_only = (
                 bool(reserved) or bool(event.get("args_truncated")) or script_cut(args)
             )
-            offered = str(event.get("always_scope") or "")
+            # A script is shown again on every run, so no lasting answer covers one.
+            offered = (
+                ""
+                if isinstance(args.get(SCRIPT_ARG), dict)
+                else str(event.get("always_scope") or "")
+            )
             # Reading a folder's files for this chat is the one lasting answer to a folder card.
             fresh_consent = tool in _FRESH_CONSENT_TOOLS and not (
                 tool == PATH_ACCESS_PROMPT_TOOL and is_chat_only_scope(offered)

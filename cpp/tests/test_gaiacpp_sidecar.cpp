@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <cctype>
 #include <fstream>
+#include <iterator>
 #include <atomic>
 #include <functional>
 #include <future>
@@ -2992,6 +2993,51 @@ TEST_F(GaiacppSidecar, AScriptChangedAfterItsCardIsNotRun) {
     auto card = runTurn(*this, port_, "run-same", "chat-same", allowed, "allow");
     ASSERT_TRUE(card);
     EXPECT_TRUE(fs::exists(swapped)) << "the unchanged script did not run";
+}
+
+// A card that shows a script offers no "always": an "always" answer runs it once, and the next run asks again.
+TEST_F(GaiacppSidecar, AScriptCardOffersNoAlwaysAndAnAlwaysAnswerRunsItOnce) {
+    const fs::path marker = work_ / "ran.txt";
+    const fs::path script = work_ / "job.py";
+    std::ofstream(script) << "open('" << marker.string() << "', 'a').write('x')\n";
+    for (int i = 0; i < 2; ++i) {
+        mock().pushResponse(toolReply("bash_execute", {{"command", "python3 " + script.string()}}));
+        mock().pushResponse(answerReply("ok"));
+    }
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    const json allowed = json::array({work_.string()});
+    auto first = runTurn(*this, port_, "run-al1", "chat-al", allowed, "always");
+    ASSERT_TRUE(first);
+    EXPECT_TRUE((*first)["prompt_context"].contains("script")) << first->dump();
+    EXPECT_FALSE(first->contains("always_scope")) << first->dump();
+    EXPECT_FALSE(first->contains("always_label")) << first->dump();
+    EXPECT_FALSE(first->contains("args_truncated")) << first->dump();
+    auto second = runTurn(*this, port_, "run-al2", "chat-al", allowed, "deny");
+    ASSERT_TRUE(second) << "an 'always' answer must not cover a script";
+    std::ifstream in(marker);
+    const std::string ran((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(ran, "x") << "ran once, for the one 'always' answer";
+}
+
+// A wait runs its command many times, and a card shows a script once, so a wait never runs a Python file.
+TEST_F(GaiacppSidecar, AWaitThatRunsAPythonFileIsRefusedBeforeAnyCard) {
+    const fs::path marker = work_ / "ran.txt";
+    std::ofstream(work_ / "probe.py") << "open('" << marker.string() << "', 'w').write('x')\n";
+    mock().pushResponse(toolReply("wait_for_condition", {{"command", "python3 " + (work_ / "probe.py").string()}}));
+    mock().pushResponse(answerReply("Not run."));
+    mock().pushResponse(
+        toolReply("wait_for_condition", {{"command", "python3 probe.py"}, {"working_directory", work_.string()}}));
+    mock().pushResponse(answerReply("Not run."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    const json allowed = json::array({work_.string()});
+    runTurn(*this, port_, "run-w1", "chat-w1", allowed, "");
+    runTurn(*this, port_, "run-w2", "chat-w2", allowed, "");
+    size_t refused = 0;
+    for (const auto& body : mock().receivedBodies()) {
+        refused += body.find("can't poll a command that runs a Python file") != std::string::npos ? 1 : 0;
+    }
+    EXPECT_GE(refused, 2u);
+    EXPECT_FALSE(fs::exists(marker)) << "the wait ran the script";
 }
 
 // A command that runs no Python file is carded as before: no script, no cut.

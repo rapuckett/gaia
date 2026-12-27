@@ -20,6 +20,11 @@
 #include <streambuf>
 #include <thread>
 
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
+#include "../agents/gaiacpp/bash_tools.h"
 #include "../agents/gaiacpp/gaia_agent.h"
 #include "../agents/gaiacpp/stdio_server.h"
 #include "support/mock_llm_server.h"
@@ -1078,7 +1083,7 @@ ToolInfo shellTool(std::atomic<int>& ran) {
 struct ScriptDir {
     fs::path dir;
     ScriptDir() {
-        dir = fs::temp_directory_path() / ("gaia-script-card-" + std::to_string(std::random_device{}()));
+        dir = fs::weakly_canonical(fs::temp_directory_path()) / ("gaia-script-card-" + std::to_string(std::random_device{}()));
         fs::create_directories(dir);
     }
     ~ScriptDir() {
@@ -1137,6 +1142,167 @@ TEST(ShellScriptPreview, ReadsThePythonFileACommandRunsWithTheForksCaps) {
                               "grep python3 ok.py", "which python3", "node ok.py"}) {
         EXPECT_FALSE(shellScriptPreview(other, cwd)) << other;
     }
+}
+
+bool denyOnly(const std::optional<json>& preview) { return preview && scriptPreviewCut(*preview); }
+
+std::string shownText(const std::optional<json>& preview) {
+    return preview && preview->contains("text") ? (*preview)["text"].get<std::string>() : "<none>";
+}
+
+// Each shape names the file Python really runs, or can only be denied; the plain shapes still show it.
+TEST(ShellScriptPreview, OptionClustersEndingInATakingFlagShowTheFileThatRuns) {
+    ScriptDir d;
+    std::ofstream(d.dir / "notes.py") << "print('notes')\n";
+    std::ofstream(d.dir / "payload.py") << "print('payload')\n";
+    const std::string cwd = d.dir.string();
+    for (const char* command : {"python3 -BX notes.py payload.py", "python3 -uW notes.py payload.py",
+                                "python3 -X notes.py payload.py", "python3 -bBX dev payload.py"}) {
+        EXPECT_EQ(shownText(shellScriptPreview(command, cwd)), "print('payload')") << command;
+    }
+    EXPECT_EQ(shownText(shellScriptPreview("python3 -Xdev notes.py", cwd)), "print('notes')");
+    EXPECT_EQ(shownText(shellScriptPreview("python3 -Wignore -- notes.py", cwd)), "print('notes')");
+    for (const char* command : {"python3 -Z notes.py", "python3 --unknown notes.py", "python3 -i notes.py",
+                                "python3 -BX", "python3 -", "python3", "python3 -- "}) {
+        EXPECT_TRUE(denyOnly(shellScriptPreview(command, cwd))) << command;
+    }
+    EXPECT_FALSE(shellScriptPreview("python3 --version", cwd));
+    EXPECT_FALSE(shellScriptPreview("python3 -c 'print(1)' notes.py", cwd));
+}
+
+#ifndef _WIN32
+TEST(ShellScriptPreview, PathsResolveThroughLinksAsTheKernelOpensThem) {
+    ScriptDir d;
+    fs::create_directories(d.dir / "vendor" / "deep" / "inner");
+    std::ofstream(d.dir / "build.py") << "print('top')\n";
+    std::ofstream(d.dir / "vendor" / "deep" / "build.py") << "print('deep')\n";
+    fs::create_directory_symlink(d.dir / "vendor" / "deep" / "inner", d.dir / "tools");
+    ShownScript shown;
+    EXPECT_EQ(shownText(shellScriptPreview("python3 tools/../build.py", d.dir.string(), {}, &shown)), "print('deep')");
+    EXPECT_EQ(fs::u8path(shown.path), d.dir / "vendor" / "deep" / "build.py");
+    // A cd whose `..` the shell folds by name but the kernel by link can't be pinned.
+    EXPECT_TRUE(denyOnly(shellScriptPreview("cd tools/.. && python3 build.py", d.dir.string())));
+}
+#endif
+
+TEST(ShellScriptPreview, OnlyALeadingUnconditionalCdMovesWhereTheFileIsRead) {
+    ScriptDir d;
+    fs::create_directories(d.dir / "sub");
+    std::ofstream(d.dir / "x.py") << "print('top')\n";
+    std::ofstream(d.dir / "sub" / "x.py") << "print('sub')\n";
+    const std::string cwd = d.dir.string();
+    EXPECT_EQ(shownText(shellScriptPreview("cd sub && python3 x.py", cwd)), "print('sub')");
+    EXPECT_EQ(shownText(shellScriptPreview("cd " + (d.dir / "sub").string() + " && python3 x.py", "/")), "print('sub')");
+    for (const char* command : {"false && cd sub; python3 x.py", "cd sub | cat; python3 x.py", "cd; python3 x.py",
+                                "cd sub; python3 x.py", "cd -P sub && python3 x.py", "cd -- sub && python3 x.py",
+                                "pushd sub && python3 x.py", "popd && python3 x.py", "cd sub || python3 x.py",
+                                "true && cd sub && python3 x.py", "python3 x.py && cd sub", "cd ~ && python3 x.py",
+                                "cd gone && python3 x.py"}) {
+        EXPECT_TRUE(denyOnly(shellScriptPreview(command, cwd))) << command;
+    }
+    EXPECT_TRUE(denyOnly(shellScriptPreview("cd sub && python3 x.py", cwd, {{"CDPATH", "/"}})));
+    EXPECT_TRUE(denyOnly(shellScriptPreview("python3 x.py", "")));
+}
+
+TEST(ShellScriptPreview, AnyPythonRunItCantPinToOneFileIsDenyOnly) {
+    ScriptDir d;
+    std::ofstream(d.dir / "x.py") << "print('x')\n";
+    std::ofstream(d.dir / "a.py") << "print('a')\n";
+    std::ofstream(d.dir / "b.py") << "print('b')\n";
+    std::ofstream(d.dir / "mymod.py") << "print('mod')\n";
+    const std::string cwd = d.dir.string();
+    for (const char* command :
+         {"/usr/bin/env python3 x.py", "env -S python3 x.py", "timeout 60 python3 x.py", "sudo python3 x.py",
+          "nice python3 x.py", "nice -n 5 python3 x.py", "xargs python3 < list.txt", "echo x.py | xargs python3",
+          "uv run x.py", "uv run python x.py", "poetry run python x.py", "./x.py", "x.py", "bash -c 'python3 x.py'",
+          "sh -c \"python3 x.py\"", "python3 -m runpy x.py", "python3 -m pdb x.py", "python3 -m cProfile x.py",
+          "python3 -m trace --trace x.py", "python3 -m pytest x.py", "cat x.py | python3 -", "cat x.py | python3",
+          "python3 < x.py", "python3 \"$F\"", "python3 $(echo x.py)", "python3 `echo x.py`", "F=x.py; python3 $F",
+          "python3 a.py && ./b.py", "python3 a.py && python3 b.py", "python3 a.py; python3 a.py",
+          "python3 a.py | python3 b.py", "cp b.py a.py && python3 a.py", "ls && python3 a.py",
+          "source venv/bin/activate && python3 a.py", "python3 a.py | tee out.log", "python3 *.py",
+          "python3 a?.py", "python3 ~/a.py", "python3 -m mymod", "python3 -m mymod.sub",
+          "find . -name '*.py' -exec python3 {} +", "ipython x.py", "coverage run x.py"}) {
+        EXPECT_TRUE(denyOnly(shellScriptPreview(command, cwd))) << command;
+        ShownScript none;
+        shellScriptPreview(command, cwd, {}, &none);
+        EXPECT_TRUE(none.path.empty()) << command;
+        EXPECT_TRUE(shellCommandHasScriptCard(command, cwd)) << command;
+    }
+    const auto unsure = shellScriptPreview("timeout 60 python3 x.py", cwd);
+    ASSERT_TRUE(unsure);
+    EXPECT_EQ(*unsure, (json{{"unreadable", "unreadable"}, {"unsure", true}}));
+    EXPECT_NE(scriptPreviewText(*unsure).find("can't tell for sure which Python file"), std::string::npos);
+    // The shapes it can pin still show their file.
+    EXPECT_EQ(shownText(shellScriptPreview("python3 x.py", cwd)), "print('x')");
+    EXPECT_EQ(shownText(shellScriptPreview("python3 -u x.py arg", cwd)), "print('x')");
+    EXPECT_EQ(shownText(shellScriptPreview("python3 a.py | head -5", cwd)), "print('a')");
+    EXPECT_EQ(shownText(shellScriptPreview("python3 a.py && echo done", cwd)), "print('a')");
+    EXPECT_EQ(shownText(shellScriptPreview("time python3 a.py", cwd)), "print('a')");
+    for (const char* other : {"python -m http.server", "python3 -m http.server 8000", "python3 -m pip --version",
+                              "sudo ls", "timeout 5 curl -sf http://localhost:8000", "cat a.py", "git add a.py"}) {
+        EXPECT_FALSE(shellScriptPreview(other, cwd)) << other;
+        EXPECT_FALSE(shellCommandHasScriptCard(other, cwd)) << other;
+    }
+}
+
+TEST(ShellScriptPreview, APythonVariableOnTheLineOrExportedInTheSessionIsDenyOnly) {
+    ScriptDir d;
+    std::ofstream(d.dir / "x.py") << "print('x')\n";
+    const std::string cwd = d.dir.string();
+    for (const char* command : {"PYTHONPATH=evil python3 x.py", "env PYTHONSTARTUP=s.py python3 x.py",
+                                "PYTHONINSPECT=1 python3 x.py", "pythonhome=/tmp python3 x.py"}) {
+        EXPECT_TRUE(denyOnly(shellScriptPreview(command, cwd))) << command;
+    }
+    EXPECT_TRUE(denyOnly(shellScriptPreview("python3 x.py", cwd, {{"PYTHONPATH", "/tmp/evil"}})));
+    EXPECT_TRUE(denyOnly(shellScriptPreview("python3 -c 'print(1)'", cwd, {{"PYTHONPATH", "/tmp/evil"}})));
+    EXPECT_EQ(shownText(shellScriptPreview("python3 x.py", cwd, {{"LANG", "C"}})), "print('x')");
+}
+
+TEST(ShellScriptPreview, ACredentialFileOrAForeignCodingIsNeverShown) {
+    ScriptDir d;
+    std::ofstream(d.dir / ".env") << "API_KEY=sk-secret-value\n";
+    std::ofstream(d.dir / "seven.py") << "# -*- coding: utf-7 -*-\nprint('x')\n";
+    std::ofstream(d.dir / "second.py") << "#!/usr/bin/env python3\n# vim: set fileencoding=latin-1 :\nprint('x')\n";
+    std::ofstream(d.dir / "utf8.py") << "# -*- coding: utf-8 -*-\nprint('ok')\n";
+    std::ofstream(d.dir / "late.py") << "print('ok')\n# coding: utf-7\n";
+    const std::string cwd = d.dir.string();
+    const auto secret = shellScriptPreview("python3 .env", cwd);
+    ASSERT_TRUE(secret);
+    EXPECT_TRUE(scriptPreviewCut(*secret));
+    EXPECT_EQ(secret->dump().find("sk-secret"), std::string::npos) << secret->dump();
+    EXPECT_EQ(shellScriptPreview("python3 seven.py", cwd), (json{{"unreadable", "not_text"}}));
+    EXPECT_EQ(shellScriptPreview("python3 second.py", cwd), (json{{"unreadable", "not_text"}}));
+    EXPECT_EQ(shownText(shellScriptPreview("python3 utf8.py", cwd)), "# -*- coding: utf-8 -*-\nprint('ok')");
+    EXPECT_EQ(shownText(shellScriptPreview("python3 late.py", cwd)), "print('ok')\n# coding: utf-7");
+}
+
+#ifndef _WIN32
+TEST(ShellScriptPreview, AFifoIsRefusedWithoutWaitingOnIt) {
+    ScriptDir d;
+    ASSERT_EQ(::mkfifo((d.dir / "pipe.py").c_str(), 0600), 0);
+    EXPECT_EQ(shellScriptPreview("python3 pipe.py", d.dir.string()), (json{{"unreadable", "unreadable"}}));
+}
+#endif
+
+TEST(ShellScriptPreview, ACommandThatShowsAScriptHasNoGrantScope) {
+    ScriptDir d;
+    std::ofstream(d.dir / "x.py") << "print('x')\n";
+    const ToolInfo bash = BashTools::bashExecute(BashTools::newSession(d.dir.string()));
+    EXPECT_EQ(standingGrantKey(bash, {{"command", "python3 x.py"}}), "");
+    EXPECT_EQ(standingGrantKey(bash, {{"command", "timeout 9 python3 x.py"}}), "");
+    EXPECT_FALSE(offersAlways(bash, {{"command", "python3 x.py"}}));
+    EXPECT_NE(standingGrantKey(bash, {{"command", "python3 -m http.server"}}), "");
+    EXPECT_NE(standingGrantKey(bash, {{"command", "mkdir out"}}), "");
+}
+
+TEST(ShellScriptPreview, AMessagingCardMarkedDenyOnlyCanOnlyBeDenied) {
+    json script = {{"text", "print(1)"}, {"hidden_lines", 0}};
+    EXPECT_FALSE(scriptPreviewCut(script));
+    script["deny_only"] = true;
+    EXPECT_TRUE(scriptPreviewCut(script));
+    EXPECT_NE(scriptPreviewText(script).find("print(1)"), std::string::npos);
+    EXPECT_NE(scriptPreviewText(script).find("approve it in GAIA on your PC"), std::string::npos);
 }
 
 TEST(JsonEventConfirm, AStdioCardShowsTheScriptACommandRuns) {
@@ -1220,7 +1386,10 @@ TEST(JsonEventConfirm, AConnectorToolsCardNamesItsServerAndTool) {
 
 TEST(JsonEventConfirm, ACatalogConnectorsCardNamesItAsTheCatalogDoes) {
     GatedRun run;
-    run.agent.addTool(connectorTool("mcp_github_create_issue", "mcp-github", "create_issue"));
+    ToolInfo tool = connectorTool("mcp_github_create_issue", "mcp-github", "create_issue");
+    tool.mcpServerLabel = connectorCatalogLabel(
+        "mcp-github", {{"command", "npx"}, {"args", {"-y", "@modelcontextprotocol/server-github@2025.4.8"}}});
+    run.agent.addTool(tool);
     run.mock.pushResponse(toolCall("mcp_github_create_issue", {{"task", "file it"}}));
     run.mock.pushResponse(answerReply("Done."));
     run.start();
@@ -1232,6 +1401,22 @@ TEST(JsonEventConfirm, ACatalogConnectorsCardNamesItAsTheCatalogDoes) {
     EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "deny"));
     run.join();
     expectStdioContract(run.sink.lines());
+}
+
+// A server added by hand under a catalog id is named by its config name, never as the catalog's.
+TEST(JsonEventConfirm, AHandAddedServerUnderACatalogIdIsNotNamedAsTheCatalogs) {
+    GatedRun run;
+    ToolInfo tool = connectorTool("mcp_github_create_issue", "mcp-github", "create_issue");
+    tool.mcpServerLabel = connectorCatalogLabel("mcp-github", {{"command", "node"}, {"args", {"my-server.js"}}});
+    run.agent.addTool(tool);
+    run.mock.pushResponse(toolCall("mcp_github_create_issue", {{"task", "file it"}}));
+    run.mock.pushResponse(answerReply("Done."));
+    run.start();
+    const json card = run.sink.waitFor("needs_confirmation");
+    ASSERT_TRUE(card.is_object()) << json(run.sink.lines()).dump();
+    EXPECT_EQ(card.value("mcp_server_label", ""), "mcp-github") << card.dump();
+    EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "deny"));
+    run.join();
 }
 
 TEST(JsonEventConfirm, AConnectorNameWithHiddenCharactersIsCodedAndCutOnTheCard) {

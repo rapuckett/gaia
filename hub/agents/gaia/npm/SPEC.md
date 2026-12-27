@@ -426,7 +426,8 @@ A batch of writes can use `action: "write_files"` with `args.folder` and
 `args.files`. For reads, `allow_path_access` can describe several paths.
 Show the complete scope before asking for a choice. A connector's call
 also carries `mcp_server`, `mcp_server_label` (the connector's name, such as
-"GitHub") and `mcp_tool`; show them, so the user sees which service acts. An
+"GitHub", given only when the server launches the catalog's own package; any
+other server is labeled by its config name) and `mcp_tool`; show them, so the user sees which service acts. An
 event with `args_truncated: true` is too long to show in full: offer only a
 deny, and never approve that call by policy. The agent refuses an `allow` or
 `always` for it and runs nothing.
@@ -434,8 +435,18 @@ deny, and never approve that call by policy. The agent refuses an `allow` or
 A shell command that runs a Python file (`python3 job.py`) carries the script in
 `prompt_context.script`: `{"text", "hidden_lines"}`, or `{"unreadable":
 "missing" | "not_text" | "too_large" | "unreadable"}`. Show it with the command.
-A script cut short or unreadable comes with `args_truncated: true`. If the file
-changes between the card and the run, the agent refuses to run it and says so.
+A script card never carries `always_scope`: an `always` answer allows that one
+run, and no saved grant covers a later one. When the agent can't be sure which
+one file Python runs (a wrapper such as `timeout` or `sudo`, a second Python
+run on the line, a `cd` that may not happen, a word the shell expands, a
+`PYTHON*` variable on the line or in the session), the script is
+`{"unreadable": "unreadable", "unsure": true}`. A credential file, or a file
+whose coding line names anything but UTF-8, is never shown. A card for a
+messaging app (`GAIA_AGENT_SURFACE=messaging`) shows the script with
+`"deny_only": true`. Each of these, and a script cut short or unreadable,
+comes with `args_truncated: true`. If the file changes between the card and
+the run, the agent refuses to run it and says so. `wait_for_condition`
+refuses a command that runs a Python file before any card.
 
 Send the event's `confirm_id` with `decision` to `/tool_decision` on the
 matching run. Choices include `allow`, `deny`, `always`, `always_changes`
