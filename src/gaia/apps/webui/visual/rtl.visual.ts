@@ -24115,7 +24115,6 @@ for (const locale of ['en', 'ar']) {
     });
 }
 
-<<<<<<< HEAD
 for (const dir of ['ltr', 'rtl'] as const) {
     test(`the browser pane cursor's label stays whole at every edge (${dir} page)`, async ({ page }) => {
         const world = readFileSync(new URL('../services/browser-pane/cursor-world.js', import.meta.url), 'utf8');
@@ -24171,7 +24170,8 @@ for (const dir of ['ltr', 'rtl'] as const) {
         await page.setViewportSize({ width: 300, height: 215 });
         await expect.poll(async () => (await look()).cut, 'a pane made smaller places it again').toBe(false);
     });
-=======
+}
+
 // Right to left, the floating sidebar button's corner is where Windows draws its own buttons.
 for (const locale of ['ar', 'en']) {
     test(`in a small window the sidebar button stays clear of the window controls and the page's header (${locale})`, async ({ page }, info) => {
@@ -24382,7 +24382,6 @@ for (const locale of ['en', 'ar']) {
     }
 }
 
->>>>>>> mobile/unasked-image-reading
 for (const locale of ['en', 'ar'] as const) {
     test(`a run that never started says why in its history (${locale}, dark)`, async ({ page }, info) => {
         await open(page, `#${ANSWER_SESSION}`, locale, withRunNotStarted, 'dark');
