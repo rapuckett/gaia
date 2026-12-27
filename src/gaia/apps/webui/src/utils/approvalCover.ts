@@ -72,9 +72,9 @@ function askedBoxes(card: Element): Box[] {
 }
 
 /** What is drawn over the page while presses go through it, at least as it leaves, so that no hit test finds it. */
-export const CLICK_THROUGH = '.toast, .undo-bar, .mem-toast, .info-bubble, .skill-tip, .resource-tip, .drag-overlay, .send-flight > *';
+export const CLICK_THROUGH = '.toast, .undo-toast, .mem-toast, .info-bubble, .skill-tip, .resource-tip, .drag-overlay, .send-flight > *';
 /** A message that goes by itself, with nothing on it that closes it. */
-const PASSING = '.toast:not(.toast-dismissible), .undo-bar, .mem-toast, .send-flight > *';
+const PASSING = '.toast:not(.toast-dismissible), .undo-toast, .mem-toast, .send-flight > *';
 
 /** Sent on `window` when a message moved, or began or stopped waiting for its turn, with no other change to the page. */
 export const TOASTS_PLACED = 'gaia:toasts-placed';

@@ -954,6 +954,40 @@ TEST_F(GaiacppSidecar, AWarmUpIsRefusedForAChatWithHistory) {
     EXPECT_EQ(mock().requestCount(), 0);
 }
 
+TEST_F(GaiacppSidecar, FinalElapsedIncludesSavingTheAnswer) {
+    mock().pushResponse(answerReply("Ready."));
+    Hold& answer = hold();
+    const auto memory = (root_ / "home" / "memory.db").u8string();
+    ASSERT_NO_FATAL_FAILURE(startSidecar({{"GAIA_MEMORY_DB", memory}}));
+    const json chat = {{"session_id", "timing"}, {"surface", "tui"}, {"memory", "on"}};
+    Turn warm(port_, queryBody("warm", "hello", chat));
+    ASSERT_TRUE(warm.waitDone()) << warm.describe();
+    ASSERT_NO_FATAL_FAILURE(expectSingleTerminal(warm.events(), "final"));
+
+    const auto submitted = std::chrono::steady_clock::now();
+    Turn t(port_, queryBody("save", "hello again", chat));
+    ASSERT_TRUE(waitUntil([&] { return mock().requestCount() == 2; }, seconds(30))) << t.describe();
+    // A competing writer delays only the memory write after the model has answered.
+    gaia::Database db(memory);
+    gaia::Transaction writer(db, gaia::Transaction::Behavior::Immediate);
+    const auto start = std::chrono::steady_clock::now();
+    answer.release();
+    EXPECT_FALSE(t.waitType("final", seconds(1))) << t.describe();
+    const double blocked = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    writer.commit();
+
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    const auto events = t.events();
+    ASSERT_NO_FATAL_FAILURE(expectSingleTerminal(events, "final"));
+    const auto& final = events.back();
+    const double elapsed = final.at("usage").at("elapsed").get<double>();
+    EXPECT_GE(elapsed, blocked) << final.dump();
+    EXPECT_LE(elapsed, std::chrono::duration<double>(std::chrono::steady_clock::now() - submitted).count());
+    auto saved = db.prepare("SELECT 1 FROM conversations WHERE session_id = 'timing' AND role = 'assistant' "
+                            "AND content = ?");
+    EXPECT_TRUE(saved.bindAll(final.at("answer").get<std::string>()).step()) << final.dump();
+}
+
 // The app sets the reply limit itself, so its user is never told to pass --max-tokens.
 TEST_F(GaiacppSidecar, AReplyThatRunsOutWhileReasoningNamesSomethingAnAppUserCanDo) {
     mock().enableSseStreaming(true);
@@ -8292,36 +8326,6 @@ TEST_F(GaiacppSidecar, TheRemovedFeatureTierFlagStopsStartupAndSaysSo) {
     EXPECT_NE(readFile(root_ / "sidecar.stderr").find("--feature-tier was removed"), std::string::npos);
 }
 
-TEST_F(GaiacppSidecar, BrowserWaitForLoginConfirmSummaryNamesUrl) {
-    const fs::path discovery = root_ / "home" / "run" / "browser-pane.json";
-    fs::create_directories(discovery.parent_path());
-#ifdef _WIN32
-    const long long pid = _getpid();
-#else
-    const long long pid = getpid();
-#endif
-    std::ofstream(discovery) << json{{"port", 1}, {"token", "sidecar-browser-test"},
-                                     {"pid", pid}, {"protocol", 1}}
-                                    .dump();
-
-    mock().pushResponse(toolReply(
-        "browser_wait_for_login", {{"url", "https://example.com/login"}, {"reason", "Sign in to Example"}}));
-    mock().pushResponse(answerReply("Sign-in cancelled."));
-    ASSERT_NO_FATAL_FAILURE(startSidecar());
-
-    Turn t(port_, queryBody("run-login-summary", "sign in", {{"session_id", "chat-login-summary"}}));
-    auto card = t.waitType("needs_confirmation");
-    ASSERT_TRUE(card) << t.describe();
-    EXPECT_EQ(card->value("action", ""), "browser_wait_for_login");
-    EXPECT_EQ(card->value("summary", ""), "Open https://example.com/login in GAIA Browser for sign-in");
-    EXPECT_EQ(card->value("risk", ""), "read");
-    EXPECT_EQ(card->value("always_scope", ""), "browser_site:site:https://example.com");
-
-    auto r = decideFor("run-login-summary", "deny", (*card)["confirm_id"].get<std::string>());
-    ASSERT_TRUE(r && r->status == 200);
-    ASSERT_TRUE(t.waitDone()) << t.describe();
-}
-
 // ---- Browser cards name what they click ----
 
 namespace {
@@ -8348,6 +8352,7 @@ public:
             if (windowNeeded) reply["windowNeeded"] = true;
             return reply;
         });
+        on("checkUrl", [](const json&, int&) { return json{{"refusal", ""}}; });
         on("origin", [this](const json&, int&) { return json{{"tabId", "t1"}, {"origin", site.load()}}; });
         on("navigate", [](const json&, int&) { return json{{"tabId", "t1"}, {"url", kPage}}; });
         on("dialog", [](const json&, int&) { return json{{"released", true}}; });
@@ -8396,6 +8401,26 @@ json pageElement(const std::string& ref, const std::string& role, const std::str
 }
 
 } // namespace
+
+TEST_F(GaiacppSidecar, BrowserWaitForLoginConfirmSummaryNamesUrl) {
+    FakePane pane(root_ / "home", {json::array()});
+    mock().pushResponse(toolReply(
+        "browser_wait_for_login", {{"url", "https://example.com/login"}, {"reason", "Sign in to Example"}}));
+    mock().pushResponse(answerReply("Sign-in cancelled."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+
+    Turn t(port_, queryBody("run-login-summary", "sign in", {{"session_id", "chat-login-summary"}}));
+    auto card = t.waitType("needs_confirmation");
+    ASSERT_TRUE(card) << t.describe();
+    EXPECT_EQ(card->value("action", ""), "browser_wait_for_login");
+    EXPECT_EQ(card->value("summary", ""), "Open https://example.com/login in GAIA Browser for sign-in");
+    EXPECT_EQ(card->value("risk", ""), "read");
+    EXPECT_EQ(card->value("always_scope", ""), "browser_site:site:https://example.com");
+
+    auto r = decideFor("run-login-summary", "deny", (*card)["confirm_id"].get<std::string>());
+    ASSERT_TRUE(r && r->status == 200);
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+}
 
 TEST_F(GaiacppSidecar, ThePromptDeniesTheBrowserPaneOnlyWhereThereIsNone) {
     const std::string denied = "or open pages in the browser pane";

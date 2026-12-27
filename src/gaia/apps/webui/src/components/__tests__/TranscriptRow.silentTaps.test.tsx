@@ -61,8 +61,6 @@ describe('Delete and Resend during a reply', () => {
         const { props } = row({ busy: false });
         fireEvent.click(screen.getByRole('button', { name: 'Delete message' }));
         expect(screen.queryByRole('alert')).toBeNull();
-        expect(screen.getByRole('button', { name: 'Confirm delete message' })).toHaveClass('confirm');
-        fireEvent.click(screen.getByRole('button', { name: 'Confirm delete message' }));
         expect(props.onDelete).toHaveBeenCalledWith(5);
     });
 

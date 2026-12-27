@@ -149,7 +149,7 @@ describeNative('ConnectorsGallery list states', () => {
     };
 
     it.each([
-        ['loading', 'Connect accounts and MCP servers so GAIA can use them on your behalf. Choose what GAIA may do with each one.'],
+        ['loading', 'Connect accounts, tools and services so GAIA can use them on your behalf. Choose what GAIA may do with each one.'],
         ['none', 'No connectors yet'],
         ['error', /connectors service is not running/],
         ['groups', 'Unavailable'],
@@ -169,7 +169,7 @@ describeNative('ConnectorsGallery list states', () => {
 
     it('groups lists the folded groups', async () => {
         await scene('groups');
-        for (const title of ['Connected', 'Accounts', 'MCP servers', 'Custom agent servers']) expect((await screen.findAllByText(title)).length).toBeGreaterThan(0);
+        for (const title of ['Connected', 'Accounts', 'Tools and services', 'Custom agent servers']) expect((await screen.findAllByText(title)).length).toBeGreaterThan(0);
     });
 
     it('codeFailed ends the sign-in with the failure text', async () => {

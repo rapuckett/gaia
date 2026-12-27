@@ -124,7 +124,7 @@ export function untrackedWarning(
     });
 }
 
-/** The chip label: "2 commands outside Undo", its gloss after the whole sentence. */
+/** The chip label: "Undo doesn't cover 2 commands", its gloss after the whole sentence. */
 export function untrackedChip(list: UntrackedWork[], t: Translate = tEn): string {
     return t.compose((_say, code) => {
         const plain = plainTranslator(code);

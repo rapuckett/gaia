@@ -217,6 +217,15 @@ describe('consolidateSteps', () => {
         expect(rows[0]).toMatchObject({ id: plan.id, currentStep: 1, planNarrations: ['Finding', 'Reading'], planStatuses: ['done', 'running'] });
     });
 
+    it("shows the agent's own ticks on its stages, whatever calls succeed under them", () => {
+        const stages = (stageStatuses: AgentStep['stageStatuses'], currentStep: number) =>
+            step({ type: 'plan', planSteps: ['Build', 'Check'], currentStep, stageStatuses });
+        const steps = [stages(['in_progress', 'pending'], 0), done('load_skill')];
+        expect(consolidateSteps(steps, true)[0].planStatuses).toEqual(['running', 'pending']);
+        steps.push(done('write_file'), stages(['completed', 'in_progress'], 1));
+        expect(consolidateSteps(steps, true)[0].planStatuses).toEqual(['done', 'running']);
+    });
+
     it('gives a replan its own checklist, and stops the plan it replaced', () => {
         const steps = [
             step({ type: 'plan', planSteps: ['a'], currentStep: 0 }),
@@ -335,8 +344,10 @@ describe('stepsSummary', () => {
     });
 
     it('names the first three kinds, then how many more', () => {
-        const rows = [done('read_file'), done('search_web'), step({ type: 'plan', planSteps: ['a'] }), step({ type: 'error', label: 'boom' })];
-        expect(stepsSummary(rows)).toBe('Read 1 file, searched the web, made a plan and 1 more');
+        const rows = [done('read_file'), done('search_web'), step({ type: 'error', label: 'boom' }), step({ type: 'policy_alert', label: 'no' })];
+        expect(stepsSummary(rows)).toBe('Read 1 file, searched the web, hit an error and 1 more');
+        // Making the plan was getting ready, so it isn't named beside work that ran.
+        expect(stepsSummary([step({ type: 'plan', planSteps: ['a'] }), ...rows])).toBe('Read 1 file, searched the web, hit an error and 1 more');
     });
 });
 
