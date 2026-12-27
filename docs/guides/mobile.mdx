@@ -67,6 +67,9 @@ close the app. To leave, tap **Demo** and choose **Pair your PC**, or open **Set
   hidden.
 - Set up connectors, including an MCP server's keys and an account's OAuth client, and
   check that a server starts. The PC keeps the keys in its keyring; the phone keeps none.
+- Disconnect a connector. The phone asks first. For a key GAIA can generate, such as Cloudish's,
+  it warns that the key is deleted from your PC and can't be shown again: if you have no copy,
+  turn Cloudish off for chat instead.
 - Connect a Google account. You sign in to Google in the phone's own browser, and the PC
   finishes the sign-in and keeps the account. GAIA on the phone keeps no Google token.
 - Use the same languages as the desktop app, including right-to-left layout.
@@ -196,9 +199,8 @@ unless the chat has gone on since: then it's sent as a new message.
 
 Some changes affect the PC itself or hold your secrets, so you make them at the PC and the
 phone doesn't offer them: provider keys, the remote-access tunnel, memory scans and
-clearing, installing agents, linking skills, opening files in the PC's apps, setup-class
-changes such as choosing the model server, and choosing which agents may use a
-connector. The phone shows a "change this on your PC"
+clearing, installing agents, linking skills, opening files in the PC's apps, and setup-class
+changes such as choosing the model server. The phone shows a "change this on your PC"
 note where one of these would be.
 
 ## Forget a phone
