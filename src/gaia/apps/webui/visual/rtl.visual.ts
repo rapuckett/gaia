@@ -12439,6 +12439,7 @@ const SCRIPT_PATH = 'C:\\Users\\you\\AppData\\Local\\Temp\\gaia-scratch-e521a62e
 const SCRIPT_PROMPTS = {
     capped: { text: Array.from({ length: 40 }, (_, i) => `rows.append(build_row(${i}))`).join('\n'), hidden_lines: 260 },
     missing: { unreadable: 'missing' },
+    unsure: { unreadable: 'unreadable', unsure: true },
 };
 
 for (const locale of ['ar', 'en']) {

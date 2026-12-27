@@ -2531,6 +2531,7 @@ const messages: Messages = {
     'prompt.deny': 'Negar',
     'prompt.cutShort': 'Parte deste pedido é longa demais para ser mostrada, então ele não pode ser permitido. Negue e peça ao GAIA para fazer isso em etapas menores.',
     'prompt.scriptCantRead': 'Este script não pode ser lido, então ele não pode ser permitido. Negue e peça ao GAIA para verificar o arquivo.',
+    'prompt.scriptUnsure': 'O GAIA não consegue saber qual arquivo este comando vai executar, então ele só pode ser negado.',
     'prompt.coveredFirst': 'Permitir só funciona enquanto este pedido está na tela. Feche primeiro o que está por cima dele.',
     'prompt.coveredPassing': 'Uma mensagem está por cima deste pedido. Tente de novo quando ela sumir.',
     'prompt.windowTooSmall': 'Aumente a janela para responder.',

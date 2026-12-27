@@ -143,4 +143,21 @@ describe('the card for a command that runs a Python file', () => {
         expect(screen.getByTestId('perm-cut-short')).toHaveTextContent("This script can't be read");
         expect(screen.queryByRole('button', { name: /Allow|Always/ })).toBeNull();
     });
+
+    it('says it can only be denied when GAIA can\'t tell which file runs', () => {
+        showCommand({ unreadable: 'unreadable', unsure: true }, true);
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(
+            "GAIA can't tell which file this command will run, so it can only be denied.",
+        );
+        expect(screen.queryByText(/couldn't read this file|can't be read/)).toBeNull();
+        expect(screen.queryByTestId('perm-code')).toBeNull();
+        expect(screen.queryByRole('button', { name: /Allow|Always/ })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+    });
+
+    it('says it in Arabic when GAIA can\'t tell which file runs', () => {
+        useChatStore.setState({ locale: 'ar' });
+        showCommand({ unreadable: 'unreadable', unsure: true }, true);
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent('لا يمكن إلا رفضه');
+    });
 });

@@ -2531,6 +2531,7 @@ const messages: Messages = {
     'prompt.deny': 'Rechazar',
     'prompt.cutShort': 'Una parte de esta solicitud es demasiado larga para mostrarse, así que no se puede permitir. Recházala y pídele a GAIA que lo haga en pasos más pequeños.',
     'prompt.scriptCantRead': 'Este script no se puede leer, así que no se puede permitir. Recházalo y pídele a GAIA que revise el archivo.',
+    'prompt.scriptUnsure': 'GAIA no puede saber qué archivo ejecutará este comando, así que solo se puede rechazar.',
     'prompt.coveredFirst': 'Permitir solo funciona mientras esta solicitud está en pantalla. Cierra primero lo que la tapa.',
     'prompt.coveredPassing': 'Un mensaje tapa esta solicitud. Vuelve a intentarlo cuando desaparezca.',
     'prompt.windowTooSmall': 'Agranda la ventana para responder.',
