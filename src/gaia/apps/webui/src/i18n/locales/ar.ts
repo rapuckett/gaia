@@ -5143,7 +5143,7 @@ const messages: Messages = {
     'settings.connectors.disconnectKeysBody': 'يحذف GAIA المفتاح الذي حفظته لـ {name} وما سمحت له بفعله. لاستخدامه مجددًا، أدخل المفتاح مرة أخرى.',
     'settings.connectors.disconnectServerBody': 'يتوقف GAIA عن استخدام {name} وينسى ما سمحت له بفعله. يمكنك ربطه مجددًا في أي وقت.',
     'settings.connectors.disconnectGeneratedTitle': 'هل حفظت مفتاح API الخاص بك؟',
-    'settings.connectors.disconnectGeneratedBody': 'قطع الاتصال يحذف المفتاح من الكمبيوتر، ولا يمكن عرضه مرة أخرى. إذا لم تكن لديك نسخة، فلن يمكن الوصول إلى التطبيقات المنشورة به. للإبقاء عليها، أوقف Cloudish في المحادثة بدلًا من ذلك.',
+    'settings.connectors.disconnectGeneratedBody': 'قطع الاتصال يحذف المفتاح من الكمبيوتر لديك، ولا يمكن عرضه مرة أخرى. إذا لم تكن لديك نسخة، فلن يمكن الوصول إلى التطبيقات المنشورة به. للإبقاء عليها، أوقف Cloudish في المحادثة بدلًا من ذلك.',
     'settings.connectors.generateKey': 'إنشاء مفتاح جديد',
     'settings.connectors.revealTitle': 'مفتاح {name} الجديد',
     'settings.connectors.revealBody': 'انسخه واحفظه في مكان آمن. يعرضه GAIA مرة واحدة فقط. إذا فقدته، ستفقد الوصول إلى المشاريع المنشورة به.',
