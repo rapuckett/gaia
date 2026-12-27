@@ -1003,6 +1003,7 @@ protected:
         info.name = "send";
         info.policy = ToolPolicy::CONFIRM;
         info.allowAlways = false;
+        info.parameters = {{"to", ToolParamType::STRING, false, "Recipient."}};
         info.preview = [this](const json&) {
             ToolPreview out = preview;
             auto prepared = std::make_shared<int>(1);

@@ -1018,7 +1018,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
             text: t.plural('prompt.scriptMoreLines', script.hiddenLines, { n: script.hiddenLines }),
         });
     }
-    if (script?.unreadable) {
+    // An unsure script's reason is the deny-only note itself; one copy is enough.
+    if (script?.unreadable && SCRIPT_UNREADABLE[script.unreadable] !== cutNote) {
         warnings.push({ key: 'script-unreadable', testID: 'perm-script-unreadable', text: t(SCRIPT_UNREADABLE[script.unreadable]) });
     }
     if (codeNote) warnings.push({ key: 'code-risk', testID: 'perm-code-risk', text: codeNote });
