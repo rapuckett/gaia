@@ -201,12 +201,24 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
         focus.current.done = false;
         focusFirst();
     }, [titleScrolls, focusFirst]);
-    const [arrived, setArrived] = useState(reduced);
-    const onArrived = useCallback(() => {
-        setArrived(true);
-        focus.current.arrived = true;
-        focusFirst();
-    }, [focusFirst]);
+    const [arrived, setArrived] = useState(false);
+    // As it renders, so what an opening first paints is already on its way in. One that closes stays as it was.
+    const [wasOpen, setWasOpen] = useState(entry.open);
+    if (wasOpen !== entry.open) {
+        setWasOpen(entry.open);
+        if (entry.open) setArrived(false);
+    }
+    /** Which opening or closing is running: an earlier one's end, told late, says nothing about this one. */
+    const run = useRef(0);
+    const onArrived = useCallback(
+        (from: number) => {
+            if (from !== run.current) return;
+            setArrived(true);
+            focus.current.arrived = true;
+            focusFirst();
+        },
+        [focusFirst],
+    );
 
     // Once the sheet over this one has gone, focus comes back: on the web to the control that had it, else to this sheet's title.
     const returnTo = useRef<Element | null>(null);
@@ -237,10 +249,11 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
         const ms = reduced ? 0 : entry.open ? motion.duration.standard : motion.duration.Fast;
         const config = { duration: ms, easing: Easing.bezier(...motion.easing.standard) };
         const opening = entry.open;
+        const from = (run.current += 1);
         focus.current.arrived = false;
         if (!opening) focus.current.done = false;
         progress.value = withTiming(opening ? 1 : 0, config, (finished) => {
-            if (finished && opening) runOnJS(onArrived)();
+            if (finished && opening) runOnJS(onArrived)(from);
         });
         const timer = opening ? setTimeout(() => setArrived(true), ms ? ms + ARRIVED_MARGIN_MS : 0) : setTimeout(() => sheetStore.finished(entry.id), ms);
         return () => clearTimeout(timer);

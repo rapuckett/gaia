@@ -313,6 +313,10 @@ describe('while the buttons arrive', () => {
         expect(arm().armed()).toBe(false);
         expect(arm().ready).toBe(false);
         expect(arm().denyArmed()).toBe(true);
+        await act(async () => r.render(<Probe arriving={false} />));
+        expect(arm().ready).toBe(false);
+        pass(APPROVAL_ARM_MS);
+        expect(arm().ready).toBe(true);
     });
 
     it("and arriving halfway through Deny's wait doesn't start that over", async () => {

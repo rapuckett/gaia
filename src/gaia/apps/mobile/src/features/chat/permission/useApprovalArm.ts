@@ -166,6 +166,12 @@ export function useApprovalArm({ keyboard = false, hold = false, arriving = fals
             stopWait.current();
         } else start();
     }, [hold, start]);
+    // Else the button looks ready through the wait that follows the arrival.
+    const [wasArriving, setWasArriving] = useState(arriving);
+    if (wasArriving !== arriving) {
+        setWasArriving(arriving);
+        if (arriving) setShown(false);
+    }
     useLayoutEffect(() => {
         if (coming.current === arriving) return;
         coming.current = arriving;

@@ -33,8 +33,12 @@ const FIREWORKS: ConsentAsk = { key: 'provider:fireworks', about: 'chat', place:
 const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, '');
 const all = () => screen.queryAllByText(/./, HIDDEN).map((n) => bare([n.props.children].flat(9).join(''))).join('\n');
 
-/** The yes has waited long enough; the test runs on fake timers. */
-const armed = () => act(async () => { jest.advanceTimersByTime(APPROVAL_ARM_MS + 50); });
+/** Time passes on fake timers: first the sheet arrives, then the yes's wait runs. */
+const stays = async (ms: number) => {
+    await act(async () => { jest.advanceTimersByTime(0); });
+    await act(async () => { jest.advanceTimersByTime(ms); });
+};
+const armed = () => stays(APPROVAL_ARM_MS + 50);
 
 /** Whether the line over the yes says to read first; its room is there all along. */
 const saysWait = () => !screen.getAllByTestId('cloud-consent-wait', HIDDEN).at(-1)!.props.accessibilityElementsHidden;
@@ -446,7 +450,7 @@ describeNative('the cloud question', () => {
         let go: boolean | undefined;
         await act(async () => void askConsent(FIREWORKS).then((v) => (go = v)));
         const shown = performance.now();
-        await act(async () => { jest.advanceTimersByTime(1000); });
+        await stays(1000);
         const touch = (timestamp: number) =>
             act(async () => {
                 const { props } = screen.getByTestId('cloud-consent-continue', HIDDEN);
@@ -467,7 +471,7 @@ describeNative('the cloud question', () => {
         let go: boolean | undefined;
         await act(async () => void askConsent(FIREWORKS).then((v) => (go = v)));
         const start = performance.now() + 150;
-        await act(async () => { jest.advanceTimersByTime(1000); });
+        await stays(1000);
         await act(async () => {
             const { props } = screen.getByTestId('cloud-consent-continue', HIDDEN);
             const part = (name: string, timestamp: number, pageX: number) => {
