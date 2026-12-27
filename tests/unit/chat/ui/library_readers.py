@@ -10,6 +10,10 @@ from contextlib import nullcontext
 
 from PIL import Image, ImageDraw
 
+# Imported before install() swaps LemonadeClient: a module first imported while
+# the fake is in place would keep it for every later test.
+import gaia.llm.cloud_keys  # noqa: F401
+import gaia.llm.gateway  # noqa: F401
 import gaia.llm.lemonade_client as lemonade_client
 from gaia.config import GaiaConfig
 
@@ -30,15 +34,21 @@ def catalog():
             "downloaded": True,
         }
 
+    # Indexing checks the server lists a downloaded local embedder first.
+    embedders = [
+        {"id": m, "recipe": "llamacpp", "labels": ["embeddings"], "downloaded": True}
+        for m in sorted(lemonade_client.EMBEDDER_MODELS)
+    ]
     return [
         {"id": HERE, "recipe": "llamacpp", "labels": ["vision"], "downloaded": True},
         cloud(CLOUD_A),
         cloud(CLOUD_B),
         cloud(CLOUD_A2),
+        *embedders,
     ]
 
 
-_IDS = {m["id"] for m in catalog()}
+_IDS = {HERE, CLOUD_A, CLOUD_B, CLOUD_A2}
 
 
 class Requests:
@@ -112,7 +122,9 @@ def install(monkeypatch) -> Requests:
 
     monkeypatch.setattr(lemonade_client, "LemonadeClient", _Server)
     monkeypatch.setattr(
-        lemonade_client, "_CLOUD_MODELS", {m["id"]: m for m in catalog()[1:]}
+        lemonade_client,
+        "_CLOUD_MODELS",
+        {m["id"]: m for m in catalog() if m["recipe"] == "cloud"},
     )
     monkeypatch.setattr(
         "gaia.daemon.broker_client.model_lease", lambda *_a, **_k: nullcontext()

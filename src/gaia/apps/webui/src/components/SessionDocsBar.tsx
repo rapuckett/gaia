@@ -10,7 +10,7 @@ import { visibleName } from './CalendarApproval';
 import { SplitName } from './SplitName';
 import { useT } from '../i18n/useT';
 import { pluralKey } from '../i18n/registry';
-import { needsRetry, waitsForServerReturn } from '../utils/documentFailure';
+import { CHAT_FAILURE_TITLES, chatFailureStage, needsRetry, waitsForServerReturn } from '../utils/documentFailure';
 import { Presence } from './motion';
 import { heldImagesOf, heldImagesText } from '../utils/heldImages';
 
@@ -131,9 +131,7 @@ export function SessionDocsBar({ sessionId, onDetachFailed }: {
                 {visibleDocs.map((d) => {
                     const failed = d.indexing_status === 'failed';
                     const held = heldImagesOf(d);
-                    const failedTitle = waitsForServerReturn(d.error_kind)
-                        ? 'docsBar.serverTitle'
-                        : needsRetry(d.error_kind) ? 'docsBar.busyTitle' : 'docsBar.failedTitle';
+                    const failedTitle = CHAT_FAILURE_TITLES[chatFailureStage(d.error_kind)];
                     const removing = detaching.has(d.id) || leaving.has(d.id);
                     return (
                     <Presence key={d.id} as="span" show={!leaving.has(d.id)} appear={false} onExited={() => finishDetach(d.id)}>
