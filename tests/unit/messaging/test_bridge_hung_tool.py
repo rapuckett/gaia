@@ -96,10 +96,15 @@ class _InProcessChild:
         self._state = stdio.PermissionState()
 
     def _start_turn(self, query):
+        # As the agent's own loop does with a query that carries the image rule.
+        images = None
+        if isinstance(query, stdio.ImageRuleQuery):
+            images = stdio.ImageRuleRun(query)
+            query = images.text
         threading.Thread(
             target=stdio.run_turn,
             args=(self._agent, query, self.stdout),
-            kwargs={"state": self._state},
+            kwargs={"state": self._state, "images": images},
             daemon=True,
         ).start()
 
