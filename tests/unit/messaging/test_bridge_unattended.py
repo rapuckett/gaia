@@ -358,9 +358,7 @@ def kept_here(monkeypatch):
     )
 
 
-def test_the_person_hears_of_it_when_a_file_may_not_go_to_the_reader(
-    reader, kept_here
-):
+def test_the_person_hears_of_it_when_a_file_may_not_go_to_the_reader(reader, kept_here):
     reader(CLOUD)
     assert unattended.why_update("local-model", []) == (
         "The GAIA agent on your PC is too old to follow the image choices you made "

@@ -41,7 +41,6 @@ from gaia.messaging.ingest import (
     ingest_image_to_vlm,
     library_rule,
 )
-from gaia.ui.unread_images import UnreadImages
 from gaia.messaging.telegram_api import (
     TelegramAPIError,
     TelegramBotAPI,
@@ -53,6 +52,7 @@ from gaia.messaging.telegram_api import (
     require_token,
 )
 from gaia.stream_timeout import stream_timeout_from_env
+from gaia.ui.unread_images import UnreadImages
 
 log = get_logger(__name__)
 
