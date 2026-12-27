@@ -489,6 +489,8 @@ a:hover { text-decoration: underline; }
     bottom: var(--bell-gap, 56px);
     inset-inline-start: 12px;
     z-index: 120;
+    /* The gap is measured once the footer settles; easing to it leaves the panel over the bell. */
+    transition: none;
 }
 
 /* The phone sheet is the window's full width, so it starts at the edge. */
