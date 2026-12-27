@@ -3,6 +3,10 @@
 
 /* global jest */
 
+// RN's preset makes this clock a mock, which keeps a record of each of React's millions of readings until the file ends: the same clock, unrecorded.
+const readClock = globalThis.performance?.now?.getMockImplementation?.();
+if (readClock) globalThis.performance.now = readClock;
+
 // Native-only modules that `@/ui` imports and Jest can't load; a test that needs one's behavior mocks it itself.
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('react-native-gesture-handler', () => ({
