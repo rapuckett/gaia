@@ -103,9 +103,13 @@ async function openSkillsPage(page: Page): Promise<void> {
     await expect(page.locator('.loading-text, .spin')).toHaveCount(0);
 }
 
-/** Resolves once the element's box has held still for several frames: a popover re-places itself after it opens. */
+/** Resolves once the element's entrance animations are over and its box has held still for several frames: a popover re-places itself after it opens, and a scaling sheet measures 2% small until its first frame runs. */
 const settled = (target: Locator): Promise<void> =>
-    target.evaluate((el) => new Promise<void>((resolve) => {
+    target.evaluate(async (el) => {
+        await Promise.all(el.getAnimations({ subtree: true })
+            .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+            .map((a) => a.finished.catch(() => undefined)));
+    }).then(() => target.evaluate((el) => new Promise<void>((resolve) => {
         const key = () => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].join(); };
         let last = key();
         let still = 0;
@@ -116,7 +120,7 @@ const settled = (target: Locator): Promise<void> =>
             if (still >= 5) resolve(); else requestAnimationFrame(frame);
         };
         requestAnimationFrame(frame);
-    }));
+    })));
 
 // A cut text's fade follows a scroll timeline, which picks up new text on a later frame; wait up to 1 s for it.
 const nextFrames = (page: Page) =>
@@ -22685,11 +22689,12 @@ for (const locale of ['en', 'de', 'ar']) {
                 await toSidebar(page);
                 await settingsButton(page).click();
                 await openSection(page.getByRole('dialog'), section);
+                await expect(page.locator('.loading-text, .spin')).toHaveCount(0);
                 await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
                 const hint = key ? translateBare(locale, key as 'settings.skills.link.placeholder') : 'unsloth/Qwen3-GGUF';
-                const handle = await page.evaluateHandle((h) => [...document.querySelectorAll<HTMLInputElement>('input[placeholder]')].find((i) => i.placeholder === h) ?? null, hint);
-                const el = handle.asElement();
-                expect(el, `a field shows "${hint}"`).not.toBeNull();
+                const field = page.getByPlaceholder(hint, { exact: true });
+                await expect(field.first(), `a field shows "${hint}"`).toBeAttached();
+                const el = await field.first().elementHandle();
                 await el!.scrollIntoViewIfNeeded();
                 const dir = process.env.GAIA_VISUAL_SHOTS;
                 if (dir) {
