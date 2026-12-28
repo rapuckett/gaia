@@ -771,8 +771,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             // A held key answers nothing: its first press may have closed what lay over the card.
             if (busy || e.repeat) return;
             const card = cardRef.current;
-            if (card && approvalCardHidden(card) === 'covered') {
-                setCovered(coverOf(card) === 'leaving' ? null : 'covered');
+            const over = card && approvalCardHidden(card);
+            if (card && (over === 'covered' || over === 'menu')) {
+                setCovered(coverOf(card) === 'leaving' ? null : over);
                 return;
             }
             void answer('deny');
@@ -1169,12 +1170,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // Beside the pinned Deny: how to get to an Allow that is out of view. An early tap's caption takes its place.
     const downKey = !allowSeen && !cut ? 'mobileApp.approval.scrollDown' : more ? 'prompt.scrollFirst' : null;
     const tooSmall = covered === 'small';
-    const downText = tooSmall ? t('prompt.windowTooSmall') : waitShown ? t('prompt.armingWait') : downKey ? t(downKey) : '';
+    // One line, without its English beside it: a second would lie over the heading.
+    const refusal = tooSmall ? t('prompt.windowTooSmall') : covered === 'menu' ? t.bare('prompt.underMenu') : covered === 'covered' ? t('prompt.closeCover') : '';
+    const downText = refusal ? refusal : waitShown ? t('prompt.armingWait') : downKey ? t(downKey) : '';
     // Its words stay while it fades.
     const lastDown = useRef('');
     useEffect(() => { if (downText) lastDown.current = downText; }, [downText]);
     const downHint = squeezed && !expired && (
-        <p className={`perm-card-down${downText ? ' is-shown' : ''}${tooSmall ? ' is-refused' : ''}`} data-testid="perm-scroll-down" role="status" aria-live="polite">
+        <p className={`perm-card-down${downText ? ' is-shown' : ''}${refusal ? ' is-refused' : ''}${covered === 'menu' ? ' is-beside-menu' : ''}`} data-testid="perm-scroll-down" role="status" aria-live="polite">
             {/* Sized by an unseen copy of the longer hint, so a change of words never moves Deny. */}
             <span className="perm-card-down-size" aria-hidden="true">{t('mobileApp.approval.scrollDown')}</span>
             <span><MarkedText text={downText || lastDown.current} /></span>
@@ -1302,8 +1305,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {error ? <p className="perm-card-error" role="alert">{error}</p> : null}
                 </Presence>
                 {/* A card with a line for the way down says it there: under its answers it would be out of view. */}
-                <Presence show={!!covered && !(tooSmall && squeezed) && !expired} kind="height">
-                    <p className="perm-card-wait is-shown is-refused" role="status" data-testid="perm-covered"><MarkedText text={t(tooSmall ? 'prompt.windowTooSmall' : covered === 'passing' ? 'prompt.coveredPassing' : 'prompt.coveredFirst')} /></p>
+                <Presence show={!!covered && !(refusal && squeezed) && !expired} kind="height">
+                    <p className="perm-card-wait is-shown is-refused" role="status" data-testid="perm-covered"><MarkedText text={t(tooSmall ? 'prompt.windowTooSmall' : covered === 'menu' ? 'prompt.underMenu' : covered === 'passing' ? 'prompt.coveredPassing' : 'prompt.coveredFirst')} /></p>
                 </Presence>
                 {!lineTimer && !squeezed && (
                     // Sits in the card's bottom padding, sized to it, so showing it never grows the card under the finger.

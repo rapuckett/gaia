@@ -82,8 +82,11 @@ const PASSING = '.toast:not(.toast-dismissible), .undo-toast, .mem-toast, .send-
 /** Sent on `window` when a message moved, or began or stopped waiting for its turn, with no other change to the page. */
 export const TOASTS_PLACED = 'gaia:toasts-placed';
 
-/** Why a card can't be seen: something that can be closed lies over it, or a message that goes by itself, or the window is too small. */
-export type CardHidden = 'covered' | 'passing' | 'small';
+/** Why a card can't be seen: something that can be closed lies over it, or the menu button, or a message that goes by itself, or the window is too small. */
+export type CardHidden = 'covered' | 'menu' | 'passing' | 'small';
+
+/** The button that opens the menu can't be closed: only more room moves the card out from under it. */
+const FIXED = '.sidebar-toggle';
 
 /** What presses go through that is drawn over what the card asks or its answers. */
 function drawnOver(card: Element): 'covered' | 'passing' | null {
@@ -188,6 +191,7 @@ export function approvalCardHidden(card: Element): CardHidden | null {
     const own = card.getBoundingClientRect();
     let passing = drawn === 'passing';
     let small = false;
+    let menu = false;
     for (const [x, y] of askedBoxes(card).flatMap(boxPoints)) {
         const top = document.elementFromPoint(x, y);
         const offScreen = x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight;
@@ -195,9 +199,10 @@ export function approvalCardHidden(card: Element): CardHidden | null {
         // Out of the window, or cut off by the card's own edge: no room for it, rather than something over it.
         if (offScreen || x < own.left || x > own.right || y < own.top || y > own.bottom) small = true;
         else if (top!.closest(PASSING)) passing = true;
+        else if (top!.closest(FIXED)) menu = true;
         else return 'covered';
     }
-    return passing ? 'passing' : small ? 'small' : null;
+    return menu ? 'menu' : passing ? 'passing' : small ? 'small' : null;
 }
 
 /** True when the card is hidden, squeezed, off screen, or something sits over it. */
@@ -218,7 +223,7 @@ export function enteringAnimations(card: Element | null): Animation[] {
  * something over it. Returns what stops the watch.
  */
 export function watchCovers(card: Element, uncovered: () => void): () => void {
-    let was: 'open' | 'leaving' | 'covered' | 'passing' | null = null;
+    let was: 'open' | 'leaving' | 'covered' | 'menu' | 'passing' | null = null;
     let frame = 0;
     let stopped = false;
     let waiting = false;
@@ -239,7 +244,7 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
                 if (!stopped) check();
             });
         }
-        return drawn ?? (was === 'covered' || was === 'passing' ? was : null);
+        return drawn ?? (was === 'covered' || was === 'menu' || was === 'passing' ? was : null);
     };
     const check = () => {
         const now = look();

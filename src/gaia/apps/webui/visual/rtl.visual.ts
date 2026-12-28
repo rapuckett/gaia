@@ -21645,8 +21645,29 @@ const noticeRows = (card: Locator) => card.evaluate((c, selector) => {
     return { all: rows.length, shown: rows.flatMap((y, i) => (notice.contains(document.elementFromPoint(own.left + own.width / 2, y)) ? [i] : [])) };
 }, NOTICE);
 
+/** Whether a refusal stands inside its card's view, and which of the menu button and the card's heading its words run over. */
+const reasonShown = (said: Locator) => said.evaluate((el) => {
+    const card = el.closest('.perm-card')!;
+    const view = card.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(el.lastElementChild ?? el);
+    const words = [...range.getClientRects()].filter((r) => r.width > 0);
+    const over = (other: Element | null | undefined) => {
+        const box = other?.getBoundingClientRect();
+        return !!box && words.some((r) => Math.min(r.right, box.right) - Math.max(r.left, box.left) > 1 && Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) > 2);
+    };
+    return {
+        inside: words.length > 0 && words.every((r) => r.top >= view.top - 1 && r.bottom <= view.bottom + 1 && r.left >= view.left && r.right <= view.right),
+        under: ['.sidebar-toggle', '.perm-card-title'].filter((part) => over(document.querySelector(part))),
+    };
+});
+
+/** Windows in which the menu button lies over the card, so that it takes no Allow. */
+const UNDER_MENU = ['en 400x250', 'ar 400x250', 'ar 361x281'];
+
 for (const locale of ['en', 'ar']) {
-    for (const [width, height] of [[1280, 800], [900, 700], [480, 420], [480, 330]]) {
+    // The desktop window is never smaller than 900x700, which its largest zoom leaves 361x281 of; only a browser gets to 400x250.
+    for (const [width, height] of [[1280, 800], [900, 700], [480, 420], [480, 330], [361, 281], [400, 250]]) {
         test(`a script card's warning is read before Allow counts (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
             const answered: string[] = [];
             const card = await openSmallCard(page, LONG_SCRIPT_CARD, locale, width, height);
@@ -21671,10 +21692,60 @@ for (const locale of ['en', 'ar']) {
                 await page.waitForTimeout(1000);
                 if (answered.length) expect(seen.size, 'every row of the warning showed before Allow counted').toBe(all);
             }
-            expect(answered).toHaveLength(1);
-            expect(JSON.parse(answered[0]).approved).toBe(true);
+            if (!UNDER_MENU.includes(`${locale} ${width}x${height}`)) {
+                expect(answered).toHaveLength(1);
+                expect(JSON.parse(answered[0]).approved).toBe(true);
+                return;
+            }
+            expect(answered, 'Allow does not count under the menu button').toEqual([]);
+            const said = card.locator('.is-refused');
+            await expect(said).toContainText(stripIsolates(translateBare(locale, 'prompt.underMenu')));
+            await shotAt(page, info, `script-refused-${width}x${height}-${locale}`);
+            expect(await reasonShown(said), 'the reason is in view, clear of the menu button and the heading').toEqual({ inside: true, under: [] });
+            await card.locator('.perm-card-actions .perm-btn:not(.is-primary)').last().focus();
+            await page.keyboard.press('Enter');
+            await expect.poll(() => answered.length, { message: 'Deny answers' }).toBe(1);
+            expect(JSON.parse(answered[0]).approved).toBe(false);
         });
     }
+}
+
+for (const locale of ['de', 'es-419', 'pt-BR']) {
+    test(`a card under the menu button says how to allow it, in view (400x250, ${locale}, dark)`, async ({ page }, info) => {
+        const card = await openSmallCard(page, LONG_SCRIPT_CARD, locale, 400, 250);
+        await page.waitForTimeout(900);
+        const said = card.locator('.is-refused');
+        // The first presses only bring the unread parts of the warning into view.
+        for (let press = 0; press < 8 && !(await said.count()); press += 1) {
+            await card.locator('.perm-btn.is-primary').evaluate((b: HTMLElement) => b.click());
+            await page.waitForTimeout(1000);
+        }
+        await expect(said).toContainText(stripIsolates(translateBare(locale, 'prompt.underMenu')));
+        await shotAt(page, info, `script-refused-400x250-${locale}`);
+        expect(await reasonShown(said)).toEqual({ inside: true, under: [] });
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`a card too short to scroll its parts says in view to close what covers it (480x330, ${locale}, dark)`, async ({ page }, info) => {
+        const answered: string[] = [];
+        const card = await openSmallCard(page, LONG_SCRIPT_CARD, locale, 480, 330);
+        await page.route('**/api/chat/confirm-tool', (route) => { answered.push(route.request().postData() ?? ''); return route.fulfill({ json: {} }); });
+        await page.waitForTimeout(900);
+        await card.evaluate((c) => {
+            const { right, top } = c.getBoundingClientRect();
+            const cover = Object.assign(document.createElement('div'), { id: 'cover' });
+            Object.assign(cover.style, { position: 'fixed', zIndex: '99', left: `${right - 24}px`, top: `${top - 10}px`, width: '30px', height: '24px' });
+            document.body.append(cover);
+        });
+        await card.locator('.perm-btn.is-primary').evaluate((b: HTMLElement) => b.click());
+        await page.waitForTimeout(500);
+        expect(answered).toEqual([]);
+        const said = card.locator('.is-refused');
+        await expect(said).toContainText(stripIsolates(translateBare(locale, 'prompt.closeCover')));
+        await shotAt(page, info, `script-covered-480x330-${locale}`);
+        expect(await reasonShown(said)).toEqual({ inside: true, under: [] });
+    });
 }
 
 for (const key of ['Enter', 'Space'] as const) {

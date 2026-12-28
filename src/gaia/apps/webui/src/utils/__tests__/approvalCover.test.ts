@@ -227,6 +227,21 @@ describe('the cover check looks at the corners, not only the middles', () => {
         expect(approvalCardHidden(section)).toBe('covered');
     });
 
+    it('tells the menu button, which nobody can close, from something that can be closed', () => {
+        const section = laidOut(null);
+        section.getBoundingClientRect = () => ({ left: 0, top: 0, right: 320, bottom: 260, width: 320, height: 260 }) as DOMRect;
+        const button = document.createElement('button');
+        button.className = 'sidebar-toggle';
+        const cover = document.createElement('div');
+        document.body.append(button, cover);
+        const over = (corner: Element, rest: Element = section) => { document.elementFromPoint = (x, y) => (x < 40 && y < 40 ? corner : y > 200 ? rest : section); };
+        over(button);
+        expect(approvalCardHidden(section)).toBe('menu');
+        expect(approvalCardCovered(section)).toBe(true);
+        over(button, cover);
+        expect(approvalCardHidden(section)).toBe('covered');
+    });
+
     it('samples a command box only where it shows inside the body', () => {
         const section = laidOut({ left: 40, top: 150, right: 200, bottom: 600 });
         const hits = coverAt(() => false, section);

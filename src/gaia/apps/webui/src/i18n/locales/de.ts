@@ -2560,6 +2560,8 @@ const messages: Messages = {
     'prompt.coveredFirst': 'Erlauben geht nur, solange diese Anfrage zu sehen ist. Schließe zuerst, was sie verdeckt.',
     'prompt.coveredPassing': 'Eine Meldung verdeckt diese Anfrage. Versuche es noch einmal, sobald sie weg ist.',
     'prompt.windowTooSmall': 'Vergrößere das Fenster, um zu antworten.',
+    'prompt.underMenu': 'Vergrößere das Fenster oder zoome heraus, um das zu erlauben.',
+    'prompt.closeCover': 'Schließe zuerst, was sie verdeckt.',
     'prompt.linesBelow.one': 'Noch 1 Zeile darunter. Scrolle, um sie zu lesen.',
     'prompt.linesBelow.other': 'Noch {n} Zeilen darunter. Scrolle, um sie zu lesen.',
     'prompt.scrollFirst': 'Scrolle, um zu sehen, was passiert.',

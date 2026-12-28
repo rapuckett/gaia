@@ -2791,6 +2791,8 @@ export const enMessages = {
     'prompt.coveredFirst': "Allow works only while this request is on screen. Close what's covering it first.",
     'prompt.coveredPassing': "A message is covering this request. Try again once it's gone.",
     'prompt.windowTooSmall': 'Make the window larger to answer.',
+    'prompt.underMenu': 'Make the window larger or zoom out to allow this.',
+    'prompt.closeCover': "Close what's covering it first.",
     'prompt.linesBelow.one': '1 more line below. Scroll to read it.',
     'prompt.linesBelow.other': '{n} more lines below. Scroll to read them.',
     'prompt.scrollFirst': 'Scroll to see what this does.',

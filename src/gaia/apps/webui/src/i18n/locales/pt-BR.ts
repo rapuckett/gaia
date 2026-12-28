@@ -2539,6 +2539,8 @@ const messages: Messages = {
     'prompt.coveredFirst': 'Permitir só funciona enquanto este pedido está na tela. Feche primeiro o que está por cima dele.',
     'prompt.coveredPassing': 'Uma mensagem está por cima deste pedido. Tente de novo quando ela sumir.',
     'prompt.windowTooSmall': 'Aumente a janela para responder.',
+    'prompt.underMenu': 'Aumente a janela ou diminua o zoom para permitir isto.',
+    'prompt.closeCover': 'Feche primeiro o que está por cima dele.',
     'prompt.linesBelow.one': 'Há mais 1 linha abaixo. Role para lê-la.',
     'prompt.linesBelow.other': 'Há mais {n} linhas abaixo. Role para lê-las.',
     'prompt.scrollFirst': 'Role para ver o que isso faz.',

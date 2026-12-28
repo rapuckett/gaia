@@ -2790,6 +2790,8 @@ const messages: Messages = {
     'prompt.coveredFirst': 'يعمل السماح فقط عندما يكون هذا الطلب ظاهرًا على الشاشة. أغلق أولًا ما يغطيه.',
     'prompt.coveredPassing': 'تغطي رسالةٌ هذا الطلب. حاول مرة أخرى بعد أن تختفي.',
     'prompt.windowTooSmall': 'كبّر النافذة لتتمكن من الرد.',
+    'prompt.underMenu': 'كبّر النافذة أو صغّر العرض لتتمكن من السماح بهذا.',
+    'prompt.closeCover': 'أغلق أولًا ما يغطيه.',
     'prompt.linesBelow.one': 'يوجد سطر آخر في الأسفل. مرّر لقراءته.',
     'prompt.linesBelow.other': 'عدد الأسطر الأخرى في الأسفل: {n}. مرّر لقراءتها.',
     'prompt.scrollFirst': 'مرّر لترى ما سيحدث.',

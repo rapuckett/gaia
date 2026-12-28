@@ -2539,6 +2539,8 @@ const messages: Messages = {
     'prompt.coveredFirst': 'Permitir solo funciona mientras esta solicitud está en pantalla. Cierra primero lo que la tapa.',
     'prompt.coveredPassing': 'Un mensaje tapa esta solicitud. Vuelve a intentarlo cuando desaparezca.',
     'prompt.windowTooSmall': 'Agranda la ventana para responder.',
+    'prompt.underMenu': 'Agranda la ventana o aleja el zoom para permitir esto.',
+    'prompt.closeCover': 'Cierra primero lo que la tapa.',
     'prompt.linesBelow.one': 'Hay 1 línea más abajo. Desplázate para leerla.',
     'prompt.linesBelow.other': 'Hay {n} líneas más abajo. Desplázate para leerlas.',
     'prompt.scrollFirst': 'Desplázate para ver qué hará.',

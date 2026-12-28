@@ -350,6 +350,11 @@
     color: var(--accent-yellow);
 }
 
+/* Starts past the menu button that lies over the card. */
+.perm-card-down.is-beside-menu {
+    padding-inline-start: calc(var(--sidebar-toggle-clearance) - 24px);
+}
+
 /* With no countdown line, the early-tap caption sits in the bottom padding, just under the buttons.
    The padding is as tall as the caption at the card's width (--perm-caption-h, measured on resize). */
 .perm-card.has-caption-room {
