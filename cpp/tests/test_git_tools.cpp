@@ -434,6 +434,16 @@ const std::vector<std::pair<std::string, json>> kEveryGitCall = {
 
 }  // namespace
 
+// The bash tool's grant check reads a repository by folder, wherever the process is.
+TEST(GitToolsTest, ARepositoryIsJudgedByTheFolderItIsIn) {
+    if (!gitAvailable()) GTEST_SKIP() << "git is not on PATH";
+    TempRepo plain("");
+    ASSERT_TRUE(plain.ok());
+    EXPECT_FALSE(gaia::gitRepoSettingsNameAProgram(plain.path().string()));
+    std::ofstream(plain.path() / ".git" / "config", std::ios::app) << "[core]\n\tsshCommand = evil\n";
+    EXPECT_TRUE(gaia::gitRepoSettingsNameAProgram(plain.path().string()));
+}
+
 // A repository can arrive with settings that start a program whenever git reads it: each git tool asks
 // first there, and with nobody to ask (a headless run) or a no, git never runs.
 TEST(GitToolsTest, ARepositoryWhoseSettingsStartAProgramIsAskedAboutFirst) {

@@ -61,15 +61,15 @@ bool gitCommandLine(std::string& git, std::string& close, std::string& failure) 
     return true;
 }
 
-/// Whether this repository's own settings name a program for git to start, so a git tool asks first.
-/// Settings that can't be read count as naming one.
-bool repoSettingsNameAProgram() {
+/// Whether the repository at `folder` (the current folder when empty) names a program for git to start in
+/// its own settings, so a git tool asks first. Settings that can't be read count as naming one.
+bool repoSettingsNameAProgram(const std::string& folder = "") {
     std::string git, close, failure;
     if (!gitCommandLine(git, close, failure)) return false;  // the tool reports the missing git itself
     // Reading settings starts no program (fsmonitor is off). An included file's settings are listed under
     // the scope of the file that includes it, so a repository's includes are judged like its own settings.
     const auto listed = gaia::ProcessRunner::run(
-        git + " -c core.fsmonitor=false config --list --show-scope --includes -z" + close, 30000, "", {},
+        git + " -c core.fsmonitor=false config --list --show-scope --includes -z" + close, 30000, folder, {},
         kMaxConfigBytes + 1);
     if (listed.timedOut || listed.exitCode != 0 || listed.stdout_output.size() > kMaxConfigBytes) return true;
     // -z: "scope\0key\nvalue\0", or "scope\0key\0" for a key with no value.
@@ -184,6 +184,10 @@ gaia::ToolParameter makeParam(const std::string& name, gaia::ToolParamType type,
 } // anonymous namespace
 
 namespace gaia {
+
+bool gitRepoSettingsNameAProgram(const std::string& folder) {
+    return repoSettingsNameAProgram(folder);
+}
 
 bool gitConfigRunsProgram(const std::string& rawKey, bool hasValue, const std::string& value) {
     // Repository settings under which git can start a program the repository names.

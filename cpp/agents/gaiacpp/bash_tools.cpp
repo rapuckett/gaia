@@ -26,6 +26,7 @@
 #include <gaia/approval_text.h>
 #include <gaia/file_changes.h>
 #include <gaia/gh_policy.h>
+#include <gaia/git_tools.h>
 #include <gaia/process.h>
 #include <gaia/security.h>
 #include <gaia/shell_guard.h>
@@ -65,6 +66,61 @@ ShellSession& BashTools::defaultSession() {
     static ShellSession session("", detectShell());
     return session;
 }
+
+namespace {
+// A word as the shell would likely read it, with quotes and grouping marks around it dropped.
+std::string bareWord(std::string w) {
+    const std::string marks = "\"'(){}`;&|$<>";
+    const size_t from = w.find_first_not_of(marks);
+    if (from == std::string::npos) return "";
+    w = w.substr(from, w.find_last_not_of(marks) - from + 1);
+    return w;
+}
+
+// Whether the session holds a variable that decides which program runs or what it loads:
+// PATH, the loader's, the shell's start-up ones, any GIT_* or PYTHON*.
+bool sessionSteersPrograms(const std::map<std::string, std::string>& env) {
+    static const std::set<std::string> steering = {
+        "path", "ld_preload", "ld_library_path", "ld_audit", "dyld_insert_libraries", "dyld_library_path",
+        "dyld_framework_path", "gconv_path", "bash_env", "env", "ps4", "cdpath", "prompt_command", "ifs"};
+    for (const auto& [name, value] : env) {
+        const std::string lower = detail::lowerAscii(name);
+        if (steering.count(lower) || lower.rfind("git_", 0) == 0 || lower.rfind("python", 0) == 0) return true;
+        (void)value;
+    }
+    return false;
+}
+
+// Whether any word of the command may run git. Errs toward yes.
+bool namesGit(const std::string& command) {
+    std::istringstream words(command);
+    for (std::string w; words >> w;) {
+        std::string name = bareWord(w);
+        const size_t slash = name.find_last_of("/\\");
+        if (slash != std::string::npos) name = name.substr(slash + 1);
+        name = detail::lowerAscii(name);
+        if (name == "git" || name == "git.exe") return true;
+    }
+    return false;
+}
+
+// Whether git may run somewhere other than the shell's folder, or with settings the line adds.
+bool pointsGitElsewhere(const std::string& command) {
+    static const std::set<std::string> moves = {"cd", "pushd", "popd", "-C", "-c", "--git-dir", "--work-tree",
+                                                "--exec-path", "--config-env"};
+    std::istringstream words(command);
+    for (std::string w; words >> w;) {
+        const std::string word = bareWord(w);
+        if (moves.count(word)) return true;
+        for (const char* option : {"--git-dir=", "--work-tree=", "--exec-path=", "--config-env="}) {
+            if (word.rfind(option, 0) == 0) return true;
+        }
+        const std::string name = detail::lowerAscii(word.substr(0, word.find('=')));
+        if (word.find('=') != std::string::npos && name.rfind("git_", 0) == 0) return true;
+    }
+    return false;
+}
+}  // namespace
 
 ToolInfo BashTools::bashExecute() { return bashExecute(nullptr); }
 
@@ -108,8 +164,13 @@ ToolInfo BashTools::bashExecute(std::shared_ptr<ShellSession> session) {
         const ShellSession& shell = session ? *session : defaultSession();
         // No scope means no "always": none is offered, stored, or matched to an earlier one.
         // What Python loads can change between runs, so every run of it is asked about.
-        if (approvedOneTimeOnly(command, posix) ||
-            shellCommandStartsPython(command, shell.cwd(), shell.environmentForChecks(), shell.posixShell())) {
+        const auto env = shell.environmentForChecks();
+        if (approvedOneTimeOnly(command, posix) || sessionSteersPrograms(env) ||
+            shellCommandStartsPython(command, shell.cwd(), env, shell.posixShell())) {
+            return std::string();
+        }
+        // A repository's settings can name a program git starts, so a yes can't vouch for the next run.
+        if (namesGit(command) && (pointsGitElsewhere(command) || gitRepoSettingsNameAProgram(shell.cwd()))) {
             return std::string();
         }
         return shellCommandScope(command, posix);

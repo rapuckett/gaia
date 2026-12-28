@@ -5,11 +5,13 @@
 
 #include <gtest/gtest.h>
 
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include <gaia/process.h>
 #include <gaia/security.h>
 #include <gaia/tool_registry.h>
 #include <gaia/types.h>
@@ -19,6 +21,13 @@
 using namespace gaia;
 
 namespace {
+
+// Outside any repository, so the settings of the one the tests run in can't change a git command's grant.
+ToolInfo shellOutsideRepositories() {
+    static const auto session =
+        std::make_shared<ShellSession>(std::filesystem::temp_directory_path().u8string(), BashTools::detectShell());
+    return BashTools::bashExecute(session);
+}
 
 std::vector<std::string> commands(const char* list) {
     std::ifstream in(std::string(GAIA_REPO_FIXTURES_DIR) + "/one_time_commands.json");
@@ -33,7 +42,7 @@ struct Shell {
     int ran = 0;
 
     explicit Shell(ToolConfirmResult answer) {
-        ToolInfo tool = BashTools::bashExecute();
+        ToolInfo tool = shellOutsideRepositories();
         tool.callback = [this](const json&) {
             ++ran;
             return json{{"status", "success"}};
@@ -56,7 +65,7 @@ TEST(OneTimeCommandTest, TheSharedListsAreJudgedAsWritten) {
 }
 
 TEST(OneTimeCommandTest, RoutineCallsThePythonAgentAsksOnceForKeepTheirAlways) {
-    const ToolInfo tool = BashTools::bashExecute();
+    const ToolInfo tool = shellOutsideRepositories();
     for (const auto& command : commands("only_gaiapy_asks_once")) {
         EXPECT_FALSE(approvedOneTimeOnly(command)) << command;
         EXPECT_TRUE(offersAlways(tool, {{"command", command}})) << command;
@@ -75,7 +84,7 @@ TEST(OneTimeCommandTest, OtherCommandsAreNot) {
 }
 
 TEST(OneTimeCommandTest, NoPromptOffersAlwaysForThem) {
-    const ToolInfo tool = BashTools::bashExecute();
+    const ToolInfo tool = shellOutsideRepositories();
     for (const char* list : {"once", "spelled"}) {
         for (const auto& command : commands(list)) {
             EXPECT_FALSE(offersAlways(tool, {{"command", command}})) << command;

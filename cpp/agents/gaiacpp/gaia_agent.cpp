@@ -985,6 +985,13 @@ void GaiaAgent::registerTools() {
     // `strict` also wants nothing outside them, for the check made as the command runs.
     std::function<std::shared_ptr<const Workspace>(const std::string&, bool strict)> shellScope;
     ToolInfo shellTool;  // bash_execute as registered; wait_for_condition polls through it
+    // A command GAIA can't check gets no "always", and no earlier one covers it.
+    const auto uncheckedGetsNoGrant = [this](ToolInfo& tool) {
+        if (!tool.grantScope) return;
+        tool.grantScope = [this, scope = std::move(tool.grantScope)](const json& args) {
+            return shellApprovalNote(args.value("command", "")).empty() ? scope(args) : std::string();
+        };
+    };
     auto write = FileIOTools::fileWrite();
     if (docs_ && !options_.documentsOff && !options_.unattended) {
         // Keep extracted text out of model arguments and approval events. Bind the
@@ -1046,6 +1053,7 @@ void GaiaAgent::registerTools() {
         toolRegistry().registerTool(FileIOTools::fileSearch());
         GitTools::registerAll(toolRegistry());
         shellTool = BashTools::bashExecute(options_.shell);
+        uncheckedGetsNoGrant(shellTool);
         toolRegistry().registerTool(shellTool);
         toolRegistry().registerTool(BashTools::envInspect());
         toolRegistry().registerTool(BashTools::getShellState(options_.shell));
@@ -1154,6 +1162,7 @@ void GaiaAgent::registerTools() {
         sh.needsConfirm = [this, proven](const json& args) {
             return !proven(args) && grantedGh(args.value("command", "")).access != GhAccess::Read;
         };
+        uncheckedGetsNoGrant(sh);
         shellTool = sh;
         reg.registerTool(std::move(sh));
         reg.registerTool(BashTools::envInspect());

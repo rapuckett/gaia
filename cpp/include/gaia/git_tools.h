@@ -20,6 +20,11 @@ namespace gaia {
 /// for a bare key, which git reads as true. The git tools ask before running in such a repository.
 GAIA_API bool gitConfigRunsProgram(const std::string& key, bool hasValue, const std::string& value);
 
+/// Whether the repository at `folder` names, in its own settings (local, worktree and what they
+/// include), a program for git to start. Settings that can't be read count as naming one; false
+/// when there is no git.
+GAIA_API bool gitRepoSettingsNameAProgram(const std::string& folder);
+
 /// Pre-built read-only git tool callbacks for agents.
 /// They run without asking, except in a repository whose own settings name a
 /// program for git to start (CONFIRM, never an "always" grant). A ref or path

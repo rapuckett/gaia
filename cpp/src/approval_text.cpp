@@ -1139,17 +1139,31 @@ Interpreter judgeInterpreterFile(const std::filesystem::path& named, std::vector
         writable = writable || interpreterWritable(ran);
     }
 #endif
-    if (writable) {
+    const fs::path asNamed = named.lexically_normal();
+    const bool venvNamed = inVirtualEnv(asNamed);
+    const bool venvReal = inVirtualEnv(real);
+    // A virtual environment's folder decides what Python loads however the program is judged, and so
+    // does the link the command named.
+    const auto addEnvironment = [&] {
         doubts.push_back(program);
+        if (venvNamed) doubts.push_back(virtualEnvFolder(asNamed));
+        if (venvReal && (!venvNamed || virtualEnvFolder(real) != virtualEnvFolder(asNamed))) {
+            doubts.push_back(virtualEnvFolder(real));
+        }
+        std::error_code dirEc;
+        const fs::path namedDir = fs::canonical(asNamed.parent_path(), dirEc);
+        if (dirEc || namedDir / asNamed.filename() != real) doubts.push_back(asNamed);
+    };
+    if (writable) {
+        addEnvironment();
         return Interpreter::Writable;
     }
-    if (inVirtualEnv(named.lexically_normal()) || inVirtualEnv(real)) {
-        doubts.push_back(program);
-        doubts.push_back(virtualEnvFolder(inVirtualEnv(named.lexically_normal()) ? named.lexically_normal() : real));
+    if (venvNamed || venvReal) {
+        addEnvironment();
         return Interpreter::VirtualEnv;
     }
-    if (interpreterWritable(named.lexically_normal())) {
-        doubts.push_back(named.lexically_normal());
+    if (interpreterWritable(asNamed)) {
+        doubts.push_back(asNamed);
         return Interpreter::Writable;
     }
     return Interpreter::Plain;

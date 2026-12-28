@@ -245,6 +245,11 @@ To offer questions and approvals, supply a stable `session_id` and
   or the front end is a messaging app (`"deny_only": true`). A script
   edited after the card is refused at run time, and `wait_for_condition`
   never runs a Python file.
+- A shell card with a risk note, such as a command the agent can't check,
+  offers no "always", and no saved grant covers that command. Nor does one
+  cover any command after the session changed `PATH` or a `GIT_*` or `PYTHON*`
+  variable, or a git command in a repository whose own settings name a
+  program git starts.
 - Reject stale prompts. A 404 indicates an unknown run and 409 a
   conflicting or expired request. Show validation errors on 422.
 

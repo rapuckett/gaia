@@ -1313,7 +1313,8 @@ TEST(ShellScriptPreview, AWritablePythonIsAnEnvironmentCardAndALauncherAFileOne)
     EXPECT_EQ((*shellScriptPreview("bin2/python3 notes.py", cwd))["unsure_paths"],
               json::array({fs::canonical(ws / "bin2" / "python3").u8string()}));
     EXPECT_EQ((*shellScriptPreview(".venv/bin/python notes.py", cwd))["unsure_paths"],
-              json::array({fs::canonical(opt / "python3.12").u8string(), (ws / ".venv").lexically_normal().u8string()}));
+              json::array({fs::canonical(opt / "python3.12").u8string(), (ws / ".venv").lexically_normal().u8string(),
+                           (ws / ".venv" / "bin" / "python").lexically_normal().u8string()}));
     for (const std::string& command :
          {std::string("./tools/python3 notes.py"), std::string("mise/python3 notes.py"), std::string("bin/python3.cmd notes.py"),
           (ws / "tools" / "python3").string() + " notes.py", std::string("A=1 .venv/bin/python notes.py"),
@@ -1330,6 +1331,10 @@ TEST(ShellScriptPreview, AWritablePythonIsAnEnvironmentCardAndALauncherAFileOne)
     fs::remove(ws / ".venv" / "bin" / "python");
     fs::create_symlink(ws / "bin2" / "python3", ws / ".venv" / "bin" / "python");
     EXPECT_EQ(pathless(shellScriptPreview(".venv/bin/python notes.py", cwd)), environment);
+    // It still names the venv and the link, so GaiaAgent sees a folder it could have planted them in.
+    EXPECT_EQ((*shellScriptPreview(".venv/bin/python notes.py", cwd))["unsure_paths"],
+              json::array({fs::canonical(ws / "bin2" / "python3").u8string(), (ws / ".venv").lexically_normal().u8string(),
+                           (ws / ".venv" / "bin" / "python").lexically_normal().u8string()}));
     // A venv built on a launcher is a file card.
     fs::remove(ws / ".venv" / "bin" / "python");
     fs::create_symlink(ws / "tools" / "python3", ws / ".venv" / "bin" / "python");
