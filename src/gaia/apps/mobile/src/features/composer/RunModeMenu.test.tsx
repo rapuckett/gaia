@@ -11,15 +11,21 @@ import type { ActiveModel, ProviderModel, ProviderSummary, RunModesView } from '
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 
-import { GaiaApiError } from '@/api/errors';
+import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
+import { retryUntilPcAnswers } from '@/data/queryRetry';
 import { translator as appTranslator } from '@/i18n/useT';
 
+import { usePcReachStore } from '@/state/pcReach';
+
+import { LIST_WAIT_MS } from './ModelsWait';
 import { RunModeMenu, switchAfterFailed, type PhonePlace, type QueuedPick } from './RunModeMenu';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock('@/features/settings/openSettings', () => ({ openSettings: jest.fn() }));
 let mockEngine = false;
+jest.mock('@/features/unreachable/usePcName', () => ({ usePcName: () => 'studio' }));
+jest.mock('@/features/pairing/routes', () => ({ useActiveConnection: () => null, hasTailnetRoute: () => false }));
 jest.mock('@/features/offline/offlineStore', () => ({ offlineEngineAvailable: () => mockEngine }));
 jest.mock('@/features/offline/PhoneModelGroup', () => ({
     PhoneModelGroup: (props: Record<string, unknown>) => jest.requireActual('react').createElement('PhoneModelGroup', { ...props, testID: 'phone-group' }),
@@ -41,12 +47,15 @@ jest.mock('@/ui', () => {
         Presence: (p: { show: boolean; children?: ReactNode }) => (p.show ? p.children : null),
         ProgressLine: () => null,
         Pressable: host('Pressable'),
-        useTheme: () => ({ colors: {}, space: {} }),
+        useTheme: () => ({ colors: {}, space: { xs: 4, md: 12, lg: 16 } }),
         Row: host('Row'),
         Sheet: (p: { open: boolean; children?: ReactNode }) => (p.open ? mockElement('Sheet', null, p.children) : null),
+        SmallButton: host('SmallButton'),
         Spinner: () => null,
         Stack: host('Stack'),
+        PRESSABLE_MIN_SIZE: 48,
         StatusDot: () => null,
+        Swap: (p: { children?: ReactNode }) => p.children,
         Text: host('Text'),
     };
 });
@@ -85,12 +94,13 @@ const MODES: RunModesView = {
 
 type Root = ReturnType<typeof createRoot>;
 const byId = (r: Root, testID: string) => r.container.queryAll((i) => i.props.testID === testID)[0];
+let fakeTime = false;
 const flush = async () => {
-    for (let i = 0; i < 6; i++) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    for (let i = 0; i < 6; i++) await act(async () => (fakeTime ? jest.advanceTimersByTimeAsync(1) : new Promise((resolve) => setTimeout(resolve, 0))));
 };
 
-async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () => undefined, spendLine = null, localModels = [model('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B')], expanded = ['cloud'], phone, noPc = false }: { turnRunning?: boolean; onQueue?: (pick: QueuedPick | null) => void; spendLine?: string | null; localModels?: ProviderModel[]; expanded?: ('local' | 'cloud')[]; phone?: PhonePlace; noPc?: boolean } = {}) {
-    const client = createFakeClient({
+async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () => undefined, spendLine = null, localModels = [model('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B')], expanded = ['cloud'], phone, noPc = false, override, retry = false }: { turnRunning?: boolean; onQueue?: (pick: QueuedPick | null) => void; spendLine?: string | null; localModels?: ProviderModel[]; expanded?: ('local' | 'cloud')[]; phone?: PhonePlace; noPc?: boolean; override?: Partial<ReturnType<typeof createFakeClient>>; retry?: false | typeof retryUntilPcAnswers } = {}) {
+    const client = Object.assign(createFakeClient({
         providers: { providers: [local, fireworks(localOnly)], lemonade_error: null },
         activeModel: active,
         runModes: MODES,
@@ -99,8 +109,8 @@ async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () 
             // Listed even under Local only, so the test shows the menu itself holds them off.
             fireworks: { provider: 'fireworks', models: [model(CLOUD, 'Kimi K2')] },
         },
-    });
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    }), override);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry, retryDelay: 1 }, mutations: { retry: false } } });
     const r = createRoot({ textComponentTypes: ['Text', 'RCTText'] });
     await act(async () => {
         r.render(
@@ -271,5 +281,160 @@ describe('switchAfterFailed', () => {
         expect(failed.message).not.toContain('out of memory');
         expect(failed.message).toContain('Qwen3-4B-GGUF');
         expect(failed.detail).toBe('500 out of memory');
+    });
+});
+
+describe('run mode menu order and waiting for the PC', () => {
+    afterEach(() => {
+        mockEngine = false;
+        fakeTime = false;
+        jest.useRealTimers();
+        usePcReachStore.setState({ reach: 'answered', catchingUp: false });
+    });
+
+    const phonePlace = { current: null, onChoose: () => undefined };
+    const texts = (r: Root, text: string) => r.container.queryAll((i) => i.type === 'Text' && i.props.children === text);
+    const never = () => new Promise<never>(() => undefined);
+    const tryAgain = (r: Root) => byId(r, 'models-try-again');
+
+    it('lists "On this phone" before the PC modes', async () => {
+        mockEngine = true;
+        const { r, done } = await openMenu(false, { phone: phonePlace });
+        const order = r.container.queryAll((i) => i.props.testID === 'phone-group' || i.props.testID === 'run-mode-row-local').map((i) => i.props.testID);
+        expect(order).toEqual(['phone-group', 'run-mode-row-local']);
+        await done();
+    });
+
+    const headerCheck = (r: Root) => byId(r, 'run-mode-row-local').props.accessory;
+
+    it('checks the mode header only while its open list shows no check of its own', async () => {
+        const closed = await openMenu(false, { expanded: [] });
+        expect(headerCheck(closed.r)).toBeDefined();
+        expect(byId(closed.r, 'run-mode-row-local').props.selected).toBe(true);
+        await closed.done();
+
+        const open = await openMenu(false, { expanded: ['local'] });
+        expect(headerCheck(open.r)).toBeUndefined();
+        expect(byId(open.r, 'run-mode-row-local').props.selected).toBe(true);
+        await open.done();
+
+        const loading = await openMenu(false, { expanded: ['local'], override: { listProviderModels: never } });
+        expect(headerCheck(loading.r)).toBeDefined();
+        await loading.done();
+
+        const without = await openMenu(false, { expanded: ['local'], localModels: [model('Qwen3-4B', 'Qwen3 4B')] });
+        expect(headerCheck(without.r)).toBeDefined();
+        await without.done();
+    });
+
+    it('joins the header fill to the selected row only where that row comes first', async () => {
+        // A plain View, which the web project renders with data-testid.
+        const joined = (r: Root) => r.container.queryAll((i) => [i.props.testID, i.props['data-testid']].includes('run-mode-joined-local')).length > 0;
+        const first = await openMenu(false, { expanded: ['local'] });
+        expect(joined(first.r)).toBe(true);
+        await first.done();
+        const second = await openMenu(false, { expanded: ['local'], localModels: [model('Qwen3-4B', 'Qwen3 4B'), model('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B')] });
+        expect(joined(second.r)).toBe(false);
+        await second.done();
+    });
+
+    it('shows one loading line, and no mode rows, while the modes load', async () => {
+        const { r, done } = await openMenu(false, { expanded: ['local'], override: { getRunModes: never, listProviderModels: never } });
+        expect(texts(r, en('modelMenu.loading'))).toHaveLength(1);
+        expect(byId(r, 'run-mode-row-local')).toBeUndefined();
+        await done();
+    });
+
+    it("shows an open list's own loading line once the modes have loaded", async () => {
+        const { r, done } = await openMenu(false, { expanded: ['local'], override: { listProviderModels: never } });
+        expect(byId(r, 'run-mode-row-local')).toBeDefined();
+        expect(texts(r, en('modelMenu.loading'))).toHaveLength(1);
+        await done();
+    });
+
+    it("shows Cloud's open list as loading too", async () => {
+        const { r, done } = await openMenu(false, { expanded: ['cloud'], override: { listProviderModels: never } });
+        expect(texts(r, en('modelMenu.loading'))).toHaveLength(1);
+        await done();
+    });
+
+    it('says the PC is away instead of spinning, keeps the phone, and brings the rows back by itself', async () => {
+        mockEngine = true;
+        usePcReachStore.setState({ reach: 'unreachable' });
+        let away = true;
+        const getRunModes = async () => {
+            if (away) throw new GaiaNetworkError('https://pc.example', new Error('offline'));
+            return MODES;
+        };
+        const { r, done } = await openMenu(false, { phone: phonePlace, retry: retryUntilPcAnswers, override: { getRunModes } });
+        expect(byId(r, 'run-mode-away')).toBeDefined();
+        expect(texts(r, en('mobileApp.unreachable.title', { pc: 'studio' }))).toHaveLength(1);
+        expect(texts(r, en('modelMenu.loading'))).toHaveLength(0);
+        expect(byId(r, 'run-mode-row-local')).toBeUndefined();
+        expect(byId(r, 'run-mode-load-error')).toBeUndefined();
+        expect(byId(r, 'phone-group')).toBeDefined();
+        away = false;
+        await act(async () => usePcReachStore.setState({ reach: 'answered' }));
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+        await flush();
+        expect(byId(r, 'run-mode-away')).toBeUndefined();
+        expect(byId(r, 'run-mode-row-local')).toBeDefined();
+        await done();
+    });
+
+    it('says the PC is slow after the wait, asks again on Try again, and shows a late answer', async () => {
+        jest.useFakeTimers();
+        fakeTime = true;
+        const answers: (() => void)[] = [];
+        const getRunModes = jest.fn(() => new Promise<RunModesView>((resolve) => answers.push(() => resolve(MODES))));
+        const { r, done } = await openMenu(false, { override: { getRunModes } });
+        expect(tryAgain(r)).toBeUndefined();
+        await act(async () => jest.advanceTimersByTimeAsync(LIST_WAIT_MS));
+        expect(texts(r, en('mobileApp.models.pcSlow'))).toHaveLength(1);
+        expect(texts(r, en('modelMenu.loading'))).toHaveLength(0);
+        await act(async () => tryAgain(r).props.onPress());
+        await flush();
+        expect(getRunModes).toHaveBeenCalledTimes(2);
+        expect(texts(r, en('modelMenu.loading'))).toHaveLength(1);
+        await act(async () => jest.advanceTimersByTimeAsync(LIST_WAIT_MS));
+        expect(tryAgain(r)).toBeDefined();
+        await act(async () => answers[1]!());
+        await flush();
+        expect(tryAgain(r)).toBeUndefined();
+        expect(byId(r, 'run-mode-row-local')).toBeDefined();
+        await done();
+    });
+
+    it('does the same for an open list that never answers', async () => {
+        jest.useFakeTimers();
+        fakeTime = true;
+        const listProviderModels = jest.fn(never);
+        const { r, done } = await openMenu(false, { expanded: ['local'], override: { listProviderModels } });
+        await act(async () => jest.advanceTimersByTimeAsync(LIST_WAIT_MS));
+        expect(texts(r, en('mobileApp.models.pcSlow'))).toHaveLength(1);
+        const asked = listProviderModels.mock.calls.length;
+        await act(async () => tryAgain(r).props.onPress());
+        await flush();
+        expect(listProviderModels.mock.calls.length).toBeGreaterThan(asked);
+        await done();
+    });
+
+    it.each(['getRunModes', 'listProviderSummaries'] as const)('shows a failed %s once, with Try again', async (name) => {
+        const failing = jest.fn(async () => Promise.reject(new GaiaApiError(500, 'boom')));
+        const { r, done } = await openMenu(false, { expanded: ['local', 'cloud'], override: { [name]: failing } });
+        const notices = r.container.queryAll((i) => i.type === 'Notice' && i.props.tone === 'danger');
+        expect(notices).toHaveLength(1);
+        expect(notices[0]!.props.action.label).toBe(en('msg.tryAgain'));
+        await act(async () => notices[0]!.props.action.onPress());
+        await flush();
+        expect(failing).toHaveBeenCalledTimes(2);
+        await done();
+    });
+
+    it('shows one notice when every read fails the same way', async () => {
+        const failing = async () => Promise.reject(new GaiaApiError(500, 'boom'));
+        const { r, done } = await openMenu(false, { expanded: ['local', 'cloud'], override: { listProviderModels: failing } });
+        expect(r.container.queryAll((i) => i.type === 'Notice' && i.props.tone === 'danger')).toHaveLength(1);
+        await done();
     });
 });
