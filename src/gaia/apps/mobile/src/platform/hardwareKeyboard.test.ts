@@ -58,6 +58,16 @@ describe('SET-NAV-06 CMP-28 a hardware keyboard counts only once one is in use',
         expect(hardwareKeyboardInUse()).toBe(true);
     });
 
+    it.each([
+        ['an older iPadOS', { frames: null, corners: { top: 32, left: 66, right: 9.5, below: 75 }, expected: false }],
+        ['a newer one', { frames: [{ x: 21, y: 43, width: 41, height: 22 }], corners: null, expected: false }],
+    ])("stays in use when a report on the window's controls from %s arrives", (_name, report) => {
+        keyboard = fakeHardwareKeyboard();
+        keyboard.type();
+        keyboard.othersChange(report);
+        expect(hardwareKeyboardInUse()).toBe(true);
+    });
+
     it('resets when the last keyboard goes', () => {
         keyboard = fakeHardwareKeyboard({ inUse: true });
         expect(hardwareKeyboardInUse()).toBe(true);
