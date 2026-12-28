@@ -6,7 +6,7 @@
 const GERMAN = `
     Da|ten|schutz ge|spei|cher|ten Nach|rich|ten
     Ant|wort|sta|tis|tik Ant|wor|ten Arbeits|spei|cher Auf|be|wah|ren auf|be|wahrst auf|ge|schnappt Auf|zeich|nun|gen Augen|sym|bol aus|ge|schal|tet
-    Aus|ge|wo|gen Aus|füh|rungs|mo|dus Aus|las|tung aus|schal|ten Auto|ma|tisch Auto|ma|ti|sie|run|gen be|ant|wor|ten Be|ar|bei|ten Be|die|nungs|hil|fen
+    aus|ge|las|sen Aus|ge|wo|gen Aus|füh|rungs|mo|dus Aus|las|tung aus|schal|ten Auto|ma|tisch Auto|ma|ti|sie|run|gen be|ant|wor|ten Be|ar|bei|ten Be|die|nungs|hil|fen
     be|nach|rich|tigt Be|nach|rich|ti|gun|gen Be|rech|ti|gun|gen Brow|ser|ver|laufs Chat|mo|del|le Chat|über|grei|fend chat|über|grei|fen|des
     Da|ten|schutz|er|klä|rung de|ak|ti|vie|ren Diag|no|se|zei|len Dik|tier|spra|chen Do|ku|ment|bib|lio|thek Do|ku|ment|su|che Durch|su|chen Dy|na|mi|sche
     Ein|bet|tungs|mo|dell ein|ge|rich|tet ein|ge|schränkt ein|schließ|lich Ein|stel|lun|gen Ent|wick|ler|mo|dus Er|in|ne|run|gen er|reich|bar
@@ -92,7 +92,7 @@ const ENGLISH = `
     cre|at|ing cus|tom|ize dam|aged dis|cov|ery doc|u|ment down|load es|sen|tials es|ti|mat|ed es|ti|mates es|ti|mat|ing ev|ery|thing ex|ceed|ed
     ex|clud|ed ex|pect|ed ex|ten|sion fire|works for|got|ten gate|way gen|er|at|ed gen|er|a|tor guar|an|tee hap|pened hap|pen|ing hard|ware
     in|cog|ni|to in|dex|ing ini|tial|ized keep|ing key|board lan|guag|es lem|on|ade mea|sured mea|sur|ing mem|o|ries mes|sage mes|sag|es mi|cro|soft
-    net|work open|ing oth|er|wise over|due OVER|DUE over|view pack|ag|es pas|sag|es pass|word pre|served prob|lems pro|ces|sor pro|duced pro|grams
+    net|work open|ing oth|er|wise over|due OVER|DUE over|view pack|ag|es pas|sages pass|word pre|served prob|lems pro|ces|sor pro|duced pro|grams
     pro|vid|er reach|able re|ac|tions read|ing re|build|ing rec|og|nize re|cov|ered re|freshed re|in|forced re|mind|ed re|mind|ers re|moved
     re|pos|i|to|ry re|quired re|search re|spons|es re|start|ing re|try|ing run|ning sched|ule sched|uled send|ing set|tings short|ened
     at|tach for|mat Of|fice Power|Point tran|scribe

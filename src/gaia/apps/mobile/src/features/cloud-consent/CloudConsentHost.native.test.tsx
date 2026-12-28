@@ -141,17 +141,18 @@ describeNative('the cloud question', () => {
     });
 
     it.each([
-        ['en', "GAIA won't ask again for Fireworks AI on this PC after this. You can change that in Settings › Safety and privacy."],
-        ['de', 'Das kannst du unter Einstellungen › Sicherheit und Datenschutz ändern.'],
-        ['es-419', 'Puedes cambiarlo en Configuración › Seguridad y privacidad.'],
-        ['pt-BR', 'Você pode mudar isso em Configurações › Segurança e privacidade.'],
-        ['ar', 'يمكنك تغيير ذلك من الإعدادات › الأمان والخصوصية.'],
-    ] as const)('points at the settings page by its own names: %s', async (locale, path) => {
+        ['en', 'on your PC', "GAIA won't ask again for Fireworks AI on your PC after this. You can change that in Settings › Safety and privacy."],
+        ['de', 'auf deinem PC nicht mehr', 'Das kannst du unter Einstellungen › Sicherheit und Datenschutz ändern.'],
+        ['es-419', 'en tu PC. Puedes', 'Puedes cambiarlo en Configuración › Seguridad y privacidad.'],
+        ['pt-BR', 'no seu PC. Você', 'Você pode mudar isso em Configurações › Segurança e privacidade.'],
+        ['ar', 'على الكمبيوتر لديك. يمكنك', 'يمكنك تغيير ذلك من الإعدادات › الأمان والخصوصية.'],
+    ] as const)('says whose PC and points at the settings page by its own names: %s', async (locale, whose, path) => {
         useLocaleStore.getState().setLocale(locale);
         await mount();
         await act(async () => void askConsent(FIREWORKS));
         // The › is drawn with a no-break space before it.
         expect(all().replace(/\u00A0›/g, ' ›')).toContain(path);
+        expect(all().replace(/\u00A0/g, ' ')).toContain(whose);
         await act(async () => useLocaleStore.getState().setLocale(null));
     });
 
@@ -179,7 +180,7 @@ describeNative('the cloud question', () => {
         expect(all()).toContain('Send to Fireworks AI?');
         expect(all()).toContain("glm runs on Fireworks AI's servers, not on your PC. While you use it, Fireworks AI gets:");
         for (const what of ["your messages and GAIA's answers", 'your saved memories', 'anything GAIA reads for you, such as files, images, email and web pages']) expect(all()).toContain(what);
-        expect(all()).toContain("GAIA won't ask again for Fireworks AI on this PC");
+        expect(all()).toContain("GAIA won't ask again for Fireworks AI on your PC");
         expect(all()).toContain('You can switch this chat');
         await fireEvent.press(screen.getByText(/privacy policy/, HIDDEN));
         expect(mockOpen).toHaveBeenCalledWith('https://fireworks.ai/privacy-policy');

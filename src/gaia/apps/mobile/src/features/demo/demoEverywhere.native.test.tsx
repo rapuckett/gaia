@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { Dimensions, Linking, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { glossParts, stripIsolates } from '@webui/i18n/registry';
 import { translator } from '@webui/i18n/translator';
 import { ABOUT_DOCS_URL } from '@webui/utils/aboutLinks.core';
 
@@ -24,6 +25,7 @@ import { UnreachableHost } from '@/features/unreachable/UnreachableHost';
 import { UnreachableSign } from '@/features/unreachable/UnreachableSign';
 import { useConnectionStore } from '@/state/connection';
 import { useDemoStore } from '@/state/demo';
+import { useLocaleStore } from '@/state/locale';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
 import { AWAY, PAGES } from '@/test-support/demoPages';
 import { Button, CalmFailures, HeaderTagProvider, Sheet, Text, UIProvider } from '@/ui';
@@ -340,26 +342,77 @@ describe('what the demo says', () => {
         expect(screen.getByText(t(`mobileApp.demo.${key}`))).toBeTruthy();
     });
 
-    it('gives the note at most half of what the chat has above its message box, and its text scrolls in that', async () => {
-        windowIs(667, 3.1);
+    it('shows the note whole however little room the chat has, never clipped or scrolled inside', async () => {
+        windowIs(568, 3.1);
         mockParams = { id: 'demo-garden' };
         const Page = PAGES['chat/[id]']![0]!.load().default;
         await render(<App><Page /></App>);
         await settle();
         const laidOut = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height } } });
-        await laidOut('screen-room', 560);
+        await laidOut('screen-room', 360);
         await laidOut('chat-footer-above', 60);
-        await laidOut('chat-footer-below', 180);
-        const cap = StyleSheet.flatten(screen.getByTestId('demo-intro-text').props.style).maxHeight as number;
-        expect(cap).toBeGreaterThan(0);
-        expect(cap).toBeLessThanOrEqual((560 - 60 - 180) / 2);
-        const scroller = within(screen.getByTestId('demo-intro-text-scroll'));
-        expect(scroller.getByTestId('demo-intro-pair')).toBeTruthy();
-        // Still large, and a line of it fits a narrow phone.
-        for (const key of ['bodyShort', 'pair'] as const) expect(scroller.getByText(t(`mobileApp.demo.${key}`)).props.maxFontSizeMultiplier).toBe(TITLE_MAX_FONT_SCALE);
-        // Always in reach, however far the text is scrolled.
-        expect(scroller.queryByTestId('demo-intro-close')).toBeNull();
-        expect(screen.getByTestId('demo-intro-close')).toBeTruthy();
+        await laidOut('chat-footer-below', 120);
+        expect(screen.queryByTestId('demo-intro-text-scroll')).toBeNull();
+        for (const id of ['demo-intro', 'demo-intro-text']) expect(StyleSheet.flatten(screen.getByTestId(id).props.style).maxHeight).toBeUndefined();
+        const note = within(screen.getByTestId('demo-intro'));
+        expect(note.getByTestId('demo-intro-pair')).toBeTruthy();
+        expect(note.getByTestId('demo-intro-close')).toBeTruthy();
+        for (const key of ['bodyShort', 'pair'] as const) {
+            const words = note.getByText(t(`mobileApp.demo.${key}`));
+            expect(words.props.maxFontSizeMultiplier).toBe(TITLE_MAX_FONT_SCALE);
+            expect(words.props.numberOfLines).toBeUndefined();
+        }
+    });
+
+    it('takes the chips and the chat title away while the note does not fit whole, and gives them back', async () => {
+        windowIs(568, 3.1);
+        mockParams = { id: 'demo-garden' };
+        const Page = PAGES['chat/[id]']![0]!.load().default;
+        await render(<App><Page /></App>);
+        await settle();
+        const laidOut = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 320, height } } });
+        const title = screen.getByTestId('chat-title').props.accessibilityLabel as string;
+        await laidOut('screen-room', 600);
+        await laidOut('chat-title-room', 100);
+        await laidOut('demo-chip-room', 56);
+        await laidOut('chat-footer-above', 56);
+        await laidOut('chat-footer-below', 120);
+        await laidOut('demo-intro', 200);
+        expect(screen.getByTestId('demo-chip')).toBeTruthy();
+        expect(screen.getByTestId('chat-title')).toBeTruthy();
+
+        await laidOut('screen-room', 340);
+        expect(screen.queryByTestId('demo-chip')).toBeNull();
+        expect(screen.queryByTestId('chat-title')).toBeNull();
+        expect(title).toContain(screen.getByTestId('chat-title-unseen').props.accessibilityLabel);
+
+        // The room the title left and the footer without its chip must not bring either back.
+        await laidOut('screen-room', 440);
+        await laidOut('chat-footer-above', 0);
+        expect(screen.queryByTestId('demo-chip')).toBeNull();
+        expect(screen.queryByTestId('chat-title')).toBeNull();
+
+        await act(async () => useDemoStore.setState({ introSeen: true }));
+        await settle();
+        expect(screen.getByTestId('demo-chip')).toBeTruthy();
+        expect(screen.getByTestId('chat-title')).toBeTruthy();
+    });
+
+    it('stops the English under the translated note at one and a half times its size', async () => {
+        windowIs(568, 3.1);
+        useLocaleStore.setState({ locale: 'ar' });
+        try {
+            await render(<App><DemoIntro /></App>);
+            for (const key of ['bodyShort', 'pair'] as const) {
+                const parts = glossParts(translator('ar')(`mobileApp.demo.${key}`))!;
+                const english = parts.filter((part) => part.gloss).map((part) => stripIsolates(part.text).trim().slice(1, -1)).join(' ');
+                expect(screen.getByText(english).props.maxFontSizeMultiplier).toBe(1.5);
+                const own = parts.filter((part) => !part.gloss).map((part) => part.text).join('').trim();
+                expect(screen.getByText(own, { exact: false }).props.maxFontSizeMultiplier).toBe(TITLE_MAX_FONT_SCALE);
+            }
+        } finally {
+            useLocaleStore.setState(useLocaleStore.getInitialState());
+        }
     });
 
     it.each([

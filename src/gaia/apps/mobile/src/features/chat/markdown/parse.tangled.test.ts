@@ -57,7 +57,7 @@ function words(node: unknown): string {
     return value ?? (children ?? []).map(words).join(' ');
 }
 
-/** Far above what any of these take now, even on a busy machine, and far below what they took when the cost grew with the square. */
+/** Processor time, which waiting for a busy machine doesn't add to: far above what any of these take now, and far below what they took when the cost grew with the square. */
 const HOLD_MS = 5_000;
 
 describe('a badly formed answer', () => {
@@ -65,9 +65,10 @@ describe('a badly formed answer', () => {
         'does not hold the app: %s',
         (_name, make) => {
             const text = make(60_000);
-            const started = performance.now();
+            const started = process.cpuUsage();
             parseAnswer(text, false);
-            expect(performance.now() - started).toBeLessThan(HOLD_MS);
+            const { user, system } = process.cpuUsage(started);
+            expect((user + system) / 1000).toBeLessThan(HOLD_MS);
         },
         600_000,
     );
