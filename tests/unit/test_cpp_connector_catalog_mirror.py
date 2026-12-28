@@ -36,13 +36,17 @@ def test_the_cpp_catalog_matches_the_python_registry():
     )
 
 
-def _cpp_launches() -> dict[str, tuple[str, list[str]]]:
+def _cpp_launches() -> dict[str, tuple[str, list[str], list[str]]]:
     text = SOURCE.read_text(encoding="utf-8")
     body = text[text.index("kLaunches = {") : text.index("return kLaunches;")]
     return {
-        server: (command, re.findall(r'"([^"]+)"', lead))
-        for server, command, lead in re.findall(
-            r'\{"([^"]+)", "([^"]+)", \{([^}]*)\}\}', body
+        server: (
+            command,
+            re.findall(r'"([^"]+)"', lead),
+            re.findall(r'"([^"]+)"', env),
+        )
+        for server, command, lead, env in re.findall(
+            r'\{"([^"]+)", "([^"]+)", \{([^}]*)\}, \{([^}]*)\}\}', body
         )
     }
 
@@ -63,12 +67,12 @@ def test_the_cpp_catalog_launches_match_the_python_registry():
         args = list(spec.mcp_args)
         package = next(i for i, arg in enumerate(args) if not arg.startswith("-"))
         lead = args[:package] + [_without_version(args[package])]
-        expected[spec.id] = (spec.mcp_command, lead)
+        expected[spec.id] = (spec.mcp_command, lead, list(spec.mcp_env_keys))
     cpp = _cpp_launches()
     assert cpp, f"no launches parsed from {SOURCE}"
     assert cpp == expected, (
         "catalogLaunches() in cpp/src/mcp_registry.cpp and the catalog's "
-        "mcp_command / mcp_args differ; mirror the change in the same commit"
+        "mcp_command / mcp_args / mcp_env_keys differ; mirror the change in the same commit"
     )
 
 

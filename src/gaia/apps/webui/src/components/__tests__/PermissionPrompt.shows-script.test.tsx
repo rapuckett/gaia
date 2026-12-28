@@ -12,6 +12,9 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import { useChatStore } from '../../stores/chatStore';
 import type { GaiaNotification } from '../../types/agent';
 
+const held = vi.hoisted(() => ({ on: false }));
+vi.mock('../../utils/scriptSwitch.core', () => ({ get ENVIRONMENT_SCRIPT_ALLOWS_ONCE() { return held.on; } }));
+
 const originalRespond = useNotificationStore.getState().respondToPermission;
 const PATH = 'C:\\Users\\me\\AppData\\Local\\Temp\\gaia-scratch-e521\\build_recon.py';
 
@@ -32,6 +35,7 @@ beforeEach(() => {
     useChatStore.setState({ locale: 'en' });
 });
 afterEach(() => {
+    held.on = false;
     useNotificationStore.setState({ notifications: [], respondToPermission: originalRespond });
     useChatStore.setState({ locale: 'en' });
 });
@@ -153,6 +157,42 @@ describe('the card for a command that runs a Python file', () => {
         expect(screen.queryByTestId('perm-code')).toBeNull();
         expect(screen.queryByRole('button', { name: /Allow|Always/ })).toBeNull();
         expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+    });
+
+    it('says under the script that GAIA can\'t check everything it would run', () => {
+        showCommand({ text: 'print(1)', hidden_lines: 0, unsure: true, unsure_reason: 'environment' }, true);
+        const note = screen.getByTestId('perm-cut-short');
+        expect(note).toHaveTextContent(
+            "GAIA can't check everything this script would run, so you can't allow it here. You can run it yourself on your PC.",
+        );
+        expect(note.compareDocumentPosition(screen.getByTestId('perm-code')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Allow|Always/ })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+    });
+
+    it('allows that script once, with a warning, while the switch is on', () => {
+        held.on = true;
+        showCommand({ text: 'print(1)', hidden_lines: 0, unsure: true, unsure_reason: 'environment' }, undefined, 'bash_execute:cmd:python3');
+        expect(screen.getByTestId('perm-script-unchecked')).toHaveTextContent(
+            "GAIA can't check everything this script would run. Allow it only if you trust this project.",
+        );
+        expect(screen.queryByTestId('perm-cut-short')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Always/ })).toBeNull();
+    });
+
+    it.each([false, true])('says it of a command that names no file, and offers only Deny (switch %s)', (on) => {
+        held.on = on;
+        showCommand({ unsure: true, unsure_reason: 'environment' }, true);
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(
+            "GAIA can't check everything this command would run, so you can't allow it here. You can run it yourself on your PC.",
+        );
+        expect(screen.queryByRole('button', { name: /Allow|Always/ })).toBeNull();
+    });
+
+    it('takes an unsure card with no reason, or one it doesn\'t know, as one whose file is in doubt', () => {
+        showCommand({ unsure: true, unsure_reason: 'later' }, true);
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent("GAIA can't tell which file this command will run");
     });
 
     it.each([

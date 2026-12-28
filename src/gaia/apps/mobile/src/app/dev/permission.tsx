@@ -311,14 +311,16 @@ function useFixtures(now: number): Fixture[] {
             })),
             ...[
                 ['script-command', 'A command and the Python file it runs', 'python3 build_report.py', { text: "import csv\n\nwith open('sales.csv') as f:\n    rows = list(csv.DictReader(f))\n\ntotal = sum(float(r['amount']) for r in rows)\nprint(f'{len(rows)} sales, {total:.2f} in all')", hidden_lines: 0 }],
-                ['script-unsure', 'A command whose Python file GAIA cannot tell', 'cd reports && python3 build_report.py; python3 send_report.py', { unreadable: 'unreadable', unsure: true }],
+                ['script-unsure', 'A command whose Python file GAIA cannot tell', 'cd reports && python3 build_report.py; python3 send_report.py', { unreadable: 'unreadable', unsure: true, unsure_reason: 'file' }],
+                ['script-unchecked', 'A Python file beside which other code may load', 'python3 build_report.py', { text: "import csv\n\nwith open('sales.csv') as f:\n    print(sum(float(r['amount']) for r in csv.DictReader(f)))", hidden_lines: 0, unsure: true, unsure_reason: 'environment' }],
+                ['command-unchecked', 'A Python command that names no file', 'python3 -m pytest', { unsure: true, unsure_reason: 'environment' }],
             ].map(([id, label, command, script]) => ({
                 id: id as string,
                 label: label as string,
                 props: {
                     prompt: prompt(id as string, {
                         tool: 'run_shell_command',
-                        ...(id === 'script-unsure' ? { argsTruncated: true } : {}),
+                        ...(id === 'script-command' ? {} : { argsTruncated: true }),
                         toolArgs: { command, working_directory: '/Users/Shared/Projects', _script: script },
                     }),
                 },

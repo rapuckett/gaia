@@ -19,6 +19,10 @@ jest.mock('react-native/Libraries/Modal/Modal', () => ({
     default: ({ children }: { children?: ReactNode }) => children ?? null,
 }));
 
+const mockSwitch = { on: false };
+jest.mock('@webui/utils/scriptSwitch.core', () => ({ get ENVIRONMENT_SCRIPT_ALLOWS_ONCE() { return mockSwitch.on; } }));
+afterEach(() => { mockSwitch.on = false; });
+
 const COMMAND = 'python3 build_report.py';
 const NOTE = "GAIA can't check where this command reads or writes: python3 runs a script file, which GAIA does not read. It can reach files outside the folders this chat may use.";
 const SCRIPT = ['import shutil', ...thirty((n) => `print("step ${n}")`)].join('\n');
@@ -27,6 +31,10 @@ const runs = (tool: string, script: unknown, more: Partial<GaiaNotification> = {
 
 const CANT_READ = /This script can't be read, so it can't be allowed/;
 const UNSURE = /GAIA can't tell which file this command will run, so it can only be denied/;
+const ENVIRONMENT = { unsure: true, unsure_reason: 'environment' };
+const SCRIPT_UNCHECKED = /GAIA can't check everything this script would run, so you can't allow it here\. You can run it yourself on your PC\./;
+const COMMAND_UNCHECKED = /GAIA can't check everything this command would run, so you can't allow it here\. You can run it yourself on your PC\./;
+const TRUST = /GAIA can't check everything this script would run\. Allow it only if you trust this project\./;
 const NOT_HERE = /This script can't be allowed from here, so it can only be denied/;
 const LASTING = { alwaysScope: 'bash_execute:exact:python3 build_report.py', alwaysLabel: 'python3 build_report.py', changesScope: 'changes to files in /Users/Shared/Projects' };
 const LASTING_IDS = ['perm-always', 'perm-everywhere', 'perm-more'];
@@ -65,6 +73,9 @@ describeNative.each(['run_shell_command', 'bash_execute', 'wait_for_condition'])
         ['has both a text and a reason', { text: SCRIPT, hidden_lines: 0, unreadable: 'missing' }, 'perm-script-unreadable', /\S/, CANT_READ],
         ['is not certain', { unreadable: 'unreadable', unsure: true }, 'perm-cut-short', /\S/, UNSURE],
         ['is not certain, though it has a text', { text: SCRIPT, hidden_lines: 0, unsure: true }, 'perm-cut-short', /\S/, UNSURE],
+        ['is uncertain for a reason the phone does not know', { text: SCRIPT, hidden_lines: 0, unsure: true, unsure_reason: 'later' }, 'perm-cut-short', /\S/, UNSURE],
+        ['may load other code', { text: SCRIPT, hidden_lines: 0, ...ENVIRONMENT }, 'perm-cut-short', /\S/, SCRIPT_UNCHECKED],
+        ['names no file and may load other code', ENVIRONMENT, 'perm-cut-short', /\S/, COMMAND_UNCHECKED],
         ['is whole and may only be denied here', { text: SCRIPT, hidden_lines: 0, deny_only: true }, 'perm-cut-short', /\S/, NOT_HERE],
         ['has lines left out and may only be denied here', { text: SCRIPT, hidden_lines: 12, deny_only: true }, 'perm-script-more', /12/, /too long to show/],
         ['is missing and may only be denied here', { unreadable: 'missing', deny_only: true }, 'perm-script-unreadable', /\S/, CANT_READ],
@@ -76,6 +87,24 @@ describeNative.each(['run_shell_command', 'bash_execute', 'wait_for_condition'])
         expect(screen.getByTestId('perm-deny')).toBeTruthy();
         expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(why);
         expect(screen.getByTestId(noteId)).toHaveTextContent(note);
+    });
+
+    it('is allowed once with a warning when it may load other code, while the switch is on', async () => {
+        mockSwitch.on = true;
+        const { shown } = await shownWhenAllowed(runs(tool, { text: SCRIPT, hidden_lines: 0, ...ENVIRONMENT }, LASTING), USUAL, jest.fn());
+        expect(shown).not.toBeNull();
+        expect(screen.getByTestId('perm-allow')).toBeTruthy();
+        expect(screen.getByTestId('perm-script-unchecked')).toHaveTextContent(TRUST);
+        expect(screen.queryByTestId('perm-cut-short')).toBeNull();
+        for (const id of LASTING_IDS) expect(screen.queryByTestId(id)).toBeNull();
+    });
+
+    it('stays deny only with no file named, though the switch is on', async () => {
+        mockSwitch.on = true;
+        const { shown } = await shownWhenAllowed(runs(tool, ENVIRONMENT), USUAL);
+        expect(shown).toBeNull();
+        expect(screen.queryByTestId('perm-allow')).toBeNull();
+        expect(screen.getAllByText(COMMAND_UNCHECKED)).toHaveLength(1);
     });
 
     it('says once why GAIA is not certain', async () => {

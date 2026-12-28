@@ -15,14 +15,18 @@ denies.
 
 from __future__ import annotations
 
+import json
+import re
 import threading
 import time
 import uuid
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from gaia.agents.base import call_risk
 from gaia.agents.base.call_risk import SCRIPT_ARG
 from gaia.agents.base.tool_grants import RISK_NOTE_ARG, SITE_ARG
 from gaia.daemon.sidecars.errors import SidecarError, SidecarHTTPError
@@ -520,6 +524,25 @@ def _confirm(client, session_id, **body):
 
 
 _WHOLE = {"text": "print(1)", "hidden_lines": 0}
+_REPO = Path(__file__).parents[2]
+_SCRIPT_CARDS = json.loads(
+    (_REPO / "tests/fixtures/script_card_cases.json").read_text(encoding="utf-8")
+)["cases"]
+
+
+def test_every_part_of_gaia_holds_the_same_script_switch():
+    held = {
+        "src/gaia/apps/webui/src/utils/scriptSwitch.core.ts": (
+            r"ENVIRONMENT_SCRIPT_ALLOWS_ONCE: boolean = (true|false);"
+        ),
+        "cpp/src/approval_text.cpp": (
+            r"constexpr bool kEnvironmentUnsureAllowsOnce = (true|false);"
+        ),
+    }
+    ours = str(call_risk.ENVIRONMENT_SCRIPT_ALLOWS_ONCE).lower()
+    for path, pattern in held.items():
+        text = (_REPO / path).read_text(encoding="utf-8")
+        assert re.findall(pattern, text) == [ours], path
 
 
 class TestConfirmToolRoute:
@@ -608,6 +631,28 @@ class TestConfirmToolRoute:
         resp = _confirm(client, session_id, approved=True, confirm_id="c-1")
         assert resp.status_code == 200, resp.text
         assert proxy.decisions == [("r1", "allow", "c-1")]
+
+    @pytest.mark.parametrize("switch", [False, True])
+    @pytest.mark.parametrize("case", _SCRIPT_CARDS, ids=lambda case: case["name"])
+    def test_a_script_card_takes_the_answers_its_shape_allows(
+        self, client, relayed, monkeypatch, case, switch
+    ):
+        monkeypatch.setattr(call_risk, "ENVIRONMENT_SCRIPT_ALLOWS_ONCE", switch)
+        session_id, handler, proxy = relayed
+        self._relay_script(handler, case["script"])
+
+        resp = _confirm(
+            client, session_id, approved=True, always=True, confirm_id="c-1"
+        )
+        assert resp.status_code == 409, resp.text
+        assert proxy.decisions == []
+
+        allowed = case["allowed"] == "always" or (
+            switch and case["allowed"] == "switch"
+        )
+        resp = _confirm(client, session_id, approved=True, confirm_id="c-1")
+        assert resp.status_code == (200 if allowed else 409), resp.text
+        assert proxy.decisions == ([("r1", "allow", "c-1")] if allowed else [])
 
     def test_a_stale_click_is_a_409(self, client, relayed):
         session_id, _, proxy = relayed

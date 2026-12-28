@@ -58,6 +58,7 @@ import {
     shortScope,
     shownField,
     shownScript,
+    uncheckedNoteKey,
     SKILL_REVIEW_TOOL,
     splitCommandSummary,
     splitMailHeader,
@@ -1025,6 +1026,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     if (script?.unreadable && SCRIPT_UNREADABLE[script.unreadable] !== cutNote) {
         warnings.push({ key: 'script-unreadable', testID: 'perm-script-unreadable', text: t(SCRIPT_UNREADABLE[script.unreadable]) });
     }
+    const uncheckedNote = uncheckedNoteKey(prompt);
+    if (uncheckedNote) warnings.push({ key: 'script-unchecked', testID: 'perm-script-unchecked', text: t(uncheckedNote) });
     if (codeNote) warnings.push({ key: 'code-risk', testID: 'perm-code-risk', text: codeNote });
     if (hidden) warnings.push({ key: 'hidden', testID: 'perm-hidden-note', text: t('prompt.hiddenChars') });
     if (relayed?.note) {

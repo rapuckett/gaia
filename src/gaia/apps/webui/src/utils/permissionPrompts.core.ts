@@ -9,6 +9,7 @@ import { tEn, type Translate } from '../i18n/translator';
 import { isGaiaNote } from './riskNote.core';
 import { unseenCode, unseenCommand, unseenStrict, visibleBlankRuns, visibleCode, visibleCommand, visibleStrict } from './calendarApproval.core';
 import { askedFiles, askedFilesText, askedPaths } from './permissionFiles.core';
+import { ENVIRONMENT_SCRIPT_ALLOWS_ONCE } from './scriptSwitch.core';
 
 /** These decisions apply to one displayed snapshot or code scope, never a tool name. */
 /** The prompt raised when a tool reaches outside the chat's files (security.py). */
@@ -212,7 +213,19 @@ export function cutShort(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 't
   if (n.tool === SKILL_REVIEW_TOOL && !n.summary?.trim()) return true;
   if (markedDenyOnly(n.toolArgs)) return true;
   const script = shownScript(n.tool, n.toolArgs ?? {});
-  return !!script && (script.hiddenLines > 0 || script.unreadable !== null);
+  return !!script && (script.hiddenLines > 0 || script.unreadable !== null || (!!script.unchecked && !uncheckedAllowedOnce(n.toolArgs?._script)));
+}
+
+/** A script shown whole beside which Python may load other code: this exact shape, while the switch is on. */
+function uncheckedAllowedOnce(script: unknown): boolean {
+  if (!ENVIRONMENT_SCRIPT_ALLOWS_ONCE) return false;
+  const { text, hidden_lines: hidden, unsure, unsure_reason: why, ...more } = script as Record<string, unknown>;
+  return typeof text === 'string' && hidden === 0 && unsure === true && why === 'environment' && !Object.keys(more).length;
+}
+
+/** What to say beside Allow on a script GAIA can show but not vouch for; null on any other request. */
+export function uncheckedNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs' | 'summary'>): MessageKey | null {
+  return !cutShort(n) && shownScript(n.tool, n.toolArgs ?? {})?.unchecked ? 'prompt.scriptUncheckedAllow' : null;
 }
 
 /** The PC says the script this request carries can't be allowed from here, whatever tool it is on. */
@@ -228,8 +241,11 @@ const isMarked = (mark: unknown): boolean => mark !== undefined && mark !== null
 export function cutNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs' | 'summary'>): MessageKey | null {
   if (!cutShort(n)) return null;
   const script = shownScript(n.tool, n.toolArgs ?? {});
-  if (script?.unreadable) return script.unreadable === 'unsure' ? SCRIPT_UNREADABLE.unsure : 'prompt.scriptCantRead';
-  return markedDenyOnly(n.toolArgs) && !script?.hiddenLines ? 'prompt.scriptDenyOnly' : 'prompt.cutShort';
+  const reason = script?.unreadable;
+  if (reason) return reason === 'unsure' || reason === 'environment' ? SCRIPT_UNREADABLE[reason] : 'prompt.scriptCantRead';
+  if (script?.hiddenLines) return 'prompt.cutShort';
+  if (script?.unchecked) return 'prompt.scriptUnchecked';
+  return markedDenyOnly(n.toolArgs) ? 'prompt.scriptDenyOnly' : 'prompt.cutShort';
 }
 
 /**
@@ -905,6 +921,7 @@ export const SCRIPT_UNREADABLE = {
   too_large: 'prompt.scriptUnreadable.too_large',
   unreadable: 'prompt.scriptUnreadable.unreadable',
   unsure: 'prompt.scriptUnsure',
+  environment: 'prompt.commandUnchecked',
 } as const;
 
 /**
@@ -915,17 +932,21 @@ export function shownScript(tool: string | undefined, args: Record<string, unkno
   text: string | null;
   hiddenLines: number;
   unreadable: keyof typeof SCRIPT_UNREADABLE | null;
+  /** Python may load code beside the script that GAIA can't check. */
+  unchecked?: boolean;
 } | null {
   const script = args._script;
   if (!SCRIPT_TOOLS.has(tool ?? '') || script === undefined) return null;
   // Anything but the shapes the PC sends is a script that can't be shown, so it is never allowed.
   if (typeof script !== 'object' || script === null) return { text: null, hiddenLines: 0, unreadable: 'unreadable' };
-  const { text, hidden_lines: hidden, unreadable, unsure } = script as Record<string, unknown>;
-  // The PC couldn't pin the command to one file, so there is nothing to read.
-  if (isMarked(unsure)) return { text: null, hiddenLines: 0, unreadable: 'unsure' };
+  const { text, hidden_lines: hidden, unreadable, unsure, unsure_reason: why } = script as Record<string, unknown>;
+  const unchecked = isMarked(unsure) && why === 'environment';
+  // The PC couldn't pin the command to one file, so there is nothing to read. Any other reason counts as this one.
+  if (isMarked(unsure) && !unchecked) return { text: null, hiddenLines: 0, unreadable: 'unsure' };
   if (typeof text === 'string' && unreadable === undefined && Number.isInteger(hidden) && (hidden as number) >= 0) {
-    return { text, hiddenLines: hidden as number, unreadable: null };
+    return { text, hiddenLines: hidden as number, unreadable: null, ...(unchecked ? { unchecked } : {}) };
   }
+  if (unchecked) return { text: null, hiddenLines: 0, unreadable: 'environment', unchecked };
   const reason = typeof unreadable === 'string' && Object.prototype.hasOwnProperty.call(SCRIPT_UNREADABLE, unreadable)
     ? unreadable as keyof typeof SCRIPT_UNREADABLE
     : 'unreadable';

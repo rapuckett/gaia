@@ -61,6 +61,14 @@ EXACT_TEXT_ARG = "_exact_text"
 SCRIPT_ARG = "_script"
 
 
+#: Whether a script shown whole may be allowed once though Python may load other
+#: code beside it. The apps' ``scriptSwitch.core.ts`` and gaiacpp's
+#: ``kEnvironmentUnsureAllowsOnce`` hold the same value.
+ENVIRONMENT_SCRIPT_ALLOWS_ONCE = False
+
+_ENVIRONMENT_SCRIPT_KEYS = {"text", "hidden_lines", "unsure", "unsure_reason"}
+
+
 def script_cut(args: Any) -> bool:
     """Whether the prompt shows anything but the whole script a call runs.
 
@@ -78,12 +86,17 @@ def script_cut(args: Any) -> bool:
         and type(hidden) is int  # True and False are ints too
         and hidden == 0
         and "unreadable" not in script
-        and all(
-            script.get(mark) is None or script[mark] is False
-            for mark in ("unsure", "deny_only")
-        )
     )
-    return not whole
+    if (
+        ENVIRONMENT_SCRIPT_ALLOWS_ONCE
+        and script.get("unsure") is True
+        and script.get("unsure_reason") == "environment"
+    ):
+        return not (whole and set(script) == _ENVIRONMENT_SCRIPT_KEYS)
+    return not whole or any(
+        script.get(mark) is not None and script[mark] is not False
+        for mark in ("unsure", "deny_only")
+    )
 
 
 SHELL_TOOLS = frozenset({"run_shell_command", "wait_for_condition"})

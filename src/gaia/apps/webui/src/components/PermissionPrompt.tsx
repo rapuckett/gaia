@@ -65,6 +65,7 @@ import {
     shortScope,
     shownField,
     shownScript,
+    uncheckedNoteKey,
     splitCommandSummary,
     splitMailHeader,
     unlistedToolName,
@@ -182,7 +183,7 @@ function MailFacts({ header }: { header: MailHeader }) {
 type Part =
     | 'cutLine' | 'rerunLine' | 'autoLine' | 'commandBlock' | 'imageBlock' | 'realLine'
     | 'placeLines' | 'riskLine' | 'codeBlock' | 'codeRisk' | 'bodyBlock' | 'hiddenLine' | 'relayedLines' | 'relayedRisk' | 'factBlock'
-    | 'consentLine' | 'fileBlock' | 'argsBox' | 'existsNote' | 'fromRow' | 'readsAs';
+    | 'consentLine' | 'fileBlock' | 'argsBox' | 'existsNote' | 'fromRow' | 'readsAs' | 'uncheckedLine';
 
 /** GAIA's From row, warnings, then what is approved, then the rest. */
 const PART_ORDER: readonly Part[] = [
@@ -192,6 +193,8 @@ const PART_ORDER: readonly Part[] = [
     'placeLines',
     'readsAs', 'imageBlock', 'commandBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBox',
     'relayedLines', 'consentLine',
+    // Read last, just above the answers: it is about running the script shown.
+    'uncheckedLine',
 ];
 
 /** Each line as its own left-to-right island: an isolate ends at a line break. */
@@ -943,7 +946,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         </button>
     );
     // Deny-only: why, before the part of the call it can't show.
-    const cutLine = cutNote && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi><MarkedText text={t(cutNote)} /></bdi></p>;
+    const unchecked = cutNote === 'prompt.scriptUnchecked' || cutNote === 'prompt.commandUnchecked';
+    const uncheckedNote = unchecked ? cutNote : uncheckedNoteKey(notification);
+    const uncheckedLine = uncheckedNote && <p className="perm-card-risk" role="note" data-testid={unchecked ? 'perm-cut-short' : 'perm-script-unchecked'}><bdi><MarkedText text={t(uncheckedNote)} /></bdi></p>;
+    const cutLine = cutNote && !unchecked && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi><MarkedText text={t(cutNote)} /></bdi></p>;
     // Said first: why this call is unusual, before what it would run.
     // Its blank lines are kept: the backend sets the call off that
     // way, and run together it reads as the tail of the sentence
@@ -1124,7 +1130,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const parts = {
         cutLine, rerunLine, autoLine, commandBlock, imageBlock, realLine, placeLines,
         riskLine, codeBlock, codeRisk, bodyBlock, hiddenLine, relayedLines, relayedRisk, factBlock, consentLine, fileBlock,
-        argsBox, readsAs, existsNote, fromRow,
+        argsBox, readsAs, existsNote, fromRow, uncheckedLine,
     };
     const allowButton = !cut && !expired && (
         <button

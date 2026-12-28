@@ -76,25 +76,43 @@ GAIA_API std::string grantLabel(const std::string& key);
 /// are coded and cut as names.
 GAIA_API json connectorCardFields(const ToolInfo& tool);
 
+/// The shell a command runs in when the caller doesn't say: POSIX outside Windows. In cmd.exe, which
+/// looks up programs in the folder first and quotes differently, a Python run can only be denied.
+#ifdef _WIN32
+inline constexpr bool kPosixShellByDefault = false;
+#else
+inline constexpr bool kPosixShellByDefault = true;
+#endif
+
 /// What a shell command's card shows of the Python file it runs, as the Python agent's
 /// execute_python_file prompt does (script_preview.py): `{"text", "hidden_lines"}`, or
 /// `{"unreadable": "missing" | "not_text" | "too_large" | "unreadable"}`. When GAIA can't be sure
-/// which one file Python runs (a wrapper, a second run, an unread word, a `cd` that may not happen,
-/// a PYTHON* variable on the line or exported in `env`), it is `{"unreadable": "unreadable",
-/// "unsure": true}`. nullopt when the command runs no Python file (`-c`, `-m` with no file,
-/// `--version`). Paths resolve from `cwd` with links followed, as the kernel opens them. When the
-/// card shows the whole script, `shown` gets that path and the SHA-256 of its bytes.
+/// which one file Python runs, or what else Python loads at start, it is `{"unreadable":
+/// "unreadable", "unsure": true}`: a wrapper, a second run, an unread word, a `cd` that may not
+/// happen, any `VAR=` on the run, an interpreter named by a path into a folder GAIA can write to or
+/// inside a virtual environment, a session that changed PATH, HOME, a PYTHON* or loader variable,
+/// a shell that isn't POSIX, `py`, `-x`, or `-m` with a module not known to run no other file or
+/// with Python files in the folder. nullopt when the command runs no Python file (`-c`, a known
+/// `-m` module, `--version`). Paths resolve from `cwd` with links followed, as the kernel opens
+/// them. When the card shows the whole script, `shown` gets that path and the SHA-256 of its bytes.
 struct ShownScript {
     std::string path, digest;
 };
 GAIA_API std::optional<json> shellScriptPreview(const std::string& command, const std::string& cwd,
                                                 const std::map<std::string, std::string>& env = {},
-                                                ShownScript* shown = nullptr);
+                                                ShownScript* shown = nullptr,
+                                                bool posixShell = kPosixShellByDefault);
 
 /// Whether shellScriptPreview() would put a script on `command`'s card, without reading the file.
-/// Such a command offers no "always", and no standing grant covers it.
 GAIA_API bool shellCommandHasScriptCard(const std::string& command, const std::string& cwd,
-                                        const std::map<std::string, std::string>& env = {});
+                                        const std::map<std::string, std::string>& env = {},
+                                        bool posixShell = kPosixShellByDefault);
+
+/// Whether `command` starts Python at all: a file, `-m`, `-c`, or a run GAIA can't pin down. Such a
+/// command offers no "always", and no standing grant covers it, since what Python loads can change.
+GAIA_API bool shellCommandStartsPython(const std::string& command, const std::string& cwd,
+                                       const std::map<std::string, std::string>& env = {},
+                                       bool posixShell = kPosixShellByDefault);
 
 /// Whether the file `shown` names no longer holds the bytes its card showed (or can't be read).
 GAIA_API bool scriptChangedSince(const ShownScript& shown);

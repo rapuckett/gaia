@@ -107,9 +107,9 @@ ToolInfo BashTools::bashExecute(std::shared_ptr<ShellSession> session) {
         const bool posix = !detectShell().empty();
         const ShellSession& shell = session ? *session : defaultSession();
         // No scope means no "always": none is offered, stored, or matched to an earlier one.
-        // A card that shows a script is answered each time, so no grant skips it.
+        // What Python loads can change between runs, so every run of it is asked about.
         if (approvedOneTimeOnly(command, posix) ||
-            shellCommandHasScriptCard(command, shell.cwd(), shell.environment())) {
+            shellCommandStartsPython(command, shell.cwd(), shell.environment(), shell.posixShell())) {
             return std::string();
         }
         return shellCommandScope(command, posix);

@@ -1821,7 +1821,7 @@ void GaiaAgent::registerTools() {
             }
             // A card shows a script once, and a wait runs it many times over.
             const ShellSession& session = options_.shell ? *options_.shell : BashTools::defaultSession();
-            if (shellCommandHasScriptCard(waitCommandAsRun(args), session.cwd(), session.environment())) {
+            if (shellCommandHasScriptCard(waitCommandAsRun(args), session.cwd(), session.environment(), session.posixShell())) {
                 return json{{"status", "error"},
                             {"executed", false},
                             {"error", "Not run: wait_for_condition can't poll a command that runs a Python file, "
@@ -2373,7 +2373,7 @@ std::string GaiaAgent::shellProtectedFolder(const std::string& command) const {
 std::optional<json> GaiaAgent::shellScriptPreview(const std::string& command) const {
     const ShellSession& session = options_.shell ? *options_.shell : BashTools::defaultSession();
     ShownScript shown;
-    auto preview = gaia::shellScriptPreview(command, session.cwd(), session.environment(), &shown);
+    auto preview = gaia::shellScriptPreview(command, session.cwd(), session.environment(), &shown, session.posixShell());
     std::lock_guard<std::mutex> lock(shownScriptsMu_);
     if (shown.path.empty()) shownScripts_.erase(command);
     else shownScripts_[command] = shown;
@@ -2394,7 +2394,8 @@ void GaiaAgent::refuseChangedScript(const ToolInfo& tool, const json& args) cons
     // Python opens it by name a moment later; the approved line can't be rewritten to the checked path.
     const ShellSession& session = options_.shell ? *options_.shell : BashTools::defaultSession();
     ShownScript now;
-    gaia::shellScriptPreview(args["command"].get<std::string>(), session.cwd(), session.environment(), &now);
+    gaia::shellScriptPreview(args["command"].get<std::string>(), session.cwd(), session.environment(), &now,
+                             session.posixShell());
     if (now.path == shown.path && now.digest == shown.digest) return;
     throw std::runtime_error(tool.name + " was NOT run: " + shown.path +
                              " changed after the approval card showed it, so what was approved is not what would "

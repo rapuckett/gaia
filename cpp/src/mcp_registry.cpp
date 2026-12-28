@@ -8,6 +8,7 @@
 #include "text_util.h"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -478,29 +479,57 @@ namespace {
 struct CatalogLaunch {
     const char* id;
     const char* command;
-    std::vector<std::string> lead;  // the arguments up to the package, its version left off
+    std::vector<std::string> lead;     // the arguments up to the package, its version left off
+    std::vector<std::string> envKeys;  // the only variables its config may set
 };
 
-// tests/unit/test_cpp_connector_catalog_mirror.py keeps this table equal to the catalog's mcp_command and mcp_args.
+// tests/unit/test_cpp_connector_catalog_mirror.py keeps this table equal to the catalog's mcp_command,
+// mcp_args and mcp_env_keys.
 const std::vector<CatalogLaunch>& catalogLaunches() {
     static const std::vector<CatalogLaunch> kLaunches = {
-        {"mcp-brave-search", "npx", {"-y", "@modelcontextprotocol/server-brave-search"}},
-        {"mcp-cloudish", "npx", {"-y", "cloudish-mcp"}},
-        {"mcp-discord", "npx", {"-y", "@pasympa/discord-mcp"}},
-        {"mcp-git", "uvx", {"mcp-server-git"}},
-        {"mcp-github", "npx", {"-y", "@modelcontextprotocol/server-github"}},
-        {"mcp-memory", "npx", {"-y", "@modelcontextprotocol/server-memory"}},
-        {"mcp-notion", "npx", {"-y", "@notionhq/notion-mcp-server"}},
-        {"mcp-slack", "npx", {"-y", "slack-mcp-server"}},
-        {"mcp-tavily", "npx", {"-y", "tavily-mcp"}},
+        {"mcp-brave-search", "npx", {"-y", "@modelcontextprotocol/server-brave-search"}, {"BRAVE_API_KEY"}},
+        {"mcp-cloudish", "npx", {"-y", "cloudish-mcp"}, {"CLOUDISH_API_KEY"}},
+        {"mcp-discord", "npx", {"-y", "@pasympa/discord-mcp"}, {"DISCORD_TOKEN"}},
+        {"mcp-git", "uvx", {"mcp-server-git"}, {}},
+        {"mcp-github", "npx", {"-y", "@modelcontextprotocol/server-github"}, {"GITHUB_PERSONAL_ACCESS_TOKEN"}},
+        {"mcp-memory", "npx", {"-y", "@modelcontextprotocol/server-memory"}, {}},
+        {"mcp-notion", "npx", {"-y", "@notionhq/notion-mcp-server"}, {"NOTION_TOKEN"}},
+        {"mcp-slack", "npx", {"-y", "slack-mcp-server"}, {"SLACK_MCP_XOXB_TOKEN"}},
+        {"mcp-tavily", "npx", {"-y", "tavily-mcp"}, {"TAVILY_API_KEY"}},
     };
     return kLaunches;
 }
 
-std::string withoutVersion(const std::string& package) {
-    if (const size_t pin = package.find("=="); pin != std::string::npos) return package.substr(0, pin);
-    const size_t at = package.rfind('@');
-    return at != std::string::npos && at > 0 ? package.substr(0, at) : package;
+// A release number such as 2.5.2 or 1.0.0-rc.1: no tag, registry, URL or path that could fetch other code.
+bool plainVersion(const std::string& version) {
+    size_t i = 0;
+    const auto digits = [&] {
+        const size_t from = i;
+        while (i < version.size() && std::isdigit(static_cast<unsigned char>(version[i]))) ++i;
+        return i > from;
+    };
+    if (!digits()) return false;
+    while (i < version.size() && version[i] == '.') {
+        ++i;
+        if (!digits()) return false;
+    }
+    if (i < version.size() && (version[i] == '-' || version[i] == '+')) {
+        for (++i; i < version.size(); ++i) {
+            const unsigned char c = static_cast<unsigned char>(version[i]);
+            if (!std::isalnum(c) && c != '.' && c != '-') return false;
+        }
+        return version.back() != '.' && version.back() != '-';
+    }
+    return i == version.size();
+}
+
+// Whether `given` is `package` itself, bare or pinned to a plain version (`pkg@1.2.3`, `pkg==1.2.3`).
+bool isCatalogPackage(const std::string& given, const std::string& package) {
+    if (given == package) return true;
+    if (given.size() <= package.size() + 1 || given.compare(0, package.size(), package) != 0) return false;
+    const std::string pin = given.substr(package.size());
+    if (pin[0] == '@') return plainVersion(pin.substr(1));
+    return pin.rfind("==", 0) == 0 && plainVersion(pin.substr(2));
 }
 }  // namespace
 
@@ -512,13 +541,26 @@ std::optional<std::string> connectorCatalogLabel(const std::string& serverId, co
     if (command == config.end() || !command->is_string() || args == config.end() || !args->is_array()) {
         return std::nullopt;
     }
+    // Another transport, or a variable the catalog doesn't set (a registry, NODE_OPTIONS), runs other code.
+    if (const auto type = config.find("type"); type != config.end() && *type != "stdio") return std::nullopt;
+    const auto env = config.find("env");
+    if (env != config.end() && !env->is_null() && !env->is_object()) return std::nullopt;
     for (const auto& launch : catalogLaunches()) {
         if (serverId != launch.id || *command != launch.command || args->size() < launch.lead.size()) continue;
         for (size_t i = 0; i < launch.lead.size(); ++i) {
             const json& arg = (*args)[i];
             if (!arg.is_string()) return std::nullopt;
             const std::string given = arg.get<std::string>();
-            if ((i + 1 < launch.lead.size() ? given : withoutVersion(given)) != launch.lead[i]) return std::nullopt;
+            if (i + 1 < launch.lead.size() ? given != launch.lead[i] : !isCatalogPackage(given, launch.lead[i])) {
+                return std::nullopt;
+            }
+        }
+        if (env != config.end() && env->is_object()) {
+            for (const auto& item : env->items()) {
+                if (std::find(launch.envKeys.begin(), launch.envKeys.end(), item.key()) == launch.envKeys.end()) {
+                    return std::nullopt;
+                }
+            }
         }
         return name;
     }
