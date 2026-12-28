@@ -31,7 +31,9 @@ import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { useInDemo } from '@/state/demo';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
 import { useUndecidedSends } from '@/state/undecidedSends';
-import { ErrorState, Notice, Presence, Screen, Stack, Text } from '@/ui';
+import { ErrorState, Notice, Presence, SCROLL_FADE_WIDTH, Screen, Stack, Text, useTheme } from '@/ui';
+import { useLargeText } from '@/ui/theme/a11y';
+import { contentWidth } from '@/ui/tokens/space';
 import { useReachToSend } from '@/features/setup/gateReach';
 import { WaitsForPc } from '@/features/states/WaitsForPc';
 import { useWaitsForPc } from '@/state/pcReach';
@@ -40,7 +42,8 @@ import { VoiceModal, voiceModeAvailable } from '@/features/voice/VoiceModal';
 import { useAnswerComparison } from './compare/useAnswerComparison';
 import { ConnectorRetry } from './ConnectorRetry';
 import { isAgentNotGranted } from './GrantNote';
-import { ChatHeader } from './header';
+import { ChatHeader, type DocsPart } from './header';
+import { ChatDocs } from './header/ChatDocs';
 import { useKeyboardUp } from './header/useKeyboardUp';
 import { type ApprovalFit, PermissionPrompt } from './permission/PermissionPrompt';
 import { usePermissionPrompt } from './permission/usePermissionPrompt';
@@ -82,7 +85,7 @@ export function ChatScreen(props: ChatScreenProps) {
 
 function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     const t = useT();
-    const { height: windowHeight } = useWindowDimensions();
+    const { width: windowWidth, height: windowHeight } = useWindowDimensions();
     const session = useSession(sessionId);
     const messages = useMessages(sessionId);
     const stream = useChatStream(sessionId);
@@ -96,8 +99,12 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     // The card may take the space between the header and the composer, from heights that don't change with the card's own:
     // a cap made from the card's height would change with every layout it causes. It leaves the transcript a point, so a
     // transcript at 0 means the footer overflowed.
-    const [space, setSpace] = useState({ room: 0, above: 0, below: 0, undo: 0, notices: 0, intro: 0, chips: 0, title: 0 });
+    const [space, setSpace] = useState({ room: 0, above: 0, below: 0, undo: 0, notices: 0, intro: 0, chips: 0, title: 0, body: -1, docsCount: 0, docsPills: 0, docsPill: 0 });
     const spaceIs = (part: keyof typeof space, height: number) => setSpace((s) => (s[part] === height ? s : { ...s, [part]: height }));
+    const onDocsHeight = useCallback((part: DocsPart, height: number) => {
+        const key = ({ count: 'docsCount', pills: 'docsPills', pill: 'docsPill' } as const)[part];
+        setSpace((s) => (s[key] === height ? s : { ...s, [key]: height }));
+    }, []);
     const onChipsHeight = useCallback((height: number) => setSpace((s) => (s.chips === height ? s : { ...s, chips: height })), []);
     // Each measurement keeps the keyboard state it was taken in: one from before the keyboard moved is only a guess.
     const keyboardUp = useKeyboardUp();
@@ -108,14 +115,28 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     // The card decides on the full-screen page only from a measured cap, never the first guess.
     const approvalFit: ApprovalFit = fresh && list.height > 0 && space.room > 0 ? 'measured' : fresh && list.height === 0 ? 'short' : 'guess';
     const queueRoom = showsCards(queue.held) ? QUEUE_ROOM : 0;
-    // The demo's note outranks the title and the chip while all of them don't fit. Counted as if both were still there, so hiding them never brings them back.
+    // On a phone, or at large text, the documents sit in the part of the page that gives way to the message box, and scroll there.
+    const theme = useTheme();
+    const largeText = useLargeText();
+    const docsInBody = largeText || windowWidth <= contentWidth.reading;
+    const listed = docsInBody && space.docsPills > 0;
+    const aroundDocs = theme.space.xs * 2;
+    const countRoom = space.docsCount > 0 ? space.docsCount + theme.space.xs : 0;
+    // A further pill needs room for the fade that says it is there.
+    const onePill = space.docsPill + (space.docsPills > space.docsPill + 1 ? SCROLL_FADE_WIDTH : 0);
+    const docs = listed ? aroundDocs + countRoom + space.docsPills : 0;
+    // The demo's note, or one whole document, outranks the title and the chips while they don't all fit. Counted as if they
+    // were still there, so hiding them never brings them back.
     const demo = useInDemo();
     const [aside, setAside] = useState(false);
-    const needed = space.intro + space.below + space.undo + queueRoom + (aside ? space.above + space.chips + space.title : Math.max(space.above, space.chips));
-    const crowded = space.intro > 0 && space.room > 0 && needed > space.room;
+    const needed = space.intro + docs + space.below + space.undo + queueRoom + (aside ? space.above + space.chips + space.title : Math.max(space.above, space.chips));
+    const noteCrowded = space.intro > 0 && space.room > 0 && needed > space.room;
+    const docsCrowded = listed && !permission && space.docsPill > 0 && space.body >= 0 && space.body - (aside ? space.title : 0) - space.intro < aroundDocs + countRoom + onePill;
+    const crowded = noteCrowded || docsCrowded;
     if (crowded !== aside) setAside(crowded);
-    // What the footer leaves with no card in it: the demo's note, the transcript and a card share it.
-    const free = space.room > 0 ? space.room - space.above - space.below - space.undo - queueRoom : undefined;
+    const oneLine = aside && listed && space.body >= 0 && space.body - space.intro < aroundDocs + onePill;
+    // What the footer leaves with no card in it: the demo's note, the documents, the transcript and a card share it.
+    const free = space.room > 0 ? space.room - docs - space.above - space.below - space.undo - queueRoom : undefined;
     const approvalMax = free !== undefined ? Math.floor(free - space.intro) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
     const answer = useAnswerQuestion();
     const followUps = useFollowUpEvents(sessionId, stream.events);
@@ -321,8 +342,10 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                     sessionId={sessionId}
                     onOpenSessionPanel={() => setPanelOpen(true)}
                     onManageDocuments={onManageDocuments}
-                    titleAside={demo ? aside : undefined}
+                    // At normal text the title shares the buttons' row, so only the demo's note takes it away.
+                    titleAside={demo || (docsInBody && largeText) ? aside && (space.intro > 0 || space.title > 0) : undefined}
                     onTitleHeight={(height) => spaceIs('title', height)}
+                    docsElsewhere={docsInBody}
                 />
             }
             footer={
@@ -418,7 +441,8 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                             onSend={send}
                             starting={starting && !away}
                             onStop={stop}
-                            room={space.room > 0 ? space.room - space.above - space.undo - space.notices - queueRoom : undefined}
+                            // The box leaves at least one whole document above it.
+                            room={space.room > 0 ? space.room - (listed ? Math.min(docs, aroundDocs + onePill) : 0) - space.above - space.undo - space.notices - queueRoom : undefined}
                             running={working}
                             attachments={attachments}
                             wrap={research.wrap}
@@ -456,36 +480,39 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                 </View>
             }
         >
-            {/* In the body, not the header, so a tall note never pushes the message box off the screen. */}
-            <DemoIntro onHeight={(height) => spaceIs('intro', height)} />
-            <View
-                style={{ flex: 1, minHeight: 0 }}
-                onLayout={(e) => {
-                    drawerDiag('transcript-layout', { h: e.nativeEvent.layout.height, keyboardUp });
-                    setList({ height: Math.round(e.nativeEvent.layout.height), keyboardUp });
-                }}
-                testID="chat-transcript-area"
-            >
-                <Presence show={!!refreshError && !away} kind="height">
-                    {refreshError && !away ? <RefreshFailedNotice error={refreshError} onRetry={refresh} /> : null}
-                </Presence>
-                {waitsForPc ? (
-                    <Presence show style={{ flex: 1 }}>
-                        <WaitsForPc message="mobileApp.unreachable.chat" fill />
+            <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => spaceIs('body', Math.round(e.nativeEvent.layout.height))} testID="chat-body">
+                {docsInBody ? <ChatDocs sessionId={sessionId} onManage={onManageDocuments} aside={aside} oneLine={oneLine} onHeight={onDocsHeight} /> : null}
+                {/* In the body, not the header, so a tall note never pushes the message box off the screen. */}
+                <DemoIntro onHeight={(height) => spaceIs('intro', height)} />
+                <View
+                    style={{ flex: 1, minHeight: 0 }}
+                    onLayout={(e) => {
+                        drawerDiag('transcript-layout', { h: e.nativeEvent.layout.height, keyboardUp });
+                        setList({ height: Math.round(e.nativeEvent.layout.height), keyboardUp });
+                    }}
+                    testID="chat-transcript-area"
+                >
+                    <Presence show={!!refreshError && !away} kind="height">
+                        {refreshError && !away ? <RefreshFailedNotice error={refreshError} onRetry={refresh} /> : null}
                     </Presence>
-                ) : session.isError && !session.data && !hasChat ? (
-                    <ErrorState title={sessionFailure.text} detail={sessionFailure.detail} onRetry={() => void session.refetch()} />
-                ) : (
-                    <MessageList
-                        sessionId={sessionId}
-                        readOnly={!!retiredAgent}
-                        sessionLoading={sessionLoading}
-                        fixShownBelowId={serverDownReplyId(tail)}
-                        continueShownId={tail && !tail.live && tail.canContinue ? tail.replyId : null}
-                        live={live}
-                        waiting={starting && queue.held.length > 0}
-                    />
-                )}
+                    {waitsForPc ? (
+                        <Presence show style={{ flex: 1 }}>
+                            <WaitsForPc message="mobileApp.unreachable.chat" fill />
+                        </Presence>
+                    ) : session.isError && !session.data && !hasChat ? (
+                        <ErrorState title={sessionFailure.text} detail={sessionFailure.detail} onRetry={() => void session.refetch()} />
+                    ) : (
+                        <MessageList
+                            sessionId={sessionId}
+                            readOnly={!!retiredAgent}
+                            sessionLoading={sessionLoading}
+                            fixShownBelowId={serverDownReplyId(tail)}
+                            continueShownId={tail && !tail.live && tail.canContinue ? tail.replyId : null}
+                            live={live}
+                            waiting={starting && queue.held.length > 0}
+                        />
+                    )}
+                </View>
             </View>
             <SessionPanel sessionId={sessionId} open={panelOpen} onClose={() => setPanelOpen(false)} />
             <DocumentViewHost sessionId={sessionId} />

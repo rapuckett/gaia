@@ -2,3 +2,4 @@
 // SPDX-License-Identifier: MIT
 
 export { ChatHeader, type ChatHeaderProps } from './ChatHeader';
+export type { DocsPart } from './DocsBar';
