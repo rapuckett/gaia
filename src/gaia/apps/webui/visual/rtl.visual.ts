@@ -103,6 +103,10 @@ async function openSkillsPage(page: Page): Promise<void> {
     await expect(page.locator('.loading-text, .spin')).toHaveCount(0);
 }
 
+/** Waits until no animation that ends is running. Polled: one in a row content-visibility skips finishes without settling its promise. */
+const animationsDone = (page: Page): Promise<void> =>
+    expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number)).length), { timeout: 30_000 }).toBe(0);
+
 /** Resolves once the element's box has held still for several frames: a popover re-places itself after it opens. */
 const settled = (target: Locator): Promise<void> =>
     target.evaluate((el) => new Promise<void>((resolve) => {
@@ -10959,7 +10963,7 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             await expect(page.locator('.perm-card-title')).toHaveText(title);
             await expect(page.locator('.perm-card-actions')).toBeVisible();
             // Measured once the card has finished growing in: its entrance squeezes the body.
-            await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+            await animationsDone(page);
             // The card opens on its first line: nothing scrolled the body, and a location line is in view.
             expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollTop)).toBeLessThanOrEqual(1);
             // No button is cut off by the card's bottom edge.
@@ -11081,7 +11085,7 @@ for (const [name, { args, box }] of Object.entries(LONG_CALLS)) {
             await page.locator('textarea').first().fill('Go ahead');
             await page.keyboard.press('Enter');
             await expect(page.locator('.perm-card-actions')).toBeVisible();
-            await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+            await animationsDone(page);
             for (const label of [/Allow once|السماح مرة واحدة/, /Deny|رفض/]) {
                 // On top where it is drawn, not only inside the page.
                 expect(await page.locator('.perm-card-actions').getByRole('button', { name: label }).evaluate((el) => {
@@ -11186,7 +11190,7 @@ for (const [name, { request, title }] of [['', APPROVAL_TITLES['file-changes']],
         await page.keyboard.press('Enter');
         await expect(page.locator('.perm-card-title')).toHaveText(title);
         await expect(page.locator('.perm-card-actions')).toBeVisible();
-        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+        await animationsDone(page);
         const room = await page.evaluate(() => {
             const card = document.querySelector('.perm-card')!.getBoundingClientRect();
             const header = document.querySelector('.task-header')!.getBoundingClientRect();
@@ -11374,7 +11378,7 @@ async function openSmallCard(page: Page, request: Record<string, unknown>, local
     await page.keyboard.press('Enter');
     const card = page.locator('.perm-card');
     await expect(card.locator('.perm-card-actions')).toBeAttached();
-    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+    await animationsDone(page);
     await settled(card);
     return card;
 }
@@ -12655,7 +12659,7 @@ for (const [locale, width, height, theme] of [['en', 1440, 900, 'dark'], ['en', 
         await expect(line).toContainText(locale === 'ar' ? 'يؤدي هذا المسار فعليًا إلى' : 'This path really leads to:');
         await expect(line.locator('code[dir="ltr"]')).toHaveText(real);
         await expect(page.getByTestId('perm-other-args')).toHaveCount(0);
-        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+        await animationsDone(page);
         const at = await line.evaluate((el) => {
             const [own, head] = [el.getBoundingClientRect(), el.closest('.perm-card-head')!.getBoundingClientRect()];
             return { inside: own.top >= head.top && own.bottom <= head.bottom + 1, clipped: el.scrollWidth > el.clientWidth + 1 };
@@ -20951,6 +20955,14 @@ const C390_THREAD = {
     total: 5,
 };
 
+/** An off-screen row skips layout and keeps its last size (320 px before its first): show each once so every box is its own. */
+async function layOutRows(page: Page): Promise<void> {
+    for (const row of await page.locator('.messages-column > [data-message-id]').all()) {
+        await row.scrollIntoViewIfNeeded();
+        await expect.poll(() => row.evaluate((el) => el.firstElementChild!.checkVisibility({ contentVisibilityAuto: true }))).toBe(true);
+    }
+}
+
 const withThread = (p: Page) => p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({ json: C390_THREAD }));
 
 for (const locale of ['en', 'ar']) {
@@ -21000,6 +21012,7 @@ test.describe('phone width on a touch screen', () => {
                 await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
                 expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
                 await expect(page.locator('.msg-assistant')).toHaveCount(3);
+                await layOutRows(page);
                 const shown = await page.locator('.msg-actions').evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
                 expect(shown).toEqual(shown.map(() => '1'));
                 expect(await smallHitAreas(page, '.messages-scroll')).toEqual([]);
@@ -21080,6 +21093,7 @@ test('390 px without touch: a message row is as tall as on integration, the acti
         await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
         expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(true);
         await expect(page.locator('.msg-user')).toHaveCount(2);
+        await layOutRows(page);
         // Measured on integration (d3f3489165): a user row is 24 px taller than its bubble.
         const extra = await page.locator('.msg-user').evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height - row.querySelector('.msg-inner')!.getBoundingClientRect().height)));
         expect(extra).toEqual([24, 24]);
