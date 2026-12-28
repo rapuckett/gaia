@@ -1501,6 +1501,24 @@ TEST(ShellScriptPreview, ACommandThatShowsAScriptHasNoGrantScope) {
     EXPECT_NE(standingGrantKey(bash, {{"command", "mkdir out"}}), "");
 }
 
+TEST(ShellScriptPreview, OnlyAScriptShownWholeAndUnmarkedMayBeAllowed) {
+    const json whole = {{"text", "print(1)"}, {"hidden_lines", 0}};
+    const auto with = [&](const char* key, const json& value) {
+        json script = whole;
+        script[key] = value;
+        return script;
+    };
+    for (const json& script : {whole, with("unsure", false), with("deny_only", nullptr)}) {
+        EXPECT_FALSE(scriptPreviewCut(script)) << script.dump();
+    }
+    for (const json& script : {json::object(), json{{"text", "print(1)"}}, json{{"hidden_lines", 0}}, with("text", nullptr),
+                               with("hidden_lines", 0.0), with("hidden_lines", -1), with("hidden_lines", "0"),
+                               with("hidden_lines", false), with("hidden_lines", nullptr), with("unreadable", nullptr),
+                               with("unsure", 1), with("unsure", "true"), with("deny_only", 1), with("deny_only", "")}) {
+        EXPECT_TRUE(scriptPreviewCut(script)) << script.dump();
+    }
+}
+
 TEST(ShellScriptPreview, AMessagingCardMarkedDenyOnlyCanOnlyBeDenied) {
     json script = {{"text", "print(1)"}, {"hidden_lines", 0}};
     EXPECT_FALSE(scriptPreviewCut(script));

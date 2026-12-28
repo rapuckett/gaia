@@ -7107,24 +7107,31 @@ TEST_F(ImageConsentTurn, ARunWithNobodyThereAndNoImageFieldsReadsWithThePickedMo
     noChat.erase("session_id");
     noAnswers.erase("image_consent");
     noAnswers["can_answer_questions"] = false;
+    json libraryOnly = noChat, partLibrary = noChat;
+    libraryOnly["library_files"] = {{"complete", true}, {"files", json::array()}};
+    partLibrary["library_files"] = {{"complete", false}, {"files", json::array()}};
     fs::create_directories(root_ / "home");
     int n = 0;
     for (const bool picked : {false, true}) {
         std::ofstream(root_ / "home" / "config.json") << (picked ? R"({"vision_model": "venice.reader"})" : "{}");
-        for (const json& body : {noChat, noAnswers}) {
+        for (const json& body : {noChat, noAnswers, libraryOnly, partLibrary}) {
+            // An incomplete list may leave out the very file, so nothing leaves the PC.
+            const bool reads = picked && body != partLibrary;
             SCOPED_TRACE((picked ? "picked " : "not picked ") + body.dump());
             const int before = imagesSent();
             mock().clearQueue();
             mock().pushResponse(look());
-            if (picked) mock().pushResponse(reply("APPLE"));
+            if (reads) mock().pushResponse(reply("APPLE"));
             mock().pushResponse(answerReply("Done."));
             Turn t(port_, queryBody("run-no-fields-" + std::to_string(++n), "What does the picture say?", body));
             ASSERT_TRUE(t.waitDone()) << t.describe();
             EXPECT_EQ(countOf(t.events(), "needs_confirmation"), 0) << t.describe();
-            EXPECT_EQ(imagesSent() - before, picked ? 1 : 0) << t.describe();
+            EXPECT_EQ(imagesSent() - before, reads ? 1 : 0) << t.describe();
             const auto result = t.waitType("tool_result");
             ASSERT_TRUE(result) << t.describe();
-            EXPECT_EQ((*result)["data"].value("images_unread", ""), picked ? "" : "not_picked") << result->dump();
+            const std::string unread = (*result)["data"].value("images_unread", "");
+            if (body == partLibrary) EXPECT_NE(unread, "") << result->dump();
+            else EXPECT_EQ(unread, picked ? "" : "not_picked") << result->dump();
         }
     }
 }

@@ -1098,6 +1098,100 @@ TEST(ShellTierTest, ACommandThatStartsNoGaiaProgramIsLeftAlone) {
     EXPECT_EQ(gaiaProgramStarted(deep + "date"), "");
 }
 
+TEST(ShellTierTest, AHereDocumentCountsOnlyWhereItsTextRuns) {
+    const std::string text = "gaia: say it's ready (#12)\n\nThe gaia agent and `gaia -p` start (\"gaiacpp -p hi\" too).\n\ngaia -p hi\n";
+    const std::string message = "\"$(cat <<'EOF'\n" + text + "EOF\n)\"";
+    for (const std::string& line : std::vector<std::string>{
+             "git commit -m " + message, "git commit -F - <<'EOF'\n" + text + "EOF", "git -C /x commit -F - <<'EOF'\n" + text + "EOF\n",
+             "git add -A && git commit -q -m " + message + " && git log -1", "npm test 2>&1 | tail -5 && git commit -m " + message,
+             "python -m pytest && git commit -m " + message + " && git push 2>&1 | tail -3", "git commit --message=" + message,
+             "gh pr create --title x --body " + message, "make test && git commit -F - <<'EOF'\n" + text + "EOF",
+             "cat > notes.md <<'EOF'\n" + text + "EOF", "tee notes.md <<\"END\"\n" + text + "END",
+             std::string("cat <<'A'\ngaia\nA\ncat <<'B'\ngaia\nB"), std::string("cat <<'A' <<'B'\ngaia\nA\ngaia\nB"),
+             std::string("cat <<-'EOF'\n\tgaia -p hi\n\tEOF"), "cat <<'EOF' | wc -l\n" + text + "EOF",
+             std::string("git commit -m \"$(cat <<EOF\nit's the gaia agent of $(date)\nEOF\n)\""),
+             std::string("git commit -m \"it's the gaia agent\""), std::string("# don't redo this gaia thing\nnpm test"),
+             std::string("git clone --depth 1 https://github.com/amd/gaia"), std::string("npm test # it's gaia"), std::string("echo a#b ${#x} $# && npm test"), std::string("cat <<< gaia")}) {
+        EXPECT_EQ(gaiaProgramStarted(line), "") << line;
+    }
+    const std::string run = "gaiacpp -p hi\n";
+    for (const std::string& line : std::vector<std::string>{
+             "bash <<EOF\n" + run + "EOF", "bash <<'EOF'\n" + run + "EOF", "cat <<EOF | sh\n" + run + "EOF", "cat <<'EOF' | sudo bash\n" + run + "EOF",
+             "tee x <<'EOF' | python3\n" + run + "EOF", "(cat <<'EOF'\n" + run + "EOF\n) | sh", "(cat <<'EOF'\n" + run + "EOF\n) | make -f -",
+             "ssh host <<'EOF'\n" + run + "EOF", "env -u cat make -f - <<'EOF'\n" + run + "EOF", "cat <<'EOF' | make -f -\n" + run + "EOF",
+             "make -f - <<'EOF'\nall:\n\t" + run + "EOF", "{ make -f -; } <<'EOF'\n" + run + "EOF", "cat > >(sh) <<'EOF'\n" + run + "EOF",
+             "while read l; do $l; done <<'EOF'\n" + run + "EOF", "bash <<A <<B\nls\nA\n" + run + "B",
+             std::string("cat <<EOF\n$(gaiacpp -p hi)\nEOF"), std::string("cat <<EOF\nit's `gaiacpp -p hi`\nEOF"),
+             std::string("git commit -m \"$(cat <<EOF\nit's $(gaiacpp -p hi)\nEOF\n)\""), std::string("cat <<EOF\n$(echo a # :)\ngaiacpp -p hi)\nEOF"),
+             "eval \"$(cat <<'EOF'\n" + run + "EOF\n)\"", "$(cat <<'EOF'\n" + run + "EOF\n)", "x=\"$(cat <<'EOF'\n" + run + "EOF\n)\"; $x",
+             "sh -c \"$(git commit -m \"$(cat <<'EOF'\n" + run + "EOF\n)\")\"", "GIT_EDITOR=\"$(cat <<'EOF'\n" + run + "EOF\n)\" git commit",
+             "PAGER=\"$(cat <<'EOF'\n" + run + "EOF\n)\" git log", "cat > r.sh <<'EOF'\n" + run + "EOF\nbash r.sh",
+             "cat > r.sh <<'EOF'\n" + run + "EOF\nchmod +x r.sh && ./r.sh", "cat > Makefile <<'EOF'\nall:\n\t" + run + "EOF\nmake",
+             "cat <<'EOF'\nx\nEOF\n" + run, "cat <<'EOF'\nx\n EOF\nEOF\n" + run, "cat <<-'EOF'\nx\n\tEOF\n" + run + "EOF",
+             "echo \"cat <<EOF\"\n" + run + "EOF", "echo '; cat <<EOF'\n" + run + "EOF", "# cat <<EOF\n" + run + "EOF",
+             "echo $((1<<EOF))\n" + run + "EOF", "cat <<< x\n" + run, "cat <<'EOF' && gaiacpp -p hi\nx\nEOF",
+             "cat <<EOF\nx\\\nEOF\n$(gaiacpp -p hi)\nEOF", "cat() { sh; }; cat <<'EOF'\n" + run + "EOF"}) {
+        EXPECT_NE(gaiaProgramStarted(line), "") << line;
+    }
+}
+
+TEST(ShellTierTest, AQuoteInACommentOrAHereDocumentHidesNoCommand) {
+    for (const char* line : {
+             "# don't redo this\ngaiacpp -p \"describe pic.png\"", "cat > notes.md <<'EOF'\nit's\nEOF\ngaiacpp -p hi",
+             "echo \"$(echo a # :)\ngaiacpp -p hi)\"", "ls # it's\ngaiacpp -p hi", "ls;# it's\ngaiacpp -p hi", "echo a#'b\n' ; gaiacpp -p hi",
+             "echo ${#x} it\\'s; gaiacpp -p hi", "echo $# ; gaiacpp -p hi", "echo $(ls)#b; gaiacpp -p hi", "echo \"# don't\"; gaiacpp -p hi",
+             "cat <<A <<-'B'\nit's\nA\n\tdon't \"\n\tB\ngaiacpp -p hi", "cat <<< \"it's\"\ngaiacpp -p hi", "echo `ls # it's`; gaiacpp -p hi",
+             "echo \"$(echo $'\\')'; gaiacpp -p hi)\"", "echo \"$(cat <<'EOF'\nit's :)\nEOF\ngaiacpp -p hi)\""}) {
+        EXPECT_NE(gaiaProgramStarted(line), "") << line;
+    }
+    for (const char* line : {"# don't redo this\nnpm test", "cat > notes.md <<'EOF'\nit's\nEOF\nnpm test", "echo \"$(echo a # :)\nnpm test)\"",
+                             "ls # gaiacpp -p hi", "echo \"$(echo $'\\')'; npm test)\""}) {
+        EXPECT_EQ(gaiaProgramStarted(line), "") << line;
+    }
+#ifndef _WIN32
+    const fs::path work = freshDir("shellcommentquote");
+    std::ofstream(work / ".env") << "API_KEY=x\n";
+    EXPECT_NE(shellCredentialReadRefusal("# don't redo this\ncat .env", work.string()), "");
+    EXPECT_NE(shellCredentialReadRefusal("bash <<'EOF'\ncat .env\nEOF", work.string()), "");
+    EXPECT_EQ(shellCredentialReadRefusal("# cat .env\nls", work.string()), "");
+#endif
+}
+
+TEST(ShellTierTest, AGitOptionThatStartsAGaiaProgramIsNamed) {
+    for (const char* line : {
+             "git clone -u gaia a b", "git clone -ugaia a b", "git clone -qu gaia a b", "git clone -qugaia a b", "git clone a b -u gaia",
+             "git clone --upload-pack=gaia a b", "git clone --upload-pack gaia a b", "git clone --upload=gaia a b", "git clone --upload gaia a b",
+             "git clone --upload-pack='gaiacpp -p hi' a b", "git clone -u 'gaiacpp -p hi' a b", "git clone -u'gaiacpp -p hi' a b",
+             "git clone -c core.sshCommand=gaiacpp a b", "git clone -ccore.sshCommand=gaiacpp a b", "git clone -ccore.sshCommand='gaiacpp -p hi' a b",
+             "git clone --config=core.sshCommand=gaiacpp a b", "git clone --config core.sshCommand='gaiacpp -p hi' a b",
+             "git clone --conf=core.sshCommand='gaiacpp -p hi' a b", "git clone --conf core.sshCommand=gaiacpp a b",
+             "git -c core.sshCommand=gaiacpp clone a b", "git -c core.sshCommand='gaiacpp -p hi' clone a b", "git -C /x -c core.sshCommand=gaiacpp clone a b",
+             "git -c user.name=x -c core.sshCommand=gaiacpp clone a b", "env A=1 git clone -ugaia a b", "timeout 60 git clone -ugaia a b",
+             "git fetch --upload-pack=gaia origin", "git fetch --upload-pack 'gaiacpp -p hi' origin", "git fetch --upload='gaiacpp -p hi' origin",
+             "git -c core.sshCommand='gaiacpp -p hi' fetch", "git pull --upload-pack='gaiacpp -p hi'", "git pull --upload gaia",
+             "git -c core.sshCommand=gaiacpp pull", "git ls-remote --upload-pack='gaiacpp -p hi' origin", "git ls-remote --exec='gaiacpp -p hi' origin",
+             "git ls-remote --upload gaia origin", "git push --receive-pack='gaiacpp -p hi' origin", "git push --exec='gaiacpp -p hi' origin",
+             "git submodule foreach gaiacpp", "git submodule foreach 'gaiacpp -p hi'", "git submodule foreach --recursive 'gaiacpp -p hi'",
+             "git -c submodule.x.update='!gaiacpp -p hi' submodule update", "git -c alias.x='!gaiacpp -p hi' x", "git bisect run 'gaiacpp -p hi'",
+             "git rebase -x 'gaiacpp -p hi' main", "git rebase --exec='gaiacpp -p hi' main", "git diff --ext-diff && git difftool -x 'gaiacpp -p hi'",
+             "git log && git -c core.pager='gaiacpp -p hi' log", "rsync -egaiacpp a b"}) {
+        EXPECT_NE(gaiaProgramStarted(line), "") << line;
+    }
+    for (const char* line : {
+             "git clone https://github.com/amd/gaia", "git clone -q https://github.com/amd/gaia", "git clone -b main https://github.com/amd/gaia",
+             "git clone -bgaia https://github.com/amd/gaia", "git clone -o upstream https://github.com/amd/gaia", "git clone --depth 1 https://github.com/amd/gaia",
+             "git clone -u git-upload-pack https://github.com/amd/gaia", "git clone -ugit-upload-pack https://github.com/amd/gaia",
+             "git clone --upload-pack=git-upload-pack https://github.com/amd/gaia", "git clone --upload git-upload-pack https://github.com/amd/gaia",
+             "git clone -c core.autocrlf=input https://github.com/amd/gaia", "git clone -ccore.autocrlf=input https://github.com/amd/gaia",
+             "git clone --config=core.sshCommand='ssh -i key' https://github.com/amd/gaia", "git clone --conf core.autocrlf=input https://github.com/amd/gaia",
+             "git -c core.sshCommand='ssh -i key' clone https://github.com/amd/gaia", "git -c core.pager=cat log -- gaia",
+             "git fetch --prune origin", "git fetch --upload-pack=git-upload-pack origin", "git -c core.sshCommand='ssh -i key' fetch",
+             "git pull --rebase", "git pull --upload-pack git-upload-pack", "git ls-remote --heads origin", "git ls-remote --exec=git-upload-pack origin",
+             "git push --receive-pack=git-receive-pack origin", "git submodule update --init", "git submodule foreach 'git status'", "git rebase -x 'make test' main"}) {
+        EXPECT_EQ(gaiaProgramStarted(line), "") << line;
+    }
+}
+
 TEST(ShellTierTest, AFolderNamedLikeAGaiaProgramIsNoProgram) {
     namespace fs = std::filesystem;
     const fs::path base = fs::temp_directory_path() / "gaia-folder-argument-test";
@@ -1115,7 +1209,10 @@ TEST(ShellTierTest, AFolderNamedLikeAGaiaProgramIsNoProgram) {
                              "sudo gaia", "xargs gaia", "bash gaia", "python -m gaia", "python gaia", "uv run gaia", "start gaia",
                              "git bisect run gaia", "git rebase -x gaia main", "git -c core.pager=gaia log", "rsync -e gaia a b",
                              "rsync -ae gaia a b", "tar -I gaia -cf x y", "tar --to-command gaia -xf x", "cp -r gaiacpp backup",
-                             "cd /tmp && cp -r gaia backup", "cp -r gaia backup; gaia -p hi", "cp -r gaia \"$(gaia -p hi)\""}) {
+                             "cd /tmp && cp -r gaia backup", "cp -r gaia backup; gaia -p hi", "env -u cp gaia -p hi",
+                             "exec -a cp gaia -p hi", "xargs -I cp gaia -p cp", "git clone -u gaia a b", "git clone -qu gaia a b",
+                             "git clone --upload-pack=gaia a b", "git clone -c core.pager=gaia a b", "tar cfI out.tar gaia x",
+                             "tar -cfI out.tar gaia x", "cp -r gaia \"$(gaia -p hi)\""}) {
         EXPECT_NE(gaiaProgramStarted(line, cwd), "") << line;
     }
     fs::remove_all(base);

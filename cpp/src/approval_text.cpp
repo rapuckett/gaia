@@ -1133,15 +1133,22 @@ bool scriptChangedSince(const ShownScript& shown) {
 
 bool scriptPreviewCut(const json& script) {
     if (!script.is_object()) return false;
-    const auto hidden = script.find("hidden_lines");
-    if (script.contains("unreadable") || script.value("deny_only", false) ||
-        (hidden != script.end() && hidden->is_number_integer() && hidden->get<long long>() > 0)) {
-        return true;
+    // The same shapes as script_cut() in call_risk.py.
+    const auto is = [&](const char* key, const json& value) {
+        const auto at = script.find(key);
+        return at != script.end() && at->type() == value.type() && *at == value;
+    };
+    const auto marked = [&](const char* key) {
+        const auto at = script.find(key);
+        return at != script.end() && !at->is_null() && !is(key, false);
+    };
+    const auto text = script.find("text"), hidden = script.find("hidden_lines");
+    const bool whole = text != script.end() && text->is_string() && hidden != script.end() &&
+                       hidden->is_number_integer() && *hidden == 0 && !script.contains("unreadable");
+    if (kEnvironmentUnsureAllowsOnce && is("unsure", true) && is("unsure_reason", "environment")) {
+        return !(whole && script.size() == 4);
     }
-    if (!script.value("unsure", false)) return false;
-    // A missing or unknown reason counts as `file`.
-    const bool environment = script.value("unsure_reason", "") == "environment" && script.contains("text");
-    return !(environment && kEnvironmentUnsureAllowsOnce);
+    return !whole || marked("unsure") || marked("deny_only");
 }
 
 std::string scriptPreviewText(const json& script) {
