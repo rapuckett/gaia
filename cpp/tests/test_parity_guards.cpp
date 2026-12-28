@@ -1327,6 +1327,104 @@ TEST(ShellTierTest, AGitCommandIsReadWhereverItStands) {
     }
 }
 
+TEST(ShellTierTest, AnAddressIsPlainOnlyWhenGitFetchesItItself) {
+    for (const char* line : {
+             "git config remote.o.vcs ext && git config remote.o.url 'gaiacpp -p hi' && git fetch o", "git config remote.o.url 'gaiacpp -p hi'",
+             "git config remote.o.pushurl 'gaiacpp -p hi'", "git config remote.o.url \"e\\xt::'sh -c gaiacpp'\"", "git config remote.o.url 'x:gaiacpp -p hi'",
+             "git config remote.o.url gaiacpp:x", "git config remote.o.url 'https://x/ gaiacpp'", "git config remote.o.url https://x%gaiacpp",
+             "git clone e\\xt::'sh -c gaiacpp' x", "git clone e\\xt::gaiacpp x", "git clone EXT::gaiacpp x", "git clone 'x:gaiacpp -p hi' y",
+             "git clone gaiacpp:x y", "git -c core.sshCommand=env clone gaiacpp:x y", "git clone -c remote.origin.vcs=ext 'gaiacpp -p hi' x",
+             "git remote add o 'gaiacpp -p hi'", "git remote set-url o 'x:gaiacpp -p hi'", "git fetch 'x:gaiacpp -p hi'"}) {
+        EXPECT_NE(gaiaProgramStarted(line), "") << line;
+    }
+    for (const char* line : {
+             "git config remote.origin.url https://github.com/amd/gaia", "git config remote.origin.url http://host/amd/gaia",
+             "git config remote.origin.pushurl git@github.com:amd/gaia", "git config --global user.name gaia", "git config user.name gaia",
+             "git clone https://github.com/amd/gaia", "git clone git@github.com:amd/gaia", "git clone host:amd/gaia", "git clone ssh://git@host/amd/gaia",
+             "git clone '/x/My Projects/gaia' y", "git remote -v", "git remote add o https://host/x", "git push origin HEAD:main"}) {
+        EXPECT_EQ(gaiaProgramStarted(line), "") << line;
+    }
+}
+
+TEST(ShellTierTest, AQuotedBackquoteOpensNoSubstitution) {
+    const auto nested = [](const std::string& command) {
+        return "echo \"\\`\" \"$(echo '`' \"\\`\" \"$(echo '`' \"$(" + command + ")\")\")\"";
+    };
+    const std::string run = "gaiacpp -p hi";
+    for (const std::string& line : std::vector<std::string>{
+             nested(run), "echo '`' \"$(" + run + ")\"", "echo \"\\`\" '`' \"$(" + run + ")\"", "echo \\$'\\' \"$(" + run + ")\"",
+             "echo \"\\`\" \"$(echo '`' ; " + run + ")\"", "cat <<EOF\nit's \\` $(" + run + ")\nEOF"}) {
+        EXPECT_NE(gaiaProgramStarted(line), "") << line;
+    }
+    EXPECT_EQ(gaiaProgramStarted(nested("date")), "");
+    const fs::path work = freshDir("shellquotedbackquote");
+    std::ofstream(work / ".env") << "API_KEY=x\n";
+    const std::string cwd = work.u8string();
+    EXPECT_NE(shellCredentialReadRefusal(nested("cat .env"), cwd), "");
+    EXPECT_NE(shellFolderWideCredentialRefusal(nested("grep -r x ."), cwd), "");
+    EXPECT_NE(humanOnlyShellCommand(nested("gaia skill trust x")), "");
+    EXPECT_TRUE(approvedOneTimeOnly(nested("gh auth token"), false));
+    EXPECT_EQ(shellCredentialReadRefusal(nested("date"), cwd), "");
+    EXPECT_EQ(shellCredentialReadRefusal("echo '`' \"\\$(cat .env)\" '`'", cwd), "");
+}
+
+TEST(ShellTierTest, TextGivenToAnInterpreterIsAScript) {
+    const fs::path work = freshDir("shellgivenscript");
+    std::ofstream(work / ".env") << "API_KEY=x\n";
+    const std::string cwd = work.u8string();
+    const std::vector<std::pair<std::string, std::function<bool(const std::string&)>>> checks = {
+        {"cat .env", [&](const std::string& line) { return !shellCredentialReadRefusal(line, cwd).empty(); }},
+        {"wc < .env", [&](const std::string& line) { return !shellCredentialReadRefusal(line, cwd).empty(); }},
+        {"grep -r x .", [&](const std::string& line) { return !shellFolderWideCredentialRefusal(line, cwd).empty(); }},
+        {"gaia skill trust x", [](const std::string& line) { return !humanOnlyShellCommand(line).empty(); }},
+        {"gh auth token", [](const std::string& line) { return approvedOneTimeOnly(line, false); }}};
+    for (const auto& [command, refuses] : checks) {
+        for (const std::string& line : std::vector<std::string>{
+                 "sh -c '" + command + "'", "bash -lc \"" + command + "\"", "eval '" + command + "'", "sh -c 'ls; " + command + "'",
+                 "eval 'echo \"$(" + command + ")\"'", "sh -c 'echo \"`" + command + "`\"'", "sh -c \"sh -c '" + command + "'\"",
+                 "ssh host 'cd x && " + command + "'", "echo '" + command + "' | sh", "bash <<< '" + command + "'",
+                 "env -S 'sh -c \"" + command + "\"'", "if true; then sh -c '" + command + "'; fi", "bash <<'EOF'\nsh -c '" + command + "'\nEOF"}) {
+            EXPECT_TRUE(refuses(line)) << line;
+        }
+        for (const std::string& line : std::vector<std::string>{
+                 "sh -c 'echo hi'", "bash -c 'ls -la && pwd'", "bash <<< 'echo hi'", "env -S 'node app.js'",
+                 "echo '" + command + "'", "git commit -m '" + command + "'"}) {
+            EXPECT_FALSE(refuses(line)) << line;
+        }
+    }
+    EXPECT_EQ(shellCredentialReadRefusal("eval 'echo \"$(date)\"'", cwd), "");
+    EXPECT_NE(shellCredentialReadRefusal("bash -c \"cat \\\".env\\\"\"", cwd), "");
+    EXPECT_NE(gaiaProgramStarted("bash <<< 'gaiacpp -p hi'"), "");
+    EXPECT_EQ(gaiaProgramStarted("cat <<< gaia"), "");
+}
+
+TEST(ShellTierTest, EveryWordOfAVariableGitStartsIsRead) {
+    for (const char* line : {
+             "GIT_SSH_COMMAND='nice gaiacpp -p hi' git fetch", "export GIT_SSH_COMMAND='nice gaiacpp -p hi'; git fetch", "env GIT_SSH='nice gaiacpp' git fetch",
+             "GIT_PAGER='nice gaiacpp -p hi' git log", "PAGER='less | gaiacpp -p hi' git log", "EDITOR='nice gaiacpp' git commit", "VISUAL='nice gaiacpp' git commit",
+             "GIT_EDITOR='nice gaiacpp' git commit", "GIT_SEQUENCE_EDITOR='nice gaiacpp' git rebase -i main", "MANPAGER='nice gaiacpp' man ls",
+             "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.x GIT_CONFIG_VALUE_0='!nice gaiacpp' git x", "GIT_CONFIG_PARAMETERS=\"'core.pager=nice gaiacpp'\" git log",
+             "export PAGER='nice gaiacpp' && git log", "$env:GIT_PAGER='nice gaiacpp'; git log"}) {
+        EXPECT_NE(gaiaProgramStarted(line), "") << line;
+    }
+    for (const char* line : {"GIT_PAGER=cat git log", "PAGER='less -R' git log", "GIT_SSH_COMMAND='ssh -i key' git fetch", "export EDITOR='code --wait'; git commit",
+                             "env GIT_PAGER=cat git log", "GIT_EDITOR=true git commit"}) {
+        EXPECT_EQ(gaiaProgramStarted(line), "") << line;
+    }
+}
+
+TEST(ShellTierTest, AGitProgramOfItsOwnIsReadAsTheGitCommand) {
+    for (const char* line : {
+             "git-clone -u 'gaiacpp -p hi' a b", "/usr/lib/git-core/git-clone --upload-pack='gaiacpp -p hi' a b", "git-remote-ext o 'gaiacpp -p hi'",
+             "git-submodule foreach 'gaiacpp -p hi'", "git-config core.pager 'nice gaiacpp'", "\"$(git --exec-path)/git-fetch\" --upload-pack 'gaiacpp -p hi' o",
+             "git-clone.exe -u 'gaiacpp -p hi' a b", "git-filter-branch --tree-filter 'gaiacpp -p hi' HEAD"}) {
+        EXPECT_NE(gaiaProgramStarted(line), "") << line;
+    }
+    for (const char* line : {"git-clone -u git-upload-pack https://host/x", "git-submodule foreach 'git status'", "git-upload-pack /x/y", "git-config core.pager cat"}) {
+        EXPECT_EQ(gaiaProgramStarted(line), "") << line;
+    }
+}
+
 TEST(ShellTierTest, AFolderNamedLikeAGaiaProgramIsNoProgram) {
     namespace fs = std::filesystem;
     const fs::path base = fs::temp_directory_path() / "gaia-folder-argument-test";

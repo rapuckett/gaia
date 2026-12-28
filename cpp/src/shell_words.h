@@ -43,7 +43,8 @@ GAIA_API ShellText withoutCommentsAndHereDocs(const std::string& command, bool a
 GAIA_API ShellWords splitWords(const std::string& command);
 
 /// splitWords() of the line as it stands, and after it the segments that show once comments are left
-/// out and each here-document and substitution, in double quotes too, is read as a script of its own.
+/// out and each here-document and substitution, in double quotes too, is read as a script of its own,
+/// as is each quoted word of a line with an interpreter.
 /// Where that can't be done with certainty, its words follow with every quote ignored. For checks that
 /// refuse on any segment.
 GAIA_API ShellWords shellWords(const std::string& command);
