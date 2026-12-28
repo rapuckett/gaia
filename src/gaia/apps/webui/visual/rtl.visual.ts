@@ -24397,7 +24397,14 @@ for (const locale of ['en', 'ar'] as const) {
                 const same = (a: DOMRect, b: DOMRect) => a.top < b.bottom && a.bottom > b.top;
                 const out: string[] = [];
                 if (rects.length < 2) out.push(`${unit.textContent}: wider than its line but not broken`);
-                if (prev && !same(letter(prev, prev.data.search(/\S\s*$/)), rects[0])) out.push(`${unit.textContent}: starts below the text before it`);
+                // Unless its first piece, up to its first break point, can't fit what's left of that line.
+                const before = prev && letter(prev, prev.data.search(/\S\s*$/));
+                const first = nodes.find((t, i) => inside[i])!;
+                const piece = document.createRange();
+                piece.setStart(first, 0);
+                piece.setEnd(first, (/[-.]/.exec(first.data.slice(1))?.index ?? first.data.length - 1) + 2);
+                const left = before ? (getComputedStyle(span).direction === 'rtl' ? before.left - span.getBoundingClientRect().left : span.getBoundingClientRect().right - before.right) : 0;
+                if (before && piece.getBoundingClientRect().width <= left && !same(before, rects[0])) out.push(`${unit.textContent}: starts below the text before it`);
                 if (next && !same(letter(next, next.data.search(/[^\s.,،]/)), rects.at(-1)!)) out.push(`${unit.textContent}: the next word is on a new line`);
                 // No line inside the name starts with a hyphen, and a file extension is never split.
                 const chars: { c: string; top: number }[] = [];
