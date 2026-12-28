@@ -89,7 +89,7 @@ import { useDirection, useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { appTouched } from '@/platform/systemPanels';
 import { useScreenReader } from '@/platform/useScreenReader';
-import { Button, ClearOfControls, Disclosure, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, PRESSABLE_MIN_SIZE, Row, ScrollBox, SCROLL_FADE_WIDTH, Sheet, SheetScope, Stack, Surface, Swap, Text, useHeaderTag, useTheme, VScrollFade, WindowPane, breakPath, type ButtonProps } from '@/ui';
+import { Button, ClearOfControls, Disclosure, FileName, FirstLine, HeaderTag, HScroll, Icon, Notice, Presence, Pressable, PRESSABLE_MIN_SIZE, Row, ScrollBox, SCROLL_FADE_WIDTH, Sheet, SheetScope, Stack, Surface, Swap, Text, useHeaderTag, useTheme, VScrollFade, WindowPane, breakPath, type ButtonProps } from '@/ui';
 import { EasedFade } from '@/ui/layout/VScrollFade';
 import { ExactText } from '@/ui/text/exactText';
 import { ChevronDown, ChevronRight, Circle, CircleCheck, ShieldQuestion } from '@/ui/icons';
@@ -1176,6 +1176,12 @@ function countsBlanks(value: unknown, coded: boolean): boolean {
     return typeof value === 'object' && value !== null && Object.values(value).some((item) => countsBlanks(item, coded));
 }
 
+/** The last part of a request's path, where that is all it names and shows as it is; else empty. */
+function plainFileName({ detailIsPath, detail, realPath, otherRows }: CallFacts, windowsPc: boolean): string {
+    const name = detailIsPath && !realPath && !otherRows.length ? (detail.split(windowsPc ? /[\\/]/ : '/').pop() ?? '') : '';
+    return shownPath(name) === name && name.trim() === name ? name : '';
+}
+
 /** Whether the call has anything `CallMain` would show. */
 const hasMain = (facts: CallFacts): boolean => facts.hasArgs || !!(facts.names || facts.summary || facts.rerunQuestion?.trim() || facts.grants.length);
 
@@ -1469,8 +1475,8 @@ function ApprovalPage({
     onPreviewShows(shows: boolean): void;
     /** Told whether all of Allow is in view. */
     onAllowShows(allow: boolean): void;
-    /** Told whether the page is too tall for the screen even with the box at its least. */
-    onScrolls(scrolls: boolean): void;
+    /** Told whether the page is too tall for the screen even with the box at its least; null until it is laid out. */
+    onScrolls(scrolls: boolean | null): void;
     /** Told whether anything on the page is out of view below. */
     onMore(more: boolean): void;
     onEscape(): void;
@@ -1514,7 +1520,8 @@ function ApprovalPage({
     const beside = room - space.lg - headHeight;
     // The bar's line for hints comes with this and makes the region smaller, so its own height must not count here: the two would take turns.
     const scrolls = headHeight > 0 && childrenHeight > 0 && beside < (pinned ? Math.min(least, whole || Infinity) : 0);
-    useLayoutEffect(() => onScrolls(scrolls), [onScrolls, scrolls]);
+    const laid = headHeight > 0 && childrenHeight > 0 && region < Infinity;
+    useLayoutEffect(() => onScrolls(laid ? scrolls : null), [onScrolls, laid, scrolls]);
     // A box that can't leave that much scrolls by with the page instead. One that can shrink to it stays pinned while it does.
     const pins = room >= least || pinnedHeight + under <= region + 1;
     const covers = pins && !!pinned;
@@ -2098,6 +2105,10 @@ function ApprovalCard({
     const looseBodyMax = Math.max(MIN_BODY_HEIGHT, bodyMax - Math.min(previewMax, previewH));
     // No answer shows without what it answers: with no room for both above the keyboard, a button puts the keyboard away instead.
     const answersHidden = typing && showMain && !expired && fixedH.compact > 0 && roomForPreview < previewMin;
+    // The file's own name goes with that button, where the card has a line to spare. Not where the name isn't the whole story: a link to another file, or characters that don't show.
+    const [hideH, setHideH] = useState(0);
+    const fileName = answersHidden ? plainFileName(facts, windowsPc) : '';
+    const nameFits = hideH > 0 && (maxHeight === undefined || maxHeight - 2 * space.lg - 2 - space.md - fixedH.head - hideH - errorRoom >= previewSizes.line + space.sm);
     // With the keyboard away the card can't hold its heading, a few lines of the preview, the details' button and the
     // answers, or the footer still overflows with the details behind that button. A cap that holds only mid-relayout opens nothing.
     const measured = fixedH.head > 0 && fixedH.answers > 0;
@@ -2112,7 +2123,7 @@ function ApprovalCard({
     const [pageMore, setPageMore] = useState(false);
     const [allowShows, setAllowShows] = useState(false);
     // Only a page that scrolls has a line for hints beside Deny.
-    const [pageScrolls, setPageScrolls] = useState(false);
+    const [pageScrolls, setPageScrolls] = useState<boolean | null>(null);
     const [boxShows, setBoxShows] = useState(false);
     // The request fits one screen, so both answers are on the page.
     const [fits, setFits] = useState(false);
@@ -2127,14 +2138,29 @@ function ApprovalCard({
     };
     const denyFocused = useRef(false);
     const [lineH, setLineH] = useState(0);
+    // The time and the sentence together.
+    const [besideH, setBesideH] = useState(0);
     const onceH = pageAnswers.once ?? 0;
     const allowSpan = useMemo(() => (canAllow ? { top: space.sm, end: space.sm + onceH } : null), [canAllow, onceH, space.sm]);
     const denyH = pageAnswers.deny ?? 0;
-    // Once the answers are measured, the sentence about the deadline is on the page and the bar is shorter.
-    const noteInPage = page && left !== null && denyH > 0 && (!canAllow || onceH > 0);
     // With a screen reader Deny stays in the bar, one element that keeps its focus.
     const onePage = page && canAllow && fits && !screenReader;
-    const pageSlot = page && pageScrolls && !onePage;
+    const pageSlot = page && !!pageScrolls && !onePage;
+    // The sentence about the deadline is beside the time, under Deny. On a page that scrolls it goes with the page, for a shorter bar.
+    // Together they take no more room than apart, so a page that fits with them apart fits with them together.
+    const answersLaid = page && left !== null && denyH > 0 && (!canAllow || onceH > 0);
+    const pageStill = onePage || !pageScrolls;
+    // Chosen once, as the page opens: nothing that comes later moves it. Another window, text size or request opens it anew.
+    const openedAs = `${width} ${height} ${fontScale} ${content}`;
+    const [choseNote, setChoseNote] = useState<{ as: string; beside: boolean } | null>(null);
+    const chosen = choseNote?.as === openedAs ? choseNote.beside : null;
+    const pageLaid = answersLaid && pageScrolls !== null && (!showMain || pageWhole > 0);
+    useEffect(() => {
+        if (!pageLaid || chosen !== null) return undefined;
+        return afterDrawn(APPROVAL_ARM_MS, () => setChoseNote({ as: openedAs, beside: pageStill }), () => setChoseNote(null));
+    }, [pageLaid, chosen, openedAs, pageStill]);
+    const noteBeside = answersLaid && (chosen ?? pageStill);
+    const noteInPage = answersLaid && !noteBeside;
     // Hints take the place of the box's count of lines, where it has one, else of the countdown, so none has room of its own.
     const [boxOverflows, setBoxOverflows] = useState(false);
     const boxCounts = showMain && boxOverflows;
@@ -2528,7 +2554,16 @@ function ApprovalCard({
     const beforeNote = choices.reduce((sum, c) => (c === 'deny' ? sum : sum + space.sm + (pageAnswers[c] ?? 0)), errorRoom + keepRoom);
     const noteRoom = noteInPage ? space.sm + noteH : 0;
     // With no deadline there is no sentence or countdown to measure.
-    const timeMeasured = left === null ? denyH > 0 && onceH > 0 : noteInPage && noteH > 0 && lineH > 0;
+    // Never unknown while the parts are known: a page that waited for it would leave this layout and come back, without end.
+    const together = besideH || (noteH && lineH ? noteH + lineH : 0);
+    const timeMeasured = left === null ? denyH > 0 && onceH > 0 : noteBeside ? together > 0 : noteInPage && noteH > 0 && lineH > 0;
+    const besideRoom = noteBeside ? space.sm + together : 0;
+    // Drawn anew as its words change, so its height is told again.
+    const timeLine = (
+        <View key={noteInPage ? 'time' : 'all'} onLayout={(e) => (noteInPage ? setLineH : setBesideH)(Math.ceil(e.nativeEvent.layout.height))}>
+            {left === null ? (pageSlot ? null : hintLine('perm-time-slot', hintAt === 'time', [t('prompt.armingWait')])) : hintLine('perm-time-slot', hintAt === 'time', [t('prompt.armingWait')], { line: timer(NOTE_MAX_SCALE, noteInPage), text: noteInPage ? timeText : timerText, maxScale: NOTE_MAX_SCALE })}
+        </View>
+    );
     const measuredOne = canAllow && !loading && timeMeasured && (!showKeep || keepH > 0) && (!showMain || pageWhole > 0);
     // The page's box holds everything Allow waits for, so scrolling the page alone reaches it.
     const least = Math.max(previewSizes.min, needed);
@@ -2574,17 +2609,14 @@ function ApprovalCard({
                                                 {pageDeny}
                                             </>
                                         )}
-                                        {/* Drawn anew as its words change, so its height is told again. */}
-                                        <View key={noteInPage ? 'time' : 'all'} onLayout={(e) => noteInPage && setLineH(Math.ceil(e.nativeEvent.layout.height))}>
-                                            {left === null ? (pageSlot ? null : hintLine('perm-time-slot', hintAt === 'time', [t('prompt.armingWait')])) : hintLine('perm-time-slot', hintAt === 'time', [t('prompt.armingWait')], { line: timer(NOTE_MAX_SCALE, noteInPage), text: noteInPage ? timeText : timerText, maxScale: NOTE_MAX_SCALE })}
-                                        </View>
+                                        {onePage && noteBeside ? null : timeLine}
                                     </Stack>
                                 }
-                                one={measuredOne ? { answers: beforeNote + space.sm + denyH + noteRoom, line: left === null ? Math.ceil(previewSizes.line) : lineH, isOne: onePage } : null}
+                                one={measuredOne ? { answers: beforeNote + space.sm + denyH + noteRoom + besideRoom, line: left === null ? Math.ceil(previewSizes.line) : noteBeside ? 0 : lineH, isOne: onePage } : null}
                                 onFits={setFits}
                                 whole={pageWhole}
                                 least={least}
-                                answersHeight={beforeNote + noteRoom + (onePage ? space.sm + denyH : 0)}
+                                answersHeight={beforeNote + noteRoom + (onePage ? space.sm + denyH + besideRoom : 0)}
                                 allow={allowSpan}
                                 onAllowShows={setAllowShows}
                                 onScrolls={setPageScrolls}
@@ -2596,6 +2628,7 @@ function ApprovalCard({
                                             {choices.includes('always') ? pageAnswer('always', pageLastingRef) : null}
                                             {showKeep ? <View style={{ marginVertical: -space.sm }} onLayout={(e) => setKeepH(Math.ceil(e.nativeEvent.layout.height))}>{everywhereBox(!!scope && !chatOnlyAnswer, 'page')}</View> : null}
                                             {onePage ? pageDeny : null}
+                                            {onePage && noteBeside ? timeLine : null}
                                             {noteInPage ? (
                                                 <View onLayout={(e) => setNoteH(Math.ceil(e.nativeEvent.layout.height))}>
                                                     <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE} testID="perm-timer-note">
@@ -2657,14 +2690,24 @@ function ApprovalCard({
                         </View>
                         <Swap keyed={answersHidden}>
                             {answersHidden ? (
-                                <Button
-                                    label={t('mobileApp.approval.hideKeyboard')}
-                                    full
-                                    wrap
-                                    maxScale={CARD_MAX_SCALE}
-                                    onPress={() => Keyboard.dismiss()}
-                                    testID="perm-hide-keyboard"
-                                />
+                                <Stack gap="sm">
+                                    {/* Cut to one line, which only a card with no Allow may do. */}
+                                    {fileName && nameFits ? (
+                                        <FileName role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-short-file">
+                                            {fileName}
+                                        </FileName>
+                                    ) : null}
+                                    <View onLayout={(e) => setHideH(Math.ceil(e.nativeEvent.layout.height))}>
+                                        <Button
+                                            label={t('mobileApp.approval.hideKeyboard')}
+                                            full
+                                            wrap
+                                            maxScale={CARD_MAX_SCALE}
+                                            onPress={() => Keyboard.dismiss()}
+                                            testID="perm-hide-keyboard"
+                                        />
+                                    </View>
+                                </Stack>
                             ) : (
                                 <Stack gap="md">
                                     {expired && typing ? null : preview(previewMax, setPreviewH)}

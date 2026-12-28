@@ -86,7 +86,13 @@ async function measureRequest(pinned: number) {
         await at('perm-page-answer-once', 50);
     await at('perm-page-answer-deny', 50);
     if (screen.queryByTestId('perm-timer-note')) await at('perm-timer-note', 30);
-    if (screen.queryByTestId('perm-timer')) await at('perm-timer', 20);
+    await timeLaidOut();
+}
+
+/** The time takes 20 points, and 50 with the sentence beside it: as much as the two apart. */
+async function timeLaidOut() {
+    const time = screen.queryByTestId('perm-timer');
+    if (time) await at('perm-timer', time.children.join('').includes('\u00b7') ? 50 : 20);
 }
 
 const press = async (id: string) => {
@@ -110,17 +116,20 @@ describeNative('the full-screen approval, by what fits', () => {
                 expect(inBar()).toBe(false);
                 expect(screen.getAllByTestId('perm-deny')).toHaveLength(1);
                 expect(order('perm-allow', 'perm-deny')).toBe(true);
-                expect(order('perm-deny', 'perm-timer-note')).toBe(true);
-                expect(screen.getByTestId('perm-timer')).not.toHaveTextContent(/·/);
-                expect(screen.getByTestId('perm-timer').props.numberOfLines).toBe(lang === 'ar' ? 2 : 1); // Arabic adds its English line.
+                expect(order('perm-deny', 'perm-timer')).toBe(true);
+                expect(screen.getByTestId('perm-timer')).toHaveTextContent(/·/);
+                expect(screen.queryByTestId('perm-timer-note')).toBeNull();
                 await wait();
                 expect(await press('perm-deny')).toBe(true);
             });
 
             it.each(CARDS)('a %s card that has to scroll keeps Deny in the bar', async (_name, p) => {
                 await open(p, height, height, [width, scale]);
+                await at('perm-modal-scroll', 150);
+                await measureRequest(height);
                 await content(2 * height);
                 expect(inBar()).toBe(true);
+                expect(screen.getByTestId('perm-timer').props.numberOfLines).toBe(lang === 'ar' ? 2 : 1); // Arabic adds its English line.
                 expect(screen.getAllByTestId('perm-deny')).toHaveLength(1);
                 expect(screen.getByTestId('perm-timer')).not.toHaveTextContent(/·/);
                 expect(order('perm-allow', 'perm-timer-note')).toBe(true);
@@ -205,6 +214,105 @@ describeNative('the full-screen approval, by what fits', () => {
     });
 });
 
+describeNative('what the full-screen page says about its deadline', () => {
+    withApprovalPhone();
+    const LONG = prompt('run_shell_command', { command: Array.from({ length: 60 }, (_, i) => `echo ${i + 1}`).join('\n') });
+    const within = (id: string, inside: string) => {
+        for (let node = screen.queryByTestId(id)?.parent; node; node = node.parent) if (node.props.testID === inside) return true;
+        return false;
+    };
+    const place = () => (within('perm-timer', 'perm-page-answers') ? 'page' : within('perm-timer', 'perm-modal-bar') ? 'bar' : 'nowhere');
+    const TOGETHER = /left · Denied automatically when the time runs out$/;
+    const together = () => {
+        expect(screen.getByTestId('perm-timer')).toHaveTextContent(TOGETHER);
+        expect(screen.queryByTestId('perm-timer-note')).toBeNull();
+        expect(order('perm-deny', 'perm-timer')).toBe(true);
+    };
+    const apart = () => {
+        expect(screen.getByTestId('perm-timer')).not.toHaveTextContent(/·/);
+        expect(place()).toBe('bar');
+        expect(screen.getByTestId('perm-timer-note')).toHaveTextContent(/Denied automatically/);
+    };
+    /** The page's scroller as tall as given, in a window that much taller than its bar. */
+    const region = async (height: number) => {
+        await window(height + 60);
+        await at('perm-modal-scroll', height);
+    };
+
+    it('is one line under Deny on the page, where the whole request fits', async () => {
+        await open(COMMAND, 800, 100);
+        expect(inBar()).toBe(false);
+        together();
+        expect(place()).toBe('page');
+    });
+
+    it('is one line under a pinned Deny, where only the box scrolls', async () => {
+        await open(LONG, 700, 1200);
+        expect(inBar()).toBe(true);
+        together();
+        expect(place()).toBe('bar');
+    });
+
+    it('goes with the page where that scrolls, and leaves the time with Deny', async () => {
+        await open(LONG, 700, 1200);
+        await region(180);
+        expect(inBar()).toBe(true);
+        apart();
+    });
+
+    it('stays where it was put as the page opened, though the page comes to scroll', async () => {
+        await open(COMMAND, 800, 100);
+        await wait();
+        await region(180);
+        expect(inBar()).toBe(true);
+        together();
+        await region(740);
+        together();
+    });
+
+    it('stays where it was put as the page opened, though the page comes to fit', async () => {
+        await open(COMMAND, 240, 100);
+        await region(150);
+        await wait();
+        apart();
+        await region(740);
+        expect(inBar()).toBe(false);
+        apart();
+    });
+
+    it.each([100, 400, 1200])('settles at every height of the page, for a request %i points tall', async (tall) => {
+        await open(LONG, 700, tall);
+        const ends = new Set<string>();
+        for (let height = 150; height <= 1500; height += 30) {
+            // A window of another size, so the page chooses again.
+            await act(async () => Dimensions.set({ window: { width: 320, height, fontScale: 2, scale: 2 } }));
+            await region(height);
+            const states: string[] = [];
+            for (let i = 0; i < 5; i++) {
+                await measureRequest(tall);
+                states.push(`${inBar() ? 'pinned' : 'on the page'}, ${screen.queryByTestId('perm-timer-note') ? 'apart' : 'together'}`);
+            }
+            expect([height, states.slice(2)]).toEqual([height, Array(3).fill(states[2])]);
+            ends.add(states[2]!);
+        }
+        expect([...ends].at(0)).toBe('pinned, apart');
+        expect(ends).not.toContain('on the page, apart');
+        if (tall === 100) expect([...ends].at(-1)).toBe('on the page, together');
+        else expect(ends).toContain('pinned, together');
+    });
+
+    it('is placed anew for another text size', async () => {
+        await open(COMMAND, 240, 100);
+        await region(150);
+        await wait();
+        await region(740);
+        apart();
+        await act(async () => Dimensions.set({ window: { width: 320, height: 240, fontScale: 1, scale: 2 } }));
+        await measureRequest(100);
+        together();
+    });
+});
+
 describeNative('an early tap on the full-screen page', () => {
     beforeEach(() => {
         jest.useFakeTimers();
@@ -258,8 +366,8 @@ describeNative('the order of the answers on the full-screen page', () => {
         await fireEvent(screen.getByTestId('perm-everywhere').parent!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 40 } } });
         await at('perm-page-answer-deny', 50);
         if (note) {
-            await at('perm-timer-note', 30);
-            await at('perm-timer', 20);
+            if (screen.queryByTestId('perm-timer-note')) await at('perm-timer-note', 30);
+            await timeLaidOut();
         }
     };
     const show = async (p: GaiaNotification, height: number, pinned: number, more?: object, note = true) => {
@@ -275,12 +383,13 @@ describeNative('the order of the answers on the full-screen page', () => {
         await measureRequest(pinned);
         await answersLaidOut(note);
     };
-    const IDS = /"testID":"(perm-page-answer-once|perm-page-answer-always|perm-everywhere|perm-page-answer-deny|perm-timer-note)"/g;
+    const IDS = /"testID":"(perm-page-answer-once|perm-page-answer-always|perm-everywhere|perm-page-answer-deny|perm-timer-note|perm-timer)"/g;
     /** What the page holds under the notes, in order, and whether Deny is in the bar. */
     const onPage = () => {
         const json = JSON.stringify(screen.toJSON());
         const page = json.slice(json.indexOf('"testID":"perm-page-answers"'), json.indexOf('"testID":"perm-modal-bar"'));
-        return [...page.matchAll(IDS)].map((m) => m[1]);
+        // The sentence, alone or beside the time.
+        return [...page.matchAll(IDS)].map((m) => (m[1] === 'perm-timer' ? 'perm-timer-note' : m[1]));
     };
     /** Each part's top and bottom, from the top of the answers. */
     const places = () => {
@@ -542,7 +651,9 @@ describeNative('the order of the answers on the full-screen page', () => {
         const reader = jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(true);
         await show(LASTING, 900, 100);
         expect(inBar()).toBe(true);
-        expect(onPage()).toEqual(SCROLLING);
+        // All of it fits, so the sentence is with the time, under Deny.
+        expect(onPage()).toEqual(ALLOWING);
+        expect(screen.getByTestId('perm-timer')).toHaveTextContent(/Denied automatically/);
         // Restoring leaves a preset mock's answer in place.
         reader.mockResolvedValue(false);
     });
