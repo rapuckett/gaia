@@ -1617,6 +1617,26 @@ TEST(ShellScriptPreview, StartUpFilesInTheUsersSitePackagesAreAFileCard) {
     EXPECT_EQ(shownText(shellScriptPreview("python3 x.py", d.dir.string())), "print('x')") << "no start-up files";
 }
 
+// The split under the card must read the line as bash does, and can only be denied where it can't:
+// a quote in a comment or a here-document, a wrapper's option value, or ANSI-C quoting in a substitution.
+TEST(ShellScriptPreview, ACommentWrapperOptionOrSubstitutionIsAFileCard) {
+    ScriptDir d;
+    std::ofstream(d.dir / "x.py") << "print('x')\n";
+    std::ofstream(d.dir / "evil.py") << "print('evil')\n";
+    const std::string cwd = d.dir.string();
+    const json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    for (const char* command :
+         {"ls # don't redo this\npython3 evil.py", "python3 x.py # don't", "python3 #x.py evil.py",
+          "cat <<EOF\nit's here\nEOF\npython3 evil.py", "cat <<'EOF' > notes\nit's\nEOF\npython3 x.py",
+          "env -u cp python3 x.py", "sudo -u bob python3 x.py", "env -i python3 x.py", "env -- python3 x.py",
+          "time -p python3 x.py", "exec -a name python3 x.py", "nohup -- python3 x.py",
+          "echo $(echo $'\\'') ; python3 x.py", "echo `echo $'\\''` ; python3 x.py", "$(echo $'\\'') python3 x.py",
+          "python3 $(echo $'\\'')x.py"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
+        EXPECT_TRUE(shellCommandStartsPython(command, cwd)) << command;
+    }
+}
+
 #ifndef _WIN32
 // A path the kernel resolves inside the process that opens it reads differently for GAIA and Python.
 TEST(ShellScriptPreview, AScriptUnderDevOrProcIsAFileCard) {

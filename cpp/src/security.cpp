@@ -494,6 +494,8 @@ bool splitShellCommand(const std::string& line, bool posixShell, std::vector<std
             continue;
         }
         if (c == '&' || c == '>' || c == '<' || c == '(' || c == ')' || c == '{' || c == '}') return false;
+        // bash drops the rest of the line after a word that starts with #, so its words aren't what runs.
+        if (posixShell && c == '#' && !inWord) return false;
         word += c;
         inWord = true;
     }

@@ -52,7 +52,8 @@ GAIA_API bool approvedOneTimeOnly(const std::string& command, bool posixShell = 
 /// with quotes removed, the way `posixShell` (bash) or cmd.exe would. False
 /// when the line holds anything that could run or write something else: & or
 /// a redirection, an expansion, a backslash bash would consume (inside "..." it
-/// keeps one before most characters, as in "a\|b"), an unbalanced quote, or a quoted program name. Under cmd.exe ; does not split segments:
+/// keeps one before most characters, as in "a\|b"), an unbalanced quote, a quoted program name, a
+/// line break, or (in bash) a word starting with #, after which bash runs nothing on the line. Under cmd.exe ; does not split segments:
 /// words end at it, at , and =, and at cmd's other blanks; a control or
 /// non-ASCII character, or a cd folder holding , ; or =, is false there.
 GAIA_API bool splitShellCommand(const std::string& line, bool posixShell,
