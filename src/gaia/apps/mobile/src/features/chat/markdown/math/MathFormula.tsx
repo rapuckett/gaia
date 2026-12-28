@@ -77,6 +77,11 @@ export function FormulaDrawing({ fallback, ...drawing }: DrawingProps & { fallba
     );
 }
 
+// SvgXml otherwise draws nothing for SVG it can't parse.
+const rethrow = (error: Error) => {
+    throw error;
+};
+
 /** A drawn formula, read out as its TeX source; inline, its baseline sits on the text's. */
 function FormulaBox({ formula, tex, math, inline }: DrawingProps & { inline: boolean }) {
     const { SvgXml } = rendererOf(math);
@@ -85,7 +90,7 @@ function FormulaBox({ formula, tex, math, inline }: DrawingProps & { inline: boo
     const depth = formula.depth * math.size;
     return (
         <View accessible accessibilityRole="text" accessibilityLabel={tex} testID={inline ? 'math-inline' : 'math-display'} style={{ width, height, ...(inline ? inlinePlacement(depth, math.line) : null) }}>
-            <SvgXml xml={formula.svg} width={width} height={height} color={math.color} />
+            <SvgXml xml={formula.svg} width={width} height={height} color={math.color} onError={rethrow} />
         </View>
     );
 }

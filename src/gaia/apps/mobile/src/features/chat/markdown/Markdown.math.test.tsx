@@ -12,6 +12,8 @@ import { Markdown } from './Markdown';
 let mockRendererLoads = 0;
 // Drawings of these formulas throw.
 let mockBroken: string[] = [];
+// Drawings of these formulas are SVG that doesn't parse.
+let mockUnparsable: string[] = [];
 jest.mock('./math/renderer', () => {
     mockRendererLoads += 1;
     const actual = jest.requireActual('./math/renderer');
@@ -19,7 +21,11 @@ jest.mock('./math/renderer', () => {
         if (mockBroken.some((tex) => [false, true].some((display) => actual.texToSvg(tex, display)?.svg === props.xml))) throw new Error('drawing failed');
         return <actual.SvgXml {...props} />;
     };
-    return { ...actual, SvgXml };
+    const texToSvg = (tex: string, display: boolean) => {
+        const drawn = actual.texToSvg(tex, display);
+        return mockUnparsable.includes(tex) ? { ...drawn, svg: '<svg><g></svg>' } : drawn;
+    };
+    return { ...actual, SvgXml, texToSvg };
 });
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
 jest.mock('@/features/files/openPcFile', () => ({ ...jest.requireActual('@/features/files/openPcFile'), openPcFile: jest.fn() }));
@@ -145,6 +151,7 @@ describe('a formula whose drawing throws', () => {
     afterEach(() => {
         printed.mockRestore();
         mockBroken = [];
+        mockUnparsable = [];
     });
 
     const answer = (text: string) => (
@@ -170,6 +177,14 @@ describe('a formula whose drawing throws', () => {
         expect(screen.queryByTestId('math-display')).toBeNull();
         expect(screen.queryByTestId('math-display-scroll')).toBeNull();
         expect(screen.getByText('Before.')).toBeTruthy();
+        expect(screen.getByText('After.')).toBeTruthy();
+    });
+
+    it('shows its source when the drawing does not parse', async () => {
+        mockUnparsable = ['a^2'];
+        await show('Before.\n\n$$a^2$$\n\nAfter.');
+        expect(screen.getByText('a^2')).toBeTruthy();
+        expect(screen.queryByTestId('math-display')).toBeNull();
         expect(screen.getByText('After.')).toBeTruthy();
     });
 
