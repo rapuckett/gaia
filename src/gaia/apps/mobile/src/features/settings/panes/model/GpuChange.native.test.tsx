@@ -18,6 +18,7 @@ import { SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
 import { GpuChange } from './GpuChange';
+import { sheetsLeave } from '@/test-support/sheetFade';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -56,6 +57,7 @@ describeNative('GpuChange', () => {
         expect(apply).not.toHaveBeenCalled();
         await fireEvent.press(screen.getByTestId('confirm-ok'));
         await waitFor(() => expect(apply).toHaveBeenCalledWith(48));
+        await sheetsLeave();
 
         await act(async () => applyDevicePromptEvent(event('waiting')));
         expect(screen.getByText('Approve on your PC')).toBeTruthy();
