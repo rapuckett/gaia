@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image as NativeImage, View } from "react-native";
+import { Image as NativeImage, useWindowDimensions, View } from "react-native";
 
 import { isolate } from "@webui/i18n/registry";
 
@@ -21,6 +21,7 @@ import {
   FileName,
   Text,
   useTheme,
+  VScrollFade,
 } from "@/ui";
 import { FileText, X } from "@/ui/icons";
 
@@ -28,9 +29,25 @@ import type { Attachment, Attachments } from "./useAttachments";
 
 const COMPACT_ROWS = 2;
 
-/** One chip per attached file, with its upload state and a remove button. A short screen shows two, failed ones first, and folds the rest behind a button. */
-export function AttachmentChips({ attachments, seedRemove }: { attachments: Attachments; seedRemove?: string }) {
+/** Told the height of the chips' box as drawn, of the first chip and of all of them; 0 each with no files. */
+export interface ChipSizes {
+  onBox(height: number): void;
+  onOne(height: number): void;
+  onAll(height: number): void;
+}
+
+/** One chip per attached file, with its upload state and a remove button. A short screen shows two, failed ones first, and folds the rest behind a button. Past `maxHeight` they scroll. */
+export function AttachmentChips({ attachments, seedRemove, maxHeight, sizes }: { attachments: Attachments; seedRemove?: string; maxHeight?: number; sizes?: ChipSizes }) {
   const t = useT();
+  const { colors } = useTheme();
+  const { height: windowHeight } = useWindowDimensions();
+  const none = attachments.items.length === 0;
+  useEffect(() => {
+    if (!none) return;
+    sizes?.onBox(0);
+    sizes?.onOne(0);
+    sizes?.onAll(0);
+  }, [none, sizes]);
   const noop = useCallback(() => Promise.resolve(), []);
   const { restore } = attachments;
   const put = useCallback((r: { item: Attachment; index: number }) => restore(r.item, r.index), [restore]);
@@ -52,13 +69,19 @@ export function AttachmentChips({ attachments, seedRemove }: { attachments: Atta
   }, []);
   return (
     <>
-      <ChipList attachments={attachments} onRemove={remove} />
+      {none ? null : (
+        <View onLayout={(e) => sizes?.onBox(e.nativeEvent.layout.height)} testID="composer-chips-box">
+          <VScrollFade maxHeight={maxHeight ?? windowHeight} background={colors.bgCard} keyboardShouldPersistTaps="handled" testID="composer-chips">
+            <ChipList attachments={attachments} onRemove={remove} sizes={sizes} />
+          </VScrollFade>
+        </View>
+      )}
       <UndoBar undo={undo} testID="attachment-undo-bar" />
     </>
   );
 }
 
-function ChipList({ attachments, onRemove }: { attachments: Attachments; onRemove: (a: Attachment) => void }) {
+function ChipList({ attachments, onRemove, sizes }: { attachments: Attachments; onRemove: (a: Attachment) => void; sizes?: ChipSizes }) {
   const t = useT();
   const { colors, radius, space } = useTheme();
   const compact = useCompactHeight();
@@ -74,12 +97,14 @@ function ChipList({ attachments, onRemove }: { attachments: Attachments; onRemov
     : attachments.items;
   const hidden = count - items.length;
   return (
-    <View accessibilityRole="list" accessibilityLabel={t("composer.attached")}>
+    <View accessibilityRole="list" accessibilityLabel={t("composer.attached")} onLayout={(e) => sizes?.onAll(e.nativeEvent.layout.height)} testID="composer-chips-list">
       <Stack gap="xs" testID="composer-attachments">
         <AnimatedRows style={{ gap: space.xs }}>
-        {items.map((a) => (
+        {items.map((a, i) => (
           <AnimatedRow key={a.id}>
           <View
+            onLayout={i === 0 ? (e) => sizes?.onOne(e.nativeEvent.layout.height) : undefined}
+            testID={`composer-chip-${a.id}`}
             style={{
               borderRadius: radius.md,
               borderWidth: 1,
