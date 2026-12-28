@@ -65,6 +65,7 @@ import {
     shortScope,
     shownField,
     shownScript,
+    showsWholeScript,
     uncheckedNoteKey,
     splitCommandSummary,
     splitMailHeader,
@@ -87,7 +88,7 @@ import { changeArgs } from '../utils/permissionChange.core';
 import { PermissionDetails } from './PermissionDetails';
 import { FilesApproval, FilesCover, FilesExists, PathList } from './PermissionFiles';
 import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths } from '../utils/permissionFiles.core';
-import { isForwardedNote, isReachNote, relayedNoteText, riskNoteText, saysAnyCode, splitSummaryNote } from '../utils/riskNote.core';
+import { isForwardedNote, isReachNote, relayedNoteText, riskNoteText, saysAnyCode, shownReachText, splitSummaryNote } from '../utils/riskNote.core';
 import { Presence, Swap } from './motion';
 import { liftToasts } from './ToastDock';
 import './PermissionPrompt.css';
@@ -613,7 +614,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const uncheckedAllow = uncheckedNoteKey(notification);
     const riskNote = !rawNote || rawNote === UNSEEN_NOTE || cut || (uncheckedAllow && saysAnyCode(rawNote)) ? ''
         : forwarded ? riskNoteText(rawNote, t, (s) => markLtr(visibleStrict(s)))
-        : riskNoteText(visibleCode(rawNote, true), t);
+        : (showsWholeScript(shownScript(notification.tool, args)) && shownReachText(rawNote, t)) || riskNoteText(visibleCode(rawNote, true), t);
     const reachNote = !!uncheckedAllow && isReachNote(rawNote);
     // A note GAIA can't put in the user's words is the backend's own, and may quote what runs.
     const rawRiskNote = !!riskNote && !forwarded && riskNote === visibleCode(rawNote, true);

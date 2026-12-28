@@ -2589,6 +2589,8 @@ const messages: Messages = {
     'prompt.unchecked.offline': 'GAIA kann nicht prüfen, wo dieser Befehl liest oder schreibt: {why}. Er kann Dateien außerhalb der Ordner erreichen, die dieser Chat nutzen darf, und GAIA kann nicht erkennen, ob er online geht.',
     'prompt.unchecked.plain': 'GAIA kann nicht prüfen, wo dieser Befehl liest oder schreibt. Er kann Dateien außerhalb der Ordner erreichen, die dieser Chat nutzen darf.',
     'prompt.unchecked.plainOffline': 'GAIA kann nicht prüfen, wo dieser Befehl liest oder schreibt. Er kann Dateien außerhalb der Ordner erreichen, die dieser Chat nutzen darf, und GAIA kann nicht erkennen, ob er online geht.',
+    'prompt.unchecked.shown': 'Dieser Befehl kann Dateien außerhalb der Ordner erreichen, die dieser Chat nutzen darf.',
+    'prompt.unchecked.shownOffline': 'Dieser Befehl kann Dateien außerhalb der Ordner erreichen, die dieser Chat nutzen darf, und GAIA kann nicht erkennen, ob er online geht.',
     'prompt.forwarded': 'Dadurch wird {address} an {site} gesendet, eine andere Website.',
     'prompt.unchecked.why.runsCode': '{name} führt Code aus, der überall lesen und schreiben kann, wo du es kannst',
     'prompt.unchecked.why.runsScript': '{name} führt eine Skriptdatei aus, die GAIA nicht liest',

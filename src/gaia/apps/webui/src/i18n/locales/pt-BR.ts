@@ -2574,6 +2574,8 @@ const messages: Messages = {
     'prompt.unchecked.offline': 'O GAIA não consegue verificar onde este comando lê ou grava: {why}. Ele pode acessar arquivos fora das pastas que esta conversa pode usar, e o GAIA não consegue saber se ele acessa a internet.',
     'prompt.unchecked.plain': 'O GAIA não consegue verificar onde este comando lê ou grava. Ele pode acessar arquivos fora das pastas que esta conversa pode usar.',
     'prompt.unchecked.plainOffline': 'O GAIA não consegue verificar onde este comando lê ou grava. Ele pode acessar arquivos fora das pastas que esta conversa pode usar, e o GAIA não consegue saber se ele acessa a internet.',
+    'prompt.unchecked.shown': 'Este comando pode acessar arquivos fora das pastas que esta conversa pode usar.',
+    'prompt.unchecked.shownOffline': 'Este comando pode acessar arquivos fora das pastas que esta conversa pode usar, e o GAIA não consegue saber se ele acessa a internet.',
     'prompt.forwarded': 'Isso envia {address} para {site}, outro site.',
     'prompt.unchecked.why.runsCode': '{name} executa código, que pode ler e gravar em qualquer lugar que você pode',
     'prompt.unchecked.why.runsScript': '{name} executa um arquivo de script, que o GAIA não lê',

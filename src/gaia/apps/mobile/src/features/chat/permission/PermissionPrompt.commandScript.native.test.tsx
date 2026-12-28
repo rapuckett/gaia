@@ -102,6 +102,17 @@ describeNative.each(['run_shell_command', 'bash_execute', 'wait_for_condition'])
     });
 
     it.each([
+        ['only where the command may reach, beside a whole script', { text: SCRIPT, hidden_lines: 0, ...ENVIRONMENT }, /^This command can reach files outside the folders this chat may use\.$/],
+        ['the reason too, beside a script cut short', { text: SCRIPT, hidden_lines: 4 }, /which GAIA does not read/],
+        ['the reason too, for a script that can\'t be read', { unreadable: 'missing' }, /which GAIA does not read/],
+        ['the reason too, for a file in doubt', { text: SCRIPT, hidden_lines: 0, unsure: true, unsure_reason: 'file' }, /which GAIA does not read/],
+    ])('says %s', async (_, script, said) => {
+        mockSwitch.on = true;
+        await shownWhenAllowed(runs(tool, script), USUAL, jest.fn());
+        expect(screen.getByTestId('perm-risk-note')).toHaveTextContent(said);
+    });
+
+    it.each([
         ['as information', NOTE, false],
         ['as a warning', 'Changes files or repository state where it runs.', true],
     ])('shows the PC\'s own note beside the warning %s', async (_, note, amber) => {

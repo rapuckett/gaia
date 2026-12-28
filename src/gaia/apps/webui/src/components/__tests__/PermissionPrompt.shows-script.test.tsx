@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PermissionPrompt } from '../PermissionPrompt';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useChatStore } from '../../stores/chatStore';
+import { shownScript, showsWholeScript } from '../../utils/permissionPrompts.core';
 import type { GaiaNotification } from '../../types/agent';
 
 const held = vi.hoisted(() => ({ on: false }));
@@ -202,6 +203,32 @@ describe('the card for a command that runs a Python file', () => {
         expect(notes[place]).toHaveClass(look, { exact: true });
         expect(notes[1 - place]).toHaveAttribute('data-testid', 'perm-script-unchecked');
         expect(notes[1 - place]).toHaveClass('perm-card-risk');
+    });
+
+    const REACH = "GAIA can't check where this command reads or writes: python3 runs a script file, which GAIA does not read. It can reach files outside the folders this chat may use, and GAIA can't tell whether it goes online.";
+    const REACH_SHOWN = "This command can reach files outside the folders this chat may use, and GAIA can't tell whether it goes online.";
+
+    it.each([
+        ['whole', { text: 'print(1)', hidden_lines: 0 }],
+        ['whole, where Python may load more', { text: 'print(1)', hidden_lines: 0, unsure: true, unsure_reason: 'environment' }],
+    ])('says only where the command may reach beside a script shown %s', (_, script) => {
+        held.on = true;
+        const card = showCommand(script, undefined, undefined, REACH);
+        expect(card).toHaveTextContent(REACH_SHOWN);
+        expect(card).not.toHaveTextContent('which GAIA does not read');
+    });
+
+    it.each([
+        ['cut short', { text: 'print(1)', hidden_lines: 3 }],
+        ['that can\'t be read', { unreadable: 'missing' }],
+        ['whose file is in doubt', { text: 'print(1)', hidden_lines: 0, unsure: true, unsure_reason: 'file' }],
+        ['that is empty', { text: ' ', hidden_lines: 0 }],
+        ['with no text', { unsure: true, unsure_reason: 'environment' }],
+        ['of another shape', 'print(1)'],
+    ])('does not count a script %s as shown', (_, script) => {
+        held.on = true;
+        expect(showsWholeScript(shownScript('bash_execute', { _script: script }))).toBe(false);
+        expect(showCommand(script, undefined, undefined, REACH)).not.toHaveTextContent('This command can reach files');
     });
 
     it('keeps every warning of a script card together, above the answers', () => {

@@ -7,7 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isForwardedNote, isReachNote, relayedNoteText, riskNoteText, saysAnyCode, splitSummaryNote } from '@webui/utils/riskNote.core';
+import { isForwardedNote, isReachNote, relayedNoteText, riskNoteText, saysAnyCode, shownReachText, splitSummaryNote } from '@webui/utils/riskNote.core';
 import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
 import { bracketParts, isolate, pluralKey, stripIsolates, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
@@ -58,6 +58,7 @@ import {
     shortScope,
     shownField,
     shownScript,
+    showsWholeScript,
     uncheckedNoteKey,
     SKILL_REVIEW_TOOL,
     splitCommandSummary,
@@ -928,7 +929,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const forwarded = isForwardedNote(riskNote);
     const markedNote = shownNote(riskNote);
     const heldNote = heldWords(markedNote);
-    const riskShown = !riskNote ? '' : forwarded ? riskNoteText(riskNote, t, markName) : riskNoteText(heldNote, t, undefined, cut);
+    const riskShown = !riskNote ? '' : forwarded ? riskNoteText(riskNote, t, markName) : (showsWholeScript(shownScript(tool, args)) && shownReachText(riskNote, t)) || riskNoteText(heldNote, t, undefined, cut);
     const outsidePath = outsideFolderPath(riskNote);
     const imageNote = imageNoteText(imageReader(prompt), t, markName);
     // A web read runs in no folder, so its card names none. A tool GAIA doesn't know has its folder listed with what it is sent.

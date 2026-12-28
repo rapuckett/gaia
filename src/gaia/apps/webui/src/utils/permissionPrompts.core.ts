@@ -953,6 +953,10 @@ export function shownScript(tool: string | undefined, args: Record<string, unkno
   return { text: null, hiddenLines: 0, unreadable: reason };
 }
 
+/** Whether a card shows all of the script it asks about: none of it cut, missing or in doubt. */
+export const showsWholeScript = (script: ReturnType<typeof shownScript>): boolean =>
+  !!script?.text?.trim() && !script.hiddenLines && !script.unreadable;
+
 /**
  * A connector's tool call: the server it reaches and the tool's own name, as
  * the backend sent them. Null for anything that is not an MCP tool.
