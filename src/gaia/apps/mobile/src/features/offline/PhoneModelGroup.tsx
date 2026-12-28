@@ -6,6 +6,7 @@ import { View } from 'react-native';
 
 import { isolate } from '@webui/i18n/registry';
 
+import { useColumnIndent } from '@/features/composer/sheetColumn';
 import { useT } from '@/i18n/useT';
 import { FirstLine, Icon, Notice, Presence, Pressable, ProgressLine, Row, SmallButton, Stack, Text, useTheme } from '@/ui';
 import { Check, Smartphone } from '@/ui/icons';
@@ -17,8 +18,6 @@ import { EarlyBadge, ON_DEVICE_EARLY } from './early';
 import { OFFLINE_MODELS, offeredModelKeys, type OfflineModelKey } from './modelFiles';
 import { useOfflineStore } from './offlineStore';
 import { SmallWithdrawnNotice } from './SmallWithdrawnNotice';
-
-const ICON_BOX = 16;
 
 export interface PhoneModelGroupProps {
     /** The on-device model the chat or new chat is on; null while it runs on the PC. */
@@ -34,10 +33,12 @@ export interface PhoneModelGroupProps {
 /**
  * The picker's "On this phone" group: each on-device model as a row. Downloaded is one tap; downloading shows its progress and
  * Pause; one that fits but isn't here offers Download; one this phone can't hold stays listed, disabled, with the reason in numbers.
+ * Where none fits and none has a download, one line says so instead of a refused row per model.
  */
 export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelKeys() }: PhoneModelGroupProps) {
     const t = useT();
     const { colors, space } = useTheme();
+    const indent = useColumnIndent();
     const device = useOfflineStore((s) => s.device);
     const models = useOfflineStore((s) => s.models);
     const storeError = useOfflineStore((s) => s.error);
@@ -53,6 +54,8 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
 
     const fits = keys.map((key) => modelFit(OFFLINE_MODELS[key], device, models[key].download));
     const noneFit = fits.every((fit) => !fit.ok) && keys.every((key) => models[key].download?.phase !== 'ready');
+
+    const nothing = noneFit && keys.every((key) => (models[key].download?.phase ?? 'none') === 'none');
 
     const row = (key: OfflineModelKey, index: number) => {
         const model = OFFLINE_MODELS[key];
@@ -92,7 +95,7 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
         const onPress = refusal ? undefined : ready ? () => onChoose(key) : () => setHint(key);
         return (
             <Stack key={key} gap="xs">
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingEnd: space.xs, backgroundColor: picked ? colors.bgActive : 'transparent' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginStart: -(space.lg + indent), marginEnd: -space.lg, paddingEnd: space.lg, backgroundColor: picked ? colors.bgActive : 'transparent' }}>
                     <View style={{ flex: 1, minWidth: 0 }}>
                         <Pressable
                             onPress={onPress}
@@ -101,13 +104,8 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
                             accessibilityLabel={[model.name, showEarly ? t('mobileApp.models.earlyLabel') : null, meta].filter(Boolean).join(', ')}
                             testID={`phone-model-row-${key}`}
                         >
-                            <View style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, minHeight: 48 }}>
+                            <View style={{ paddingStart: space.lg + indent, paddingVertical: space.sm, minHeight: 48 }}>
                                 <Row gap="md" align="start">
-                                    <FirstLine role="ui">
-                                        <View style={{ width: ICON_BOX, height: ICON_BOX, alignItems: 'center', justifyContent: 'center' }}>
-                                            {picked ? <Icon icon={Check} size="sm" tone="accent" /> : null}
-                                        </View>
-                                    </FirstLine>
                                     <View style={{ flex: 1, minWidth: 0 }}>
                                         <Row gap="xs" align="center" wrap>
                                             <Text role="ui" weight={picked ? 'semibold' : 'medium'} tone={refusal ? 'muted' : undefined} numberOfLines={2}>
@@ -121,6 +119,11 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
                                             </Text>
                                         ) : null}
                                     </View>
+                                    {picked ? (
+                                        <FirstLine role="ui">
+                                            <Icon icon={Check} size="sm" tone="accent" />
+                                        </FirstLine>
+                                    ) : null}
                                 </Row>
                             </View>
                         </Pressable>
@@ -129,14 +132,14 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
                 </View>
                 {phase === 'downloading' && !stalled ? (
                     <Presence show kind="height">
-                        <Stack paddingX="lg">
+                        <Stack>
                             <ProgressLine value={percent / 100} accessibilityLabel={meta ?? ''} />
                         </Stack>
                     </Presence>
                 ) : null}
                 {hint === key ? (
                     <Presence show kind="height">
-                        <Stack paddingX="lg">
+                        <Stack>
                             <Text role="caption" tone="secondary" testID={`phone-model-hint-${key}`}>
                                 {t('mobileApp.models.phone.downloadFirst', { name })}
                             </Text>
@@ -149,12 +152,16 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
 
     return (
         <Stack gap="xs" testID="phone-model-group">
-            <Row gap="sm" align="center">
-                <Icon icon={Smartphone} size="sm" tone="secondary" />
+            <Row gap="md" align="start">
+                <FirstLine role="label">
+                    <Icon icon={Smartphone} size="sm" tone="secondary" />
+                </FirstLine>
                 <Text role="label" weight="semibold" tone="secondary" accessibilityRole="header">
                     {t('mobileApp.offline.where')}
                 </Text>
             </Row>
+            <View style={{ paddingStart: indent }}>
+                <Stack gap="xs">
             {noneFit ? (
                 <Text role="caption" tone="muted" testID="phone-model-none-fit">
                     {t('mobileApp.models.phone.noneFit')}
@@ -171,13 +178,15 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
                     )}
                 </>
             )}
-            {keys.map(row)}
+            {nothing ? null : keys.map(row)}
             {keys.includes('small') ? null : <SmallWithdrawnNotice />}
             {pressed && storeError ? (
                 <Presence show kind="height">
                     <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(storeError, 'ltr') })} testID="phone-model-error" />
                 </Presence>
             ) : null}
+                </Stack>
+            </View>
         </Stack>
     );
 }

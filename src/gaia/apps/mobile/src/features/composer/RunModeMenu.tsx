@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { View } from 'react-native';
 
 import { isDownloading, modelState, PLACE_HUES, sameListedModel } from '@webui/components/modelMeta';
@@ -17,23 +17,28 @@ import type { OfflineModelKey } from '@/features/offline/modelFiles';
 import { isLost, LostModelNotice } from '@/features/model/LostModelNotice';
 import { PhoneModelGroup } from '@/features/offline/PhoneModelGroup';
 import { openSettings } from '@/features/settings/openSettings';
+import { useReadError } from '@/features/states/WaitsForPc';
+import { hasTailnetRoute, useActiveConnection } from '@/features/pairing/routes';
+import { usePcName } from '@/features/unreachable/usePcName';
 import { useGaiaClient } from '@/data/GaiaClientProvider';
+import { useWaitsForPc } from '@/state/pcReach';
 import { describeHttpFailure, technicalDetail, useT, type Translate } from '@/i18n/useT';
-import { Badge, Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Text, useTheme, FirstLine, Presence } from '@/ui';
+import { Badge, Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Swap, Text, useTheme, FirstLine, Presence } from '@/ui';
 import { hueColor } from '@/ui/lists/ChatIcon';
 import { Check, ChevronDown, ChevronRight, Info, KeyRound, SlidersHorizontal } from '@/ui/icons';
 import { joinLines } from '@/ui/text/catalogForms';
 
 import { missedPoll, newStartWatch } from './downloadStart.core';
 import { modelDetails } from './modelDetails';
+import { ModelsWait } from './ModelsWait';
+import { ReadFailed } from './ReadFailed';
 import { activeRunMode, MODE_ICONS, modeShown, RUN_MODES, shownInPhoneMenus } from './runModes';
+import { useColumnIndent } from './sheetColumn';
 
 /** The id without its provider prefix or catalogue path, when the PC gave no friendly name. */
 export function modelLabel(m: Pick<ProviderModel, 'id' | 'display_name'>): string {
     return m.display_name || m.id.slice(m.id.lastIndexOf('/') + 1);
 }
-
-const ICON_BOX = 16;
 
 const sameModel = (a: string | null | undefined, b: string | null | undefined) =>
     !!a && !!b && a.toLowerCase().replace(/^user\./, '') === b.toLowerCase().replace(/^user\./, '');
@@ -61,7 +66,7 @@ export function switchAfterFailed(model: string, err: unknown, t: Translate): Sw
 type RowFn = (m: ProviderModel, provider: ProviderRow | null) => ReactElement;
 
 /** One remote provider's models under its mode; Fireworks shows its ranked models until "Show all". */
-function CloudGroup({ provider, open, row, showAll, onShowAll, kept, toSettings, heading }: {
+function CloudGroup({ provider, open, row, showAll, onShowAll, kept, toSettings, heading, onFailure, saidAlready }: {
     provider: ProviderRow;
     /** Cloud names each provider; the gateway is its own mode, so needs no heading. */
     heading: boolean;
@@ -71,14 +76,24 @@ function CloudGroup({ provider, open, row, showAll, onShowAll, kept, toSettings,
     onShowAll: () => void;
     kept: (id: string) => boolean;
     toSettings: (provider: string) => void;
+    /** Reports this list's failure (null once gone), so lists failing alike say it once. */
+    onFailure: (provider: string, text: string | null) => void;
+    saidAlready: (text: string) => boolean;
 }) {
     const t = useT();
+    const { space } = useTheme();
     const list = useProviderModels(provider.blocked || !provider.configured ? undefined : provider.id, open);
     const blocked = provider.blocked || !!list.data?.blocked;
     const models = (list.data?.models ?? []).filter((m) => m.available !== false);
     const collapsed = provider.id === 'fireworks' && !showAll && models.some((m) => m.rank !== null);
     const shown = collapsed ? models.filter((m) => m.rank !== null || kept(m.id)) : models;
     const keyed = !!provider.key_source;
+    const error = useReadError(list.error);
+    const failure = error ? describeHttpFailure(error, t).text : null;
+    useEffect(() => {
+        onFailure(provider.id, failure);
+        return () => onFailure(provider.id, null);
+    }, [provider.id, failure, onFailure]);
     return (
         <Stack gap="xs" testID={`model-group-${provider.id}`}>
             {heading ? (
@@ -91,16 +106,18 @@ function CloudGroup({ provider, open, row, showAll, onShowAll, kept, toSettings,
                     {t('settings.privacy.localOnlyBlocked')}
                 </Text>
             ) : !provider.configured ? (
-                <ListRow
+                <View style={{ marginHorizontal: -space.lg }}><ListRow
                     title={t(keyed ? 'runMode.settings.checkKey' : 'modelMenu.addKey')}
                     subtitle={keyed ? t('modelMenu.replaceInSettings') : t('modelMenu.connectInSettings', { provider: providerName(t, provider) })}
                     subtitleLines={3}
                     leading={<Icon icon={KeyRound} size="sm" tone="secondary" />}
                     onPress={() => toSettings(provider.id)}
                     testID={`model-menu-key-${provider.id}`}
-                />
-            ) : list.isError ? (
-                <Notice tone="danger" message={describeHttpFailure(list.error, t).text} detail={describeHttpFailure(list.error, t).detail} />
+                /></View>
+            ) : error ? (
+                saidAlready(failure!) ? null : <ReadFailed error={error} />
+            ) : list.isPending ? (
+                <ModelsWait open={open} />
             ) : list.isSuccess && models.length === 0 ? (
                 <Text role="caption" tone="secondary">
                     {t('modelMenu.noModels')}
@@ -109,7 +126,9 @@ function CloudGroup({ provider, open, row, showAll, onShowAll, kept, toSettings,
                 shown.map((m) => row(m, provider))
             )}
             {!blocked && collapsed && models.some((m) => m.rank === null && !kept(m.id)) ? (
-                <ListRow title={t('settings.model.showAll')} onPress={onShowAll} testID={`model-show-all-${provider.id}`} />
+                <View style={{ marginHorizontal: -space.lg }}>
+                    <ListRow title={t('settings.model.showAll')} onPress={onShowAll} testID={`model-show-all-${provider.id}`} />
+                </View>
             ) : null}
         </Stack>
     );
@@ -161,13 +180,23 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     const phoneShown = !!phone && offlineEngineAvailable();
     const gate = (go: () => void) => (phone?.beforePc ? phone.beforePc(go) : go());
     const { colors, space } = useTheme();
+    const indent = useColumnIndent();
     const active = useActiveModel().data;
-    const providers = useProviders().data?.providers;
+    const providerList = useProviders();
+    const providers = providerList.data?.providers;
     const modes = useRunModes(open);
     const select = useSelectModel();
     const change = useChangeRunMode();
     const download = useDownloadModel();
     const local = useProviderModels('local', open || pickAfterDownload !== null);
+    const away = useWaitsForPc();
+    const pc = usePcName();
+    const connection = useActiveConnection();
+    const modesError = useReadError(modes.error);
+    const providersError = useReadError(providerList.error);
+    const localError = useReadError(local.error);
+    const [listFailures, setListFailures] = useState<Record<string, string | null>>({});
+    const onListFailure = useCallback((id: string, text: string | null) => setListFailures((x) => ((x[id] ?? null) === text ? x : { ...x, [id]: text })), []);
     const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
     // A download asked for, waiting on the user's yes; `pick` switches to it once downloaded. `at` is the row it was asked on.
     const [askDownload, setAskDownload] = useState<{ model: ProviderModel; pick: boolean; at: 'mode' | 'row' } | null>(null);
@@ -405,7 +434,8 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                   };
         return (
             <Stack key={`${provider?.id ?? 'local'}:${m.id}`} gap="xs">
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingEnd: space.xs, backgroundColor: picked ? colors.bgActive : 'transparent' }}>
+                {/* The info button reaches the sheet's edge, so its glyph lines up with the content's end. */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, marginStart: -(space.lg + indent), marginEnd: -space.lg, backgroundColor: picked ? colors.bgActive : 'transparent' }}>
                     <View style={{ flex: 1, minWidth: 0 }}>
                         <Pressable
                             onPress={onPress}
@@ -415,13 +445,8 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                             accessibilityLabel={[name, !remote && m.size_gb ? isolate(`${m.size_gb} GB`, 'ltr') : null, tag, backendTag, status].filter(Boolean).join(', ')}
                             testID={`model-row-${m.id}`}
                         >
-                            <View style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, minHeight: 48 }}>
+                            <View style={{ paddingStart: space.lg + indent, paddingVertical: space.sm, minHeight: 48 }}>
                                 <Row gap="md" align="start">
-                                    <FirstLine role="ui">
-                                        <View style={{ width: ICON_BOX, height: ICON_BOX, alignItems: 'center', justifyContent: 'center' }}>
-                                            {switching ? <Spinner size="sm" /> : picked ? <Icon icon={Check} size="sm" tone="accent" /> : null}
-                                        </View>
-                                    </FirstLine>
                                     <View style={{ flex: 1, minWidth: 0 }}>
                                         <Row gap="xs" align="center" wrap>
                                             <Text role="ui" weight={picked ? 'semibold' : 'medium'} numberOfLines={2}>
@@ -442,6 +467,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                                             </Row>
                                         ) : null}
                                     </View>
+                                    {switching || picked ? <FirstLine role="ui">{switching ? <Spinner size="sm" /> : <Icon icon={Check} size="sm" tone="accent" />}</FirstLine> : null}
                                 </Row>
                             </View>
                         </Pressable>
@@ -449,7 +475,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                     <IconButton icon={Info} size="sm" label={t('modelMenu.aboutModel', { name })} onPress={() => setInfoRow(infoRow === m.id ? null : m.id)} testID={`model-info-${m.id}`} />
                 </View>
                 {infoRow === m.id ? (
-                    <Stack gap="xs" paddingX="md" testID={`model-facts-${m.id}`}>
+                    <Stack gap="xs" testID={`model-facts-${m.id}`}>
                         {modelDetails(m, remote, t).map((d) => (
                             <Text key={d} role="caption" tone="secondary">
                                 {d}
@@ -525,65 +551,60 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
             .sort((a, b) => Number(b.id === active?.provider) - Number(a.id === active?.provider));
     const shownModes = RUN_MODES.filter((mode) => modeShown(mode, providers ?? [], activeMode === 'gateway' ? 'gateway' : currentMode));
 
+    const topError = modesError ?? providersError;
+    const pcPart = pcMissing ? 'noPc' : away ? 'away' : 'pc';
     const modeRow = (mode: RunModeId) => {
         const state = modeState(mode);
         const name = t(`runMode.${mode}`);
         const chat = chatOf(mode);
         const askHere = askDownload?.at === 'mode' && mode === 'local' ? askDownload : null;
         const consentHere = askCloud?.at === 'mode' && askCloud.mode === mode ? askCloud : null;
+        const switchingMode = change.isPending && change.variables?.mode === mode;
+        // A failure the top of the sheet already says is not repeated in the list.
+        const localSaid = !!topError && !!localError && describeHttpFailure(topError, t).text === describeHttpFailure(localError, t).text;
         return (
             <Stack key={mode} gap="xs" testID={`run-mode-${mode}`}>
+                <View style={{ marginHorizontal: -space.lg }}>
                 <ListRow
                     title={name}
                     subtitle={t(`runMode.${mode}Note`)}
                     subtitleLines={3}
                     detail={state?.text}
                     detailTone={state?.warning ? 'warning' : 'secondary'}
-                    leading={
-                        <Row gap="xs">
-                            <View style={{ width: ICON_BOX, height: ICON_BOX, alignItems: 'center', justifyContent: 'center' }}>
-                                {change.isPending && change.variables?.mode === mode ? <Spinner size="sm" /> : currentMode === mode ? <Icon icon={Check} size="sm" tone="accent" /> : null}
-                            </View>
-                            <Icon icon={MODE_ICONS[mode]} size="sm" color={hueColor(colors, PLACE_HUES[mode])} />
-                        </Row>
-                    }
+                    leading={<Icon icon={MODE_ICONS[mode]} size="sm" color={hueColor(colors, PLACE_HUES[mode])} />}
+                    accessory={switchingMode ? <Spinner size="sm" /> : currentMode === mode ? <Icon icon={Check} size="sm" tone="accent" /> : undefined}
                     // The chevron rides in the row, so the selected fill runs under it too.
                     trailing={
-                        <IconButton
-                            icon={expanded[mode] ? ChevronDown : ChevronRight}
-                            size="sm"
-                            label={t(`runMode.showModels.${mode}`)}
-                            onPress={() => setExpanded((x) => ({ ...x, [mode]: !x[mode] }))}
-                            testID={`run-mode-expand-${mode}`}
-                        />
+                        // Its target reaches the sheet's edge, so the glyph lines up with the content's end.
+                        <View style={{ marginEnd: -space.lg }}>
+                            <IconButton
+                                icon={expanded[mode] ? ChevronDown : ChevronRight}
+                                size="sm"
+                                label={t(`runMode.showModels.${mode}`)}
+                                onPress={() => setExpanded((x) => ({ ...x, [mode]: !x[mode] }))}
+                                testID={`run-mode-expand-${mode}`}
+                            />
+                        </View>
                     }
                     selected={currentMode === mode}
-                    onPress={busy || !modes.data ? undefined : () => pickMode(mode)}
+                    onPress={busy ? undefined : () => pickMode(mode)}
                     testID={`run-mode-row-${mode}`}
                 />
+                </View>
                 {mode === (activeMode === 'gateway' ? 'gateway' : 'cloud') && spendLine ? (
-                    <Stack paddingX="sm">
+                    <View style={{ paddingStart: indent }}>
                         <Text role="caption" tone="secondary" testID="run-mode-spend">{spendLine}</Text>
-                    </Stack>
+                    </View>
                 ) : null}
                 {state?.percent !== undefined ? <ProgressLine value={state.percent / 100} accessibilityLabel={state.text} /> : null}
                 {askHere ? downloadNotice(askHere.model, askHere.pick) : null}
                 {consentHere && chat ? cloudNotice(consentHere, chat.display_name) : null}
                 {expanded[mode] ? (
-                    <Stack gap="sm" paddingX="sm" testID={`run-mode-models-${mode}`}>
+                    <View style={{ paddingStart: indent }}>
+                    <Stack gap="sm" testID={`run-mode-models-${mode}`}>
                         {mode === 'local' ? (
                             <>
-                                {local.isLoading ? (
-                                    <Row align="start" gap="sm">
-                                        <FirstLine role="caption">
-                                            <Spinner size="sm" />
-                                        </FirstLine>
-                                        <Text role="caption" tone="secondary">
-                                            {t('modelMenu.loading')}
-                                        </Text>
-                                    </Row>
-                                ) : null}
-                                {local.isError ? <Notice tone="danger" message={describeHttpFailure(local.error, t).text} detail={describeHttpFailure(local.error, t).detail} /> : null}
+                                {localError ? (localSaid ? null : <ReadFailed error={localError} />) : local.isPending ? <ModelsWait open={open} /> : null}
                                 {local.isSuccess && localModels.length === 0 ? (
                                     <Text role="caption" tone="secondary">
                                         {t('modelMenu.noModels')}
@@ -599,14 +620,35 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                                         {row(m, null)}
                                     </Stack>
                                 ))}
-                                {unavailable > 0 ? <ListRow title={t.plural('modelMenu.unavailable', unavailable)} subtitleLines={2} onPress={() => toSettings()} testID="model-menu-unavailable" /> : null}
+                                {unavailable > 0 ? (
+                                    <View style={{ marginHorizontal: -space.lg }}>
+                                        <ListRow title={t.plural('modelMenu.unavailable', unavailable)} subtitleLines={2} onPress={() => toSettings()} testID="model-menu-unavailable" />
+                                    </View>
+                                ) : null}
                             </>
+                        ) : providerList.isPending ? (
+                            <ModelsWait open={open} />
                         ) : (
-                            shownIn(mode).map((p) => (
-                                <CloudGroup key={p.id} provider={p} heading={mode === 'cloud'} open={open && expanded[mode]} row={row} showAll={showAll} onShowAll={() => setShowAll(true)} kept={kept} toSettings={toSettings} />
+                            shownIn(mode).map((p, i, all) => (
+                                <CloudGroup
+                                    key={p.id}
+                                    provider={p}
+                                    heading={mode === 'cloud'}
+                                    open={open && expanded[mode]}
+                                    row={row}
+                                    showAll={showAll}
+                                    onShowAll={() => setShowAll(true)}
+                                    kept={kept}
+                                    toSettings={toSettings}
+                                    onFailure={onListFailure}
+                                    saidAlready={(text) =>
+                                        [topError, localError].some((e) => !!e && describeHttpFailure(e, t).text === text) || all.slice(0, i).some((other) => listFailures[other.id] === text)
+                                    }
+                                />
                             ))
                         )}
                     </Stack>
+                    </View>
                 ) : null}
             </Stack>
         );
@@ -628,44 +670,55 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                 {switchError ? <Notice tone="danger" message={switchError.message} detail={switchError.detail} onDismiss={() => onSwitchError(null)} dismissLabel={t('modelChip.switchFailed')} testID="run-mode-switch-error" /> : null}
                 <Presence show={isLost(active) && !queued && !onPhone}>{isLost(active) && !queued && !onPhone ? <LostModelNotice active={active} onUse={onClose} testID="run-mode-lost" /> : null}</Presence>
                 {error ? <Notice tone="danger" message={error.text} detail={error.detail} testID="run-mode-error" /> : null}
-                {modes.isLoading ? (
-                    <Row align="start" gap="sm">
-                        <FirstLine role="caption">
-                            <Spinner size="sm" />
-                        </FirstLine>
-                        <Text role="caption" tone="secondary">
-                            {t('modelMenu.loading')}
-                        </Text>
-                    </Row>
-                ) : null}
-                {modes.isError ? <Notice tone="danger" message={describeHttpFailure(modes.error, t).text} detail={describeHttpFailure(modes.error, t).detail} testID="run-mode-load-error" /> : null}
-                {pcMissing ? (
-                    <Text role="caption" tone="secondary" testID="run-mode-no-pc">
-                        {t('mobileApp.noPc.needs')}
-                    </Text>
-                ) : (
-                    <View accessibilityRole="list" accessibilityLabel={t('runMode.menuLabel')}>
-                        <Stack gap="sm">{shownModes.map(modeRow)}</Stack>
-                    </View>
-                )}
                 {phoneShown && phone ? (
                     <>
-                        <Divider />
                         <PhoneModelGroup current={phone.current} onChoose={phone.onChoose} />
+                        <Divider />
                     </>
                 ) : null}
+                <Swap keyed={pcPart}>
+                    <Stack gap="sm">
+                        {pcPart === 'noPc' ? (
+                            <Text role="caption" tone="secondary" testID="run-mode-no-pc">
+                                {t('mobileApp.noPc.needs')}
+                            </Text>
+                        ) : pcPart === 'away' ? (
+                            <Stack gap="xs" testID="run-mode-away">
+                                <Text role="label" weight="semibold">
+                                    {t('mobileApp.unreachable.lost', { pc })}
+                                </Text>
+                                <Text role="caption" tone="secondary">
+                                    {t(hasTailnetRoute(connection) ? 'mobileApp.unreachable.bodyTailscale' : 'mobileApp.unreachable.body')}
+                                </Text>
+                            </Stack>
+                        ) : (
+                            <>
+                                {topError ? <ReadFailed error={topError} testID="run-mode-load-error" /> : null}
+                                {modes.data ? (
+                                    <View accessibilityRole="list" accessibilityLabel={t('runMode.menuLabel')}>
+                                        <Stack gap="sm">{shownModes.map(modeRow)}</Stack>
+                                    </View>
+                                ) : topError ? null : (
+                                    <ModelsWait open={open} />
+                                )}
+                            </>
+                        )}
+                    </Stack>
+                </Swap>
                 <Divider />
-                <ListRow
-                    title={t('runMode.customizeMenu')}
-                    subtitle={t('runMode.customizeNote')}
-                    subtitleLines={2}
-                    leading={<Icon icon={SlidersHorizontal} size="sm" tone="secondary" />}
-                    onPress={() => {
-                        onClose();
-                        openSettings('mode');
-                    }}
-                    testID="run-mode-customize"
-                />
+                <View style={{ marginHorizontal: -space.lg }}>
+                    <ListRow
+                        title={t('runMode.customizeMenu')}
+                        subtitle={t('runMode.customizeNote')}
+                        subtitleLines={2}
+                        leading={<Icon icon={SlidersHorizontal} size="sm" tone="secondary" />}
+                        onPress={() => {
+                            onClose();
+                            openSettings('mode');
+                        }}
+                        testID="run-mode-customize"
+                    />
+                </View>
             </Stack>
         </Sheet>
     );

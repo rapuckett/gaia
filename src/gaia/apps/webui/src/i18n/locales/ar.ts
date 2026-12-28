@@ -8002,6 +8002,7 @@ const messages: Messages = {
     'mobileApp.models.phone.downloading': "جارٍ التنزيل {n}% · عبر Wi-Fi فقط",
     'mobileApp.models.phone.downloadFirst': "نزّل {name} أولًا.",
     'mobileApp.models.phone.noneFit': "لا يملك هذا الهاتف ذاكرة تكفي لنموذج على الجهاز.",
+    'mobileApp.models.pcSlow': 'يستغرق حاسوبك وقتًا أطول من اللازم في سرد نماذجه.',
     'mobileApp.models.switchToPhone.title': "أتبدأ دردشة على هذا الهاتف؟",
     'mobileApp.models.switchToPhone.body': "يعمل {model} هنا دون حاسوبك. تبقى هذه الدردشة على حاسوبك، وتبدأ الجديدة فارغة.",
     'mobileApp.models.switchToPhone.confirm': "ابدأ على هذا الهاتف",
