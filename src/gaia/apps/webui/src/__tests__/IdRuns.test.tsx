@@ -40,6 +40,23 @@ describe('IdRuns', () => {
         expect(unit().classList.contains('id-flow')).toBe(false);
     });
 
+    it('measures again when a web font arrives, which changes the name but not its line', () => {
+        const fonts = new EventTarget();
+        Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+        try {
+            layout(300, 280);
+            const { container } = render(<div><IdRuns text={marked} /></div>);
+            const unit = () => container.querySelector('.id-unit')!;
+            expect(unit().classList.contains('id-flow')).toBe(false);
+            vi.restoreAllMocks();
+            layout(300, 320);
+            act(() => { fonts.dispatchEvent(new Event('loadingdone')); });
+            expect(unit().classList.contains('id-flow')).toBe(true);
+        } finally {
+            delete (document as { fonts?: unknown }).fonts;
+        }
+    });
+
     it('keeps a name atomic inside a line-clamped or no-wrap label', () => {
         layout(100, 400);
         for (const style of ['-webkit-line-clamp: 3', 'white-space: nowrap']) {
