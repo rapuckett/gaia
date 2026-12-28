@@ -542,12 +542,20 @@ def test_an_older_core_still_deletes_the_credential(
 def test_native_dispatch_discards_only_the_unused_credential(
     legacy_keychain_offer, monkeypatch, tmp_path, capsys
 ):
-    from gaia import harness_cli
+    from gaia import harness_cli, harness_modes
+    from gaia.daemon.sidecars import fetch
 
     entry, secret_file = legacy_keychain_offer
     binary = tmp_path / "gaiacpp"
     monkeypatch.setenv("GAIA_HARNESS_RAM_GB", "64")
     monkeypatch.setattr(harness_cli, "resolve_gaiacpp", lambda: binary)
+
+    # The fake gaiacpp can't run: answer its --help with every flag the setup asks for.
+    def flags(_binary):
+        assert not secret_file.exists()
+        return frozenset(harness_modes.gaiacpp_flags(harness_modes.current()))
+
+    monkeypatch.setattr(fetch, "native_flagship_flags", flags)
 
     def start(argv, *, env):
         assert not secret_file.exists()

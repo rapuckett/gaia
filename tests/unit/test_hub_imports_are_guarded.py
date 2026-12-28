@@ -81,11 +81,16 @@ def test_the_guard_catches_an_unguarded_import():
 
 
 def test_checkout_reference_requires_its_own_guard_or_the_wrapper(tmp_path):
-    source = tmp_path / "test_reference.py"
-    source.write_text("import gaia_reference\n", encoding="utf-8")
-    assert not _guarded("gaia_reference", source)
-    source.write_text('pytest.importorskip("gaiapy")\n', encoding="utf-8")
-    assert _guarded("gaia_reference", source)
-    source.write_text('pytest.importorskip("gaia_reference.stdio")\n', encoding="utf-8")
-    assert _guarded("gaia_reference", source)
-    assert not _guarded("gaiapy", source)
+    # A file each: the shared scan reads a path once.
+    def source(name, text):
+        path = tmp_path / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    bare = source("test_bare.py", "import gaia_reference\n")
+    assert not _guarded("gaia_reference", bare)
+    wrapper = source("test_wrapper.py", 'pytest.importorskip("gaiapy")\n')
+    assert _guarded("gaia_reference", wrapper)
+    own = source("test_own.py", 'pytest.importorskip("gaia_reference.stdio")\n')
+    assert _guarded("gaia_reference", own)
+    assert not _guarded("gaiapy", own)

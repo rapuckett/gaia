@@ -2002,10 +2002,8 @@ std::string startedVariable(const std::string& word) {
     std::string name = lowerAscii(word.substr(0, eq));
     if (!name.empty() && name.back() == '+') name.pop_back();
     if (const size_t colon = name.rfind(':'); colon != std::string::npos) name.erase(0, colon + 1);  // $env:PAGER
-    const auto endsWith = [&](const std::string& end) {
-        return name.size() >= end.size() && name.compare(name.size() - end.size(), end.size(), end) == 0;
-    };
-    const bool starts = name.rfind("git_", 0) == 0 || endsWith("pager") || endsWith("editor") || name == "visual";
+    const bool starts = detail::startsWith(name, "git_") || detail::endsWith(name, "pager") ||
+                        detail::endsWith(name, "editor") || name == "visual";
     return starts ? word.substr(eq + 1) : "";
 }
 

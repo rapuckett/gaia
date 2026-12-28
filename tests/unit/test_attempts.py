@@ -23,6 +23,11 @@ needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git not inst
 def native_engine(monkeypatch, tmp_path):
     binary = tmp_path / "installed" / "gaiacpp"
     monkeypatch.setattr(attempts.gaiacpp_client, "find_gaiacpp", lambda: binary)
+    # It can't run, so answer its --help; with no feature flag listed, none is added.
+    monkeypatch.setattr(
+        "gaia.daemon.sidecars.fetch.native_flagship_flags",
+        lambda _binary: frozenset({"--stdio"}),
+    )
     return binary
 
 
