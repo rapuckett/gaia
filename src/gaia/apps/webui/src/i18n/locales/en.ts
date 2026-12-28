@@ -8059,6 +8059,7 @@ export const enMessages = {
     'mobileApp.models.phone.downloading': "Downloading {n}% · Wi-Fi only",
     'mobileApp.models.phone.downloadFirst': "Download {name} first.",
     'mobileApp.models.phone.noneFit': "This phone doesn't have the memory for an on-device model.",
+    'mobileApp.models.pcSlow': 'Your PC is taking too long to list its models.',
     'mobileApp.models.switchToPhone.title': "Start a chat on this phone?",
     'mobileApp.models.switchToPhone.body': "{model} runs here without your PC. This chat stays on your PC; the new one starts empty.",
     'mobileApp.models.switchToPhone.confirm': "Start on this phone",

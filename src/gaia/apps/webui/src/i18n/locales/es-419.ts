@@ -8008,6 +8008,7 @@ const messages: Messages = {
     'mobileApp.models.phone.downloading': "Descargando {n}% · solo Wi-Fi",
     'mobileApp.models.phone.downloadFirst': "Primero descarga {name}.",
     'mobileApp.models.phone.noneFit': "Este teléfono no tiene memoria para un modelo en el dispositivo.",
+    'mobileApp.models.pcSlow': 'Tu PC está tardando demasiado en listar sus modelos.',
     'mobileApp.models.switchToPhone.title': "¿Empezar un chat en este teléfono?",
     'mobileApp.models.switchToPhone.body': "{model} se ejecuta aquí sin tu PC. Este chat se queda en tu PC; el nuevo empieza vacío.",
     'mobileApp.models.switchToPhone.confirm': "Empezar en este teléfono",

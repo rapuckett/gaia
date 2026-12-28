@@ -7742,6 +7742,7 @@ const messages: Messages = {
     'mobileApp.models.phone.downloading': "Wird geladen {n} % · nur über WLAN",
     'mobileApp.models.phone.downloadFirst': "Lade zuerst {name} herunter.",
     'mobileApp.models.phone.noneFit': "Dieses Telefon hat nicht genug Speicher für ein Modell auf dem Gerät.",
+    'mobileApp.models.pcSlow': 'Dein PC braucht zu lange, um seine Modelle aufzulisten.',
     'mobileApp.models.switchToPhone.title': "Chat auf diesem Telefon starten?",
     'mobileApp.models.switchToPhone.body': "{model} läuft hier ohne deinen PC. Dieser Chat bleibt auf deinem PC; der neue beginnt leer.",
     'mobileApp.models.switchToPhone.confirm': "Auf diesem Telefon starten",
