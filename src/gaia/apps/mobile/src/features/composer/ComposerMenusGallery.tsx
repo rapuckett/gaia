@@ -14,6 +14,9 @@ import { ConnectionBanner } from '@/features/banners/ConnectionBanner';
 import { HistoryNotice } from '@/features/chat/HistoryNotice';
 import { useT } from '@/i18n/useT';
 import { useLocaleStore } from '@/state/locale';
+import { usePcReachStore } from '@/state/pcReach';
+import { setGalleryOfflineEngine, useGalleryOfflineEngineSet } from '@/features/offline/offlineStore';
+import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 import { tEn } from '@webui/i18n/translator';
 import { usePickLoadStore } from '@/state/pickLoad';
 import { Screen, SheetScope, Stack, UIProvider } from '@/ui';
@@ -33,7 +36,7 @@ import { useResearch } from './ResearchChip';
 import { useResearchStore } from '@/state/research';
 
 /** Developer gallery (`/dev/composer?state=`): the context meter, spend meter, run mode menu and picked-model load banner in each state. */
-export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills', 'options-open', 'options-open-chat', 'options-open-hybrid', 'options-open-no-place', 'chipHybrid', 'chipNoPlace', 'chipLost', 'menuLost', 'attachment-undo', 'queued-undo'] as const;
+export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills', 'options-open', 'options-open-chat', 'options-open-hybrid', 'options-open-no-place', 'chipHybrid', 'chipNoPlace', 'chipLost', 'menuLost', 'menuPhone', 'menuWaiting', 'menuSlow', 'menuAway', 'menuAwayNoFit', 'attachment-undo', 'queued-undo'] as const;
 export type ComposerMenuState = (typeof COMPOSER_MENU_STATES)[number];
 
 const USAGE: ContextUsage = {
@@ -93,7 +96,33 @@ const NAMES: Record<string, string> = {
 const CLOUD_NOTICE = tEn('providers.fireworks.notice');
 const CLOUD = [model(CLOUD_ID, { display_name: 'Qwen3.6', size_gb: null })];
 
-const MENU_STATES: readonly string[] = ['menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'menuLost'];
+const MENU_STATES: readonly string[] = ['menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'menuLost', 'menuPhone', 'menuWaiting', 'menuSlow', 'menuAway', 'menuAwayNoFit'];
+
+/** The model sheet with "On this phone", on the fake engine; the waiting ones show what an unanswered or unreachable PC looks like. */
+const PHONE_STATES: readonly string[] = ['menuPhone', 'menuWaiting', 'menuSlow', 'menuAway', 'menuAwayNoFit'];
+
+/** True once a scene's fake phone engine and PC reach are in place. */
+function usePhoneScene(state: ComposerMenuState): boolean {
+    const wanted = PHONE_STATES.includes(state);
+    useEffect(() => {
+        if (!wanted) return undefined;
+        // A phone without the memory for any on-device model has downloaded none.
+        const noFit = state === 'menuAwayNoFit';
+        setGalleryOfflineEngine(
+            fakeOfflineEngine(READY_FOLDER, {
+                download: downloadState(noFit ? 'none' : 'ready'),
+                smallDownload: downloadState('none', {}, 'small'),
+                ...(noFit ? { physical: 4 * 1024 ** 3, available: 1_000_000_000 } : null),
+            }).native,
+        );
+        if (state === 'menuAway' || noFit) usePcReachStore.setState({ reach: 'unreachable', catchingUp: false });
+        return () => {
+            setGalleryOfflineEngine(null);
+            usePcReachStore.setState({ reach: 'answered', catchingUp: false });
+        };
+    }, [state, wanted]);
+    return useGalleryOfflineEngineSet() || !wanted;
+}
 
 /** Both run modes, `local` set to `localChat`; Cloud runs Qwen3.6 on Fireworks. */
 function runModes(cloudActive: boolean, localChat: string, localName: string): RunModesView {
@@ -278,12 +307,16 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
             runModes: runModes(cloud, localId, NAMES[localId]!),
             ...(state === 'menuQueuedFailed' ? { selectError: new GaiaApiError(503, 'The model server is not answering.') } : {}),
         });
+        const never = () => new Promise<never>(() => undefined);
+        if (state === 'menuSlow' || state === 'menuAway' || state === 'menuAwayNoFit') return { ...base, getRunModes: never };
+        if (state === 'menuWaiting') return { ...base, listProviderModels: never };
         if (state === 'skillsLoading') return { ...base, listSkills: () => new Promise<never>(() => undefined) };
         if (state === 'skillsFailed') return { ...base, listSkills: () => Promise.reject(new Error('The PC did not answer.')) };
         return base;
     }, [state, cloud]);
     const queryClient = useMemo(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }), []);
     const noop = () => undefined;
+    const seeded = usePhoneScene(state);
     const [text, setText] = useState(state === 'skillsFiltered' ? '/i' : state.startsWith('skills') ? '/' : '');
     useEffect(() => {
         if (state === 'pickLoading') usePickLoadStore.setState({ pickLoad: { model: 'Qwen3.6-35B-A3B-GGUF', seconds: 14, error: null } });
@@ -338,11 +371,12 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
                                     <>
                                         <SpendMeter sessionId="dev" busy={false} initialOpen={state === 'spendOpen'} />
                                         {spendScene ? null : <ContextMeter usage={usage} initialOpen={state === 'context'} onDetails={noop} onChangeSize={noop} />}
-                                        {runModeScene ? (
+                                        {runModeScene && seeded ? (
                                         <RunModeChip
                                             sessionId="dev"
                                             initialOpen={MENU_STATES.includes(state) || state === 'cloudRowSheet'}
-                                            initialExpanded={state === 'cloudRowSheet' ? ['cloud'] : state === 'menuInfo' || state === 'menuSwitching' || state === 'menuEmpty' || state === 'menuOpen' || state === 'menuDownloading' ? ['local'] : state === 'menuCloud' || state === 'menuNoKey' || state === 'menuKeyNotWorking' ? ['cloud'] : undefined}
+                                            phone={PHONE_STATES.includes(state) ? { current: null, onChoose: noop } : undefined}
+                                            initialExpanded={state === 'cloudRowSheet' ? ['cloud'] : state === 'menuPhone' || state === 'menuWaiting' || state === 'menuInfo' || state === 'menuSwitching' || state === 'menuEmpty' || state === 'menuOpen' || state === 'menuDownloading' ? ['local'] : state === 'menuCloud' || state === 'menuNoKey' || state === 'menuKeyNotWorking' ? ['cloud'] : undefined}
                                             initialInfoRow={state === 'menuInfo' ? 'Qwen3.6-35B-A3B-GGUF' : undefined}
                                             initialSwitchError={state === 'menuNeverStarted' ? t('modelMenu.autoSwitch.neverStarted', { name: 'Qwen3.6-35B-A3B' }) : undefined}
                                             forceSwitching={state === 'menuSwitching' ? 'Qwen3-4B-Instruct-GGUF' : undefined}

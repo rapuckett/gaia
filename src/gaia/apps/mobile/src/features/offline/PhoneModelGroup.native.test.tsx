@@ -94,11 +94,16 @@ describeNative('the model sheet\'s "On this phone" group', () => {
         expect(onChoose).not.toHaveBeenCalled();
     });
 
-    it('says the phone has no memory for any on-device model, and still lists them', async () => {
+    it('says once that the phone has no memory for any on-device model, without listing each', async () => {
         await show({ physical: 4 * GIB, available: 1_000_000_000, smallDownload: downloadState('none', {}, 'small'), download: downloadState('none') });
         expect(textOf('phone-model-none-fit')).toBe("This phone doesn't have the memory for an on-device model.");
-        expect(screen.getByTestId('phone-model-row-small')).toBeDisabled();
-        expect(screen.getByTestId('phone-model-row-large')).toBeDisabled();
+        expect(screen.queryByTestId('phone-model-row-small')).toBeNull();
+        expect(screen.queryByTestId('phone-model-row-large')).toBeNull();
+    });
+
+    it('keeps the rows where a model that no longer fits has a download', async () => {
+        await show({ physical: 4 * GIB, available: 1_000_000_000, smallDownload: downloadState('none', {}, 'small'), download: downloadState('paused') });
+        expect(screen.getByTestId('phone-model-row-large')).toBeTruthy();
     });
 
     it('tags every row "Early" with its spoken meaning, adds the Early line, and drops both with the flag off', async () => {
