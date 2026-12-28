@@ -1881,7 +1881,7 @@ describe('SetupScreen: cloud', () => {
         expect(mockedApi.chooseSetupChatModel).not.toHaveBeenCalled();
         expect(mockedApi.skipSetupModel).not.toHaveBeenCalled();
         expect(await startChatting()).toBeInTheDocument();
-        expect(screen.getByText(/, in the cloud\./)).toBeInTheDocument();
+        expect(document.body).toHaveTextContent(/, in the cloud\./);
         expect(localStorage.getItem('gaia-setup-choice')).toBe('fireworks');
     });
 

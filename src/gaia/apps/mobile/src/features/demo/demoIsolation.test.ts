@@ -138,7 +138,7 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'features/voice/voiceSteps.ts': ['recent', 'step names and times for the log, never what was said'],
     'platform/hardwareKeyboard.ts': ['source soft inUse softUp subscriptions keys watchers keyListeners', "the phone's keyboard"],
     'platform/pinnedFetch.ts': ['lastId deviceGone networkFailure', 'the transport itself'],
-    'platform/windowControls.ts': ['frames subscription watchers', 'what the system draws over the window'],
+    'platform/windowControls.ts': ['report followed subscriptions watchers', 'what the system draws over the window'],
     'platform/systemPanels.ts': ['panels times away listeners watching', "what of the phone's own is over the app now, gone as each closes"],
     'state/appStorage.ts': ['current waiting visit', 'which side is in use'],
     'state/attachments.ts': ['uploads', 'dropAllAttached ends every upload, both ways'],

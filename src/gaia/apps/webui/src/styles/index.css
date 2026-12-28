@@ -941,6 +941,8 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     position: absolute !important;
     opacity: 0 !important;
     animation-play-state: paused !important;
+    /* A running transition outranks !important, so easing into the wait would draw it for a frame. */
+    transition: none !important;
 }
 .toast-dock [data-waiting],
 .toast-dock [data-waiting] * { pointer-events: none !important; }
@@ -1495,3 +1497,11 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     overflow-wrap: anywhere;
     vertical-align: bottom;
 }
+/* The same with the comma or period after it: the pair is the unit, so a broken name never sends its comma to the next line. */
+.id-held {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    vertical-align: bottom;
+}
+.id-held .id-unit { display: inline; }

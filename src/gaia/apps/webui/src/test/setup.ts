@@ -6,6 +6,14 @@ import { cleanup, configure } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { resetReadsForTests } from '../utils/keptReads';
 
+// jsdom draws nothing: what React commits counts as drawn at once. drawnFrame's own test and those of a late frame mock it themselves.
+vi.mock('../utils/drawnFrame', () => ({
+    onDrawnFrame: (drawn: () => void) => {
+        drawn();
+        return () => {};
+    },
+}));
+
 // jsdom ships no scrollIntoView, and any suite that renders a transcript calls
 // it. Defined here so a new suite inherits it instead of discovering the gap.
 // Guarded: suites that opt into the node environment (e.g. `@vitest-environment

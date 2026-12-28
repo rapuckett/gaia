@@ -3,6 +3,10 @@
 
 /* global jest */
 
+// RN's preset makes this clock a mock, which keeps a record of each of React's millions of readings until the file ends: the same clock, unrecorded.
+const readClock = globalThis.performance?.now?.getMockImplementation?.();
+if (readClock) globalThis.performance.now = readClock;
+
 // Native-only modules that `@/ui` imports and Jest can't load; a test that needs one's behavior mocks it itself.
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('react-native-gesture-handler', () => ({
@@ -67,6 +71,17 @@ jest.mock('./src/features/chat/permission/Measured', () => {
         },
     };
 });
+
+// No screen draws in Jest: what React commits counts as drawn at once. drawnFrame's own tests and those of a late frame mock it themselves.
+jest.mock('./src/platform/drawnFrame', () => ({
+    onDrawnFrame: (drawn) => {
+        drawn();
+        return () => {};
+    },
+}));
+
+// Nor does the card fade in: useEntered's own test does without this.
+jest.mock('./src/features/chat/permission/useEntered', () => ({ CARD_FADE_MS: 300, useEntered: () => true }));
 
 // A query's cache timer (5 min after its screen unmounts) must not hold Jest open; a run of a few suites is in band.
 const { timeoutManager } = require('@tanstack/react-query');

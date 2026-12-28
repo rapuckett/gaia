@@ -6878,9 +6878,9 @@ const leftoverEnglish = (root: Page, within = '.setup') =>
             const parent = node.parentElement!;
             const text = node.textContent?.trim() ?? '';
             if (!/[A-Za-z]{3,}/.test(text) || /[؀-ۿ]/.test(text)) continue;
-            // A <bdi> or ltr island is for names and paths; a sentence in one, or two plain lowercase words in a row inside a hint line ("Fireworks list price"), is a backend line the UI never translated.
+            // A <bdi> or ltr island is for names and paths (a model name in running text is always a name); a sentence in one, or two plain lowercase words in a row inside a hint line ("Fireworks list price"), is a backend line the UI never translated.
             const island = parent.closest('bdi, [dir="ltr"]');
-            const sentence = !!island && (/^(?:\S+\s+){3,}\S+\.$/.test(text) || (!!parent.closest('.settings-hint, .setup-hint') && /(?:^|\s)[a-z]{3,}\s+[a-z]{3,}(?:\s|[,.]|$)/.test(text)));
+            const sentence = !!island && !parent.closest('.id-unit') && (/^(?:\S+\s+){3,}\S+\.$/.test(text) || (!!parent.closest('.settings-hint, .setup-hint') && /(?:^|\s)[a-z]{3,}\s+[a-z]{3,}(?:\s|[,.]|$)/.test(text)));
             // What a tool sends stays as sent.
             if (parent.closest('.i18n-gloss, pre, code, .setup-result-error, .perm-card-box')) continue;
             if (island && !sentence) continue;
@@ -24558,6 +24558,22 @@ for (const locale of ['en', 'ar'] as const) {
                 oneLine.remove();
                 return [unit.textContent, fits ? new Set([...whole.getClientRects()].map((r) => Math.round(r.top))).size : 1] as const;
             }))) expect(lines, `${name} on one line`).toBe(1);
+            // The comma after a name stays beside its last letters, however the name breaks.
+            const parted = await card.locator('.unread-images-notice .id-unit').evaluateAll((units) => units.flatMap((unit) => {
+                const after = unit.closest('bdi')!.nextSibling;
+                const mark = document.createRange();
+                if (after?.nodeType !== Node.TEXT_NODE || !/^\u2069?[.,،]/.test(after.textContent!)) return [`${unit.textContent}: no mark beside it`];
+                const at = after.textContent!.search(/[.,،]/);
+                mark.setStart(after, at);
+                mark.setEnd(after, at + 1);
+                const name = document.createRange();
+                name.selectNodeContents(unit);
+                const last = [...name.getClientRects()].at(-1)!;
+                const box = mark.getBoundingClientRect();
+                return box.top < last.bottom && box.bottom > last.top && Math.min(Math.abs(box.left - last.right), Math.abs(last.left - box.right)) < 3 ? [] : [unit.textContent!];
+            }));
+            // The last name has "and N more" after it instead.
+            expect(parted.filter((name) => names !== 'many' || !name.startsWith('team-photo.jpg'))).toEqual([]);
             await expect(card.locator('.unread-images-notice bdi[dir="ltr"] > .id-unit').first()).toHaveText(names === 'many' ? 'harbor-sunrise.jpg' : 'chart.png');
             await shotAt(page, info, `unread-images-run-${names}-${locale}`);
             expect(await audit(page)).toEqual([]);

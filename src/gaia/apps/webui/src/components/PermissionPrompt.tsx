@@ -794,7 +794,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             rearm(true);
             rescrolled(true);
         }
-        const press = decision !== 'deny' && (leaving || justUncovered.current) ? { detail: 1 } : e;
+        const press = decision !== 'deny' && (leaving || justUncovered.current) ? { detail: 1, byKey: e.detail === 0, nativeEvent: e.nativeEvent } : e;
         // Warnings that scroll with the card are read before an allow counts.
         if (decision !== 'deny' && cardRef.current && !noticeRead(cardRef.current, true)) {
             rescrolled();

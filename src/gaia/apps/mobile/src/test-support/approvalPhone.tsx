@@ -44,8 +44,8 @@ interface Drawn {
     bottom: number;
 }
 
-/** Lays the preview out from what it draws, line by line: every part gets the place a phone would give it. */
-async function layOut({ columns, line, view }: Phone) {
+/** Lays the preview out from what it draws, line by line: every part gets the place a phone would give it. `every`: the parts nothing waits for too. */
+export async function layOut({ columns, line, view }: Phone, every = false) {
     const drawn: Drawn[] = [];
     const leads: { node: Node; y: number; height: number }[] = [];
     const textOf = (node: Node | string): string => (typeof node === 'string' ? node : node.children.map((child) => textOf(child as Node | string)).join(''));
@@ -60,7 +60,8 @@ async function layOut({ columns, line, view }: Phone) {
             height = text.split('\n').reduce((sum, part) => sum + Math.max(1, Math.ceil(part.length / columns)), 0) * line;
             drawn.push({ text, top, line, bottom: top + height });
         } else {
-            const parts = node.children.filter((child) => typeof child !== 'string') as Node[];
+            // What lies over another part takes no room.
+            const parts = (node.children.filter((child) => typeof child !== 'string') as Node[]).filter((child) => (StyleSheet.flatten(child.props.style) as ViewStyle | undefined)?.position !== 'absolute');
             if (style.flexDirection === 'row') height = 2 * edge + Math.max(0, ...parts.map((child) => place(child, edge, top + edge)));
             else {
                 let at = edge;
@@ -70,7 +71,7 @@ async function layOut({ columns, line, view }: Phone) {
                 height = at + edge;
             }
         }
-        if (/^perm-(lead-|args-box$|other-args$)/.test(String(node.props.testID ?? ''))) leads.push({ node, y, height });
+        if (every ? node.props.onLayout && node.props.testID !== 'perm-preview-content' : /^perm-(lead-|args-box$|other-args$)/.test(String(node.props.testID ?? ''))) leads.push({ node, y, height });
         return height;
     };
     const content = place(screen.getByTestId('perm-preview-content'), 0, 0);

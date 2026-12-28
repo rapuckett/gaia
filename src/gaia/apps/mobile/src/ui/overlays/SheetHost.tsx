@@ -37,6 +37,15 @@ const SheetScopeContext = createContext<string | undefined>(undefined);
 export { SheetScrollContext, useSheetScroll, type SheetScrollHandle } from './sheetScroll';
 const ParentSheetContext = createContext<string | undefined>(undefined);
 
+const SheetArrivedContext = createContext(true);
+/** How long after its slide should have ended a sheet counts as arrived, when no end was reported. */
+export const ARRIVED_MARGIN_MS = 1000;
+
+/** Whether the sheet this renders in has finished sliding in; true outside one. */
+export function useSheetArrived() {
+    return useContext(SheetArrivedContext);
+}
+
 /** The sheet whose content renders here, if any. */
 export function useParentSheet() {
     return useContext(ParentSheetContext);
@@ -192,10 +201,24 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
         focus.current.done = false;
         focusFirst();
     }, [titleScrolls, focusFirst]);
-    const onArrived = useCallback(() => {
-        focus.current.arrived = true;
-        focusFirst();
-    }, [focusFirst]);
+    const [arrived, setArrived] = useState(false);
+    // As it renders, so what an opening first paints is already on its way in. One that closes stays as it was.
+    const [wasOpen, setWasOpen] = useState(entry.open);
+    if (wasOpen !== entry.open) {
+        setWasOpen(entry.open);
+        if (entry.open) setArrived(false);
+    }
+    /** Which opening or closing is running: an earlier one's end, told late, says nothing about this one. */
+    const run = useRef(0);
+    const onArrived = useCallback(
+        (from: number) => {
+            if (from !== run.current) return;
+            setArrived(true);
+            focus.current.arrived = true;
+            focusFirst();
+        },
+        [focusFirst],
+    );
 
     // Once the sheet over this one has gone, focus comes back: on the web to the control that had it, else to this sheet's title.
     const returnTo = useRef<Element | null>(null);
@@ -226,13 +249,13 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
         const ms = reduced ? 0 : entry.open ? motion.duration.standard : motion.duration.Fast;
         const config = { duration: ms, easing: Easing.bezier(...motion.easing.standard) };
         const opening = entry.open;
+        const from = (run.current += 1);
         focus.current.arrived = false;
         if (!opening) focus.current.done = false;
         progress.value = withTiming(opening ? 1 : 0, config, (finished) => {
-            if (finished && opening) runOnJS(onArrived)();
+            if (finished && opening) runOnJS(onArrived)(from);
         });
-        if (entry.open) return;
-        const timer = setTimeout(() => sheetStore.finished(entry.id), ms);
+        const timer = opening ? setTimeout(() => setArrived(true), ms ? ms + ARRIVED_MARGIN_MS : 0) : setTimeout(() => sheetStore.finished(entry.id), ms);
         return () => clearTimeout(timer);
     }, [entry.open, entry.id, reduced, progress, onArrived]);
 
@@ -308,6 +331,7 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
         <ExactText.Provider value={!!entry.exact}>
             <ParentSheetContext.Provider value={entry.id}>
             <SheetScrollContext.Provider value={scrollHandle}>
+            <SheetArrivedContext.Provider value={arrived}>
             <View
                 style={StyleSheet.absoluteFill}
                 pointerEvents={covered ? 'none' : 'auto'}
@@ -398,6 +422,7 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
                     </Animated.View>
                 </KeyboardAvoidingView>
             </View>
+            </SheetArrivedContext.Provider>
             </SheetScrollContext.Provider>
             </ParentSheetContext.Provider>
         </ExactText.Provider>
