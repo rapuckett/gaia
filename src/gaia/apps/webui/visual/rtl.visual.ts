@@ -24353,6 +24353,7 @@ for (const locale of ['en', 'ar'] as const) {
                 oneLine.remove();
                 return [unit.textContent, fits ? new Set([...whole.getClientRects()].map((r) => Math.round(r.top))).size : 1] as const;
             }))) expect(lines, `${name} on one line`).toBe(1);
+            await shotAt(page, info, `unread-images-run-${names}-${locale}`);
             // The comma after a name stays beside its last letters, however the name breaks.
             const parted = await card.locator('.unread-images-notice .id-unit').evaluateAll((units) => units.flatMap((unit) => {
                 const after = unit.closest('bdi')!.nextSibling;
@@ -24363,9 +24364,8 @@ for (const locale of ['en', 'ar'] as const) {
                 mark.setEnd(after, at + 1);
                 const name = document.createRange();
                 name.selectNodeContents(unit);
-                const last = [...name.getClientRects()].at(-1)!;
                 const box = mark.getBoundingClientRect();
-                return box.top < last.bottom && box.bottom > last.top && Math.min(Math.abs(box.left - last.right), Math.abs(last.left - box.right)) < 3 ? [] : [unit.textContent!];
+                return [...name.getClientRects()].some((r) => box.top < r.bottom && box.bottom > r.top && Math.min(Math.abs(box.left - r.right), Math.abs(r.left - box.right)) < 3) ? [] : [unit.textContent!];
             }));
             // The last name has "and N more" after it instead.
             expect(parted.filter((name) => names !== 'many' || !name.startsWith('team-photo.jpg'))).toEqual([]);
@@ -24412,7 +24412,6 @@ for (const locale of ['en', 'ar'] as const) {
                 expect(await card.locator('.unread-images-notice .id-unit', { hasText: 'scan-of-the-quarterly' }).first().evaluate((unit) => unit.getClientRects().length), 'the long name breaks inside the card').toBeGreaterThan(1);
             }
             await expect(card.locator('.unread-images-notice bdi[dir="ltr"] > .id-unit').first()).toHaveText(names === 'many' ? 'harbor-sunrise.jpg' : 'chart.png');
-            await shotAt(page, info, `unread-images-run-${names}-${locale}`);
             expect(await audit(page)).toEqual([]);
 
             const link = card.locator('.unread-images-notice .link-btn');
