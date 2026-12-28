@@ -323,7 +323,7 @@ the header.
 | ------------------ | --------------------------------------- |
 | Default port       | `8141` (`DEFAULT_PORT` in `server.py`)  |
 | Reserved port      | `4001` — refused with a `RangeError`    |
-| Contract version   | `API_VERSION = "2.37"`                  |
+| Contract version   | `API_VERSION = "2.38"`                  |
 | Agent id / prefix  | `gaia` → `/v1/gaia/...`                 |
 
 ### 5.1 Endpoints
@@ -521,7 +521,8 @@ of each file in the user's document library, attached to the chat or not:
 
 `image_reader` is a provider's key, `model:<id>` or `this_pc`. Files are matched
 by path, through links, and by content, so a copy counts as the listed file. When
-the turn's `image_consent` is required, that question decides instead. Text is
+the turn's `image_consent` is required, that question decides instead, except with
+`unattended`, where both rules hold. Text is
 read either way. Images that may go nowhere stay unread: the index result, and
 every search result, summary or dump that includes the file, says which file and
 who the images would go to, and the tool result lists it in `images_held` as
@@ -531,6 +532,24 @@ changed file also holds, with or without the field, for one the agent itself rea
 before: edited during a conversation, in a watched folder, or restored with a
 saved session. Send the field on every turn. A null or malformed value is a
 `422`. Pre-2.37 binaries `422` the field.
+
+`unattended` (contract ≥ 2.38) says nobody can be asked during the turn: a
+schedule, an automation or a goal. An image goes only to a model on
+this PC or to `image_consent.allowed_model`, with no `send_image_to_cloud`
+question, and a library file's image only where the file's own `image_reader` lets
+it go too. Each image left out arrives as a `status` event with an empty `message`
+and `images_unread`, a list of `{"kind", "file", "provider"}`:
+
+| `kind` | Meaning |
+|--------|---------|
+| `not_picked` | the model that reads images wasn't allowed |
+| `file_rule` | the file was added for another reader |
+| `maybe` | a document still being read may miss its images; `file` is null |
+
+`provider` is who would have got the image, null when the agent can't tell. Take
+the report from this field only: a tool result's text can come from a web page or
+a command. Other approvals work as without the field. Send it on every such turn.
+A null or non-boolean value is a `422`. Pre-2.38 binaries `422` the field.
 
 `workspace_folders` (contract ≥ 2.35) is the chat's workspace: absolute folders
 turn workspace access on for them before the turn runs, so its first gated tool
@@ -1087,6 +1106,14 @@ stdin/stdout — no port, no token, no discovery file. The terminal UI reaches i
 that way when it spawns the agent as a subprocess; an agent **installed** from
 the hub, which is what this package delivers, is supervised by the daemon over
 the HTTP surface above instead (§6.1).
+
+A `{"gaia_query": "…"}` line may also carry `unattended: true` and
+`library_files`, which mean what they do on `/query`, except that the agent reads
+the image model picked in Settings itself. `library_files` alone, as with a
+person's message in a chat app, holds back only a library file's images its own
+rule keeps from the reader; the agent asks nothing and names them in
+`images_unread`. The first `status` says `unattended: true` when the agent takes
+them.
 
 It emits the identical canonical event vocabulary, but its input channel accepts
 a JSON line carrying a `gaia_control` key: a back-channel that answers a

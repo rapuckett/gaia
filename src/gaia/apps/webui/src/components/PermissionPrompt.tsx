@@ -779,7 +779,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             rearm(true);
             rescrolled(true);
         }
-        const press = decision !== 'deny' && (leaving || justUncovered.current) ? { detail: 1 } : e;
+        const press = decision !== 'deny' && (leaving || justUncovered.current) ? { detail: 1, byKey: e.detail === 0, nativeEvent: e.nativeEvent } : e;
         // An answer scrolled out of view is brought back first, and a later press counts.
         if (decision !== 'deny' && cardRef.current && !answerInView(cardRef.current, e.currentTarget)) {
             e.currentTarget.scrollIntoView?.({ block: 'nearest' });

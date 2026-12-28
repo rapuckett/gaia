@@ -9,6 +9,7 @@ import {
     type AccessibilityActionEvent,
     type AccessibilityActionInfo,
     type AccessibilityRole,
+    type GestureResponderEvent,
 } from 'react-native';
 import { spoken } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
@@ -28,7 +29,7 @@ export interface PressableProps {
     children?: ReactNode | ((state: PressState) => ReactNode);
     onPress?: () => void;
     /** The finger came down, before `onPress`. */
-    onPressIn?: () => void;
+    onPressIn?: (e: GestureResponderEvent) => void;
     onLongPress?: () => void;
     disabled?: boolean;
     /** A setting holds it fixed: announced disabled and dimmed like `disabled`, but the tap still reaches `onPress` so the caller can say why. */

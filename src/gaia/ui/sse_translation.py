@@ -405,6 +405,15 @@ class CanonicalTranslator:
         message = str(event.get("message", ""))
         if event.get("channel") == DEBUG_CHANNEL:
             return self._debug_status(message)
+        if event.get("images_unread") is not None:
+            # A report for the caller, not a line to show; never deduplicated.
+            return [
+                {
+                    "type": "status",
+                    "message": message,
+                    "images_unread": event["images_unread"],
+                }
+            ]
         if event.get("retracts_answer"):
             # Never deduplicated: each one takes back the text since the last.
             self._last_status = message

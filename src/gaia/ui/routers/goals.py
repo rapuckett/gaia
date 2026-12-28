@@ -22,7 +22,8 @@ from gaia.agents.base.goal_store import (
     TaskStatus,
     is_damaged_store_error,
 )
-from gaia.ui.models import WireModel
+from gaia.ui.models import UnreadImagesNotice, WireModel
+from gaia.ui.unread_images import saved_notice
 
 from ..devices.changes import record_device_change
 from ..security import audit_approval, open_to_devices, require_pc_or_allowed_device
@@ -198,6 +199,8 @@ class GoalResponse(WireModel):
     approved_for_auto: bool
     priority: Priority
     progress_notes: str
+    #: The images its last run left out; the notes end with the same in words.
+    unread_images: Optional[UnreadImagesNotice] = None
     created_at: str
     updated_at: str
     tasks: List[GoalTaskResponse]
@@ -232,6 +235,7 @@ def _goal_to_dict(goal) -> dict:
         "approved_for_auto": goal.approved_for_auto,
         "priority": goal.priority,
         "progress_notes": goal.progress_notes,
+        "unread_images": saved_notice(goal.unread_images, f"Goal {goal.id}"),
         "created_at": goal.created_at,
         "updated_at": goal.updated_at,
         "tasks": [_task_to_dict(t) for t in goal.tasks],

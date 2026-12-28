@@ -1763,13 +1763,23 @@ constexpr SectionEntry kSections[] = {
          "chat or not: an unchanged document's images go only to the provider it was added\n"
          "for (or, if none is recorded, the model picked in Settings), or to a model on\n"
          "your PC. GAIA says which files have images it didn't read or couldn't read.\n"
-         "The same goes for folders a chat watches. A changed scan nobody has read again is\n"
-         "left out of answers rather than quoted from its old version.",
+         "In a reply you start or join from your phone, a single picture from the library\n"
+         "goes by your answer on the phone instead.",
      "",
      "settings.agent"},
     {"agent_ui",
      "Documents, files and history \342\200\272 Ask about a document \342\200\272 Images and scanned pages, and who reads them",
-     "An agent program older than this version of the app doesn't know these rules. In\n"
+     "Scheduled tasks, automations and goals run with nobody there to ask, so they\n"
+         "send images and scanned pages to a provider only if you chose a model from that\n"
+         "provider in **Settings \342\200\272 Models \342\200\272 Reading images**. A model on your PC reads them\n"
+         "as usual. A file you added for another reader keeps its own rule in these runs\n"
+         "too. The run's answer names the images it didn't read. With more than 5,000 files\n"
+         "in the library, a run may read no images outside your PC; its answer then says\n"
+         "that some may not have been read, without naming them.\n"
+         "The same goes for folders a chat watches. A changed scan nobody has read again is\n"
+         "left out of answers rather than quoted from its old version.\n"
+         "\n"
+         "An agent program older than this version of the app doesn't know these rules. In\n"
          "its chats, attaching or opening a document sends its images to the model that\n"
          "reads images, even when they are waiting for your answer in the library.\n"
          "\n"
@@ -1784,7 +1794,7 @@ constexpr SectionEntry kSections[] = {
          "  Full-featured agent (`gaiapy`), opening a waiting document there sends its\n"
          "  images to the model that reads images.",
      "",
-     ""},
+     "settings.agent"},
     {"agent_ui",
      "Documents, files and history \342\200\272 Ask about a document \342\200\272 Limits, indexing progress and links to pages",
      "A chat searches at most 100 documents, or 10,000 passages (about nine long\n"
@@ -2884,7 +2894,7 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "The question appears above the message box with **Allow once** and **Deny** at its foot, and **Always allow** just above them. Its title is one whole sentence about the action: *Run this command\?*, *Save this file\?*, *Let GAIA use Tide Tables\?* for a connector's tool. A connector's card also shows the tool's exact name and the connector it comes from, and a tool GAIA has no sentence for asks *Allow GAIA to use this tool\?* with the tool's name under it. What GAIA would hand the tool is in a box titled **What GAIA will send**, under what you're approving: each value by its name, exactly as it will be sent. The tool's name, the connector and the folder a command runs in are above the box, never in it. A folder handed to any other tool is in the box with the rest. A tool that takes nothing has no box, and neither does a file being saved or changed: the card shows the file itself. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; the button you pressed stays pressed and a line says \"Read it first.\" The press is never saved for later, so tap again once the line fades. Keyboard and screen-reader answers work at once, except **Allow** right after something that covered the card has closed.",
+     "The question appears above the message box with **Allow once** and **Deny** at its foot, and **Always allow** just above them. Its title is one whole sentence about the action: *Run this command\?*, *Save this file\?*, *Let GAIA use Tide Tables\?* for a connector's tool. A connector's card also shows the tool's exact name and the connector it comes from, and a tool GAIA has no sentence for asks *Allow GAIA to use this tool\?* with the tool's name under it. What GAIA would hand the tool is in a box titled **What GAIA will send**, under what you're approving: each value by its name, exactly as it will be sent. The tool's name, the connector and the folder a command runs in are above the box, never in it. A folder handed to any other tool is in the box with the rest. A tool that takes nothing has no box, and neither does a file being saved or changed: the card shows the file itself. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; a line says \"Read it first.\" The press is never saved for later, so tap again once the line fades. An **Allow** counts only when you press the button after that moment, not when you were already holding it down. Keyboard and screen-reader answers work at once, except **Allow** right after something that covered the card has closed.",
      "",
      ""},
     {"agent_ui",
@@ -3344,8 +3354,13 @@ constexpr SectionEntry kSections[] = {
      "Connect and extend \342\200\272 Scheduled tasks \342\200\272 How scheduled runs behave: approvals, errors, queue and timeout",
      "- Scheduled runs use the GAIA agent and the model you picked; with a local model nothing leaves your machine.\n"
          "- Nobody is there to approve a tool call during a scheduled run, so a run that reaches a step needing approval (a shell command, a file write) stops there and fails, naming the step. Do that work in a chat, where you can approve it.\n"
-         "- A run that fails shows its error on the schedule card and raises a notification in the notification center's **Errors** tab. A run that finishes cleanly raises an unread notification with the start of its answer; runs that finished before the app opened don't.\n"
-         "- Runs are **suspended while mobile access (tunnel) is active**, matching the autonomous agent loop's security posture. Set `GAIA_AUTONOMOUS_ALLOW_TUNNEL=1` to override.\n"
+         "- When a run opens an image or a scanned page, GAIA sends it only to a model on your PC or to the model you picked under **Settings \342\200\272 Models \342\200\272 Reading images**. If images are read by another cloud model, or GAIA can't tell where that model runs, the run goes on without the image, and an amber notice under its answer names the images GAIA didn't read, with a link to that setting. A file in your document library that you added for another model keeps to that model here too, and the notice links to **Documents**, where you can have it read again. Goals that GAIA works on by itself follow the same rule, and the goal's notes say so. An older version of the GAIA agent can't leave an image out. When its images would go to such a model, the job doesn't run, and its record says why and what helps: updating GAIA, or a different choice under **Reading images** where that is enough.\n"
+         "- A run that fails shows its error on the schedule card and raises a notification in the notification center's **Errors** tab. A run that finishes cleanly raises an unread notification with the start of its answer; runs that finished before the app opened don't.",
+     "",
+     "settings.agent"},
+    {"agent_ui",
+     "Connect and extend \342\200\272 Scheduled tasks \342\200\272 How scheduled runs behave: approvals, errors, queue and timeout",
+     "- Runs are **suspended while mobile access (tunnel) is active**, matching the autonomous agent loop's security posture. Set `GAIA_AUTONOMOUS_ALLOW_TUNNEL=1` to override.\n"
          "- One run executes at a time; overlapping schedules queue.\n"
          "- Per-run timeout defaults to 300 s; override with `GAIA_SCHEDULE_TIMEOUT`.",
      "",

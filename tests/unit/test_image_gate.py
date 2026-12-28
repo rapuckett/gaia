@@ -19,7 +19,27 @@ import gaia.llm.image_gate as gate_mod
 import gaia.llm.lemonade_client as lemonade_client
 from gaia.agents.base.call_risk import IMAGE_READER_ARG, NEEDS_PERSON_ARG
 from gaia.config import GaiaConfig
-from gaia.llm.image_gate import ImageGate, image_gate, images_withheld_from
+from gaia.llm.image_gate import (
+    FILE_RULE,
+    MAYBE,
+    NOT_PICKED,
+    ImageGate,
+    JoinableGate,
+    PersonGate,
+    UnreadImage,
+    both_gates,
+    current_gate,
+    gates_held,
+    hold_gates,
+    image_gate,
+    image_left_unread,
+    images_withheld_from,
+    own_reading_gate,
+    reading_document,
+    run_gate,
+    text_withheld_from,
+    unattended_gate,
+)
 from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME, LemonadeClientError
 from gaia.llm.vlm_client import ImageNotAllowedError, VLMClient
 from gaia.ui.sse_handler import SSEOutputHandler
@@ -384,3 +404,286 @@ def test_a_changed_chat_model_ends_a_yes():
     assert gate.withheld_from(CLOUD) is None
     chat[0] = "b"
     assert gate.withheld_from(CLOUD) == "Fireworks AI"
+
+
+# ── Over a whole run ───────────────────────────────────────────────────────
+
+
+def _pick(model):
+    GaiaConfig.config_path().write_text(
+        json.dumps({"vision_model": model}), encoding="utf-8"
+    )
+
+
+def test_an_unattended_run_sends_images_only_to_the_picked_model():
+    with run_gate(unattended_gate()):
+        assert images_withheld_from(DEFAULT_MODEL_NAME) is None
+        assert images_withheld_from(CLOUD) == "Fireworks AI"
+        _pick(CLOUD)
+        assert images_withheld_from(CLOUD) is None
+        assert images_withheld_from(OTHER) == "the AMD LLM Gateway"
+
+
+def test_an_unattended_run_never_asks():
+    gate = unattended_gate()
+    why = gate.ask(CLOUD, lambda _who: pytest.fail("asked with nobody there"))
+    assert why.startswith("Nobody allowed sending images to Fireworks AI")
+
+
+def test_a_stopped_unattended_run_sends_no_more():
+    _pick(CLOUD)
+    stop = threading.Event()
+    with run_gate(unattended_gate(stop.is_set)):
+        assert images_withheld_from(CLOUD) is None
+        stop.set()
+        assert images_withheld_from(CLOUD) == "Fireworks AI"
+
+
+def test_a_files_own_gate_cannot_widen_the_runs():
+    """A library file added for a cloud reader is still not sent in such a run."""
+    with run_gate(unattended_gate()), image_gate(ImageGate(allowed_model=CLOUD)):
+        assert images_withheld_from(CLOUD) == "Fireworks AI"
+
+
+def test_a_files_own_gate_still_keeps_its_text_here_in_a_run():
+    with run_gate(unattended_gate()):
+        assert text_withheld_from(CLOUD) is None
+        with image_gate(own_reading_gate()):
+            assert text_withheld_from(CLOUD) == "Fireworks AI"
+            assert text_withheld_from(DEFAULT_MODEL_NAME) is None
+
+
+def test_a_turn_from_the_pc_is_ungated_until_a_phone_joins():
+    gate = JoinableGate(ended=lambda: False)
+    with run_gate(gate):
+        assert current_gate() is None and images_withheld_from(CLOUD) is None
+        with image_gate(ImageGate(allowed_model=CLOUD)):
+            gate.join(lambda _model: False)
+            assert images_withheld_from(CLOUD) == "Fireworks AI"
+        assert current_gate() is gate
+        assert gate.ask(CLOUD, lambda _who: True) is None
+        assert images_withheld_from(CLOUD) is None
+        gate.end()
+        assert images_withheld_from(CLOUD) == "Fireworks AI"
+
+
+def test_the_joining_phones_own_yes_counts():
+    gate = JoinableGate(ended=lambda: False)
+    gate.join(lambda model: model == CLOUD)
+    with run_gate(gate):
+        assert images_withheld_from(CLOUD) is None
+        assert images_withheld_from(OTHER) == "the AMD LLM Gateway"
+
+
+def _joined_by(*phones):
+    gate = JoinableGate(ended=lambda: False)
+    for models in phones:
+        gate.join(lambda model, models=models: model in models)
+    return gate
+
+
+@pytest.mark.parametrize(
+    "first, second, allowed",
+    [
+        ({CLOUD}, set(), set()),
+        (set(), {CLOUD}, set()),
+        ({CLOUD, OTHER}, {OTHER}, {OTHER}),
+        ({CLOUD}, {CLOUD, OTHER}, {CLOUD}),
+    ],
+)
+def test_a_sent_yes_counts_only_if_every_phone_sent_it(first, second, allowed):
+    gate = _joined_by(first, second)
+    assert {m for m in (CLOUD, OTHER) if gate.withheld_from(m) is None} == allowed
+
+
+def test_a_sent_yes_already_used_ends_when_a_phone_without_it_joins():
+    gate = _joined_by({CLOUD})
+    assert gate.withheld_from(CLOUD) is None
+    gate.join(lambda _model: False)
+    assert gate.withheld_from(CLOUD) == "Fireworks AI"
+
+
+def test_a_yes_given_in_the_reply_covers_the_phones_that_join_later():
+    gate = _joined_by(set())
+    assert gate.ask(CLOUD, lambda _who: True) is None
+    gate.join(lambda _model: False)
+    assert gate.withheld_from(CLOUD) is None
+
+
+def test_a_yes_that_lapsed_does_not_come_back_when_a_phone_joins():
+    choice = ["a"]
+    gate = _joined_by({CLOUD})
+    gate.follow(choice=lambda: choice[0], ended=lambda: False)
+    assert gate.withheld_from(CLOUD) is None
+    choice[0] = "b"
+    gate.join(lambda model: model == CLOUD)
+    assert gate.withheld_from(CLOUD) == "Fireworks AI"
+
+
+# ── A file's own rule inside a run ─────────────────────────────────────────
+
+
+def _only_here():
+    return ImageGate(standing=lambda _model: False)
+
+
+def test_a_file_kept_on_this_pc_stays_there_in_a_run_that_may_send():
+    _pick(CLOUD)
+    with run_gate(unattended_gate()):
+        assert images_withheld_from(CLOUD) is None
+        with image_gate(_only_here()):
+            assert images_withheld_from(CLOUD) == "Fireworks AI"
+            assert images_withheld_from(DEFAULT_MODEL_NAME) is None
+        assert images_withheld_from(CLOUD) is None
+
+
+def test_a_phone_joining_never_opens_a_files_own_rule():
+    gate = JoinableGate(ended=lambda: False)
+    with run_gate(gate), image_gate(_only_here()):
+        assert images_withheld_from(CLOUD) == "Fireworks AI"
+        gate.join(lambda _model: True)
+        assert images_withheld_from(CLOUD) == "Fireworks AI"
+
+
+def test_a_yes_to_a_question_lifts_the_runs_rule_only():
+    gate = JoinableGate(ended=lambda: False)
+    gate.join(lambda _model: False)
+    with run_gate(gate):
+        assert gate.ask(CLOUD, lambda _who: True) is None
+        assert images_withheld_from(CLOUD) is None
+        with image_gate(_only_here()):
+            assert images_withheld_from(CLOUD) == "Fireworks AI"
+
+
+def _on_a_thread(gates, **how):
+    out = []
+
+    def work():
+        assert images_withheld_from(CLOUD) is None
+        with hold_gates(gates, **how):
+            out.append(images_withheld_from(CLOUD))
+
+    worker = threading.Thread(target=work)
+    worker.start()
+    worker.join(30)
+    return out[0]
+
+
+def test_both_rules_go_along_to_another_thread():
+    _pick(CLOUD)
+    with run_gate(unattended_gate()):
+        assert _on_a_thread(gates_held()) is None
+        with image_gate(_only_here()):
+            assert _on_a_thread(gates_held()) == "Fireworks AI"
+
+
+def test_work_that_outlives_the_run_can_leave_its_rule_behind():
+    gate = unattended_gate()
+    with run_gate(gate):
+        gates = gates_held()
+    assert _on_a_thread(gates, while_running=True) == "Fireworks AI"
+    gate.run_over()
+    assert _on_a_thread(gates, while_running=True) is None
+    assert _on_a_thread(gates) == "Fireworks AI"
+
+
+# ── What a run left out ────────────────────────────────────────────────────
+
+
+def _told(gate):
+    out = []
+    gate.tell(out.append)
+    return out
+
+
+def test_a_document_is_noted_once_with_the_rule_that_held_it():
+    _pick(CLOUD)
+    gate = unattended_gate()
+    told = _told(gate)
+    with run_gate(gate), image_gate(_only_here()), reading_document("r.pdf"):
+        assert not gate.in_doubt()
+        for _page in range(3):
+            assert images_withheld_from(CLOUD)
+        assert gate.in_doubt()
+        image_left_unread()
+        image_left_unread()
+        assert not gate.in_doubt()
+    assert told == [UnreadImage(FILE_RULE, "r.pdf", "Fireworks AI")]
+
+
+def test_a_document_that_lost_nothing_is_not_noted():
+    gate = unattended_gate()
+    told = _told(gate)
+    with run_gate(gate), reading_document("r.pdf"):
+        assert images_withheld_from(DEFAULT_MODEL_NAME) is None
+        image_left_unread()
+    assert told == []
+
+
+def test_a_picture_is_noted_with_who_would_have_got_it():
+    gate = unattended_gate()
+    told = _told(gate)
+    with run_gate(gate):
+        image_left_unread("a.png", "Fireworks AI")
+        image_left_unread("b.png", gate_mod.UNPLACED_READER)
+    assert told == [
+        UnreadImage(NOT_PICKED, "a.png", "Fireworks AI"),
+        UnreadImage(NOT_PICKED, "b.png", None),
+    ]
+
+
+def test_a_run_that_ends_mid_document_says_images_may_be_missing():
+    gate = unattended_gate()
+    told = _told(gate)
+    with run_gate(gate), reading_document("r.pdf"):
+        assert images_withheld_from(CLOUD)
+        gate.run_over()
+        # Read on in the background: no longer this run's to report.
+        image_left_unread()
+    assert told == [UnreadImage(MAYBE)]
+
+
+def test_a_persons_message_keeps_only_a_files_own_rule():
+    noted = []
+    gate = PersonGate()
+    gate.tell(noted.append)
+    with run_gate(gate):
+        assert images_withheld_from(CLOUD) is None
+        assert gate.ask(CLOUD, lambda _who: pytest.fail("no question here")) is None
+        with image_gate(own_reading_gate()), reading_document("b.pdf"):
+            assert images_withheld_from(CLOUD) == "Fireworks AI"
+            image_left_unread()
+        with image_gate(ImageGate(allowed_model=OTHER)), reading_document("c.pdf"):
+            assert images_withheld_from(CLOUD) == "Fireworks AI"
+            image_left_unread()
+    assert [(image.kind, image.file) for image in noted] == [
+        (NOT_PICKED, "b.pdf"),
+        (FILE_RULE, "c.pdf"),
+    ]
+
+
+def test_both_gates_let_through_what_each_does():
+    fireworks = ImageGate(allowed_model=CLOUD)
+    either = ImageGate(standing=lambda _model: True, rule=MAYBE)
+    assert both_gates(None, None) is None
+    assert both_gates(fireworks, None) is fireworks
+    assert both_gates(None, fireworks) is fireworks
+    both = both_gates(fireworks, either)
+    assert both.withheld_from(CLOUD) is None
+    assert both.withheld_from(OTHER)
+    assert both.withheld_from(DEFAULT_MODEL_NAME) is None
+    assert both.rule == MAYBE
+    assert both.text_withheld_from(CLOUD) is None
+    assert both_gates(own_reading_gate(), either).text_withheld_from(CLOUD)
+
+
+def test_nothing_is_noted_outside_a_gated_run():
+    with image_gate(_only_here()), reading_document("r.pdf"):
+        assert images_withheld_from(CLOUD)
+        image_left_unread()
+    gate = JoinableGate(ended=lambda: False)
+    told = _told(gate)
+    with run_gate(gate), image_gate(_only_here()), reading_document("r.pdf"):
+        assert images_withheld_from(CLOUD)
+        image_left_unread()
+    assert told == []

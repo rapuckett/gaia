@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { ANSWER_SESSION, AUTOMATIONS, CHAT_PERFORMANCE, CONNECTORS, DEVICE_STATES, DISCORD_STATES, MESSAGES, MODEL_LIST, NOW, RESOURCES, SESSIONS, SETTINGS, SYSTEM_STATUS, TOOL_STATUS, VOICE_STATUS, USAGE_REPORT, holdOnToolStatus, mockApi, shownText, useLocale, useTheme, withAutomations, withConnectors, withCrashedBackend, withDesktopBridges, withDevicePrompt, withDevices, withDevicesOff, withDiscord, withMemory, withModelPage, runModes, withSettingsPanes, withoutFlagship, withAgentPrograms, withResourceStrip, harness, withHarness, AUTO_LIGHT_16GB, AGENT_DOWNLOADING, AGENT_DOWNLOAD_FAILED, type AgentProgramsAnswers, type MemoryState, CHAT_CONTEXT_FIT, answersLike } from './fixtures';
+import { ANSWER_SESSION, AUTOMATIONS, CHAT_PERFORMANCE, CONNECTORS, DEVICE_STATES, DISCORD_STATES, MESSAGES, MODEL_LIST, NOW, RESOURCES, SESSIONS, SETTINGS, SYSTEM_STATUS, TOOL_STATUS, VOICE_STATUS, USAGE_REPORT, holdOnToolStatus, mockApi, shownText, useLocale, useTheme, withAutomations, withConnectors, withCrashedBackend, withDesktopBridges, withDevicePrompt, withDevices, withDevicesOff, withDiscord, withMemory, withModelPage, withRunNotStarted, withUnreadImages, runModes, withSettingsPanes, withoutFlagship, withAgentPrograms, withResourceStrip, harness, withHarness, AUTO_LIGHT_16GB, AGENT_DOWNLOADING, AGENT_DOWNLOAD_FAILED, type AgentProgramsAnswers, type MemoryState, CHAT_CONTEXT_FIT, answersLike } from './fixtures';
 import { ARABIC_DOCUMENT_TEXT, DOCUMENT_PATH, DOCUMENT_TEXT, GROUP_DOCUMENTS, GROUP_ICONS, GROUP_MIXED, WRAPPED_DOCUMENT_TEXT, holdOnDraft, withDocument, withDocumentGroup, declineDraft } from './document-scenes';
 import { ENGINE_FAILED, NARROW_SCENES, PLAN_COLD, SETUP_SCENES, expectSnugTags, scene, withSetup, agentRow } from './setup-scenes';
 import { CHAT_ICONS, type ChatIconName } from '../src/utils/chatIcons';
@@ -24309,6 +24309,82 @@ for (const locale of ['en', 'ar']) {
             }
             expect([...heights]).toHaveLength(1);
             if (width === 900) expect(handed, 'the card counts when the box\'s line is out of view').toBe(true);
+        });
+    }
+}
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`a run that never started says why in its history (${locale}, dark)`, async ({ page }, info) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, withRunNotStarted, 'dark');
+        await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+        const card = page.locator('.schedule-card').first();
+        await card.locator('.schedule-history-toggle').click();
+        await expect(card.locator('.schedule-result-error')).toContainText(locale === 'ar' ? 'لم تُنفَّذ هذه المهمة' : "This job didn't run: it could have");
+        // Amber: what to change, not a failure.
+        await expect(card.locator('.schedule-result-error')).toHaveClass(/is-fixable/);
+        await expect(card.locator('.unread-images-notice')).toHaveCount(0);
+        await shotAt(page, info, `run-not-started-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
+
+    for (const names of ['one', 'many', 'kept'] as const) {
+        test(`images a run left out show in an amber notice (${names}, ${locale}, dark)`, async ({ page }, info) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withUnreadImages(p, names), 'dark');
+            const notice = page.locator('.unread-images-notice');
+            await expect(notice).toContainText(names === 'many' ? 'team-photo.jpg' : 'chart.png');
+            await shotAt(page, info, `unread-images-${names}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+
+            await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+            const card = page.locator('.schedule-card').first();
+            await card.locator('.schedule-history-toggle').click();
+            await expect(card.locator('.unread-images-notice')).toBeVisible();
+            // The whole explanation shows without scrolling the past runs.
+            expect(await card.locator('.schedule-results-list').evaluate((list) => list.scrollHeight - list.clientHeight)).toBeLessThanOrEqual(0);
+            // A name that fits a line sits on one, left to right, whatever the app's direction.
+            for (const [name, lines] of await card.locator('.unread-images-notice .id-unit').evaluateAll((units) => units.map((unit) => {
+                const whole = document.createRange();
+                whole.selectNodeContents(unit);
+                const room = unit.closest('.unread-images-notice > span')!.getBoundingClientRect().width;
+                const oneLine = unit.cloneNode(true) as HTMLElement;
+                oneLine.style.cssText = 'position: absolute; white-space: nowrap; max-width: none;';
+                unit.parentElement!.append(oneLine);
+                const fits = oneLine.getBoundingClientRect().width <= room;
+                oneLine.remove();
+                return [unit.textContent, fits ? new Set([...whole.getClientRects()].map((r) => Math.round(r.top))).size : 1] as const;
+            }))) expect(lines, `${name} on one line`).toBe(1);
+            // The comma after a name stays beside its last letters, however the name breaks.
+            const parted = await card.locator('.unread-images-notice .id-unit').evaluateAll((units) => units.flatMap((unit) => {
+                const after = unit.closest('bdi')!.nextSibling;
+                const mark = document.createRange();
+                if (after?.nodeType !== Node.TEXT_NODE || !/^\u2069?[.,،]/.test(after.textContent!)) return [`${unit.textContent}: no mark beside it`];
+                const at = after.textContent!.search(/[.,،]/);
+                mark.setStart(after, at);
+                mark.setEnd(after, at + 1);
+                const name = document.createRange();
+                name.selectNodeContents(unit);
+                const last = [...name.getClientRects()].at(-1)!;
+                const box = mark.getBoundingClientRect();
+                return box.top < last.bottom && box.bottom > last.top && Math.min(Math.abs(box.left - last.right), Math.abs(last.left - box.right)) < 3 ? [] : [unit.textContent!];
+            }));
+            // The last name has "and N more" after it instead.
+            expect(parted.filter((name) => names !== 'many' || !name.startsWith('team-photo.jpg'))).toEqual([]);
+            await expect(card.locator('.unread-images-notice bdi[dir="ltr"] > .id-unit').first()).toHaveText(names === 'many' ? 'harbor-sunrise.jpg' : 'chart.png');
+            await shotAt(page, info, `unread-images-run-${names}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+
+            const link = card.locator('.unread-images-notice .link-btn');
+            if (names === 'kept') {
+                // The setting doesn't decide about a file added for a different model.
+                await expect(link).toHaveCount(1);
+                await link.click();
+                await expect(page.locator('.schedule-card')).toHaveCount(0);
+                await expect(page.locator('.doc-modal')).toBeVisible();
+                return;
+            }
+            await link.click();
+            await expect(page.locator('.schedule-card')).toHaveCount(0);
+            await expect(page.locator('#vision-model')).toBeVisible();
         });
     }
 }

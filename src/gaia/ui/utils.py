@@ -313,6 +313,7 @@ def message_to_response(msg: dict, *, away: bool = False) -> MessageResponse:
         retryable=(None if msg.get("retryable") is None else bool(msg["retryable"])),
         retry_of=msg.get("retry_of"),
         no_answer=bool(msg.get("no_answer")),
+        unread_images=msg.get("unread_images"),
         automation=msg.get("automation"),
     )
 

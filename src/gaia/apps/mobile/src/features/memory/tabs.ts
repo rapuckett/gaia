@@ -5,6 +5,8 @@ import type { ComponentType } from 'react';
 
 import type { MessageKey } from '@webui/i18n/registry';
 
+import type { UnreadImagesPlace } from '@/features/states/UnreadImagesNotice';
+
 import type { MemoryNotice } from './useMemoryNotice';
 import { AboutPane } from './panes/AboutPane';
 import { AdvancedPane } from './panes/AdvancedPane';
@@ -24,6 +26,8 @@ export interface MemoryPaneProps {
     onOpenAdvanced: () => void;
     /** Opens a chat; absent where the screen can't navigate (the dev gallery). */
     onOpenChat?: (sessionId: string) => void;
+    /** The PC's image setting or Documents, from the notice of images a goal left out. */
+    onOpenUnreadImages: (place: UnreadImagesPlace) => void;
 }
 
 export interface MemoryTab {

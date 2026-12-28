@@ -255,7 +255,7 @@ TEST(AutomationStoreTest, CrudLifecycleSchemaAndOutboxDrop) {
         const json& row = raw["automations"][0];
         for (const char* key : {"id", "name", "kind", "prompt", "say", "every_seconds", "next_at", "check", "quiet",
                                 "days", "paused", "created_at", "last_run_at", "runs", "last_output", "checked",
-                                "failures", "last_alert"}) {
+                                "failures", "last_alert", "last_unread"}) {
             EXPECT_TRUE(row.contains(key)) << "missing key: " << key;
         }
     }

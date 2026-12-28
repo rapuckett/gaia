@@ -14,6 +14,7 @@ import { MemoryScreen } from '@/features/memory';
 import { MEMORY_TABS } from '@/features/memory/tabs';
 import { ProfileDevContext } from '@/features/memory/profile/ProfileCard';
 import { memoryScene, profileSceneStart, sceneDefaultTab, sceneIsPaired, type MemoryScene } from '@/features/memory/devScenes';
+import { openUnreadImages } from '@/features/states/openUnreadImages';
 import { ScreenBannerProvider, UIProvider } from '@/ui';
 
 const SCENES: readonly MemoryScene[] = ['on', 'off', 'loading', 'failed', 'actionFails', 'cleanupRefused', 'statsEmpty', 'statsNulls', 'statsManyTools', 'aboutEmpty', 'aboutFailed', 'aboutMany', 'aboutShowMore', 'goalsEmpty', 'goalsRetry', 'goalsFailed', 'goalsStoreError', 'goalsStoreDamaged', 'knowledgeRich', 'knowledgeEmpty', 'knowledgeFailed', 'knowledgeMany', 'profileIdle', 'profileScanning', 'profileReview', 'profileSensitive', 'profileSensitiveShown', 'profileScanningFull', 'profileReviewFull', 'profileFailedFull', 'profileSavedFull', 'profileSaved', 'profileInferring', 'profileInferenceReview', 'profileFailed', 'profileOff', 'discoveryOff', 'profilePaired', 'profileConsentRest', 'profileConsentConfirm', 'profileConsentRace', 'storeNative', 'storeUnknown', 'storeFailed'];
@@ -33,7 +34,7 @@ function MemoryView({ picked, tab }: { picked: MemoryScene; tab?: string }) {
                 <UIProvider>
                     <ScreenBannerProvider banner={null}>
                         <ProfileDevContext.Provider value={profileSceneStart(picked)}>
-                            <MemoryScreen onBack={() => router.replace('/')} initialTab={MEMORY_TABS.find((entry) => entry.key === (tab ?? sceneDefaultTab(picked)))?.key} />
+                            <MemoryScreen onBack={() => router.replace('/')} onOpenUnreadImages={openUnreadImages} initialTab={MEMORY_TABS.find((entry) => entry.key === (tab ?? sceneDefaultTab(picked)))?.key} />
                         </ProfileDevContext.Provider>
                     </ScreenBannerProvider>
                 </UIProvider>

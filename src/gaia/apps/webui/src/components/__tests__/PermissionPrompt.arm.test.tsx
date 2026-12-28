@@ -73,6 +73,27 @@ describe('PermissionPrompt arm wait', () => {
         expect(respond.mock.calls).toEqual([['perm-1', 'allow']]);
     });
 
+    it('an allow needs a press that began after the wait: one held across its end is told to read first', () => {
+        raise();
+        render(<PermissionPrompt sessionId="s" />);
+        const allow = screen.getByRole('button', { name: 'Allow once' });
+        const down = () => act(() => {
+            const press = new MouseEvent('pointerdown', { bubbles: true });
+            Object.defineProperty(press, 'timeStamp', { value: performance.now() });
+            allow.dispatchEvent(press);
+        });
+        wait(150);
+        down();
+        wait(450);
+        expect(armed()).toBe(true);
+        tap(allow);
+        expect(respond).not.toHaveBeenCalled();
+        expect(screen.getByText('Read it first.', { ignore: '' }).closest('p')!.className).toContain('is-shown');
+        down();
+        tap(allow);
+        expect(respond.mock.calls).toEqual([['perm-1', 'allow']]);
+    });
+
     it('takes a keyboard or screen reader click at once', () => {
         raise();
         render(<PermissionPrompt sessionId="s" />);

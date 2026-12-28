@@ -1631,6 +1631,18 @@ Deleting a chat deletes its copies.
     model, or the agent refused it). The Agent UI calls it only when the user
     picks **Add to this reply** on a queued message; otherwise a message typed
     mid-turn waits and is sent as its own turn.
+
+    A message sent from a paired phone may carry `images_allowed`, the image
+    providers the phone's user agreed to, as in `/api/chat/send`. Once a
+    phone's message joins, the reply asks before an image goes to any provider that
+    some phone in it didn't name; a yes given to that question covers the rest of
+    the reply for everyone. What a relayed agent was told can't change midway, so
+    its reply takes the message only when the agent asks about images anyway, or
+    reads them on the PC or with a provider this phone named too. It answers 409
+    otherwise. In such a reply the phone's yes decides for a single picture from
+    the document library too, whichever reader that file was added for; indexing a
+    document there still follows the file's own reader. A message from the PC
+    changes nothing.
   </Accordion>
 
   <Accordion title="GET /api/chat/followup/{session_id}">
@@ -3836,7 +3848,19 @@ paired device, and mobile access gets a `403`.
 <AccordionGroup>
   <Accordion title="GET /api/schedules">
     List all scheduled tasks. Each carries `last_error`: why its last run
-    failed, or `null` when that run succeeded.
+    failed, or `null` when that run succeeded. `last_unread_images` names the
+    images that run left out, as `{text, items}`, or is `null`. `items` lists
+    them by reason: `{kind, files, more, provider}`, `kind` being `not_picked`
+    (the image model isn't the one picked in Settings), `file_rule` (the file
+    was added for another reader), `update` (the agent is too old) or `maybe`
+    (images may be missing, and GAIA can't name them). A run that never started,
+    because its agent is too old to leave images unread, has one item, `not_run`
+    or, over a library file's own rule, `not_run_files`; `text` is then its error,
+    and `fixes` lists what helps: `update` and `local_model` (an image model on this
+    PC). For any other `kind`, from a newer GAIA, show `text`. `files` holds up to
+    three names, and `more` is how many images they leave out, `0` for none. The result ends with `text`, the same in words. Draw
+    a notice from this field only: the model can write such a sentence too. A past
+    run, a chat message and a goal carry the same as `unread_images`.
   </Accordion>
 
   <Accordion title="POST /api/schedules">
@@ -4473,6 +4497,12 @@ release.
     `100.64.0.0/10` and wildcard addresses, and for every other provider. The
     address is never sent. `takes_images_allowed` is `true` when
     `POST /api/chat/send` takes `images_allowed`; an older PC leaves it out.
+    `unattended_images_picked_only` is `true` when a schedule, automation or goal
+    sends images off the PC only to the model picked in Settings
+    (`vision_model`) and goes on without the others. It is left out by an older
+    PC, while the agent on this one is too old for that, and when GAIA can't
+    tell. A running agent says so itself; otherwise the installed agent's version
+    settles it.
     `image_reader` names who reads a library file's images now: send it back as
     `image_reader` when you add or reindex a document, and its images go to that
     reader only. `this_pc` is a model proven to run on this PC; `model:<id>` is

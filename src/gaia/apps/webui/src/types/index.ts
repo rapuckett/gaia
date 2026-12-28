@@ -3,7 +3,7 @@
 
 /** Types shared across the GAIA Agent UI frontend. */
 
-import type { ActiveRunActivity, ActiveRunAsk, ActiveRunStep, AutomationOrigin, ImagesHeld, IndexFailure, TurnSummaryResponse } from './api.gen';
+import type { ActiveRunActivity, ActiveRunAsk, ActiveRunStep, AutomationOrigin, ImagesHeld, IndexFailure, TurnSummaryResponse, UnreadImagesNotice } from './api.gen';
 
 export type { ImagesHeld, IndexFailure };
 import type { PageElementWire } from '../../services/browser-pane/contract';
@@ -11,7 +11,7 @@ import type { SetupNpuProblem } from './setup';
 import type { LibraryNotice } from '../utils/libraryNotices.core';
 import type { AgentStep } from './steps';
 
-export type { AutomationOrigin } from './api.gen';
+export type { AutomationOrigin, UnreadImagesItem, UnreadImagesNotice as UnreadImages } from './api.gen';
 export * from './files';
 export * from './setup';
 export * from './steps';
@@ -597,6 +597,8 @@ export interface Message {
     page_elements?: PageElementWire[] | null;
     /** Notices from adding indexed files to the document library. */
     libraryNotices?: LibraryNotice[];
+    /** The images the run GAIA did on its own behind this message left out. */
+    unread_images?: UnreadImagesNotice | null;
     /** Attached documents the turn couldn't index (`index_failures`). */
     indexFailures?: IndexFailure[];
     /** Client-side: why the server couldn't save this reply (`done.not_saved`), so it is only on this screen. */
@@ -935,6 +937,8 @@ export interface Schedule {
     description_parts: ScheduleDescription;
     /** The last run's error; null when it succeeded. */
     last_error: string | null;
+    /** The images the last run left out; absent from an older PC. */
+    last_unread_images?: UnreadImagesNotice | null;
     /** A run is in flight right now, timed or Run now. */
     running?: boolean;
 }
@@ -946,6 +950,7 @@ export interface ScheduleResult {
     executed_at: string;
     result: string | null;
     error: string | null;
+    unread_images?: UnreadImagesNotice | null;
 }
 
 /** Parsed result from natural language schedule input. */
@@ -1074,6 +1079,8 @@ export interface ActiveModel {
     images_provider_network?: 'this_pc' | 'local_network' | 'internet' | null;
     /** `POST /api/chat/send` takes `images_allowed`; absent from an older PC. */
     takes_images_allowed?: boolean | null;
+    /** A schedule, automation or goal sends images off the PC only to the model picked in Settings; absent from an older PC. */
+    unattended_images_picked_only?: boolean | null;
     /** Who reads a library file's images now, as adding or reading one again takes it; absent from an older PC. */
     image_reader?: string | null;
     /** A switch only: what Settings › Abilities › Features changed to suit the new model. */

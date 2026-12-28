@@ -15,7 +15,7 @@ from typing import Optional
 from gaia.credential_shapes import redact_url_userinfo
 from gaia.daemon.broker_client import LeaseWaitCancelled
 from gaia.env import load_env
-from gaia.llm.image_gate import images_withheld_from
+from gaia.llm.image_gate import image_left_unread, images_withheld_from
 from gaia.utils.image_alpha import UnreadableImageError, flatten_image_bytes
 from gaia.utils.image_fit import fit_image_bytes
 
@@ -267,6 +267,7 @@ Output format: Clean markdown with the ACTUAL text from the image."""
             self._refuse_missing_vlm(page_num, image_num)
             withheld = images_withheld_from(self.vlm_model, self.base_url)
             if withheld:
+                image_left_unread(who=withheld)
                 raise ImageNotAllowedError(withheld, page_num, image_num)
 
             import time

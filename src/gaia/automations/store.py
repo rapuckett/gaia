@@ -19,12 +19,13 @@ per missed interval; one inside its quiet hours waits until they end.
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 from gaia.automations import files
 from gaia.automations.timing import (
@@ -89,6 +90,8 @@ class Automation:
     failures: int = 0
     #: An alert's last message headline, so the same news is not sent twice.
     last_alert: str = ""
+    #: Which images an alert last said it left out, why and when, as JSON.
+    last_unread: str = ""
     #: The app chat it was asked for in; "" when there is none.
     session_id: str = ""
 
@@ -460,6 +463,61 @@ def record_news(item_id: str, news: str) -> Optional[bool]:
             item.last_alert = news
             save(items)
         return True
+
+
+#: How long an alert waits before it says again that it left images out.
+UNREAD_EVERY_SECONDS = 24 * 3600
+
+
+def record_unread(
+    item_id: str, key: str, reasons: Sequence[str], *, now: float, told: bool = False
+) -> Optional[bool]:
+    """Whether an alert says by itself that it left images out, in one locked step.
+
+    *key* stands for the images and why they were left out, *reasons* for the why
+    alone; both are empty when every image was read, which makes the same images
+    worth telling again. A new reason is told at once, anything else at most once in
+    ``UNREAD_EVERY_SECONDS``. *told* means the alert's news says it already. None
+    when the automation is gone.
+    """
+    with _locked():
+        items = load()
+        item = next((a for a in items if a.id == item_id), None)
+        if item is None:
+            return None
+        before = _last_unread(item)
+        since = now - before["at"]
+        day_over = not 0 <= since < UNREAD_EVERY_SECONDS
+        changed = key != before["key"]
+        new_reason = not set(reasons) <= set(before["reasons"])
+        tell = bool(key) and (told or new_reason or (changed and day_over))
+        if tell:
+            known = [] if day_over else before["reasons"]
+            before.update(key=key, reasons=sorted({*known, *reasons}), at=now)
+        elif not key and before["key"]:
+            before["key"] = ""
+        else:
+            return False
+        item.last_unread = json.dumps(before)
+        save(items)
+        return tell
+
+
+def _last_unread(item: Automation) -> Dict[str, Any]:
+    """What *item* last told of images it left out, and when."""
+    blank = {"key": "", "reasons": [], "at": 0.0}
+    if not item.last_unread:
+        return blank
+    try:
+        saved = json.loads(item.last_unread)
+        return {
+            "key": str(saved["key"]),
+            "reasons": [str(reason) for reason in saved["reasons"]],
+            "at": float(saved["at"]),
+        }
+    except (ValueError, TypeError, KeyError) as e:
+        log.warning("Alert %s: can't read which images it named: %s", item.id, e)
+        return blank
 
 
 def snapshot() -> List[Automation]:
