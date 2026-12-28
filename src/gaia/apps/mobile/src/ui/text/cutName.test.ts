@@ -58,6 +58,40 @@ test('a long name on two lines keeps its start on the first and its end on the s
     const { text, cut } = cutName(NAME, 300, font, 2);
     expect(cut).toBe(true);
     expect(text).toHaveLength(2);
-    expect(text[0]).toMatch(/^Quart.*…$/);
+    expect(text[0]).toMatch(/^Quart[^…]*$/);
     expect(text[1]).toMatch(/^….*draft\.docx$|^….*t\.docx$/);
+});
+
+test.each(['Quarterly report for the planning offsite final draft.docx', 'screenshot_2026-11-12_of_the_whole_dashboard_page.png', 'supercalifragilisticexpialidociousnesses_and_more.pdf', 'x'.repeat(90) + '.pdf'])('a cut name carries one mark, on one line or two: %s', (name) => {
+    for (let room = 150; room <= 600; room += 25) {
+        for (const lines of [1, 2] as const) {
+            const { text, cut } = cutName(name, room, font, lines);
+            const marks = text.join('').split('…').length - 1;
+            expect(marks).toBe(cut ? 1 : 0);
+            if (cut && lines === 2) expect(text[1]!.startsWith('…')).toBe(true);
+            expect(text[text.length - 1]!.endsWith(name.slice(name.lastIndexOf('.')))).toBe(true);
+        }
+    }
+});
+
+test('a name of several words never breaks before its extension', () => {
+    const name = 'trip plan.markdown';
+    for (let room = 230; room < wordWidth(name, font); room += 5) {
+        const { text } = cutName(name, room, font, 2);
+        expect(text[1]).not.toMatch(/^…?\.markdown$/);
+    }
+    expect(cutName(name, wordWidth('plan.markdown', font) + 2, font, 2)).toEqual({ text: ['trip', 'plan.markdown'], cut: false });
+});
+
+test('a name of one word breaks before its extension, never inside it', () => {
+    const name = 'screenshot.markdown';
+    expect(cutName(name, wordWidth('screenshot.mar', font), font, 2)).toEqual({ text: ['screenshot', '.markdown'], cut: false });
+});
+
+test('the mark stands for something left out, however narrow the line', () => {
+    const name = 'trip plan.markdown';
+    const room = wordWidth('trip plan', font) + 2;
+    const { text, cut } = cutName(name, room, font, 2);
+    expect(cut).toBe(true);
+    expect(text.join('').replace('…', '').length).toBeLessThan(name.length);
 });

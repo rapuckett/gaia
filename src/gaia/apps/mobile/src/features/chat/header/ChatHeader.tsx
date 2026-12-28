@@ -16,7 +16,7 @@ import { exportChat } from '@/features/share/exportChat';
 import { UnreachableSign, UnreachableSignButton } from '@/features/unreachable/UnreachableSign';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
-import { ActionSheet, Icon, IconButton, Notice, PRESSABLE_MIN_SIZE, Pressable, Row, Stack, Swap, Text, TextField, useAppearance, useControlsRoom, useHeaderTag, useTheme } from '@/ui';
+import { ActionSheet, Icon, IconButton, Notice, PRESSABLE_MIN_SIZE, Presence, Pressable, Row, Stack, Swap, Text, TextField, useAppearance, useControlsRoom, useHeaderTag, useTheme } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 import { Activity, Check, Download, Ellipsis, Eye, EyeOff, PanelRight, X } from '@/ui/icons';
 
@@ -37,6 +37,10 @@ export interface ChatHeaderProps {
     onOpenSessionPanel?: () => void;
     /** Opens the document library for this chat; with none, the documents bar has no Manage link. */
     onManageDocuments?: () => void;
+    /** Set where the title may give up its room for a while: true takes it off the screen, not from a screen reader. */
+    titleAside?: boolean;
+    /** Told the height a title on its own line takes; kept while it is aside. */
+    onTitleHeight?(height: number): void;
 }
 
 /** The chat's header: the title (tap to rename), the resource and private toggles, and the documents bar. */
@@ -57,7 +61,7 @@ interface Measures {
 
 type ForSessionProps = ChatHeaderProps & { measures: Measures; setMeasures: Dispatch<SetStateAction<Measures>> };
 
-function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments, measures, setMeasures }: ForSessionProps) {
+function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments, titleAside, onTitleHeight, measures, setMeasures }: ForSessionProps) {
     const t = useT();
     const session = useSession(sessionId);
     const rename = useRenameSession();
@@ -181,6 +185,19 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
     } else if (session.data) {
         // No room to draw it; a screen reader still reads it.
         titleNode = <View accessible accessibilityLabel={shownTitle} style={{ height: PRESSABLE_MIN_SIZE }} testID="chat-title-unseen" />;
+    }
+
+    if (titleAside !== undefined && !editing && session.data) {
+        titleNode = (
+            <>
+                <Presence show={!titleAside} kind="height">
+                    <View testID="chat-title-room" onLayout={(e) => onTitleHeight?.(inline ? 0 : e.nativeEvent.layout.height)}>
+                        {titleNode}
+                    </View>
+                </Presence>
+                {titleAside ? <View accessible accessibilityLabel={shownTitle} style={{ position: 'absolute', width: '100%', height: 1 }} testID="chat-title-unseen" /> : null}
+            </>
+        );
     }
 
     const end = editing ? undefined : (

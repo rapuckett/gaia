@@ -114,7 +114,7 @@ describe('the chat bar with a document that failed', () => {
         });
         render(<SessionDocsBar sessionId="sess-1" onDetachFailed={() => {}} />);
 
-        expect(screen.getByRole('button', { name: "1 document · 1 couldn't be read" })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: "1\u00A0document · 1 couldn't be read" })).toBeInTheDocument();
         const failedPill = screen.getByText(nameOf('broken.pdf')).closest('.doc-pill')!;
         expect(failedPill).toHaveClass('doc-pill-failed');
         expect(failedPill.getAttribute('title')).toMatch(/couldn't be read/);

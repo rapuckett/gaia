@@ -60,26 +60,32 @@ function cutOne(name: string, fits: (s: string) => boolean): string {
 /** `name` over two lines, or null where it can't be drawn whole that way. */
 function wrapTwo(name: string, fits: (s: string) => boolean): string[] | null {
     const chars = clusters(name);
+    const extension = extensionLength(name);
+    const stem = chars.length - extension;
+    // Only a name of one word may leave its extension alone on the second line; one of several takes a letter of the last along.
+    const last = BREAK_AFTER.test(chars.slice(0, stem).join('').trim()) ? stem - 1 : stem;
     let end = 0;
     while (end < chars.length && fits(chars.slice(0, end + 1).join(''))) end += 1;
     // The extension is never split between lines.
-    end = Math.max(1, Math.min(end, chars.length - extensionLength(name)));
+    end = Math.max(1, Math.min(end, last));
     let at = end;
-    while (at > end / 2 && !BREAK_AFTER.test(chars[at - 1])) at -= 1;
-    if (at <= end / 2) at = end;
+    while (at > 0 && !BREAK_AFTER.test(chars[at - 1])) at -= 1;
+    if (at === 0 || !fits(chars.slice(at).join('').trimStart())) at = end;
     const second = chars.slice(at).join('').trimStart();
     return fits(second) ? [chars.slice(0, at).join('').trimEnd(), second] : null;
 }
 
-/** `head…` over `…tail`: the first line keeps the start, the second the end and the extension. */
+/** `head` over `…tail`: the first line keeps the start, the second marks what was left out and keeps the end and the extension. */
 function cutTwo(name: string, fits: (s: string) => boolean): string[] {
     const chars = clusters(name);
     let head = 1;
-    while (head < chars.length - 1 && fits(`${chars.slice(0, head + 1).join('')}…`)) head += 1;
+    while (head < chars.length - 1 && fits(chars.slice(0, head + 1).join(''))) head += 1;
     let tail = Math.min(extensionLength(name), chars.length - head);
     while (head + tail < chars.length && fits(`…${chars.slice(-(tail + 1)).join('')}`)) tail += 1;
+    // The mark has to stand for something.
+    if (head + tail === chars.length) head -= 1;
     const end = tail ? chars.slice(-tail).join('').trimStart() : '';
-    return [`${chars.slice(0, head).join('').trimEnd()}…`, `…${end}`];
+    return [chars.slice(0, head).join('').trimEnd(), `…${end}`];
 }
 
 /** `name` on one line or two of `room` points each, cut in the middle, and whether anything was left out. */

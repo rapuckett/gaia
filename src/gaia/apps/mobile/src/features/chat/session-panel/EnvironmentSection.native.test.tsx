@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { isolate } from '@webui/i18n/registry';
@@ -190,6 +190,13 @@ describeNative('Environment: Workspace', () => {
         const group = await screen.findByTestId('environment-permission-modes');
         const radios = within(group).getAllByRole('radio');
         expect(radios.map((r) => r.props.accessibilityLabel)).toEqual(['Ask', 'Auto', 'Workspace', 'Full access']);
+        // A mode that has no room beside the others takes the next row instead of being cut.
+        expect(StyleSheet.flatten(group.props.style).flexWrap).toBe('wrap');
+        // On two rows each mode is a 44 pt row of its own, so a tap lands on the one under it; back on one row, the small pill returns.
+        await fireEvent(group, 'layout', { nativeEvent: { layout: { height: 52 } } });
+        expect(JSON.stringify(screen.toJSON())).toContain('"paddingHorizontal":10,"minHeight":44');
+        await fireEvent(group, 'layout', { nativeEvent: { layout: { height: 48 } } });
+        expect(JSON.stringify(screen.toJSON())).not.toContain('"paddingHorizontal":10,"minHeight":44');
 
         await fireEvent.press(radios[2]!);
         await waitFor(() => expect(within(group).getByRole('radio', { name: 'Workspace' })).toBeChecked());
