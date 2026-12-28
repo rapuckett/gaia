@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { FirstLine, Icon, Pressable, Row, Stack, Text, useTheme } from '@/ui';
@@ -111,20 +111,26 @@ interface InlineSegmentProps {
     value: string;
     onChange: (value: string) => void;
     accessibilityLabel: string;
-    /** Sits on its own line: may take the whole width, and an option that still doesn't fit ends in an ellipsis. */
+    /** Sits on its own line: may take the whole width, and an option with no room beside the others takes the next row. */
     fill?: boolean;
     testID?: string;
 }
 
+// One row is a 44 pt target and the track's padding.
+const TWO_ROWS = 60;
+
 /** The desktop's small two-way pill (Ask | Full access), sized to its words. */
 export function InlineSegment({ options, value, onChange, accessibilityLabel, fill, testID }: InlineSegmentProps) {
     const { colors, radius } = useTheme();
+    // A pill's round ends would swallow the corners of a second row.
+    const [rows, setRows] = useState(false);
     return (
         <View
             accessibilityRole="radiogroup"
             accessibilityLabel={accessibilityLabel}
             testID={testID}
-            style={{ flexDirection: 'row', direction: 'ltr', padding: 2, borderRadius: radius.full, backgroundColor: colors.bgActive, ...(fill ? { alignSelf: 'flex-start', maxWidth: '100%' } : null) }}
+            onLayout={fill ? (e) => setRows(e.nativeEvent.layout.height > TWO_ROWS) : undefined}
+            style={{ flexDirection: 'row', direction: 'ltr', padding: 2, borderRadius: rows ? radius.lg : radius.full, backgroundColor: colors.bgActive, ...(fill ? { flexWrap: 'wrap', alignSelf: 'flex-start', maxWidth: '100%' } : null) }}
         >
             {options.map((o) => {
                 const on = o.value === value;

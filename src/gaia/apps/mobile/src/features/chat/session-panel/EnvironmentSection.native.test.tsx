@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { isolate } from '@webui/i18n/registry';
@@ -190,6 +190,8 @@ describeNative('Environment: Workspace', () => {
         const group = await screen.findByTestId('environment-permission-modes');
         const radios = within(group).getAllByRole('radio');
         expect(radios.map((r) => r.props.accessibilityLabel)).toEqual(['Ask', 'Auto', 'Workspace', 'Full access']);
+        // A mode that has no room beside the others takes the next row instead of being cut.
+        expect(StyleSheet.flatten(group.props.style).flexWrap).toBe('wrap');
 
         await fireEvent.press(radios[2]!);
         await waitFor(() => expect(within(group).getByRole('radio', { name: 'Workspace' })).toBeChecked());
