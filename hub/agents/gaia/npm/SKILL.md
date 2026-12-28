@@ -247,9 +247,9 @@ To offer questions and approvals, supply a stable `session_id` and
   never runs a Python file.
 - A shell card with a risk note, such as a command the agent can't check,
   offers no "always", and no saved grant covers that command. Nor does one
-  cover any command after the session changed `PATH` or a `GIT_*` or `PYTHON*`
-  variable, or a git command in a repository whose own settings name a
-  program git starts.
+  cover any command after the session changed any environment variable
+  other than `PWD`, `OLDPWD`, `SHLVL`, `_`, `LINES` and `COLUMNS`, or a git
+  command in a repository whose own settings name a program git starts.
 - Reject stale prompts. A 404 indicates an unknown run and 409 a
   conflicting or expired request. Show validation errors on 422.
 

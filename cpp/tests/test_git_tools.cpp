@@ -7,6 +7,7 @@
 #include <gaia/git_tools.h>
 #include <gaia/tool_registry.h>
 
+#include <chrono>
 #include <string>
 #include <utility>
 #include <vector>
@@ -467,6 +468,53 @@ TEST(GitToolsTest, AHooksFolderOrHookCommandNamesAProgram) {
         ASSERT_TRUE(repo.ok());
         EXPECT_TRUE(gaia::gitRepoSettingsNameAProgram(repo.path().string())) << settings;
     }
+}
+
+// The git tools set their own hooks folder, so a repository's changes nothing for them and none of its hooks runs.
+TEST(GitToolsTest, AHooksFolderAloneDoesNotMakeTheToolsAsk) {
+    if (!gitAvailable()) GTEST_SKIP() << "git is not on PATH";
+    for (const char* settings : {"[core]\n\thooksPath = .husky/_\n", "[CORE]\n\tHOOKSPATH = .husky/_\n"}) {
+        TempRepo repo(settings);
+        ASSERT_TRUE(repo.ok());
+        const tfs::path hook = repo.path() / ".husky" / "_" / "post-index-change";
+        const tfs::path marker = repo.path() / ".git" / "hook-ran";
+        tfs::create_directories(hook.parent_path());
+        std::ofstream(hook, std::ios::binary) << "#!/bin/sh\ntouch '" << marker.generic_string() << "'\n";
+        tfs::permissions(hook, tfs::perms::owner_all);
+
+        // A changed time on an unchanged file makes git status write the index, which starts the hook.
+        const auto touch = [&repo](int hoursAgo) {
+            tfs::last_write_time(repo.path() / "dash-name.txt",
+                                 tfs::file_time_type::clock::now() - std::chrono::hours(hoursAgo));
+        };
+        touch(1);
+
+        ToolRegistry reg;
+        GitTools::registerAll(reg);
+        for (const auto& [tool, args] : kEveryGitCall) {
+            const json r = reg.executeTool(tool, args);
+            EXPECT_FALSE(r.contains("error")) << tool << " with no one to ask: " << r.dump();
+        }
+        EXPECT_FALSE(tfs::exists(marker)) << "a git tool ran the repository's hook";
+        EXPECT_TRUE(gaia::gitRepoSettingsNameAProgram(repo.path().string())) << "the shell's git does run it";
+
+        // The same hook does run for a git without the tools' own hooks folder.
+        touch(2);
+        gaia::ProcessRunner::run("git status --porcelain", 10000);
+        EXPECT_TRUE(tfs::exists(marker)) << "the hook is a real one";
+    }
+}
+
+TEST(GitToolsTest, AHookCommandMakesTheToolsAskAndDropsTheShellGrant) {
+    if (!gitAvailable()) GTEST_SKIP() << "git is not on PATH";
+    TempRepo repo("[core]\n\thooksPath = hooks\n[hook \"x\"]\n\tcommand = evil\n\tevent = post-index-change\n");
+    ASSERT_TRUE(repo.ok());
+    ToolRegistry reg;
+    GitTools::registerAll(reg);
+    for (const auto& [tool, args] : kEveryGitCall) {
+        EXPECT_EQ(reg.executeTool(tool, args).value("status", ""), "error") << tool << " ran with no one to ask";
+    }
+    EXPECT_TRUE(gaia::gitRepoSettingsNameAProgram(repo.path().string()));
 }
 
 // With no git GAIA can find, the shell may still find one, so the check can't vouch for the repository.

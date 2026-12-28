@@ -63,12 +63,15 @@ bool gitCommandLine(std::string& git, std::string& close, std::string& failure) 
     return true;
 }
 
+/// Who starts git in the repository: a git tool, through runGit(), or the shell, as the command is written.
+enum class GitStartedBy { Tool, Shell };
+
 /// Whether the repository at `folder` (the current folder when empty) names a program for git to start in
-/// its own settings, so a git tool asks first. Settings that can't be read count as naming one, and so does
-/// a missing git when `noGitNamesOne` is set.
-bool repoSettingsNameAProgram(const std::string& folder = "", bool noGitNamesOne = false) {
+/// its own settings. Settings that can't be read count as naming one. Without a git GAIA can find, a tool
+/// starts nothing, but the shell may still find one. A tool's git never uses the repository's core.hooksPath.
+bool repoSettingsNameAProgram(GitStartedBy by, const std::string& folder = "") {
     std::string git, close, failure;
-    if (!gitCommandLine(git, close, failure)) return noGitNamesOne;
+    if (!gitCommandLine(git, close, failure)) return by == GitStartedBy::Shell;
     // cmd.exe would expand a %NAME% inside the quotes, and a line break would end the command.
     if (folder.find_first_of("\r\n%\"") != std::string::npos) return true;
     // -C, not a cwd: ProcessRunner changes the folder of the whole process, which other threads share.
@@ -95,6 +98,8 @@ bool repoSettingsNameAProgram(const std::string& folder = "", bool noGitNamesOne
         if (fields[i] != "local" && fields[i] != "worktree") continue;
         const std::string& entry = fields[i + 1];
         const size_t newline = entry.find('\n');
+        // runGit() sets its own core.hooksPath, which wins over this one.
+        if (by == GitStartedBy::Tool && gaia::detail::lowerAscii(entry.substr(0, newline)) == "core.hookspath") continue;
         const std::string value = newline == std::string::npos ? "" : entry.substr(newline + 1);
         if (gaia::gitConfigRunsProgram(entry.substr(0, newline), newline != std::string::npos, value)) return true;
     }
@@ -105,7 +110,7 @@ bool repoSettingsNameAProgram(const std::string& folder = "", bool noGitNamesOne
 void askWhenTheRepositoryNamesAProgram(gaia::ToolInfo& info) {
     info.policy = gaia::ToolPolicy::CONFIRM;
     info.allowAlways = false;  // a yes in one repository says nothing about the next
-    info.needsConfirm = [](const gaia::json&) { return repoSettingsNameAProgram(); };
+    info.needsConfirm = [](const gaia::json&) { return repoSettingsNameAProgram(GitStartedBy::Tool); };
 }
 
 /// Run `git <command>` via ProcessRunner, capturing stdout+stderr. `failure`
@@ -194,7 +199,7 @@ namespace gaia {
 
 bool gitRepoSettingsNameAProgram(const std::string& folder) {
     // The shell may find a git GAIA can't (Git Bash adds its own), so no git here proves nothing.
-    return repoSettingsNameAProgram(folder, /*noGitNamesOne=*/true);
+    return repoSettingsNameAProgram(GitStartedBy::Shell, folder);
 }
 
 bool gitConfigKeyRunsProgram(const std::string& rawKey) {

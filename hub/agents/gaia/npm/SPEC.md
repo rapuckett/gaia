@@ -442,8 +442,8 @@ no saved grant covers a later one. Neither does any card with a risk note in
 `prompt_context.risk_note`, including a shell command the agent can't check,
 except a write outside the chat's folders whose note only says so. No saved
 grant covers a command the agent can't check, any command after the session
-changed `PATH` or a `GIT_*` or `PYTHON*` variable, or a git command in a
-repository whose own settings name a program git starts (or that points git
+changed any environment variable other than `PWD`, `OLDPWD`, `SHLVL`, `_`,
+`LINES` and `COLUMNS`, or a git command in a repository whose own settings name a program git starts (or that points git
 at another folder with `cd`, `-C` or `-c`); none of those offers one either. When the agent can't vouch for the run, the
 script is `{"unreadable": "unreadable", "unsure": true, "unsure_reason":
 "file"}`: a wrapper such as `timeout` or `sudo`, a second Python run on the

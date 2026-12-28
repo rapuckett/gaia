@@ -47,9 +47,9 @@ Requires the `gaia` Python CLI 0.28.3+ on `PATH`, released with GAIA 0.28.3.
   and HTTP alike. The one exception is a write outside the
   chat's folders whose only note is that it is outside them: it keeps its
   folder grant. A grant saved earlier no longer runs a command the engine
-  can't check, any command once the session changed `PATH` or a `GIT_*` or
-  `PYTHON*` variable, or a git command in a repository whose own settings name
-  a program git starts.
+  can't check, any command once the session changed any environment variable
+  other than `PWD`, `OLDPWD`, `SHLVL`, `_`, `LINES` and `COLUMNS`, or a git
+  command in a repository whose own settings name a program git starts.
 - **A command that runs a Python file shows the script.** The native engine's
   card for `python3 job.py` carries the file's text in `prompt_context.script`
   (and under `full_summary` on `--stdio`), capped as `execute_python_file`'s

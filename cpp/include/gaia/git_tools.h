@@ -31,8 +31,9 @@ GAIA_API bool gitRepoSettingsNameAProgram(const std::string& folder);
 
 /// Pre-built read-only git tool callbacks for agents.
 /// They run without asking, except in a repository whose own settings name a
-/// program for git to start (CONFIRM, never an "always" grant). A ref or path
-/// that starts with '-' is refused.
+/// program for git to start (CONFIRM, never an "always" grant). They never run
+/// hooks from core.hooksPath, so that setting alone doesn't make them ask. A ref
+/// or path that starts with '-' is refused.
 ///
 /// Each static method returns a ToolInfo ready for ToolRegistry::registerTool().
 ///
