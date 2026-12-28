@@ -92,6 +92,16 @@ describe('the count of a chat’s documents', () => {
 describeNative('a document pill at the largest text', () => {
     afterEach(() => jest.restoreAllMocks());
 
+    it('stops the count above the pills at twice the size, mark and words alike', async () => {
+        atFontScale(3.1);
+        await mount();
+        const summary = screen.getByLabelText('2 documents added to this chat');
+        expect(summary.props.maxFontSizeMultiplier).toBe(2);
+        // The mark is centered on the first line as it is drawn.
+        const line = StyleSheet.flatten(within(screen.getByTestId('docs-bar')).getByTestId('first-line').props.style).minHeight as number;
+        expect(line).toBeLessThanOrEqual(StyleSheet.flatten(summary.props.style).lineHeight * 2);
+    });
+
     it('grows its name to 1.6 times and keeps square-rounded corners for two lines', async () => {
         atFontScale(3.1);
         await mount();
