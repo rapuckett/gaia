@@ -8,7 +8,8 @@ import { isMessageKey, isolateUnit } from '@webui/i18n/registry';
 
 import type { StreamEvent } from '@/api/client.types';
 import { useT, type Translate } from '@/i18n/useT';
-import { Badge, Button, Row, Stack, Surface, Text, useTheme } from '@/ui';
+import { Badge, Button, Icon, Row, Stack, Surface, Text, useTheme } from '@/ui';
+import { TriangleAlert } from '@/ui/icons';
 
 export interface ConfirmationCardProps {
     /** The machine tool name; shown as a step name. */
@@ -62,6 +63,9 @@ export function ConfirmationCard({ action, summary, onDismiss }: ConfirmationCar
         <Surface tone="card" radius="md" padding="md" border="accent">
             <Stack gap="md">
                 <Row gap="sm" wrap>
+                    <View testID="confirmation-warning">
+                        <Icon icon={TriangleAlert} size="sm" tone="warning" scaled />
+                    </View>
                     <Badge label={t('confirmCard.badge').toLocaleUpperCase()} tone="accent" accessibilityLabel={t('confirmCard.badge')} />
                     <Text role="label" weight="semibold">
                         {step}

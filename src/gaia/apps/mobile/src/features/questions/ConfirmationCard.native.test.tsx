@@ -22,6 +22,11 @@ describeNative('ConfirmationCard', () => {
         expect(screen.queryByText(/Approve|Allow|Deny/)).toBeNull();
     });
 
+    it('marks the box with the warning icon, so it does not rest on color alone', async () => {
+        await render(<ConfirmationCard action="write_file" summary="notes.txt" />, { wrapper: ThemeProvider });
+        expect(screen.getByTestId('confirmation-warning', { includeHiddenElements: true })).toBeTruthy();
+    });
+
     it('collapses to "Not run: {step}" on Dismiss and tells the caller', async () => {
         const onDismiss = jest.fn();
         await render(<ConfirmationCard action="write_file" summary="notes.txt" onDismiss={onDismiss} />, { wrapper: ThemeProvider });

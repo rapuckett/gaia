@@ -4,6 +4,7 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useWindowDimensions, View } from 'react-native';
+import { LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { MAX_SESSION_TITLE_CHARS } from '@webui/utils/constants';
 import { isPlaceholderTitle } from '@webui/utils/sessionTitle';
@@ -16,11 +17,12 @@ import { exportChat } from '@/features/share/exportChat';
 import { UnreachableSign, UnreachableSignButton } from '@/features/unreachable/UnreachableSign';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useUnreachableSignStore } from '@/state/unreachableSign';
-import { ActionSheet, Icon, IconButton, Notice, PRESSABLE_MIN_SIZE, Presence, Pressable, Row, Stack, Swap, Text, TextField, useAppearance, useControlsRoom, useHeaderTag, useTheme } from '@/ui';
+import { ActionSheet, Icon, IconButton, PRESSABLE_MIN_SIZE, Presence, Pressable, Row, Stack, Swap, Text, TextField, useAppearance, useControlsRoom, useHeaderTag, useTheme } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 import { Activity, Check, Download, Ellipsis, Eye, EyeOff, PanelRight, X } from '@/ui/icons';
 
 import { DocsBar } from './DocsBar';
+import { HeaderError } from './HeaderError';
 import { failureNotice } from './failureText';
 import { fitHeader, headerLayouts, titleSample } from './headerFit';
 import { PinnedArea } from './PinnedArea';
@@ -41,6 +43,8 @@ export interface ChatHeaderProps {
     titleAside?: boolean;
     /** Told the height a title on its own line takes; kept while it is aside. */
     onTitleHeight?(height: number): void;
+    /** The screen draws the documents itself (`ChatDocs`). */
+    docsElsewhere?: boolean;
 }
 
 /** The chat's header: the title (tap to rename), the resource and private toggles, and the documents bar. */
@@ -61,7 +65,7 @@ interface Measures {
 
 type ForSessionProps = ChatHeaderProps & { measures: Measures; setMeasures: Dispatch<SetStateAction<Measures>> };
 
-function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments, titleAside, onTitleHeight, measures, setMeasures }: ForSessionProps) {
+function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments, titleAside, onTitleHeight, docsElsewhere, measures, setMeasures }: ForSessionProps) {
     const t = useT();
     const session = useSession(sessionId);
     const rename = useRenameSession();
@@ -190,11 +194,14 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
     if (titleAside !== undefined && !editing && session.data) {
         titleNode = (
             <>
-                <Presence show={!titleAside} kind="height">
-                    <View testID="chat-title-room" onLayout={(e) => onTitleHeight?.(inline ? 0 : e.nativeEvent.layout.height)}>
-                        {titleNode}
-                    </View>
-                </Presence>
+                {/* A chat opens with its title already there. */}
+                <LayoutAnimationConfig skipEntering>
+                    <Presence show={!titleAside} kind="height">
+                        <View testID="chat-title-room" onLayout={(e) => onTitleHeight?.(inline ? 0 : e.nativeEvent.layout.height)}>
+                            {titleNode}
+                        </View>
+                    </Presence>
+                </LayoutAnimationConfig>
                 {titleAside ? <View accessible accessibilityLabel={shownTitle} style={{ position: 'absolute', width: '100%', height: 1 }} testID="chat-title-unseen" /> : null}
             </>
         );
@@ -273,20 +280,9 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
                     ]}
                 />
             ) : null}
-            {error ? (
-                <Stack paddingX="lg">
-                    <Notice
-                    tone="danger"
-                    message={error.text}
-                    detail={error.detail}
-                    onDismiss={() => setError(null)}
-                    dismissLabel={t('mobileApp.a11y.named', { action: t('banner.dismiss'), name: error.text })}
-                    testID="header-error"
-                />
-                </Stack>
-            ) : null}
+            {error ? <HeaderError error={error} onDismiss={() => setError(null)} /> : null}
             <PinnedArea sessionId={sessionId} />
-            <DocsBar sessionId={sessionId} onFailed={setError} onManage={onManageDocuments} />
+            {docsElsewhere ? null : <DocsBar sessionId={sessionId} onFailed={setError} onManage={onManageDocuments} />}
         </>
     );
 }
