@@ -165,6 +165,9 @@ public:
         std::string changes;   // the wider "always", changes to files in the folder, when `grant` is new files only
     };
     const FileCard& fileCard() const { return fileCard_; }
+    /// Whether `note` is exactly the outside-file note of the card now open, the one note its folder
+    /// grant is offered beside. Any other risk note means no lasting grant.
+    bool noteKeepsFolderGrant(const std::string& note) const;
     /// The user chose the card's wider "always"; call it on the turn's thread before returning ALWAYS_ALLOW.
     void coverChanges() {
         if (!fileCard_.changes.empty()) fileCard_.grant = fileCard_.changes;

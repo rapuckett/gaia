@@ -1416,8 +1416,11 @@ private:
         const std::string scope = info && info->grantScope ? info->grantScope(args) : "";
         const bool chained = shell && scope.rfind("cmd:", 0) != 0 &&
                              judgeShellCommand(args.value("command", ""), "", {}, nullptr).compound;
-        // A note's grant could not cover what a later call carries, so "always" isn't offered.
-        const std::string key = pathAccess                                 ? readGrant
+        // A grant can't cover what a later call carries, so a risk note means no lasting answer from any
+        // source, except the folder grant beside the one note it was made for (a file outside the folders).
+        const bool noteBars = !riskNote.empty() && !(s.agent && s.agent->noteKeepsFolderGrant(riskNote));
+        const std::string key = noteBars                                   ? ""
+                                : pathAccess                               ? readGrant
                                 : !card.grant.empty() || card.outside      ? card.grant
                                 : info && !chained && riskNote.empty()     ? grantKeyOf(*info, args)
                                                                            : "";
@@ -1525,7 +1528,7 @@ private:
             ev["always_scope"] = folder.empty() && !ofFiles && !isDesktopTool(tool) ? key : grantLabel(key);
             ev["always_label"] = folder.empty() ? grantLabel(key) : "changing files in " + folder;
         }
-        if (!card.changes.empty() && !cut && !startsPython) ev["changes_scope"] = grantLabel(card.changes);
+        if (!card.changes.empty() && !cut && !startsPython && !noteBars) ev["changes_scope"] = grantLabel(card.changes);
         // Where the command runs: the shell's folder, which a `cd` or an allowed folder may have moved.
         const std::string runsIn = s.shell && !s.shell->cwd().empty() ? s.shell->cwd() : s.workingDirectory;
         if (!runsIn.empty()) ev["prompt_context"] = {{"working_directory", runsIn}};
@@ -1606,7 +1609,7 @@ private:
             return ToolConfirmResult::DENY;
         }
         if (d == "allow") return ToolConfirmResult::ALLOW_ONCE;
-        if (d == "always_changes" && !card.changes.empty() && !startsPython) {
+        if (d == "always_changes" && !card.changes.empty() && !startsPython && !noteBars) {
             s.agent->coverChanges();
             return ToolConfirmResult::ALWAYS_ALLOW;
         }

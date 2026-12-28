@@ -1221,6 +1221,7 @@ int StdioServer::run() {
             if (script && agent_.appSurface() == "messaging") (*script)["deny_only"] = true;
             return script;
         };
+        wire.noteKeepsGrant = [this](const std::string& note) { return agent_.noteKeepsFolderGrant(note); };
         wire.shellStartsPython = [this](const std::string& command) { return agent_.shellCommandStartsPython(command); };
         wire.grantOffer = [this](const std::string& tool) -> std::optional<std::string> {
             if (tool == kPathAccessPrompt) return readGrant_;

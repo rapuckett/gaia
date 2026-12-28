@@ -67,6 +67,7 @@ struct JsonEventOutputHandler::State {
     std::function<ToolConfirmResult(const std::string&, const json&, const std::function<ToolConfirmResult()>&)> policy;
     std::function<std::optional<std::string>(const std::string&)> grantOffer;
     std::function<bool(const std::string&)> shellStartsPython;
+    std::function<bool(const std::string&)> noteKeepsGrant;
     std::function<void(const json&)> sink;
 
     std::mutex outMutex;
@@ -154,9 +155,11 @@ struct JsonEventOutputHandler::State {
         // What Python loads can change between runs, so no command that starts it gets "always".
         const bool startsPython =
             isShellTool(tool) && shellStartsPython && shellStartsPython(argOf(args, "command"));
-        // A note's grant could not cover what a later call carries, so "always" isn't offered.
+        // A grant can't cover what a later call carries, so a risk note means no "always" from any source,
+        // except the embedder's own grant beside the one note it was made for (a file outside the folders).
+        const bool noteBars = !riskNote.empty() && !(noteKeepsGrant && noteKeepsGrant(riskNote));
         const std::optional<std::string> offered = grantOffer ? grantOffer(tool) : std::nullopt;
-        const std::string key = startsPython                              ? ""
+        const std::string key = startsPython || noteBars                  ? ""
                                 : offered                                 ? *offered
                                 : info && !chained && riskNote.empty()    ? grantKeyOf(*info, args)
                                                                           : "";
@@ -318,6 +321,7 @@ JsonEventOutputHandler::JsonEventOutputHandler(JsonEventOptions options)
     state_->scriptPreview = options_.scriptPreview;
     state_->grantOffer = options_.grantOffer;
     state_->shellStartsPython = options_.shellStartsPython;
+    state_->noteKeepsGrant = options_.noteKeepsGrant;
     state_->policy = options_.confirmPolicy;
     state_->sink = options_.sink;
 }

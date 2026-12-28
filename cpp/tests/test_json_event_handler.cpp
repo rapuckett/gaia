@@ -1835,6 +1835,36 @@ TEST(JsonEventConfirm, ACommandThatStartsPythonIsNeverOfferedAlwaysWhateverTheEm
     }
 }
 
+// A risk note bars every lasting grant, the embedder's included, except beside the one note the
+// embedder says its grant was made for (gaiacpp: a file outside the chat's folders).
+TEST(JsonEventConfirm, OnlyTheNoteAGrantWasMadeForKeepsItOnARiskNotedCard) {
+    const std::string kept = "This is outside this chat's folders.";
+    const struct {
+        std::string note;
+        bool hook, offered;
+    } cases[] = {{kept, true, true}, {"The copy includes private passages.", true, false},
+                 {kept, false, false}, {"", true, true}};
+    for (const auto& c : cases) {
+        LineSink sink;
+        std::ostream out(&sink);
+        JsonEventOptions o = stdioOptions(out);
+        o.grantOffer = [](const std::string&) -> std::optional<std::string> { return std::string("file_write:/far/*"); };
+        if (c.hook) o.noteKeepsGrant = [kept](const std::string& n) { return n == kept; };
+        JsonEventOutputHandler h(o);
+        json args = {{"path", "/far/a.txt"}};
+        if (!c.note.empty()) args["_risk_note"] = c.note;
+        ToolConfirmResult r = ToolConfirmResult::UNATTENDED;
+        std::thread asker([&] { r = h.requestConfirmation("file_write", args); });
+        const json card = sink.waitFor("needs_confirmation");
+        const bool answered = card.is_object() && h.answerConfirmation(card["confirm_id"], "always");
+        if (!answered) h.cancelConfirmations();
+        asker.join();
+        ASSERT_TRUE(answered) << c.note;
+        EXPECT_EQ(card.contains("always_scope"), c.offered) << c.note << " hook=" << c.hook << ": " << card.dump();
+        EXPECT_EQ(r, c.offered ? ToolConfirmResult::ALWAYS_ALLOW : ToolConfirmResult::ALLOW_ONCE) << c.note;
+    }
+}
+
 // The same holds for the tool's own grant: a shell tool whose scope forgot Python still offers no
 // "always" for it, and the next run of it is asked again.
 TEST(JsonEventConfirm, AnAlwaysOnAPythonCommandDoesNotCoverItsNextRun) {

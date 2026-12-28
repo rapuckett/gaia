@@ -4419,6 +4419,43 @@ TEST_F(FewerCards, OutsideFolderGrantDoesNotAuthorizePrivateDocumentExport) {
     EXPECT_FALSE(fs::exists(dest));
 }
 
+// A risk note other than the outside-file note bars every lasting answer: an export of a private
+// document to a folder outside gets no folder grant, while a plain write there keeps it.
+TEST_F(FewerCards, AnOutsideCardWithAnotherRiskNoteOffersNoFolderGrant) {
+    const auto source = work_ / "ledger.txt", dest = tabs_ / "export.md";
+    std::ofstream(source) << "PRIVATE_REPORT_TEXT";
+    oneByOne(writes(tabs_, 1));
+    oneByOne({{"file_write", {{"from_document", source.string()}, {"path", dest.string()}}}});
+    oneByOne(writes(tabs_, 1, 2));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    const auto plain = run("plain", kDeny);
+    ASSERT_EQ(plain.size(), 1u) << cardList(plain);
+    EXPECT_EQ(plain[0].value("always_scope", ""), "new files in " + tabs_.string()) << plain[0].dump();
+    Turn turn(port_, queryBody("export", "export the ledger",
+                               {{"session_id", "chat-fewer"}, {"documents", json::array({source.string()})},
+                                {"allowed_paths", allowed_}}));
+    std::set<std::string> answered;
+    std::optional<json> card;
+    while (true) {
+        card = turn.waitEvent([&](const json& e) {
+            return e.value("type", "") == "needs_confirmation" && !answered.count(e.value("confirm_id", ""));
+        });
+        ASSERT_TRUE(card) << turn.describe();
+        answered.insert(card->value("confirm_id", ""));
+        if (card->value("action", "") != "allow_path_access") break;
+        const auto allow = decide("export", "allow", card->at("confirm_id").get<std::string>());
+        ASSERT_TRUE(allow && allow->status == 200);
+    }
+    EXPECT_EQ(card->value("action", ""), "file_write") << card->dump();
+    for (const char* field : {"always_scope", "always_label", "changes_scope"}) {
+        EXPECT_FALSE(card->contains(field)) << field << ": " << card->dump();
+    }
+    const auto always = decide("export", "always", card->at("confirm_id").get<std::string>());
+    ASSERT_TRUE(always && always->status == 200);
+    ASSERT_TRUE(turn.waitDone()) << turn.describe();
+    EXPECT_EQ(run("after", kDeny).size(), 1u) << "an 'always' on the export granted nothing in the folder";
+}
+
 TEST_F(FewerCards, FilesAlreadyThereAreLeftOffTheListOfNewFiles) {
     fs::create_directories(tabs_);
     std::ofstream(numbered(tabs_, 3)) << "mine";

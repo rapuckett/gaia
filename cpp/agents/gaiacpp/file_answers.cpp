@@ -251,6 +251,10 @@ std::string GaiaAgent::outsideFileNote(const std::string& tool) const {
     return outsideFile_->gaiasOnly ? kOutsideNewNote : kOutsideExistingNote;
 }
 
+bool GaiaAgent::noteKeepsFolderGrant(const std::string& note) const {
+    return fileCard_.outside && (note == kOutsideNewNote || note == kOutsideExistingNote);
+}
+
 // Asks about every file this step still reads in the folder; false leaves `target` to the folder card.
 bool GaiaAgent::opensReads(const std::string& target) {
     if (!fileCards_.askReads || !FileIOTools::sharesCard(target)) return false;
