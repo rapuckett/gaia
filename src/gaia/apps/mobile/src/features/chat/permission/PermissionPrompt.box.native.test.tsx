@@ -564,6 +564,7 @@ describeNative('the box on the full-screen page', () => {
 
     it('holds everything Allow waits for and still leaves the rest of a long command to scroll', async () => {
         await open(250);
+        await at('perm-page-notes', 0, 60);
         expect(boxHeight()).toBeGreaterThanOrEqual(8 + 400 + 24);
         expect(boxHeight()).toBeLessThan(600);
         expect(screen.getByTestId('perm-preview-more')).toHaveTextContent(/more lines/);
