@@ -121,10 +121,17 @@ describeNative.each([['bottom sheet', 390], ['wide panel', 700]])('under Reduce 
     it('fades in over the fast duration and moves nowhere', async () => {
         await show(true);
         expect(progressTiming()).toMatchObject({ to: 1, duration: Fast, reduceMotion: 'never' });
-        expect(Object.keys(panel())).toEqual(['opacity']);
+        // Only the finger moves a bottom sheet; opening never offsets it by its height.
+        expect(panel()).toEqual(width < 600 ? { opacity: 1, transform: [{ translateY: 0 }] } : { opacity: 1 });
         mockValues[0]!.value = 0.25;
-        expect(panel()).toEqual({ opacity: 0.25 });
+        expect(panel()).toEqual(width < 600 ? { opacity: 0.25, transform: [{ translateY: 0 }] } : { opacity: 0.25 });
         expect(scrim()).toEqual({ opacity: 0.25 * mockValues[2]!.value });
+    });
+
+    it('follows a finger dragging down, still in direct manipulation', async () => {
+        await show(true);
+        mockValues[1]!.value = 80;
+        expect(panel()).toEqual(width < 600 ? { opacity: 1, transform: [{ translateY: 80 }] } : { opacity: 1 });
     });
 
     it('fades out the same way, and is gone from the store only after it', async () => {
@@ -132,7 +139,7 @@ describeNative.each([['bottom sheet', 390], ['wide panel', 700]])('under Reduce 
         await show(true);
         await show(false);
         expect(progressTiming()).toMatchObject({ to: 0, duration: Fast, reduceMotion: 'never' });
-        expect(Object.keys(panel())).toEqual(['opacity']);
+        expect(panel()).not.toHaveProperty('transform.0.scale');
         expect(finished).not.toHaveBeenCalled();
         await pass(Fast - 1);
         expect(finished).not.toHaveBeenCalled();

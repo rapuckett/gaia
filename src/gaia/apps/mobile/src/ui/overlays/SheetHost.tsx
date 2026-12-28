@@ -283,7 +283,9 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
     const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value * scrim.value }));
     const panelStyle = useAnimatedStyle(() =>
         reduced
-            ? { opacity: progress.value }
+            ? wide
+                ? { opacity: progress.value }
+                : { opacity: progress.value, transform: [{ translateY: drag.value }] }
             : wide
             ? { opacity: progress.value, transform: [{ scale: 0.96 + 0.04 * progress.value }] }
             : { transform: [{ translateY: (1 - progress.value) * height + drag.value }] },
