@@ -24399,6 +24399,12 @@ for (const locale of ['en', 'ar'] as const) {
                 if (rects.length < 2) out.push(`${unit.textContent}: wider than its line but not broken`);
                 if (prev && !same(letter(prev, prev.data.search(/\S\s*$/)), rects[0])) out.push(`${unit.textContent}: starts below the text before it`);
                 if (next && !same(letter(next, next.data.search(/[^\s.,،]/)), rects.at(-1)!)) out.push(`${unit.textContent}: the next word is on a new line`);
+                // No line inside the name starts with a hyphen, and a file extension is never split.
+                const chars: { c: string; top: number }[] = [];
+                for (const node of nodes.filter((_, i) => inside[i])) for (let i = 0; i < node.data.length; i++) chars.push({ c: node.data[i], top: Math.round(letter(node, i).top) });
+                chars.forEach((ch, i) => { if (i && ch.top !== chars[i - 1].top && ch.c === '-') out.push(`${unit.textContent}: a line starts with a hyphen`); });
+                const ext = /\.[A-Za-z0-9]{1,5}(?=[.,،]?$)/.exec(chars.map((ch) => ch.c).join(''));
+                if (ext && /[A-Za-z]/.test(ext[0]) && new Set(chars.slice(ext.index, ext.index + ext[0].length).map((ch) => ch.top)).size > 1) out.push(`${unit.textContent}: the extension is split`);
                 return out;
             }));
             expect(flowed).toEqual([]);

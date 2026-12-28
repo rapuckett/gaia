@@ -1509,5 +1509,7 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 .id-unit.id-flow,
 .id-held:has(.id-flow) {
     display: inline;
-    word-break: break-all;
+    word-break: normal;
+    overflow-wrap: anywhere;
 }
+.id-ext { white-space: nowrap; }

@@ -13,6 +13,12 @@ function lineBox(el: HTMLElement): HTMLElement {
 
 /** True when the unit (with the punctuation held beside it) is wider than one line of its block, measured on a nowrap clone. */
 export function widerThanLine(unit: HTMLElement): boolean {
+    // A clamped or no-wrap label keeps its name atomic: flowing would fill its first line up to the icon beside it.
+    for (let el: HTMLElement | null = unit.parentElement; el; el = el.parentElement) {
+        const { webkitLineClamp, whiteSpace } = getComputedStyle(el) as CSSStyleDeclaration & { webkitLineClamp?: string };
+        if ((webkitLineClamp && webkitLineClamp !== 'none') || /^(nowrap|pre)$/.test(whiteSpace)) return false;
+        if (el === lineBox(unit)) break;
+    }
     const held = unit.closest<HTMLElement>('.id-held');
     const subject = held ?? unit;
     const box = lineBox(subject);
@@ -28,6 +34,9 @@ export function widerThanLine(unit: HTMLElement): boolean {
     return wide;
 }
 
+/** A file name's last ".ext" (not a version like "Qwen3.6", which has no letter after the dot). */
+const FILE_NAME = /^(.*[^.\s])(\.[A-Za-z0-9]{1,5})$/;
+
 function IdUnit({ id }: { id: string }) {
     const ref = useRef<HTMLSpanElement>(null);
     const [flow, setFlow] = useState(false);
@@ -41,7 +50,8 @@ function IdUnit({ id }: { id: string }) {
         watch.observe(lineBox(el));
         return () => watch.disconnect();
     }, [id]);
-    return <span ref={ref} className={flow ? 'id-unit id-flow' : 'id-unit'} dir="ltr">{id}</span>;
+    const [, stem, ext] = FILE_NAME.exec(id) ?? [];
+    return <span ref={ref} className={flow ? 'id-unit id-flow' : 'id-unit'} dir="ltr">{ext && /[A-Za-z]/.test(ext) ? <>{stem}<span className="id-ext">{ext}</span></> : id}</span>;
 }
 
 const idUnit = (id: string) => <IdUnit id={id} />;
