@@ -7223,7 +7223,7 @@ export const enMessages = {
     'mobileApp.cloudConsent.gets.imagesChats': "images and scanned pages in your chats",
     'mobileApp.cloudConsent.gets.imagesPicked': "images and scanned pages when GAIA works on its own, only if you chose a model from {provider} in {path}",
     'mobileApp.cloudConsent.gets.imagesPickedUnnamed': "images and scanned pages when GAIA works on its own, only if you chose a cloud model in {path}",
-    'mobileApp.cloudConsent.remembered': "GAIA won't ask again for {provider} on this PC after this. You can change that in {settings} › {page}.",
+    'mobileApp.cloudConsent.remembered': "GAIA won't ask again for {provider} on your PC after this. You can change that in {settings} › {page}.",
     'mobileApp.cloudConsent.messageOnly': "GAIA asks again with each message.",
     'mobileApp.cloudConsent.jobOnly': "GAIA asks again each time you start or change a schedule or goal.",
     'mobileApp.cloudConsent.filesOnly': "GAIA asks again each time you add files.",

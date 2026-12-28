@@ -7218,7 +7218,7 @@ const messages: Messages = {
     'mobileApp.cloudConsent.gets.imagesChats': "الصور والصفحات الممسوحة ضوئيًا في محادثاتك",
     'mobileApp.cloudConsent.gets.imagesPicked': "الصور والصفحات الممسوحة ضوئيًا عندما يعمل GAIA من تلقاء نفسه، فقط إذا اخترت نموذجًا من {provider} في {path}",
     'mobileApp.cloudConsent.gets.imagesPickedUnnamed': "الصور والصفحات الممسوحة ضوئيًا عندما يعمل GAIA من تلقاء نفسه، فقط إذا اخترت نموذجًا سحابيًا في {path}",
-    'mobileApp.cloudConsent.remembered': "بعد هذه المرة لن يسألك GAIA مجددًا عن {provider} على هذا الكمبيوتر. يمكنك تغيير ذلك من {settings} › {page}.",
+    'mobileApp.cloudConsent.remembered': "بعد هذه المرة لن يسألك GAIA مجددًا عن {provider} على الكمبيوتر لديك. يمكنك تغيير ذلك من {settings} › {page}.",
     'mobileApp.cloudConsent.messageOnly': "سيسأل GAIA مرة أخرى مع كل رسالة.",
     'mobileApp.cloudConsent.jobOnly': "سيسأل GAIA مرة أخرى في كل مرة تبدأ فيها جدولًا أو هدفًا أو تغيّره.",
     'mobileApp.cloudConsent.filesOnly': "سيسأل GAIA مرة أخرى في كل مرة تضيف فيها ملفات.",

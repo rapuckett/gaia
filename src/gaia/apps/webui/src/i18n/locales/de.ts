@@ -6822,7 +6822,7 @@ const messages: Messages = {
     'mobileApp.cloudConsent.gets.imagesChats': "Bilder und gescannte Seiten in deinen Chats",
     'mobileApp.cloudConsent.gets.imagesPicked': "Bilder und gescannte Seiten, wenn GAIA von sich aus arbeitet, aber nur, wenn du unter {path} ein Modell von {provider} gewählt hast",
     'mobileApp.cloudConsent.gets.imagesPickedUnnamed': "Bilder und gescannte Seiten, wenn GAIA von sich aus arbeitet, aber nur, wenn du unter {path} ein Cloud-Modell gewählt hast",
-    'mobileApp.cloudConsent.remembered': "Danach fragt GAIA auf diesem PC nicht mehr nach {provider}. Das kannst du unter {settings} › {page} ändern.",
+    'mobileApp.cloudConsent.remembered': "Danach fragt GAIA auf deinem PC nicht mehr nach {provider}. Das kannst du unter {settings} › {page} ändern.",
     'mobileApp.cloudConsent.messageOnly': "GAIA fragt bei jeder Nachricht erneut.",
     'mobileApp.cloudConsent.jobOnly': "GAIA fragt jedes Mal erneut, wenn du einen Zeitplan oder ein Ziel startest oder änderst.",
     'mobileApp.cloudConsent.filesOnly': "GAIA fragt jedes Mal erneut, wenn du Dateien hinzufügst.",

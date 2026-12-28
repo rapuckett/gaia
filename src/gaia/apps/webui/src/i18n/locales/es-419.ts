@@ -7385,7 +7385,7 @@ const messages: Messages = {
     'mobileApp.cloudConsent.gets.imagesChats': "imágenes y páginas escaneadas en tus chats",
     'mobileApp.cloudConsent.gets.imagesPicked': "imágenes y páginas escaneadas cuando GAIA trabaja por su cuenta, solo si elegiste un modelo de {provider} en {path}",
     'mobileApp.cloudConsent.gets.imagesPickedUnnamed': "imágenes y páginas escaneadas cuando GAIA trabaja por su cuenta, solo si elegiste un modelo en la nube en {path}",
-    'mobileApp.cloudConsent.remembered': "Después de esto, GAIA no volverá a preguntar por {provider} en esta PC. Puedes cambiarlo en {settings} › {page}.",
+    'mobileApp.cloudConsent.remembered': "Después de esto, GAIA no volverá a preguntar por {provider} en tu PC. Puedes cambiarlo en {settings} › {page}.",
     'mobileApp.cloudConsent.messageOnly': "GAIA vuelve a preguntar con cada mensaje.",
     'mobileApp.cloudConsent.jobOnly': "GAIA vuelve a preguntar cada vez que inicias o cambias una programación o una meta.",
     'mobileApp.cloudConsent.filesOnly': "GAIA vuelve a preguntar cada vez que agregas archivos.",
