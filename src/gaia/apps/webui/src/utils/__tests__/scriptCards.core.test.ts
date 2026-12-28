@@ -16,13 +16,14 @@ vi.mock('../scriptSwitch.core', () => ({ get ENVIRONMENT_SCRIPT_ALLOWS_ONCE() { 
 afterEach(() => { held.on = false; });
 
 const { cases } = JSON.parse(readFileSync(path.resolve(__dirname, '../../../../../../../tests/fixtures/script_card_cases.json'), 'utf8')) as {
-  cases: Array<{ name: string; script: unknown; allowed: 'always' | 'switch' | 'never' }>;
+  cases: Array<{ name: string; script: unknown; sent?: unknown; allowed: 'always' | 'switch' | 'never' }>;
 };
 const card = (script: unknown, more: Partial<GaiaNotification> = {}) =>
   ({ type: 'permission_request', tool: 'run_shell_command', toolArgs: { command: 'python3 build.py', _script: script }, alwaysScope: 'python3 build.py', ...more }) as GaiaNotification;
 
 describe.each([false, true])('script cards with the switch %s', (on) => {
-  it.each(cases)('$name', ({ script, allowed }) => {
+  it.each(cases)('$name', ({ script: read, sent, allowed }) => {
+    const script = sent ?? read;
     held.on = on;
     const may = allowed === 'always' || (on && allowed === 'switch');
     expect(cutShort(card(script))).toBe(!may);

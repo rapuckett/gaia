@@ -1,5 +1,5 @@
 {
-  "_doc": "Which script cards may be allowed once. allowed: always, never, or switch (only while ENVIRONMENT_SCRIPT_ALLOWS_ONCE is on). Read by the relay's tests and the apps'.",
+  "_doc": "Which script cards may be allowed once. allowed: always, never, or switch (only while ENVIRONMENT_SCRIPT_ALLOWS_ONCE is on). sent: what the PC sends the apps instead, where it changes the script. Read by the relay's tests and the apps'.",
   "cases": [
     {
       "name": "shown whole",
@@ -171,6 +171,17 @@
         "text": "print(1)",
         "hidden_lines": 0,
         "deny_only": true
+      },
+      "allowed": "never"
+    },
+    {
+      "name": "a count of lines that is no whole number",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0.0
+      },
+      "sent": {
+        "unreadable": "unreadable"
       },
       "allowed": "never"
     },

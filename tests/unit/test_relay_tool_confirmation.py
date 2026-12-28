@@ -21,6 +21,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
@@ -639,7 +640,25 @@ class TestConfirmToolRoute:
     ):
         monkeypatch.setattr(call_risk, "ENVIRONMENT_SCRIPT_ALLOWS_ONCE", switch)
         session_id, handler, proxy = relayed
+        asked = []
+        clear = SimpleNamespace(allow=True, prompt_fields=dict)
+        unsure = isinstance(case["script"], dict) and case["script"].get("unsure")
+        if unsure:
+            # Auto would clear it, and is never asked.
+            monkeypatch.setattr(
+                handler, "auto_verdict", lambda *a, **k: asked.append(a) or clear
+            )
+        events = []
+        emit = handler._emit
+        monkeypatch.setattr(
+            handler, "_emit", lambda event: (events.append(event), emit(event))
+        )
         self._relay_script(handler, case["script"])
+        assert asked == [] and proxy.decisions == []
+        (card,) = [e for e in events if e["type"] == "permission_request"]
+        assert card.get("needs_person", False) is bool(unsure)
+        if "sent" in case:
+            assert card["args"][call_risk.SCRIPT_ARG] == case["sent"]
 
         resp = _confirm(
             client, session_id, approved=True, always=True, confirm_id="c-1"

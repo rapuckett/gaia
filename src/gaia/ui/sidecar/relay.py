@@ -618,6 +618,12 @@ def _dispatch_one(
             # A card for a script always shows it, so one that came without it says so.
             if tool == SCRIPT_TOOL and SCRIPT_ARG not in args:
                 args[SCRIPT_ARG] = {"unreadable": "unreadable"}
+            script = args.get(SCRIPT_ARG)
+            # The apps read 0.0 as 0, so a count that isn't whole goes to them as no script.
+            if isinstance(script, dict) and isinstance(
+                script.get("hidden_lines"), float
+            ):
+                args[SCRIPT_ARG] = {"unreadable": "unreadable"}
             _, args = as_flagship_call(tool, args)
             # Part of the call isn't on the card, so it can be denied and nothing else.
             deny_only = (
@@ -721,6 +727,11 @@ def _dispatch_one(
                 event.get("needs_person") is True
                 or rerun_question is not None
                 or tool == SEND_IMAGE_PROMPT_TOOL
+                # Python may load code nobody has seen, so Auto never answers for it.
+                or (
+                    isinstance(args.get(SCRIPT_ARG), dict)
+                    and args[SCRIPT_ARG].get("unsure")
+                )
             ):
                 request["needs_person"] = True
             if event.get("tool_label"):
