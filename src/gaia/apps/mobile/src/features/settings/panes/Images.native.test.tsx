@@ -16,6 +16,7 @@ import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import Images from './Images';
+import { sheetsLeave } from '@/test-support/sheetFade';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 const mockOpenSettings = jest.fn();
@@ -79,9 +80,11 @@ describeNative('Settings > Image creation', () => {
         await fireEvent.press(await screen.findByTestId('images-size'));
         await fireEvent.press(await screen.findByText(/1024x1024/));
         await waitFor(() => expect(puts(calls)).toHaveLength(1));
+        await sheetsLeave();
         await fireEvent.press(screen.getByTestId('images-steps'));
         await fireEvent.press(await screen.findByText(/^⁦?12⁩?$/));
         await waitFor(() => expect(puts(calls)).toHaveLength(2));
+        await sheetsLeave();
         await fireEvent.press(screen.getByTestId('images-model'));
         await fireEvent.press(await screen.findByText(/SDXL-Turbo \(downloads on first use/));
         await waitFor(() => expect(puts(calls)).toHaveLength(3));

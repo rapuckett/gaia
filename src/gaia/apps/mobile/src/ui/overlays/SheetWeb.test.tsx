@@ -9,6 +9,7 @@ import { ThemeProvider } from '../theme/ThemeProvider';
 import { Sheet } from './Sheet';
 import { SheetHost } from './SheetHost';
 import { sheetStore } from './sheetStore';
+import { motion } from '../tokens/generated';
 
 // The open animation's end, called by the test.
 const mockAnimationEnds: ((finished: boolean) => void)[] = [];
@@ -19,6 +20,7 @@ jest.mock('react-native-reanimated', () => {
         __esModule: true,
         default: { View },
         Easing: { bezier: () => undefined },
+        ReduceMotion: { Never: 'never' },
         runOnJS: (fn: () => void) => fn,
         useAnimatedStyle: () => ({}),
         useReducedMotion: () => true,
@@ -117,7 +119,7 @@ describeWeb('a sheet on the web', () => {
         await show(true);
         control('answer').focus();
         await show(false);
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+        await act(async () => new Promise((resolve) => setTimeout(resolve, motion.duration.Fast + 30)));
         expect(document.activeElement).toBe(control('opener'));
         await act(async () => root.unmount());
         container.remove();
