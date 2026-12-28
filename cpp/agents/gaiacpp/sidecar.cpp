@@ -1417,8 +1417,15 @@ private:
         const std::string scope = info && info->grantScope ? info->grantScope(args) : "";
         const bool chained = shell && scope.rfind("cmd:", 0) != 0 &&
                              judgeShellCommand(args.value("command", ""), "", {}, nullptr).compound;
-        // A note's grant could not cover what a later call carries, so "always" isn't offered.
-        const std::string key = pathAccess                                 ? readGrant
+        // A grant can't cover what a later call carries, so a risk note means no lasting answer from any
+        // source, except the folder grant beside the one note it was made for (a file outside the folders).
+        // The shell check's own warning and a fetch's forwarding warning count as risk notes too.
+        const std::string forwarding =
+            tool == "web_fetch" || tool == "download_file" ? forwardingNote(args.value("url", "")) : "";
+        const bool noteBars = (!riskNote.empty() && !(s.agent && s.agent->noteKeepsFolderGrant(riskNote))) ||
+                              !unchecked.empty() || !forwarding.empty();
+        const std::string key = noteBars                                   ? ""
+                                : pathAccess                               ? readGrant
                                 : !card.grant.empty() || card.outside      ? card.grant
                                 : info && !chained && riskNote.empty()     ? grantKeyOf(*info, args)
                                                                            : "";
@@ -1485,7 +1492,11 @@ private:
             shell && s.agent ? s.agent->shellScriptPreview(args.value("command", "")) : std::nullopt;
         // A messaging app shows only part of a card, so a script there can only be denied.
         if (script && s.agent->appSurface() == "messaging") (*script)["deny_only"] = true;
+        // Why a yes is refused: the request itself was too long, else what the script check found.
+        const std::string refusal = cut || !script ? "" : scriptRefusalText(*script);
         if (script && scriptPreviewCut(*script)) cut = true;
+        // No command that starts Python carries a lasting answer, shown in full or not.
+        const bool startsPython = script || (shell && s.agent && s.agent->shellCommandStartsPython(args.value("command", "")));
         const std::string summary = !question.empty()         ? question
                                     : shell                   ? "Run: " + visible(args.value("command", ""), Shown::Command)
                                     : fileChange              ? fileText.first
@@ -1515,22 +1526,19 @@ private:
         if (tool == kSendImagePrompt) ev["needs_person"] = true;
         if (info) ev.update(connectorCardFields(*info));
         // A script is shown again on every run, so no standing answer covers one.
-        if (!key.empty() && !cut && !script) {
+        if (!key.empty() && !cut && !startsPython) {
             const std::string folder = changedFolder(key);
             // The desktop app words a folder grant from the Python agent's phrase.
             const bool ofFiles = pathAccess || card.outside;
             ev["always_scope"] = folder.empty() && !ofFiles && !isDesktopTool(tool) ? key : grantLabel(key);
             ev["always_label"] = folder.empty() ? grantLabel(key) : "changing files in " + folder;
         }
-        if (!card.changes.empty() && !cut) ev["changes_scope"] = grantLabel(card.changes);
+        if (!card.changes.empty() && !cut && !startsPython && !noteBars) ev["changes_scope"] = grantLabel(card.changes);
         // Where the command runs: the shell's folder, which a `cd` or an allowed folder may have moved.
         const std::string runsIn = s.shell && !s.shell->cwd().empty() ? s.shell->cwd() : s.workingDirectory;
         if (!runsIn.empty()) ev["prompt_context"] = {{"working_directory", runsIn}};
         if (!unchecked.empty()) ev["prompt_context"]["risk_note"] = visible(unchecked, Shown::Line);
-        if (tool == "web_fetch" || tool == "download_file") {
-            const std::string note = forwardingNote(args.value("url", ""));
-            if (!note.empty()) ev["prompt_context"]["risk_note"] = note;
-        }
+        if (!forwarding.empty()) ev["prompt_context"]["risk_note"] = forwarding;
         if (!riskNote.empty()) ev["prompt_context"]["risk_note"] = visible(riskNote, Shown::Line);
         if (script) ev["prompt_context"]["script"] = *script;
         run->push(ev);
@@ -1597,17 +1605,18 @@ private:
         if (approves(d) && turnOver()) return ToolConfirmResult::UNATTENDED;
         if (cut && approves(d)) {
             run->push({{"type", "status"},
-                       {"message", "Refused to allow " + shownTool +
-                                       ": part of this request is too long to show, so it can't be allowed."}});
+                       {"message", "Refused to allow " + shownTool + ": " +
+                                       (refusal.empty() ? "part of this request is too long to show" : refusal) +
+                                       ", so it can't be allowed."}});
             return ToolConfirmResult::DENY;
         }
         if (d == "allow") return ToolConfirmResult::ALLOW_ONCE;
-        if (d == "always_changes" && !card.changes.empty()) {
+        if (d == "always_changes" && !card.changes.empty() && !startsPython && !noteBars) {
             s.agent->coverChanges();
             return ToolConfirmResult::ALWAYS_ALLOW;
         }
         if (d == "always" || d == "always_changes") {
-            if (d == "always" && !key.empty() && !script) return ToolConfirmResult::ALWAYS_ALLOW;
+            if (d == "always" && !key.empty() && !startsPython) return ToolConfirmResult::ALWAYS_ALLOW;
             if (!pathAccess) {
                 run->push({{"type", "status"},
                            {"message",

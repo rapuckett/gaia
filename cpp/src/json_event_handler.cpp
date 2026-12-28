@@ -66,6 +66,8 @@ struct JsonEventOutputHandler::State {
     std::function<std::optional<json>(const std::string&)> scriptPreview;
     std::function<ToolConfirmResult(const std::string&, const json&, const std::function<ToolConfirmResult()>&)> policy;
     std::function<std::optional<std::string>(const std::string&)> grantOffer;
+    std::function<bool(const std::string&)> shellStartsPython;
+    std::function<bool(const std::string&)> noteKeepsGrant;
     std::function<void(const json&)> sink;
 
     std::mutex outMutex;
@@ -150,12 +152,21 @@ struct JsonEventOutputHandler::State {
         const std::string scope = info && info->grantScope ? info->grantScope(args) : "";
         const bool chained = info && isShellTool(tool) && scope.rfind("cmd:", 0) != 0 &&
                              judgeShellCommand(argOf(args, "command"), "", {}, nullptr).compound;
-        // A note's grant could not cover what a later call carries, so "always" isn't offered.
+        // What Python loads can change between runs, so no command that starts it gets "always".
+        const bool startsPython =
+            isShellTool(tool) && shellStartsPython && shellStartsPython(argOf(args, "command"));
+        const std::string note = shellNote && isShellTool(tool) ? shellNote(argOf(args, "command")) : "";
+        // A grant can't cover what a later call carries, so a risk note means no "always" from any source,
+        // except the embedder's own grant beside the one note it was made for (a file outside the folders).
+        // The shell check's own warning and a fetch's forwarding warning count as one too.
+        const bool forwards = (tool == "web_fetch" || tool == "download_file") && !forwardingNote(argOf(args, "url")).empty();
+        const bool noteBars =
+            (!riskNote.empty() && !(noteKeepsGrant && noteKeepsGrant(riskNote))) || !note.empty() || forwards;
         const std::optional<std::string> offered = grantOffer ? grantOffer(tool) : std::nullopt;
-        const std::string key = offered                                   ? *offered
+        const std::string key = startsPython || noteBars                  ? ""
+                                : offered                                 ? *offered
                                 : info && !chained && riskNote.empty()    ? grantKeyOf(*info, args)
                                                                           : "";
-        const std::string note = shellNote && isShellTool(tool) ? shellNote(argOf(args, "command")) : "";
         const std::string extra = toolNote ? toolNote(tool) : "";
         const std::string notes = (extra.empty() ? "" : "\n\n" + visible(extra, Shown::Line)) +
                                   (riskNote.empty() ? "" : "\n\n" + visible(riskNote, Shown::Line));
@@ -173,6 +184,9 @@ struct JsonEventOutputHandler::State {
         // The Python file a command runs goes on the card; part of one, or none, can only be denied.
         const std::optional<json> script =
             scriptPreview && isShellTool(tool) ? scriptPreview(argOf(args, "command")) : std::nullopt;
+        // Why a yes is refused: the request itself was too long, else what the script check found.
+        const std::string refusal = cut || !script ? "part of this request is too long to show"
+                                                   : scriptRefusalText(*script);
         if (script) {
             const std::string shown = event.contains("full_summary") ? event["full_summary"].get<std::string>()
                                                                      : event["summary"].get<std::string>();
@@ -225,8 +239,9 @@ struct JsonEventOutputHandler::State {
         if (cut && (decision == "allow" || decision == "always")) {
             lock.unlock();
             write({{"type", "status"},
-                   {"message", "Refused to allow " + visible(tool, Shown::Name) +
-                                   ": part of this request is too long to show, so it can't be allowed."}});
+                   {"message", "Refused to allow " + visible(tool, Shown::Name) + ": " +
+                                   (refusal.empty() ? "part of this request is too long to show" : refusal) +
+                                   ", so it can't be allowed."}});
             return ToolConfirmResult::DENY;
         }
         if (decision == "allow") return ToolConfirmResult::ALLOW_ONCE;
@@ -308,6 +323,8 @@ JsonEventOutputHandler::JsonEventOutputHandler(JsonEventOptions options)
     state_->toolNote = options_.toolNote;
     state_->scriptPreview = options_.scriptPreview;
     state_->grantOffer = options_.grantOffer;
+    state_->shellStartsPython = options_.shellStartsPython;
+    state_->noteKeepsGrant = options_.noteKeepsGrant;
     state_->policy = options_.confirmPolicy;
     state_->sink = options_.sink;
 }

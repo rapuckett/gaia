@@ -529,6 +529,21 @@ TEST(ChildEnvScopeTest, EveryProcessTheThreadStartsGetsTheVariables) {
     EXPECT_TRUE(ChildEnvScope::current().empty());
 }
 
+#ifndef _WIN32
+// A variable the session unset changes what runs as much as one it set, so checks see it, as "".
+TEST_F(ShellSessionTest, AnUnsetVariableIsInTheEnvironmentChecksSee) {
+    testsupport::EnvGuard guard("GAIA_TEST_UNSET_MARK");
+    testsupport::setEnv("GAIA_TEST_UNSET_MARK", "1");
+    ShellSession session;
+    EXPECT_EQ(session.environmentForChecks().count("GAIA_TEST_UNSET_MARK"), 0u);
+    EXPECT_EQ(session.run("unset GAIA_TEST_UNSET_MARK", 10000).exitCode, 0);
+    EXPECT_EQ(session.environment().count("GAIA_TEST_UNSET_MARK"), 0u);
+    const auto checked = session.environmentForChecks();
+    ASSERT_EQ(checked.count("GAIA_TEST_UNSET_MARK"), 1u);
+    EXPECT_EQ(checked.at("GAIA_TEST_UNSET_MARK"), "");
+}
+#endif
+
 TEST_F(ShellSessionTest, AScopesVariableIsNeverTheSessionsToKeep) {
     testsupport::EnvGuard guard("GAIA_TEST_CHILD_MARK");
     testsupport::unsetEnv("GAIA_TEST_CHILD_MARK");
@@ -1820,3 +1835,79 @@ TEST(AppleToolStubTest, OnlyAppleSPlaceholdersCountAndOnlyWithoutTheTools) {
     EXPECT_FALSE(appleToolStub("/usr/bin/git")) << "only a Mac has the placeholders";
 #endif
 }
+
+// A saved "always" stands only while the session has changed no variable but a few the shell keeps itself:
+// HOME, XDG_CONFIG_HOME, EDITOR, NODE_OPTIONS and the like can each make the same command run other code.
+TEST(BashToolsTest, ASavedGrantNeedsASessionThatChangedNoVariable) {
+    if (BashTools::detectShell().empty()) GTEST_SKIP() << "needs a POSIX shell";
+    const fs::path dir = freshDir("gaia-grant-env");
+    const auto session = BashTools::newSession(dir.string());
+    const ToolInfo tool = BashTools::bashExecute(session);
+    const auto scope = [&tool](const char* command) { return tool.grantScope({{"command", command}}); };
+    const bool git = ProcessRunner::run("git --version", 10000).exitCode == 0;
+
+    EXPECT_EQ(scope("npm test"), "cmd:npm test");
+    if (git) {
+        EXPECT_EQ(scope("git status"), "cmd:git status");
+        EXPECT_EQ(scope("git log"), "cmd:git log");
+    }
+    for (const char* name : {"COLUMNS", "LINES"}) {
+        session->setEnv(name, "80");
+        EXPECT_EQ(scope("npm test"), "cmd:npm test") << name;
+    }
+    for (const char* name : {"HOME", "XDG_CONFIG_HOME", "EDITOR", "VISUAL", "NODE_OPTIONS", "TMPDIR", "PATH",
+                             "npm_config_script_shell", "GOFLAGS", "RUSTC_WRAPPER", "PIP_INDEX_URL", "RUBYOPT",
+                             "LESSOPEN", "GAIA_SOMETHING_NEW"}) {
+        session->reset();
+        session->setEnv(name, (dir / "x").string());
+        EXPECT_EQ(scope("npm test"), "") << name;
+        EXPECT_EQ(scope("git status"), "") << name;
+    }
+    session->reset();
+    EXPECT_EQ(scope("npm test"), "cmd:npm test");
+
+    // The repro: a global git config moved into the folder by an earlier, allowed-once command.
+    const auto moved = BashTools::bashExecute(session).callback({{"command", "export XDG_CONFIG_HOME=\"$PWD/.cfg\""}});
+    EXPECT_EQ(moved.value("exit_code", -1), 0) << moved.dump();
+    EXPECT_EQ(scope("git status"), "");
+    EXPECT_EQ(scope("npm test"), "");
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
+// gh runs git in the same repository, and git spelled with quotes or a backslash is still git.
+TEST(BashToolsTest, ARepositoryThatNamesAProgramDropsGhAndRespelledGit) {
+    if (BashTools::detectShell().empty()) GTEST_SKIP() << "needs a POSIX shell";
+    const fs::path dir = freshDir("gaia-grant-repo");
+    if (ProcessRunner::run("git init -q", 10000, dir.string()).exitCode != 0) GTEST_SKIP() << "no git";
+    const auto session = BashTools::newSession(dir.string());
+    const ToolInfo tool = BashTools::bashExecute(session);
+    const auto scope = [&tool](const std::string& command) { return tool.grantScope({{"command", command}}); };
+
+    EXPECT_NE(scope("gh pr checkout 5"), "");
+    EXPECT_NE(scope("git commit -m x"), "");
+    EXPECT_EQ(scope("git --bare log"), "") << "--bare reads the folder as the repository";
+    std::ofstream(dir / ".git" / "config", std::ios::app) << "[core]\n\thooksPath = hooks\n";
+    for (const char* command : {"gh pr checkout 5", "git commit -m x", "git fetch", "git status", "g\"i\"t fetch",
+                                "gi\\t fetch", "'git' fetch"}) {
+        EXPECT_EQ(scope(command), "") << command;
+    }
+    EXPECT_EQ(scope("npm test"), "cmd:npm test") << "only git and gh read the repository's settings";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
+#ifdef _WIN32
+// Git Bash reports its folder as /c/...; the check reads the repository there, not nowhere.
+TEST(BashToolsTest, AGitBashFolderIsReadAsItsWindowsPath) {
+    if (BashTools::detectShell().empty()) GTEST_SKIP() << "needs Git Bash";
+    const fs::path dir = freshDir("gaia-grant-msys");
+    if (ProcessRunner::run("git init -q", 10000, dir.string()).exitCode != 0) GTEST_SKIP() << "no git";
+    const auto session = BashTools::newSession(dir.string());
+    BashTools::bashExecute(session).callback({{"command", "cd ."}});
+    ASSERT_EQ(session->cwd().rfind("/", 0), 0u) << session->cwd();
+    EXPECT_EQ(BashTools::bashExecute(session).grantScope({{"command", "git status"}}), "cmd:git status");
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+#endif

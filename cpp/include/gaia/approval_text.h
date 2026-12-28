@@ -7,10 +7,12 @@
 
 #pragma once
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -86,15 +88,26 @@ inline constexpr bool kPosixShellByDefault = true;
 
 /// What a shell command's card shows of the Python file it runs, as the Python agent's
 /// execute_python_file prompt does (script_preview.py): `{"text", "hidden_lines"}`, or
-/// `{"unreadable": "missing" | "not_text" | "too_large" | "unreadable"}`. When GAIA can't be sure
-/// which one file Python runs, or what else Python loads at start, it is `{"unreadable":
-/// "unreadable", "unsure": true}`: a wrapper, a second run, an unread word, a `cd` that may not
-/// happen, any `VAR=` on the run, an interpreter named by a path into a folder GAIA can write to or
-/// inside a virtual environment, a session that changed PATH, HOME, a PYTHON* or loader variable,
-/// a shell that isn't POSIX, `py`, `-x`, or `-m` with a module not known to run no other file or
-/// with Python files in the folder. nullopt when the command runs no Python file (`-c`, a known
-/// `-m` module, `--version`). Paths resolve from `cwd` with links followed, as the kernel opens
-/// them. When the card shows the whole script, `shown` gets that path and the SHA-256 of its bytes.
+/// `{"unreadable": "missing" | "not_text" | "too_large" | "unreadable"}`. When GAIA can't vouch for
+/// the run it is `{"unreadable": "unreadable", "unsure": true, "unsure_reason": "file"}`: a wrapper, a
+/// second run, an unread word, a `cd` that may not happen, any `VAR=` on the run, a session that
+/// set or unset any variable but a few that only shape output, a program word with a glob, Python
+/// under another name (a link to it, or a file whose `#!` names it), an interpreter that is a launcher
+/// (a script, or a link to a program not named python), one GAIA could have written run with no file
+/// to show, start-up files in the user's site-packages, a shell that isn't POSIX, `py`, `-x`, a -X or
+/// -W value not known to be harmless, a script under /dev or /proc, or `-m` with a module or arguments
+/// not known to run no other file. Three causes are `"unsure_reason": "environment"` instead: a virtual
+/// environment, a real Python program the user's account can change running a script shown in full,
+/// or a module or package in the folder Python searches first named after a standard module. Such a
+/// card names the paths in doubt in `"unsure_paths"`: 1 to 5 whole paths (the program, the virtual
+/// environment's folder, each shadowing file); more than 5, or a folder it can't read, makes it a
+/// `file` card. It keeps the file's text when it is shown in full (`{"text", "hidden_lines": 0,
+/// "unsure", "unsure_reason", "unsure_paths"}`), else it is `{"unsure": true, "unsure_reason":
+/// "environment", "unsure_paths"}`. An `environment` card whose `unsure_paths` is missing, empty, not
+/// an array, or holds a non-string or empty entry counts as `file`. Both kinds can only be denied.
+/// nullopt when the command runs no Python file (`-c`, a known `-m` module, `--version`) in a folder
+/// that shadows nothing. Paths resolve from `cwd` with links followed, as the kernel opens them. When
+/// the card shows the whole script, `shown` gets that path and the SHA-256 of its bytes.
 struct ShownScript {
     std::string path, digest;
 };
@@ -123,6 +136,20 @@ GAIA_API bool scriptPreviewCut(const json& script);
 
 /// The script as a card's `full_summary` shows it under the command.
 GAIA_API std::string scriptPreviewText(const json& script);
+
+/// Why a yes to an `unsure` script card was refused, for the status line: the file can't be pinned
+/// down, or Python may load code GAIA can't show. Empty for any other card.
+GAIA_API std::string scriptRefusalText(const json& script);
+
+/// Tests only: what the Python start-up checks read in place of this machine's. Each one left empty
+/// reads the machine: whether GAIA may write to an interpreter or a folder above it, the user's
+/// site-packages bases (PYTHONUSERBASE, ~/.local, ~/Library/Python), and the PATH a bare name is found on.
+struct PythonStartupProbe {
+    std::function<bool(const std::string& path)> writable;
+    std::optional<std::vector<std::string>> userSiteBases;
+    std::optional<std::string> searchPath;
+};
+GAIA_API void setPythonStartupProbeForTesting(PythonStartupProbe probe);
 
 /// The one-line `narration` of a tool_call event, "" for a tool with none.
 GAIA_API std::string toolNarration(const std::string& tool, const json& args);

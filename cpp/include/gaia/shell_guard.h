@@ -101,8 +101,4 @@ GAIA_API ShellJudgement judgeShellCommandWithScripts(
     const std::string& command, const std::string& cwd, const std::map<std::string, std::string>& env,
     const Workspace* ws, std::vector<ShellScriptInvocation>* invocations);
 
-/// Whether setting `name` changes which program runs or how a checked program behaves (PATH, IFS,
-/// LD_PRELOAD and the like): a command after such an assignment can't be judged from its words.
-GAIA_API bool shellVariableSteers(const std::string& name);
-
 }  // namespace gaia

@@ -5,11 +5,14 @@
 
 #include <gtest/gtest.h>
 
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include <gaia/git_tools.h>
+#include <gaia/process.h>
 #include <gaia/security.h>
 #include <gaia/tool_registry.h>
 #include <gaia/types.h>
@@ -19,6 +22,13 @@
 using namespace gaia;
 
 namespace {
+
+// Outside any repository, so the settings of the one the tests run in can't change a git command's grant.
+ToolInfo shellOutsideRepositories() {
+    static const auto session =
+        std::make_shared<ShellSession>(std::filesystem::temp_directory_path().u8string(), BashTools::detectShell());
+    return BashTools::bashExecute(session);
+}
 
 std::vector<std::string> commands(const char* list) {
     std::ifstream in(std::string(GAIA_REPO_FIXTURES_DIR) + "/one_time_commands.json");
@@ -33,7 +43,7 @@ struct Shell {
     int ran = 0;
 
     explicit Shell(ToolConfirmResult answer) {
-        ToolInfo tool = BashTools::bashExecute();
+        ToolInfo tool = shellOutsideRepositories();
         tool.callback = [this](const json&) {
             ++ran;
             return json{{"status", "success"}};
@@ -56,7 +66,7 @@ TEST(OneTimeCommandTest, TheSharedListsAreJudgedAsWritten) {
 }
 
 TEST(OneTimeCommandTest, RoutineCallsThePythonAgentAsksOnceForKeepTheirAlways) {
-    const ToolInfo tool = BashTools::bashExecute();
+    const ToolInfo tool = shellOutsideRepositories();
     for (const auto& command : commands("only_gaiapy_asks_once")) {
         EXPECT_FALSE(approvedOneTimeOnly(command)) << command;
         EXPECT_TRUE(offersAlways(tool, {{"command", command}})) << command;
@@ -75,7 +85,7 @@ TEST(OneTimeCommandTest, OtherCommandsAreNot) {
 }
 
 TEST(OneTimeCommandTest, NoPromptOffersAlwaysForThem) {
-    const ToolInfo tool = BashTools::bashExecute();
+    const ToolInfo tool = shellOutsideRepositories();
     for (const char* list : {"once", "spelled"}) {
         for (const auto& command : commands(list)) {
             EXPECT_FALSE(offersAlways(tool, {{"command", command}})) << command;
@@ -86,6 +96,19 @@ TEST(OneTimeCommandTest, NoPromptOffersAlwaysForThem) {
         EXPECT_EQ(grantKeyOf(tool, {{"command", command}}),
                   "bash_execute:" + shellCommandScope(command, !BashTools::detectShell().empty()))
             << command;
+    }
+}
+
+// Only git's own options before its subcommand can point it elsewhere; a value word doesn't end them.
+TEST(OneTimeCommandTest, GitsOwnOptionsBeforeItsSubcommandDropTheGrant) {
+    const ToolInfo tool = shellOutsideRepositories();
+    for (const char* kept : {"git switch -c x", "git --no-pager log -1", "git --namespace foo log"}) {
+        EXPECT_NE(grantKeyOf(tool, {{"command", kept}}), "") << kept;
+    }
+    for (const char* dropped : {"git --namespace foo -c core.pager=x status", "git --super-prefix p/ -c core.pager=x status",
+                                "git -c core.pager=x status", "git -C /tmp status", "git --git-dir=/tmp/x status",
+                                "git --some-new-option status", "git --bare status"}) {
+        EXPECT_EQ(grantKeyOf(tool, {{"command", dropped}}), "") << dropped;
     }
 }
 
@@ -111,4 +134,18 @@ TEST(OneTimeCommandTest, AGrantSavedEarlierDoesNotCoverThem) {
     shell.run("gh auth token");
     EXPECT_EQ(shell.asked, 1);
     EXPECT_EQ(shell.ran, 0);
+}
+
+// The once-only `git config` check and the repository check read one list, so they can't drift apart.
+TEST(OneTimeCommandTest, SettingAKeyTheRepositoryCheckCatchesIsOnceOnly) {
+    for (const char* key : {"core.hooksPath", "hook.pre-commit.command", "core.fsmonitor", "core.sshCommand",
+                            "pager.log", "diff.pdf.textconv", "filter.x.clean", "credential.helper", "alias.st",
+                            "protocol.ext.allow", "log.showSignature", "remote.origin.vcs", "web.browser",
+                            "sendemail.smtpServer", "submodule.lib.update"}) {
+        ASSERT_TRUE(gitConfigKeyRunsProgram(key)) << key;
+        EXPECT_TRUE(approvedOneTimeOnly(std::string("git config ") + key + " x")) << key;
+    }
+    EXPECT_TRUE(approvedOneTimeOnly("git config include.path x.cfg"));
+    EXPECT_FALSE(gitConfigKeyRunsProgram("include.path")) << "the repository check reads includes inline";
+    EXPECT_FALSE(approvedOneTimeOnly("git config user.name me"));
 }

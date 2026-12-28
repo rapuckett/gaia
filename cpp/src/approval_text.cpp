@@ -10,6 +10,9 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <mutex>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -467,17 +470,36 @@ constexpr size_t kScriptMaxBytes = 1000000;
 
 json unreadableScript(const char* why) { return {{"unreadable", why}}; }
 
-// Why GAIA can't vouch for a Python run: which file runs or what it shows (`file`), or what else Python
-// may load at start beside a file it pins and shows in full (`environment`).
+// Why GAIA can't vouch for a Python run. `environment` is kept to three causes, each with the whole script
+// shown or no file at all and no variables changed: a virtual environment, a real Python program (not a
+// launcher) GAIA could have changed, with a script, or a file beside the program named after a standard
+// module. Every other doubt is `file`, which can never be allowed.
 enum class Unsure { File, Environment };
 
-// The one rule for a card whose start-up GAIA can't vouch for: false keeps it deny-only. True would let
-// an `environment` card with its whole file shown be allowed once (never always), with its warning.
+// The one rule for an `environment` card: false keeps it deny-only. True would let one with its whole file
+// shown be allowed once (never always), with its warning.
 constexpr bool kEnvironmentUnsureAllowsOnce = false;
 
-json unsureScript(Unsure why) {
-    if (why == Unsure::Environment) return {{"unsure", true}, {"unsure_reason", "environment"}};
+// The most doubtful paths an `environment` card names; more than this and it is a `file` card.
+constexpr size_t kMaxUnsurePaths = 5;
+
+json unsureScript(Unsure why, const std::vector<std::filesystem::path>& doubts = {}) {
+    if (why == Unsure::Environment && !doubts.empty() && doubts.size() <= kMaxUnsurePaths) {
+        json paths = json::array();
+        for (const auto& d : doubts) paths.push_back(d.u8string());
+        return {{"unsure", true}, {"unsure_reason", "environment"}, {"unsure_paths", paths}};
+    }
     return {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+}
+
+// An `environment` card names 1 to 5 whole paths in `unsure_paths`; any other shape is deny-only.
+bool unsurePathsValid(const json& script) {
+    const auto it = script.find("unsure_paths");
+    if (it == script.end() || !it->is_array() || it->empty() || it->size() > kMaxUnsurePaths) return false;
+    for (const auto& p : *it) {
+        if (!p.is_string() || p.get<std::string>().empty()) return false;
+    }
+    return true;
 }
 
 // A PEP 263 coding line (first or second line) naming anything but UTF-8 or ASCII: Python would
@@ -643,8 +665,6 @@ bool assignment(const std::string& w) {
     return true;
 }
 
-bool pythonVariable(const std::string& name) { return detail::lowerAscii(name).rfind("python", 0) == 0; }
-
 // Programs that run another program, a command string or a Python file named later on their line.
 bool runsOthers(const std::string& program) {
     static const std::vector<std::string> kRunners = {
@@ -660,9 +680,72 @@ bool runsOthers(const std::string& program) {
 
 // Modules `-m` may run on a card: they run no other file and no code handed to them.
 bool knownSafeModule(const std::string& module) {
-    static const std::vector<std::string> kModules = {"http.server", "json.tool", "venv",     "base64",
+    static const std::vector<std::string> kModules = {"http.server", "json.tool", "base64",
                                                       "calendar",    "uuid",      "platform", "sysconfig"};
     return std::find(kModules.begin(), kModules.end(), module) != kModules.end();
+}
+
+bool allDigits(const std::string& s) {
+    return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c); });
+}
+
+// The arguments an allowed module may take. http.server only serves files: a port and where to listen,
+// what to serve and which protocol; anything else (such as running scripts later) is refused.
+bool knownSafeModuleArgs(const std::string& module, const std::vector<std::string>& args) {
+    if (module == "json.tool") {
+        // At most one file to read, and flags that only shape the output: an outfile would be a write.
+        size_t files = 0;
+        for (const auto& a : args) {
+            if (a == "--sort-keys" || a == "--no-ensure-ascii" || a == "--json-lines" || a == "--tab" ||
+                a == "--no-indent" || a == "--compact" || a == "-h" || a == "--help") {
+                continue;
+            }
+            if (a.empty() || a[0] == '-' || ++files > 1) return false;
+        }
+        return true;
+    }
+    if (module != "http.server") return true;
+    bool port = false;
+    for (size_t i = 0; i < args.size(); ++i) {
+        const std::string& a = args[i];
+        if (allDigits(a) && !port) {
+            port = true;
+            continue;
+        }
+        bool matched = false;
+        for (const char* opt : {"-b", "--bind", "-d", "--directory", "-p", "--protocol"}) {
+            const std::string o = opt;
+            if (a == o) {
+                if (++i >= args.size()) return false;
+                matched = true;
+                break;
+            }
+            if (o.size() > 2 && a.rfind(o + "=", 0) == 0) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) return false;
+    }
+    return true;
+}
+
+// A -X option Python takes without loading anything more: tracing, warnings and limits only.
+bool knownSafeXOption(const std::string& value) {
+    const size_t eq = value.find('=');
+    const std::string name = value.substr(0, eq);
+    const std::string arg = eq == std::string::npos ? "" : value.substr(eq + 1);
+    static const std::vector<std::string> kBare = {"utf8", "dev", "importtime", "faulthandler", "tracemalloc",
+                                                   "warn_default_encoding"};
+    static const std::vector<std::string> kNumber = {"utf8", "importtime", "tracemalloc", "int_max_str_digits"};
+    if (eq == std::string::npos) return std::find(kBare.begin(), kBare.end(), name) != kBare.end();
+    return allDigits(arg) && std::find(kNumber.begin(), kNumber.end(), name) != kNumber.end();
+}
+
+// A -W filter that is only an action: a category in the filter is imported by name.
+bool knownSafeWarningFilter(const std::string& value) {
+    static const std::vector<std::string> kActions = {"default", "error", "ignore", "always", "all", "module", "once"};
+    return std::find(kActions.begin(), kActions.end(), value) != kActions.end();
 }
 
 bool pythonFileWord(const std::string& word) {
@@ -684,8 +767,67 @@ struct SegmentRun {
     std::string interpreter;  // the program word that names Python
     bool assigns = false;     // a `VAR=` ahead of the program
     bool unfamiliar = false;  // a Python build this can't vouch for
+    bool safePath = false;    // -P or -I: the program's folder isn't searched for modules
+    bool noUserSite = false;  // -s or -I: the user's site-packages aren't read
+    std::string program;      // the word the shell runs, past assignments and bare wrappers
     Unsure why = Unsure::File;
 };
+
+// Whether a glob in `word` could name a Python program: the shell picks the program as it runs.
+bool globMatches(const std::string& pattern, const std::string& name) {
+    size_t p = 0, n = 0, star = std::string::npos, mark = 0;
+    while (n < name.size()) {
+        if (p < pattern.size() && pattern[p] == '[') {
+            const size_t close = pattern.find(']', p + 2);
+            if (close == std::string::npos) return true;  // unreadable: assume it matches
+            bool in = false;
+            const bool negate = pattern[p + 1] == '!' || pattern[p + 1] == '^';
+            for (size_t q = p + 1 + (negate ? 1 : 0); q < close; ++q) {
+                if (q + 2 < close && pattern[q + 1] == '-') {
+                    in = in || (name[n] >= pattern[q] && name[n] <= pattern[q + 2]);
+                    q += 2;
+                } else {
+                    in = in || pattern[q] == name[n];
+                }
+            }
+            if (in != negate) {
+                p = close + 1;
+                ++n;
+                continue;
+            }
+        } else if (p < pattern.size() && (pattern[p] == '?' || pattern[p] == name[n])) {
+            ++p;
+            ++n;
+            continue;
+        } else if (p < pattern.size() && pattern[p] == '*') {
+            star = p++;
+            mark = n;
+            continue;
+        }
+        if (star == std::string::npos) return false;
+        p = star + 1;
+        n = ++mark;
+    }
+    while (p < pattern.size() && pattern[p] == '*') ++p;
+    return p == pattern.size();
+}
+
+bool globCouldNamePython(const std::string& word) {
+    if (word.find_first_of("*?[") == std::string::npos) return false;
+    const size_t slash = word.find_last_of("/\\");
+    const std::string base = slash == std::string::npos ? word : word.substr(slash + 1);
+    if (base.find_first_of("*?[") == std::string::npos) return true;  // a folder picked by the glob
+    std::vector<std::string> names = {"python", "python2", "python3", "pythonw", "py", "pypy", "pypy3",
+                                      "python2.7", "python3-dbg", "python3d"};
+    for (int minor = 0; minor <= 30; ++minor) {
+        const std::string v = "python3." + std::to_string(minor);
+        names.insert(names.end(), {v, v + "t", v + "d", v + "-dbg"});
+    }
+    for (const auto& n : names) {
+        if (globMatches(base, n) || globMatches(base, n + ".exe")) return true;
+    }
+    return false;
+}
 
 SegmentRun classifySegment(const std::vector<std::string>& words) {
     SegmentRun run;
@@ -710,6 +852,9 @@ SegmentRun classifySegment(const std::vector<std::string>& words) {
         }
     }
     if (i >= words.size()) return run;
+    run.program = words[i];
+    // A program word the shell expands picks its program as it runs: never vouched for.
+    if (words[i] != "[" && words[i] != "[[" && words[i].find_first_of("*?[") != std::string::npos) return unsure();
     const std::string program = detail::programName(words[i]);
     const auto restMentions = [&] {
         for (size_t j = i + 1; j < words.size(); ++j) {
@@ -723,9 +868,10 @@ SegmentRun classifySegment(const std::vector<std::string>& words) {
         // A .py file run by itself picks its interpreter from its first line.
         if (detail::endsWith(program, ".py") || detail::endsWith(program, ".pyw")) return unsure();
         if (runsOthers(program) || mentionsPython(program)) {
+            for (size_t j = i + 1; j < words.size(); ++j) {
+                if (globCouldNamePython(words[j])) return unsure();
+            }
             if (!restMentions()) return run;
-            // A test runner or coverage tool imports more than the file it is named.
-            if (program == "pytest" || program == "py.test" || program == "coverage") run.why = Unsure::Environment;
             return unsure();
         }
         return run;
@@ -752,7 +898,9 @@ SegmentRun classifySegment(const std::vector<std::string>& words) {
                 info = true;
                 continue;
             }
-            if (w == "--check-hash-based-pycs" && i + 1 < words.size()) {
+            // `never` would run stale bytecode for a source that changed.
+            if (w == "--check-hash-based-pycs" && i + 1 < words.size() &&
+                (words[i + 1] == "default" || words[i + 1] == "always")) {
                 ++i;
                 continue;
             }
@@ -777,9 +925,17 @@ SegmentRun classifySegment(const std::vector<std::string>& words) {
                 return run;
             }
             if (c == 'W' || c == 'X') {
-                if (k + 1 == w.size() && ++i >= words.size()) return unsure();
+                std::string value = w.substr(k + 1);
+                if (value.empty()) {
+                    if (++i >= words.size()) return unsure();
+                    value = words[i];
+                }
+                if (c == 'X' ? !knownSafeXOption(value) : !knownSafeWarningFilter(value)) return unsure();
                 break;
             }
+            if (c == 'I') run.safePath = run.noUserSite = true;
+            if (c == 'P') run.safePath = true;
+            if (c == 's') run.noUserSite = true;
             if (c == 'h' || c == 'V' || c == '?') {
                 info = true;
                 continue;
@@ -919,97 +1075,386 @@ bool inVirtualEnv(const std::filesystem::path& interpreter) {
            a || b;
 }
 
-// Whether the interpreter `word` names, standing in `folder`, may load code GAIA can't see: one given
-// by a path GAIA could have written or inside a virtual environment, or found on PATH in one.
-bool interpreterUnsure(const std::string& word, const std::filesystem::path& folder) {
+// The folder holding a virtual environment's pyvenv.cfg, for the card to name.
+[[maybe_unused]] std::filesystem::path virtualEnvFolder(const std::filesystem::path& interpreter) {
+    std::error_code ec;
+    const std::filesystem::path bin = interpreter.parent_path();
+    return std::filesystem::exists(bin / "pyvenv.cfg", ec) ? bin : bin.parent_path();
+}
+
+std::mutex& startupProbeMutex() {
+    static std::mutex m;
+    return m;
+}
+
+PythonStartupProbe& startupProbeSlot() {
+    static PythonStartupProbe probe;
+    return probe;
+}
+
+PythonStartupProbe startupProbe() {
+    std::lock_guard<std::mutex> lock(startupProbeMutex());
+    return startupProbeSlot();
+}
+
+// What GAIA can say of the interpreter a run starts: a plain one it can't have written, one in a virtual
+// environment whose real program it can't have written, a real Python program (not a launcher) that GAIA
+// could have changed, or one it can't vouch for at all.
+enum class Interpreter { Plain, VirtualEnv, Writable, Untrusted };
+
+#ifndef _WIN32
+// A launcher script (a pyenv, asdf or mise shim) picks the program it runs itself.
+bool startsAsScript(const std::filesystem::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    char head[2] = {0, 0};
+    in.read(head, 2);
+    return !in || (head[0] == '#' && head[1] == '!');
+}
+
+bool interpreterWritable(const std::filesystem::path& p) {
+    const auto check = startupProbe().writable;
+    return check ? check(p.u8string()) : writableAlongPath(p);
+}
+
+Interpreter judgeInterpreterFile(const std::filesystem::path& named, std::vector<std::filesystem::path>& doubts) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path real = fs::canonical(named, ec);
+    // A launcher picks the program it runs itself: a script (pyenv, asdf), or a link to a program
+    // not named python (mise).
+    if (ec || startsAsScript(real) || real.filename().u8string().rfind("python", 0) != 0) {
+        return Interpreter::Untrusted;
+    }
+    fs::path program = real;
+    bool writable = interpreterWritable(real);
+#ifdef __APPLE__
+    // /usr/bin/python3 is a shim that runs the developer folder's Python (Xcode, often the user's own).
+    if (real.parent_path() == "/usr/bin") {
+        if (!getEnvVar("DEVELOPER_DIR").empty()) return Interpreter::Untrusted;
+        const fs::path selected = "/var/db/xcode_select_link";
+        const fs::path tools = fs::exists(selected, ec) ? selected : fs::path("/Library/Developer/CommandLineTools");
+        const fs::path ran = fs::canonical(tools / "usr" / "bin" / real.filename(), ec);
+        if (ec || startsAsScript(ran) || ran.filename().u8string().rfind("python", 0) != 0) return Interpreter::Untrusted;
+        program = ran;
+        writable = writable || interpreterWritable(ran);
+    }
+#endif
+    const fs::path asNamed = named.lexically_normal();
+    const bool venvNamed = inVirtualEnv(asNamed);
+    const bool venvReal = inVirtualEnv(real);
+    // A virtual environment's folder decides what Python loads however the program is judged, and so
+    // does the link the command named.
+    const auto addEnvironment = [&] {
+        doubts.push_back(program);
+        if (venvNamed) doubts.push_back(virtualEnvFolder(asNamed));
+        if (venvReal && (!venvNamed || virtualEnvFolder(real) != virtualEnvFolder(asNamed))) {
+            doubts.push_back(virtualEnvFolder(real));
+        }
+        std::error_code dirEc;
+        const fs::path namedDir = fs::canonical(asNamed.parent_path(), dirEc);
+        if (dirEc || namedDir / asNamed.filename() != real) doubts.push_back(asNamed);
+    };
+    if (writable) {
+        addEnvironment();
+        return Interpreter::Writable;
+    }
+    if (venvNamed || venvReal) {
+        addEnvironment();
+        return Interpreter::VirtualEnv;
+    }
+    if (interpreterWritable(asNamed)) {
+        doubts.push_back(asNamed);
+        return Interpreter::Writable;
+    }
+    return Interpreter::Plain;
+}
+#endif
+
+// The interpreter `word` names, standing in `folder`, as the shell finds it. `doubts` gets the paths an
+// `environment` card would name: the program GAIA could have changed, or a virtual environment.
+Interpreter judgeInterpreter(const std::string& word, const std::filesystem::path& folder,
+                             std::vector<std::filesystem::path>& doubts) {
     namespace fs = std::filesystem;
 #ifdef _WIN32
     // Under Git Bash: a path's owner can't be read here, and a bare name is found as the shell finds it.
+    // Only an install under Program Files or Windows is out of the user's reach; any other is in doubt.
     (void)folder;
-    if (word.find_first_of("/\\") != std::string::npos) return true;
+    if (word.find_first_of("/\\") != std::string::npos) return Interpreter::Untrusted;
     const std::string found = findProgramOnPath(word);
-    return !found.empty() && inVirtualEnv(fs::u8path(found));
+    if (found.empty()) return Interpreter::Plain;  // not found: the shell refuses to run it
+    std::error_code ec;
+    const fs::path real = fs::weakly_canonical(fs::u8path(found), ec);
+    if (ec || inVirtualEnv(real)) return Interpreter::Untrusted;
+    const std::string lower = detail::lowerAscii(real.generic_u8string());
+    for (const char* var : {"ProgramFiles", "ProgramFiles(x86)", "SystemRoot"}) {
+        const std::string root = detail::lowerAscii(fs::u8path(getEnvVar(var)).generic_u8string());
+        if (root.size() > 3 && lower.rfind(root + "/", 0) == 0) return Interpreter::Plain;
+    }
+    doubts.push_back(real);
+    return Interpreter::Writable;
 #else
     std::error_code ec;
     if (word.find('/') != std::string::npos) {
-        if (word[0] == '~') return true;
-        const fs::path named = fs::u8path(word).is_absolute() ? fs::u8path(word) : folder / fs::u8path(word);
-        const fs::path real = fs::canonical(named, ec);
-        if (ec) return true;
-        return inVirtualEnv(named.lexically_normal()) || inVirtualEnv(real) ||
-               writableAlongPath(named.lexically_normal()) || writableAlongPath(real);
+        if (word[0] == '~') return Interpreter::Untrusted;
+        return judgeInterpreterFile(fs::u8path(word).is_absolute() ? fs::u8path(word) : folder / fs::u8path(word), doubts);
     }
     // A bare name is looked up on PATH as GAIA inherited it; a session that changed PATH is refused before this.
-    const std::string path = getEnvVar("PATH");
+    const std::string path = startupProbe().searchPath.value_or(getEnvVar("PATH"));
     size_t from = 0;
     while (true) {
         const size_t to = std::min(path.find(':', from), path.size());
         const std::string dir = path.substr(from, to - from);
-        if (dir.empty() || !fs::u8path(dir).is_absolute()) return true;  // the working folder is searched
+        if (dir.empty() || !fs::u8path(dir).is_absolute()) return Interpreter::Untrusted;  // the working folder is searched
         const fs::path candidate = fs::u8path(dir) / fs::u8path(word);
         if (::access(candidate.c_str(), X_OK) == 0 && fs::is_regular_file(candidate, ec)) {
-            const fs::path real = fs::canonical(candidate, ec);
-            return ec || inVirtualEnv(candidate) || inVirtualEnv(real);
+            return judgeInterpreterFile(candidate, doubts);
         }
-        if (to >= path.size()) return false;  // not found: the shell refuses to run it
+        if (to >= path.size()) return Interpreter::Plain;  // not found: the shell refuses to run it
         from = to + 1;
     }
 #endif
 }
 
-// Whether the session's exported variables change where Python or the loader looks for code.
-bool sessionSteersPython(const std::map<std::string, std::string>& env) {
+// Whether the session changed any exported variable beyond a few that only shape output. Anything
+// else may steer which Python runs or what it loads (PYTHON*, PATH, HOME, loader and toolchain variables).
+bool sessionChangedVariables(const std::map<std::string, std::string>& env) {
+    static const std::vector<std::string> kHarmless = {"TERM",  "COLUMNS",   "LINES", "NO_COLOR", "CLICOLOR",
+                                                       "PAGER", "GIT_PAGER", "LESS",  "TZ"};
     for (const auto& [name, value] : env) {
-        std::string upper = name;
-        std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        if (std::find(kHarmless.begin(), kHarmless.end(), name) != kHarmless.end()) continue;
         // The session gives a shell with no HOME the user's profile folder; that one is GAIA's own.
-        if (upper == "HOME" && getEnvVar("HOME").empty() && !shellHomeFallback().empty() &&
+        if (name == "HOME" && getEnvVar("HOME").empty() && !shellHomeFallback().empty() &&
             std::filesystem::u8path(value) == std::filesystem::u8path(shellHomeFallback())) {
             continue;
         }
-        if (pythonVariable(name) || shellVariableSteers(name) || upper == "HOME" || upper == "__PYVENV_LAUNCHER__" ||
-            upper.rfind("LD_", 0) == 0 || upper.rfind("DYLD_", 0) == 0) {
-            return true;
-        }
+        return true;
     }
     return false;
 }
 
-// Whether `-m` standing in `folder` could import a file from it: Python looks there first, so any
-// module, compiled extension or package in the folder may stand in for one the run imports.
-bool folderShadowsModules(const std::filesystem::path& folder, const std::string& module) {
+// Whether the user's own site-packages hold start-up code Python runs before any program: a .pth file,
+// usercustomize or sitecustomize. GAIA can write there, and the card can't show it.
+bool userSiteRunsCode() {
+    namespace fs = std::filesystem;
+    std::vector<fs::path> bases;
+    const std::optional<std::vector<std::string>> forTests = startupProbe().userSiteBases;
+    if (forTests) {
+        for (const auto& base : *forTests) bases.push_back(fs::u8path(base));
+    } else if (const std::string base = getEnvVar("PYTHONUSERBASE"); !base.empty()) {
+        bases.push_back(fs::u8path(base));
+    }
+#ifdef _WIN32
+    if (const std::string appdata = getEnvVar("APPDATA"); !forTests && !appdata.empty()) {
+        bases.push_back(fs::u8path(appdata) / "Python");
+    }
+#else
+    // A shell started with no HOME gets the profile folder, so Python finds its user site there.
+    const std::string home = !getEnvVar("HOME").empty() ? getEnvVar("HOME") : shellHomeFallback();
+    if (!forTests && !home.empty()) {
+        bases.push_back(fs::u8path(home) / ".local");
+        bases.push_back(fs::u8path(home) / "Library" / "Python");
+    }
+#endif
+    std::vector<fs::path> sites;
+    std::error_code ec;
+    for (const auto& base : bases) {
+        sites.push_back(base / "lib" / "python" / "site-packages");
+        for (fs::directory_iterator it(base, ec), end; !ec && it != end; it.increment(ec)) {
+            const fs::path at = it->path();
+            sites.push_back(at / "site-packages");                    // Windows: Python3X\site-packages
+            sites.push_back(at / "lib" / "python" / "site-packages");  // macOS framework: X.Y/lib/python
+        }
+        ec.clear();
+        for (fs::directory_iterator it(base / "lib", ec), end; !ec && it != end; it.increment(ec)) {
+            sites.push_back(it->path() / "site-packages");  // lib/pythonX.Y/site-packages
+        }
+        ec.clear();
+    }
+    for (const auto& site : sites) {
+        std::error_code e;
+        if (!fs::is_directory(site, e)) continue;
+        size_t seen = 0;
+        for (fs::directory_iterator it(site, e), end; !e && it != end; it.increment(e)) {
+            if (++seen > 20000) return true;
+            const std::string name = detail::lowerAscii(it->path().filename().u8string());
+            if (detail::endsWith(name, ".pth") || name.rfind("usercustomize", 0) == 0 ||
+                name.rfind("sitecustomize", 0) == 0) {
+                return true;
+            }
+        }
+        if (e) return true;
+    }
+    return false;
+}
+
+bool standardModule(const std::string& name) {
+    static const std::vector<std::string> kNames = {
+#include "python_stdlib_names.inc"
+    };
+    return std::find(kNames.begin(), kNames.end(), name) != kNames.end();
+}
+
+// A file name Python's import system would load as a module: source, bytecode or a compiled extension
+// (name.cpython-312-darwin.so and name.abi3.so end in .so too).
+bool importableFile(const std::string& name) {
+    const std::string lower = detail::lowerAscii(name);
+    for (const char* ext : {".py", ".pyc", ".pyo", ".pyw", ".so", ".pyd"}) {
+        if (detail::endsWith(lower, ext)) return true;
+    }
+    return false;
+}
+
+// Whether Python could import `dir` as a package: an `__init__` of any kind, or any module file in it.
+// Unreadable counts as a package.
+bool importablePackage(const std::filesystem::path& dir) {
     namespace fs = std::filesystem;
     std::error_code ec;
-    const std::string first = module.substr(0, module.find('.'));
-    if (first.empty() || fs::exists(folder / fs::u8path(first), ec) || ec) return true;
     size_t seen = 0;
-    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
         if (++seen > 20000) return true;
-        const std::string name = detail::lowerAscii(it->path().filename().u8string());
-        for (const char* ext : {".py", ".pyc", ".pyo", ".pyw", ".so", ".pyd"}) {
-            if (detail::endsWith(name, ext)) return true;
-        }
-        if (name.find(".cpython-") != std::string::npos || name.find(".abi3.") != std::string::npos) return true;
-        std::error_code a, b, c;
-        if (it->is_directory(a) &&
-            (fs::exists(it->path() / "__init__.py", b) || fs::exists(it->path() / "__init__.pyc", c) || b || c)) {
-            return true;
-        }
+        const std::string name = it->path().filename().u8string();
+        if (name.rfind("__init__", 0) == 0 || importableFile(name)) return true;
     }
     return static_cast<bool>(ec);
+}
+
+// Whether `folder`, first on Python's search path, holds a module or package named after a standard
+// module, which Python would import in its place (traceback and warnings load late, on an error).
+// `except` is the program's own file, which the card shows. `found` gets up to one more than the most
+// paths a card names; a folder GAIA can't read is a shadow with none.
+bool folderShadowsStandardModules(const std::filesystem::path& folder, const std::string& except = "",
+                                  std::vector<std::filesystem::path>* found = nullptr) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    size_t seen = 0;
+    bool shadows = false;
+    const auto add = [&](const fs::path& p) {
+        shadows = true;
+        if (found && found->size() <= kMaxUnsurePaths &&
+            std::find(found->begin(), found->end(), p) == found->end()) {
+            found->push_back(p);
+        }
+    };
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        if (++seen > 20000) {
+            if (found) found->resize(kMaxUnsurePaths + 1);
+            return true;
+        }
+        const std::string name = it->path().filename().u8string();
+        if (name == except) continue;
+        const size_t dot = name.find('.');
+        const std::string stem = dot == std::string::npos ? name : name.substr(0, dot);
+        if (stem.empty() || !standardModule(stem)) continue;
+        std::error_code a;
+        const bool dir = it->is_directory(a);
+        if (a || (dir && dot == std::string::npos && importablePackage(it->path())) || (!dir && importableFile(name))) {
+            add(it->path());
+        }
+    }
+    if (ec && found) found->resize(kMaxUnsurePaths + 1);
+    return shadows || static_cast<bool>(ec);
+}
+
+// Whether `-m` standing in `folder` could import a file from it: Python looks there first, so any
+// module, compiled extension or package in the folder may stand in for one the run imports.
+bool folderShadowsModules(const std::filesystem::path& folder, const std::string& module,
+                          std::vector<std::filesystem::path>* found = nullptr) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    bool shadows = false;
+    const auto add = [&](const fs::path& p) {
+        shadows = true;
+        if (found && found->size() <= kMaxUnsurePaths) found->push_back(p);
+    };
+    const std::string first = module.substr(0, module.find('.'));
+    if (first.empty()) return true;
+    if (fs::exists(folder / fs::u8path(first), ec) || ec) add(folder / fs::u8path(first));
+    size_t seen = 0;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        if (++seen > 20000) {
+            if (found) found->resize(kMaxUnsurePaths + 1);
+            return true;
+        }
+        const std::string name = it->path().filename().u8string();
+        if (name == first) continue;
+        std::error_code a;
+        if (importableFile(name) || (it->is_directory(a) && importablePackage(it->path())) || a) add(it->path());
+    }
+    if (ec && found) found->resize(kMaxUnsurePaths + 1);
+    return shadows || static_cast<bool>(ec);
+}
+
+// A path the kernel resolves inside the process that opens it (/dev/stdin, /dev/fd/N, /proc/self/...),
+// so GAIA reading it reads something other than what Python will.
+bool processRelativePath(const std::filesystem::path& p) {
+    const std::string s = p.generic_u8string();
+    return s == "/dev" || s == "/proc" || s.rfind("/dev/", 0) == 0 || s.rfind("/proc/", 0) == 0;
 }
 
 struct PythonRun {
     PyRun kind = PyRun::None;
     std::filesystem::path file;  // for File: absolute, links resolved, as the kernel will open it
-    Unsure why = Unsure::File;   // for Unsure; and for File, `environment` when start-up can't be vouched for
-    bool environment = false;    // a File whose start-up can't be vouched for
+    Unsure why = Unsure::File;   // for Unsure
+    bool environment = false;    // a File whose start-up is in `environment` doubt
+    std::vector<std::filesystem::path> doubts;  // for `environment`: the paths its card names
 };
+
+// Whether the program a segment runs is Python under another name: a file whose real name is
+// python*, or, for a path, one whose first line is a #! naming python. Unreadable paths count.
+bool programIsPythonInDisguise(const std::string& word, const std::string& cwd) {
+    namespace fs = std::filesystem;
+    if (word.empty() || word == "[" || word == "[[") return false;
+    std::error_code ec;
+    const auto pythonNamed = [](const fs::path& p) {
+        const std::string name = detail::lowerAscii(p.filename().u8string());
+        return name.rfind("python", 0) == 0 || name.rfind("pypy", 0) == 0;
+    };
+    if (word.find_first_of("/\\") == std::string::npos) {
+        // A bare name: what PATH finds, by its real name only (a console script such as pip stays itself).
+#ifdef _WIN32
+        const std::string found = findProgramOnPath(word);
+#else
+        std::string found;
+        const std::string path = startupProbe().searchPath.value_or(getEnvVar("PATH"));
+        for (size_t from = 0; found.empty() && from <= path.size();) {
+            const size_t to = std::min(path.find(':', from), path.size());
+            const fs::path candidate = fs::u8path(path.substr(from, to - from)) / fs::u8path(word);
+            if (to > from && ::access(candidate.c_str(), X_OK) == 0 && fs::is_regular_file(candidate, ec)) {
+                found = candidate.u8string();
+            }
+            from = to + 1;
+        }
+#endif
+        if (found.empty()) return false;
+        const fs::path real = fs::canonical(fs::u8path(found), ec);
+        return !ec && pythonNamed(real);
+    }
+    if (word[0] == '~') return true;
+    fs::path named = fs::u8path(word);
+    if (!named.is_absolute()) {
+        if (cwd.empty()) return true;
+        named = fs::u8path(cwd) / named;
+    }
+    if (!fs::exists(named, ec)) return static_cast<bool>(ec);
+    const fs::path real = fs::canonical(named, ec);
+    if (ec) return true;
+    if (pythonNamed(real)) return true;
+    if (fs::is_directory(real, ec)) return false;
+    std::ifstream in(real, std::ios::binary);
+    if (!in) return true;
+    std::string first(256, '\0');
+    in.read(&first[0], static_cast<std::streamsize>(first.size()));
+    first.resize(static_cast<size_t>(in.gcount()));
+    if (first.rfind("#!", 0) != 0) return false;
+    first = detail::lowerAscii(first.substr(0, first.find_first_of("\r\n")));
+    return first.find("python") != std::string::npos || first.find("pypy") != std::string::npos;
+}
 
 // The one Python file `command` runs, standing in `cwd` with `env` exported. Unsure whenever the
 // file, or what Python loads at start, isn't certain: anything but leading `cd x &&` before the run,
-// a second Python run, an unread word, a variable on the run or one the session changed that steers
-// it, an interpreter GAIA could have written, a shell that isn't POSIX, or a shape this doesn't know.
+// a second Python run, an unread word, a variable on the run or one the session changed, an
+// interpreter GAIA could have written, the user's start-up files, a shell that isn't POSIX, or a
+// shape this doesn't know.
 PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
                            const std::map<std::string, std::string>& env, bool posixShell) {
     namespace fs = std::filesystem;
@@ -1034,6 +1479,8 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
         if (runs.back().kind != PyRun::None) {
             at = k;
             ++count;
+        } else if (programIsPythonInDisguise(runs.back().program, cwd)) {
+            return unsure;  // ./tool with a python #!, or a link to python under another name
         }
     }
     if (count == 0) return guardSeesPython(command, cwd, env) ? unsure : none;
@@ -1041,8 +1488,10 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
     const SegmentRun& run = runs[at];
     if (run.kind == PyRun::Unsure) return run.why == Unsure::Environment ? environment : unsure;
     if (cwd.empty()) return unsure;
-    // What else Python may load at start; the file it runs is still pinned and shown below.
-    bool loadsOther = run.assigns || run.unfamiliar || sessionSteersPython(env);
+    // Start-up GAIA can't vouch for and that can never be allowed: a variable on the run or from the
+    // session, a build it doesn't know, or the user's own start-up files.
+    if (run.assigns || run.unfamiliar || sessionChangedVariables(env)) return unsure;
+    if (!run.noUserSite && userSiteRunsCode()) return unsure;
 
     // Where the run starts: only `cd <folder> &&` segments ahead of it move there.
     std::error_code ec;
@@ -1071,27 +1520,49 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
         if (!isReadOnlyShellCommand(detail::trimAllSpace(raws[k + 1]), true, folder.u8string())) return unsure;
     }
 
-    loadsOther = loadsOther || interpreterUnsure(run.interpreter, folder);
+    std::vector<fs::path> doubts;
+    const Interpreter interpreter = judgeInterpreter(run.interpreter, folder, doubts);
+    if (interpreter == Interpreter::Untrusted) return unsure;
+    bool loadsOther = interpreter == Interpreter::VirtualEnv || interpreter == Interpreter::Writable;
 
     if (run.kind == PyRun::NoFile) {
+        // With no file to show, nothing on the card speaks for a program GAIA could have changed.
+        if (interpreter == Interpreter::Writable) return unsure;
         PythonRun noFile;
         noFile.kind = PyRun::NoFile;
-        if (loadsOther) return environment;
-        if (run.module.empty()) return noFile;
-        if (!knownSafeModule(run.module) || folderShadowsModules(folder, run.module)) return environment;
-        for (const auto& arg : run.moduleArgs) {
-            if (pythonFileWord(arg)) return environment;
+        if (!run.module.empty()) {
+            if (!knownSafeModule(run.module) || !knownSafeModuleArgs(run.module, run.moduleArgs)) return unsure;
+            for (const auto& arg : run.moduleArgs) {
+                if (pythonFileWord(arg)) return unsure;
+            }
+            if (!run.safePath && folderShadowsModules(folder, run.module, &doubts)) loadsOther = true;
+        } else if (!run.safePath && folderShadowsStandardModules(folder, "", &doubts)) {
+            loadsOther = true;  // -c, or --version, starts in the folder
         }
-        return noFile;
+        if (!loadsOther) return noFile;
+        if (doubts.empty() || doubts.size() > kMaxUnsurePaths) return unsure;
+        environment.doubts = doubts;
+        return environment;
     }
     const std::string& script = run.script;
     if (script.empty() || script[0] == '~' || script.find_first_of("*?[") != std::string::npos) return unsure;
     const fs::path named = fs::u8path(script).is_absolute() ? fs::u8path(script) : folder / fs::u8path(script);
+    if (processRelativePath(named.lexically_normal())) return unsure;
     PythonRun file;
     file.kind = PyRun::File;
     file.file = fs::weakly_canonical(named, ec);
+    if (ec || processRelativePath(file.file)) return unsure;
+    // Python searches the script's own folder first, by its real path.
+    if (!run.safePath) {
+        const std::string own = file.file.filename().u8string();
+        const bool byReal = folderShadowsStandardModules(file.file.parent_path(), own, &doubts);
+        const bool byName = folderShadowsStandardModules(named.lexically_normal().parent_path(),
+                                                         named.lexically_normal().filename().u8string(), &doubts);
+        loadsOther = loadsOther || byReal || byName;
+    }
+    if (loadsOther && (doubts.empty() || doubts.size() > kMaxUnsurePaths)) return unsure;
     file.environment = loadsOther;
-    if (ec) return unsure;
+    file.doubts = doubts;
     return file;
 }
 }  // namespace
@@ -1112,14 +1583,17 @@ std::optional<json> shellScriptPreview(const std::string& command, const std::st
                                        bool posixShell) {
     const PythonRun run = analyzePythonRun(command, cwd, env, posixShell);
     if (run.kind == PyRun::None || run.kind == PyRun::NoFile) return std::nullopt;
-    if (run.kind == PyRun::Unsure) return unsureScript(run.why);
+    if (run.kind == PyRun::Unsure) return unsureScript(run.why, run.doubts);
     std::string digest;
     json preview = readScriptPreview(run.file, &digest);
     // Only a file shown in full makes it an environment card; one GAIA can't show stays a file card.
     if (run.environment) {
-        if (scriptPreviewCut(preview)) return unsureScript(Unsure::File);
+        if (scriptPreviewCut(preview) || run.doubts.empty() || run.doubts.size() > kMaxUnsurePaths) {
+            return unsureScript(Unsure::File);
+        }
         preview["unsure"] = true;
         preview["unsure_reason"] = "environment";
+        preview["unsure_paths"] = unsureScript(Unsure::Environment, run.doubts)["unsure_paths"];
     }
     if (shown && !scriptPreviewCut(preview)) *shown = {run.file.u8string(), digest};
     return preview;
@@ -1146,9 +1620,25 @@ bool scriptPreviewCut(const json& script) {
     const bool whole = text != script.end() && text->is_string() && hidden != script.end() &&
                        hidden->is_number_integer() && *hidden == 0 && !script.contains("unreadable");
     if (kEnvironmentUnsureAllowsOnce && is("unsure", true) && is("unsure_reason", "environment")) {
-        return !(whole && script.size() == 4);
+        // The text, its count, the two marks and the paths in doubt, and nothing else.
+        return !(whole && unsurePathsValid(script) && script.size() == 5);
     }
     return !whole || marked("unsure") || marked("deny_only");
+}
+
+void setPythonStartupProbeForTesting(PythonStartupProbe probe) {
+    std::lock_guard<std::mutex> lock(startupProbeMutex());
+    startupProbeSlot() = std::move(probe);
+}
+
+std::string scriptRefusalText(const json& script) {
+    if (!script.is_object() || !scriptPreviewCut(script)) return "";
+    if (script.value("unsure", false)) {
+        return script.value("unsure_reason", "") == "environment"
+                   ? "Python may load code GAIA can't show when this command starts"
+                   : "GAIA can't be sure which Python file this command runs, or what Python loads with it";
+    }
+    return "";
 }
 
 std::string scriptPreviewText(const json& script) {
@@ -1157,9 +1647,10 @@ std::string scriptPreviewText(const json& script) {
     const std::string loadsNote =
         !environment ? ""
         : kEnvironmentUnsureAllowsOnce
-            ? "\n\nPython may also load other code at start (an interpreter, a variable or a module GAIA can't vouch for)."
-            : "\n\nPython may also load other code at start (an interpreter, a variable or a module GAIA can't vouch "
-              "for), so it can only be denied.";
+            ? "\n\nPython may also load other code at start (a Python install your account can change, a virtual "
+              "environment's packages, or a file beside it named like a standard module)."
+            : "\n\nPython may also load other code at start (a Python install your account can change, a virtual "
+              "environment's packages, or a file beside it named like a standard module), so it can only be denied.";
     if (script.contains("text") && script["text"].is_string()) {
         const std::string text = script["text"].get<std::string>();
         if (text.find_first_not_of(" \t\r\n") == std::string::npos) return "The script is empty." + loadsNote;
@@ -1170,12 +1661,12 @@ std::string scriptPreviewText(const json& script) {
                                                  : "");
     }
     if (environment) {
-        return "Python may load code GAIA can't show at start (an interpreter, a variable or a module it can't "
-               "vouch for), so this can only be denied.";
+        return "Python may load code GAIA can't show at start (a virtual environment's packages, or a file in the "
+               "folder named like a standard module), so this can only be denied.";
     }
     if (script.value("unsure", false)) {
-        return "GAIA can't tell for sure which Python file this command runs, so it can only be denied. Run one "
-               "file directly, as python3 file.py, to see it here.";
+        return "GAIA can't be sure which Python file this command runs, or what Python loads with it, so it can "
+               "only be denied.";
     }
     const std::string why = script.value("unreadable", "unreadable");
     return why == "missing"     ? "GAIA can't show the script it runs: the file isn't there."

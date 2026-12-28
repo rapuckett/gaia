@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 #include "bash_tools.h"
+#include "path_utils.h"
+#include "shell_words.h"
 #include "task_checks.h"
 #include "text_util.h"
 #include "tool_limits.h"
@@ -26,6 +28,7 @@
 #include <gaia/approval_text.h>
 #include <gaia/file_changes.h>
 #include <gaia/gh_policy.h>
+#include <gaia/git_tools.h>
 #include <gaia/process.h>
 #include <gaia/security.h>
 #include <gaia/shell_guard.h>
@@ -65,6 +68,80 @@ ShellSession& BashTools::defaultSession() {
     static ShellSession session("", detectShell());
     return session;
 }
+
+namespace {
+// Whether the session changed any variable but a few the shell keeps itself or a terminal size: almost
+// any other (HOME, EDITOR, NODE_OPTIONS, npm_config_*, GOFLAGS...) can make a tool run or load other code.
+bool sessionChangedEnvironment(const std::map<std::string, std::string>& env) {
+    static const std::set<std::string> harmless = {"PWD", "OLDPWD", "SHLVL", "_", "LINES", "COLUMNS"};
+    for (const auto& entry : env) {
+        std::string upper = entry.first;
+        std::transform(upper.begin(), upper.end(), upper.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        if (!harmless.count(upper)) return true;
+    }
+    return false;
+}
+
+// The program names a word may stand for: as read, and with the shell's backslash escapes dropped.
+std::vector<std::string> programNamesOf(const std::string& word) {
+    std::string unescaped = word;
+    unescaped.erase(std::remove(unescaped.begin(), unescaped.end(), '\\'), unescaped.end());
+    return {detail::programName(word), detail::programName(unescaped)};
+}
+
+bool isGit(const std::string& word) {
+    const auto names = programNamesOf(word);
+    return std::find(names.begin(), names.end(), "git") != names.end();
+}
+
+// Whether any word of the command may run git, or gh, which runs git in the same repository. Errs toward yes.
+bool namesGitOrGh(const std::string& command) {
+    for (const auto& segment : detail::shellWords(command).segments) {
+        for (const std::string& word : segment) {
+            const auto names = programNamesOf(word);
+            if (std::find(names.begin(), names.end(), "git") != names.end() ||
+                std::find(names.begin(), names.end(), "gh") != names.end()) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Whether git may run somewhere other than the shell's folder, or with settings the line adds: a cd, a
+// GIT_*= prefix, or any of git's own options before its subcommand but a few known to do neither
+// (`git switch -c` is the subcommand's own).
+bool pointsGitElsewhere(const std::string& command) {
+    static const std::set<std::string> harmless = {
+        "--no-pager", "-p", "--paginate", "-P", "--no-replace-objects", "--literal-pathspecs", "--glob-pathspecs",
+        "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks", "--no-lazy-fetch", "--version", "-v",
+        "--help", "-h"};
+    static const std::set<std::string> takesValue = {"--namespace", "--super-prefix"};
+    for (const auto& words : detail::shellWords(command).segments) {
+        for (size_t i = 0; i < words.size(); ++i) {
+            const std::string& word = words[i];
+            for (const std::string& n : programNamesOf(word)) {
+                if (n == "cd" || n == "pushd" || n == "popd") return true;
+            }
+            const std::string name = detail::lowerAscii(word.substr(0, word.find('=')));
+            if (word.find('=') != std::string::npos && name.rfind("git_", 0) == 0) return true;
+            if (!isGit(word)) continue;
+            for (size_t j = i + 1; j < words.size() && !words[j].empty() && words[j][0] == '-'; ++j) {
+                const std::string& option = words[j];
+                const std::string key = option.substr(0, option.find('='));
+                if (harmless.count(option)) continue;
+                if (takesValue.count(key)) {
+                    if (key == option) ++j;  // its value is the next word
+                    continue;
+                }
+                return true;  // -C, -c, --git-dir, --work-tree, --exec-path, --config-env, or one not known here
+            }
+        }
+    }
+    return false;
+}
+}  // namespace
 
 ToolInfo BashTools::bashExecute() { return bashExecute(nullptr); }
 
@@ -108,8 +185,14 @@ ToolInfo BashTools::bashExecute(std::shared_ptr<ShellSession> session) {
         const ShellSession& shell = session ? *session : defaultSession();
         // No scope means no "always": none is offered, stored, or matched to an earlier one.
         // What Python loads can change between runs, so every run of it is asked about.
-        if (approvedOneTimeOnly(command, posix) ||
-            shellCommandStartsPython(command, shell.cwd(), shell.environment(), shell.posixShell())) {
+        const auto env = shell.environmentForChecks();
+        if (approvedOneTimeOnly(command, posix) || sessionChangedEnvironment(env) ||
+            shellCommandStartsPython(command, shell.cwd(), env, shell.posixShell())) {
+            return std::string();
+        }
+        // A repository's settings can name a program git starts, so a yes can't vouch for the next run.
+        if (namesGitOrGh(command) &&
+            (pointsGitElsewhere(command) || gitRepoSettingsNameAProgram(paths::fromShellPath(shell.cwd())))) {
             return std::string();
         }
         return shellCommandScope(command, posix);
@@ -171,7 +254,7 @@ public:
             return;
         }
         std::vector<ShellScriptInvocation> scripts;
-        const auto judged = judgeShellCommandWithScripts(command, session.cwd(), session.environment(), nullptr, &scripts);
+        const auto judged = judgeShellCommandWithScripts(command, session.cwd(), session.environmentForChecks(), nullptr, &scripts);
         complete_ = judged.writes.complete;
         plan(judged.writes, false);
         // Inline code (python -c, a heredoc) counts; a plain `cd "C:/project"` must not copy the project.
@@ -199,7 +282,7 @@ public:
             if (language == "python" || (language == "file" && file.extension() == ".py"))
                 pythonWrites(body, cwd);
             if (language == "sh" || (language == "file" && file.extension() == ".sh")) {
-                const auto inner = judgeShellCommand(body, cwd, session.environment(), nullptr);
+                const auto inner = judgeShellCommand(body, cwd, session.environmentForChecks(), nullptr);
                 plan(inner.writes, true);
             }
         }

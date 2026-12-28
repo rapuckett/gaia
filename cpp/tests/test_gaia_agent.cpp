@@ -2910,6 +2910,103 @@ TEST(GaiaAgentTest, ToolsAreConfinedByDefault) {
     EXPECT_TRUE(agent.tools().hasTool("query_documents"));
 }
 
+// An `environment` card stands only for what GAIA couldn't have changed itself: one naming a path in
+// the chat's folders (a planted standard-module name, a project venv) is a `file` card.
+TEST(GaiaAgentTest, AnEnvironmentDoubtGaiaCouldHavePlantedIsAFileCard) {
+    Workdir w;
+    bench::MockLlmServer mock;
+    auto opts = optionsFor(w);
+    opts.shell = std::make_shared<ShellSession>(w.path.u8string());
+    GaiaAgent agent(cfgFor(mock), opts);
+    std::ofstream(w.path / "x.py") << "print('x')\n";
+    std::ofstream(w.path / "traceback.py") << "x\n";
+    const auto direct = shellScriptPreview("python3 x.py", w.path.u8string());
+    ASSERT_TRUE(direct);
+    EXPECT_EQ(direct->value("unsure_reason", ""), "environment") << direct->dump();
+    ASSERT_TRUE(direct->contains("unsure_paths")) << direct->dump();
+    EXPECT_EQ((*direct)["unsure_paths"], json::array({fs::weakly_canonical(w.path / "traceback.py").u8string()}));
+    const auto card = agent.shellScriptPreview("python3 x.py");
+    ASSERT_TRUE(card);
+    EXPECT_EQ(*card, (json{{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}}));
+    EXPECT_TRUE(agent.agentMayChange((w.path / "sub" / "f.py").u8string()));
+    EXPECT_TRUE(agent.agentMayChange((fs::temp_directory_path() / "f.py").u8string()));
+    EXPECT_FALSE(agent.agentMayChange("/gaia-agent-test-nowhere/bin/python3"));
+}
+
+#ifndef _WIN32
+// A command the shell check can't read, a session that changed what runs, or a repository that names a
+// program for git gets no "always", and an earlier one doesn't cover it.
+TEST(GaiaAgentTest, AnAlwaysNeverCoversACommandTheChecksCantVouchFor) {
+    if (BashTools::detectShell().empty()) GTEST_SKIP() << "the commands need a POSIX shell";
+    Workdir w;
+    bench::MockLlmServer mock;
+    auto opts = optionsFor(w);
+    opts.shell = std::make_shared<ShellSession>(w.path.u8string());
+    GaiaAgent agent(cfgFor(mock), opts);
+    auto grants = std::make_shared<AllowedToolsStore>("");
+    agent.setAllowedToolsStore(grants);
+    int asked = 0;
+    agent.toolRegistry().setConfirmCallback([&asked](const std::string&, const json&) {
+        ++asked;
+        return ToolConfirmResult::DENY;
+    });
+    const ToolInfo* shell = agent.toolRegistry().findTool("bash_execute");
+    ASSERT_TRUE(shell && shell->grantScope);
+    const auto scope = [shell](const std::string& command) { return shell->grantScope(json{{"command", command}}); };
+    const auto run = [&agent](const std::string& command) {
+        return agent.toolRegistry().executeTool("bash_execute", json{{"command", command}});
+    };
+    // Control: a command the check reads keeps its grant, and the grant runs it without asking.
+    const std::string made = "mkdir " + (w.path / "made").string();
+    ASSERT_EQ(scope(made), "cmd:mkdir");
+    grants->addAlwaysAllowed("bash_execute:cmd:mkdir");
+    run(made);
+    EXPECT_EQ(asked, 0);
+    EXPECT_TRUE(fs::is_directory(w.path / "made"));
+
+    // A program the check can't read: no scope, and a saved grant for it is not honored.
+    ASSERT_FALSE(agent.shellApprovalNote("make").empty());
+    EXPECT_EQ(scope("make"), "");
+    grants->addAlwaysAllowed("bash_execute:cmd:make");
+    run("make");
+    EXPECT_EQ(asked, 1);
+
+    // A terminal size keeps the grant; any other session variable drops it.
+    opts.shell->setEnv("COLUMNS", "80");
+    EXPECT_EQ(scope(made), "cmd:mkdir");
+    for (const char* name : {"PATH", "GIT_CONFIG_GLOBAL", "PYTHONPATH", "HOME", "XDG_CONFIG_HOME", "EDITOR",
+                             "NODE_OPTIONS", "npm_config_script_shell"}) {
+        opts.shell->setEnv(name, (w.path / "bin").string());
+        EXPECT_EQ(scope(made), "") << name;
+        opts.shell->reset();
+        ASSERT_TRUE(opts.shell->setCwd(w.path.u8string()));
+        EXPECT_EQ(scope(made), "cmd:mkdir") << name;
+    }
+
+    // git: a repository that names a program in its own settings drops the grant, and so does a line
+    // that points git at another repository.
+    if (ProcessRunner::run("git init -q", 10000, w.path.string()).exitCode != 0) GTEST_SKIP() << "no git";
+    // git branch is one the shell check reads, yet a pager the repository names would run with it.
+    const std::string branch = "git branch";
+    ASSERT_TRUE(agent.shellApprovalNote(branch).empty());
+    EXPECT_FALSE(scope(branch).empty());
+    EXPECT_EQ(scope("cd " + w.path.string() + " && git branch"), "");
+    EXPECT_EQ(scope("git -C " + w.path.string() + " branch"), "");
+    EXPECT_EQ(scope("git -c core.pager=evil branch"), "");
+    EXPECT_FALSE(scope("git --no-pager branch").empty());
+    EXPECT_EQ(scope("git --bare branch"), "");
+    EXPECT_EQ(scope("git --namespace foo -c core.pager=x branch"), "") << "a value word doesn't end git's options";
+    EXPECT_EQ(scope("git --super-prefix p/ -c core.pager=x branch"), "");
+    EXPECT_EQ(scope("git --some-new-option branch"), "") << "an option not known here drops the grant";
+    std::ofstream(w.path / ".git" / "config", std::ios::app) << "[core]\n\tpager = evil-pager\n";
+    ASSERT_TRUE(agent.shellApprovalNote(branch).empty()) << "the check reads the line, not the settings";
+    EXPECT_EQ(scope(branch), "");
+    EXPECT_EQ(scope("g\"i\"t branch"), "");
+    EXPECT_EQ(scope("gi\\t branch"), "");
+    EXPECT_EQ(scope(made), "cmd:mkdir") << "only git reads the repository's settings";
+}
+#endif
+
 TEST(GaiaAgentTest, ExportIndexedDocumentRequiresConsentWithFullFilesystemAccess) {
     Workdir w;
     bench::MockLlmServer mock;

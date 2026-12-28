@@ -468,11 +468,14 @@ TEST(ShellConfinement, JudgementSeparatesCheckedOpaqueAndOutside) {
                                "git rev-list --format=%G? HEAD", "npm test",
                                "cat \"$(cat name.txt)\"",
                                "awk 'BEGIN{system(\"ls\")}'", "sed 's/a/b/w out.txt' in.txt", "PATH=.:$PATH ls",
-                               "source env.sh", "cat $UNSET_ANYWHERE/x"}) {
+                               "source env.sh", "cat $UNSET_ANYWHERE/x", "unset PATH; ls", "unset -v LD_PRELOAD && ls"}) {
         const gaia::ShellJudgement j = judge(opaque);
         EXPECT_TRUE(j.outsideWord.empty()) << opaque << ": " << j.outsideWord;
         EXPECT_FALSE(j.opaque.empty()) << opaque << " was taken as checked";
     }
+    // A variable an earlier command unset reaches the check as "": unsetting PATH decides what runs too.
+    EXPECT_FALSE(gaia::judgeShellCommand("ls", ws, {{"PATH", ""}}, &workspace).opaque.empty());
+    EXPECT_TRUE(judge("unset GAIA_HARMLESS_NAME; ls").opaque.empty()) << "a name that steers nothing";
     for (const char* outside : {"cat ../outside/x", "sort --output=../outside/y in.txt", "cd ..", "echo x > ../outside/y", "ls ~", "cp in.txt ..",
                                 "python3 ../outside/tool.py", "ln -s ../outside l"}) {
         EXPECT_FALSE(judge(outside).outsideWord.empty()) << outside;

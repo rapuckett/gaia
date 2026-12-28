@@ -438,20 +438,42 @@ A shell command that runs a Python file (`python3 job.py`) carries the script in
 "missing" | "not_text" | "too_large" | "unreadable"}`. Show it with the command.
 No command that starts Python (a file, `-m`, `-c`) carries `always_scope`,
 `always_label` or `changes_scope`: an `always` answer allows that one run, and
-no saved grant covers a later one. When the agent can't be sure which one file
-Python runs, or what it loads at start, the script is `{"unreadable":
-"unreadable", "unsure": true}`: a wrapper such as `timeout` or `sudo`, a second
-Python run on the line, a `cd` that may not happen, a word the shell expands,
-any `VAR=` on the run, a session that changed `PATH`, `HOME`, a `PYTHON*` or
-loader variable, an interpreter named by a path the agent could have written or
-inside a virtual environment, a shell that isn't POSIX, `py`, `-x`, or `-m`
-with a module outside a short list (such as `http.server` and `json.tool`) or
-in a folder holding Python files. `unsure_reason` says why: `"file"` (with
-`"unreadable": "unreadable"`) when the agent can't pin or show the file, and
-`"environment"` when it pins the file but Python may load other code at start;
-an environment card carries the whole script as `text` (and no `unreadable`)
-when it runs a file, or neither when it runs none (`-m pytest`). Treat a
-missing or unknown reason as `"file"`. A credential file, a compiled or zipped
+no saved grant covers a later one. Neither does any card with a risk note in
+`prompt_context.risk_note`, including a shell command the agent can't check,
+except a write outside the chat's folders whose note only says so. No saved
+grant covers a command the agent can't check, any command after the session
+changed `PATH` or a `GIT_*` or `PYTHON*` variable, or a git command in a
+repository whose own settings name a program git starts (or that points git
+at another folder with `cd`, `-C` or `-c`); none of those offers one either. When the agent can't vouch for the run, the
+script is `{"unreadable": "unreadable", "unsure": true, "unsure_reason":
+"file"}`: a wrapper such as `timeout` or `sudo`, a second Python run on the
+line, a `cd` that may not happen, a word the shell expands, any `VAR=` on the
+run, a session that set or unset any variable beyond a few that only shape
+output (such as `TERM`), a program word with a glob, Python under another name
+(a link to it, or a file whose `#!` names it), an interpreter that is a launcher (a pyenv or asdf shim
+script, or a mise link to a program not named python), one the agent could
+have written run with no file to show, start-up files in the user's
+site-packages, a shell that isn't POSIX, `py`, `-x`, an unfamiliar build such
+as `python3-dbg`, a `-X` or `-W` value outside a short list, a script under
+`/dev` or `/proc`, or `-m` with a module or arguments outside a short list
+(such as `http.server` serving files and `json.tool`). Three causes are
+`"unsure_reason": "environment"` instead, each with no variables changed: a
+virtual environment, a real Python program the user's account can change (such
+as a Homebrew Python; on macOS `/usr/bin/python3` is judged by the developer
+folder's Python it runs) running a script shown in full, and a module or
+package in the folder Python searches first that is named after a standard
+module (`-P` and `-I` skip that check). Each holds only when every path in
+doubt lies outside the folders the agent can change without a card (the
+chat's folders, granted folders, `~/.gaia` and the temp folder); otherwise
+the card is `"file"`. An environment card names those paths in
+`unsure_paths`, an array of 1 to 5 whole paths (the program, the virtual
+environment's folder, each shadowing file); more than 5 makes it `"file"`. It
+carries the whole script as `text` (and no `unreadable`) when it runs a file,
+or no text when it runs none (`-c`, `-m http.server`). Treat a missing or
+unknown reason as `"file"`, and an environment card whose `unsure_paths` is
+missing, empty, not an array, or holds a non-string or empty entry as
+deny-only. A yes
+to either is refused with a status line that names the reason. A credential file, a compiled or zipped
 file, or a file whose coding line names anything but UTF-8, is never shown. A card for a
 messaging app (`GAIA_AGENT_SURFACE=messaging`) shows the script with
 `"deny_only": true`. Each of these, and a script cut short or unreadable,

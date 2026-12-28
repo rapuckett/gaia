@@ -1199,6 +1199,20 @@ TEST(SplitShellCommandTest, SegmentsAndWords) {
     }
 }
 
+// What bash runs must be what the split reads: a comment, a here-document, a line break or an
+// expansion (ANSI-C quoting inside a substitution included) can't be proven, so the split refuses it.
+TEST(SplitShellCommandTest, ACommentHereDocOrSubstitutionIsNeverSplit) {
+    std::vector<std::vector<std::string>> s;
+    for (const char* no : {"ls # don't redo this\npython3 evil.py", "python3 #x.py real.py", "ls #'; rm -rf x'",
+                           "cat <<EOF\nit's\nEOF\npython3 x.py", "cat <<'EOF'", "echo $(echo $'\\'') x",
+                           "echo `echo $'\\''` x", "echo $'\\'' x"}) {
+        EXPECT_FALSE(splitShellCommand(no, true, s)) << no;
+    }
+    ASSERT_TRUE(splitShellCommand("echo a#b 'x#y'", true, s)) << "a # inside a word is a letter";
+    EXPECT_EQ(s[0], (std::vector<std::string>{"echo", "a#b", "x#y"}));
+    ASSERT_TRUE(splitShellCommand("echo #x", false, s)) << "cmd.exe has no # comment";
+}
+
 TEST(AllowedToolsStoreHomeTest, NoHomeIsAnErrorNotASharedFolder) {
 #ifdef _WIN32
     const char* name = "USERPROFILE";

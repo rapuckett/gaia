@@ -987,6 +987,13 @@ void GaiaAgent::registerTools() {
     // `strict` also wants nothing outside them, for the check made as the command runs.
     std::function<std::shared_ptr<const Workspace>(const std::string&, bool strict)> shellScope;
     ToolInfo shellTool;  // bash_execute as registered; wait_for_condition polls through it
+    // A command GAIA can't check gets no "always", and no earlier one covers it.
+    const auto uncheckedGetsNoGrant = [this](ToolInfo& tool) {
+        if (!tool.grantScope) return;
+        tool.grantScope = [this, scope = std::move(tool.grantScope)](const json& args) {
+            return shellApprovalNote(args.value("command", "")).empty() ? scope(args) : std::string();
+        };
+    };
     auto write = FileIOTools::fileWrite();
     if (docs_ && !options_.documentsOff && !options_.unattended) {
         // Keep extracted text out of model arguments and approval events. Bind the
@@ -1048,6 +1055,7 @@ void GaiaAgent::registerTools() {
         toolRegistry().registerTool(FileIOTools::fileSearch());
         GitTools::registerAll(toolRegistry());
         shellTool = BashTools::bashExecute(options_.shell);
+        uncheckedGetsNoGrant(shellTool);
         toolRegistry().registerTool(shellTool);
         toolRegistry().registerTool(BashTools::envInspect());
         toolRegistry().registerTool(BashTools::getShellState(options_.shell));
@@ -1109,7 +1117,7 @@ void GaiaAgent::registerTools() {
             if (BashTools::detectShell().empty()) return ws;
             ShellSession& session = shell ? *shell : BashTools::defaultSession();
             std::shared_ptr<const Workspace> view = ws->forReading();
-            const ShellJudgement judged = judgeShellCommand(command, session.cwd(), session.environment(), view.get());
+            const ShellJudgement judged = judgeShellCommand(command, session.cwd(), session.environmentForChecks(), view.get());
             const bool followed = strict ? judged.inside() : judged.opaque.empty();
             return followed ? view : std::shared_ptr<const Workspace>(ws);
         };
@@ -1118,11 +1126,11 @@ void GaiaAgent::registerTools() {
             ShellSession& session = shell ? *shell : BashTools::defaultSession();
             if (!isReadOnlyShellCommand(command, posix, session.cwd())) return false;
             const std::shared_ptr<const Workspace> view = ws->forReading();  // a read may also open a loaded skill
-            if (posix && !judgeShellCommand(command, session.cwd(), session.environment(), view.get()).inside()) {
+            if (posix && !judgeShellCommand(command, session.cwd(), session.environmentForChecks(), view.get()).inside()) {
                 return false;
             }
             // An exported PATH or preload decides which program `ls` is.
-            for (const auto& [name, value] : session.environment()) {
+            for (const auto& [name, value] : session.environmentForChecks()) {
                 if (steersShellPrograms(name)) return false;
             }
             std::vector<std::vector<std::string>> segments;
@@ -1156,6 +1164,7 @@ void GaiaAgent::registerTools() {
         sh.needsConfirm = [this, proven](const json& args) {
             return !proven(args) && grantedGh(args.value("command", "")).access != GhAccess::Read;
         };
+        uncheckedGetsNoGrant(sh);
         shellTool = sh;
         reg.registerTool(std::move(sh));
         reg.registerTool(BashTools::envInspect());
@@ -1821,7 +1830,7 @@ void GaiaAgent::registerTools() {
             }
             // A card shows a script once, and a wait runs it many times over.
             const ShellSession& session = options_.shell ? *options_.shell : BashTools::defaultSession();
-            if (shellCommandHasScriptCard(waitCommandAsRun(args), session.cwd(), session.environment(), session.posixShell())) {
+            if (shellCommandHasScriptCard(waitCommandAsRun(args), session.cwd(), session.environmentForChecks(), session.posixShell())) {
                 return json{{"status", "error"},
                             {"executed", false},
                             {"error", "Not run: wait_for_condition can't poll a command that runs a Python file, "
@@ -2358,7 +2367,7 @@ ShellJudgement GaiaAgent::judgeShell(const std::string& command, const Workspace
         if (!isReadOnlyShellCommand(command, false)) out.opaque = "cmd.exe runs it, and GAIA reads only bash commands";
         return out;
     }
-    return judgeShellCommand(command, session.cwd(), session.environment(), in ? in : workspace_.get());
+    return judgeShellCommand(command, session.cwd(), session.environmentForChecks(), in ? in : workspace_.get());
 }
 
 std::string GaiaAgent::shellProtectedFolder(const std::string& command) const {
@@ -2370,14 +2379,71 @@ std::string GaiaAgent::shellProtectedFolder(const std::string& command) const {
     return "";
 }
 
+bool GaiaAgent::agentMayChange(const std::string& path) const {
+    namespace fs = std::filesystem;
+    if (path.empty()) return true;
+    std::error_code ec;
+    const fs::path real = fs::weakly_canonical(fs::u8path(path), ec);
+    if (ec) return true;
+    const auto under = [&](const std::string& folder) {
+        if (folder.empty()) return false;
+        std::error_code e;
+        const fs::path root = fs::weakly_canonical(fs::u8path(folder), e);
+        if (e) return false;
+        const std::string r = root.generic_u8string(), p = real.generic_u8string();
+        return p == r || (p.size() > r.size() && p.compare(0, r.size(), r) == 0 &&
+                          (p[r.size()] == '/' || (!r.empty() && r.back() == '/')));
+    };
+    if (workspace_) {
+        for (const auto& root : workspace_->roots()) {
+            if (under(root)) return true;
+        }
+    }
+    if (under(gaiaHome()) || under(fs::temp_directory_path(ec).u8string())) return true;
+    if (const auto store = allowedToolsStore()) {
+        // Any saved grant naming a folder above the path, whatever it covers.
+        for (const auto& key : store->allAllowed()) {
+            const size_t colon = key.find(':');
+            if (colon == std::string::npos) continue;
+            std::string scope = key.substr(colon + 1);
+            while (!scope.empty() && (scope.back() == '*' || scope.back() == '/' || scope.back() == '\\')) scope.pop_back();
+            if (scope.find_first_of("/\\") != std::string::npos && under(scope)) return true;
+        }
+    }
+    return false;
+}
+
 std::optional<json> GaiaAgent::shellScriptPreview(const std::string& command) const {
     const ShellSession& session = options_.shell ? *options_.shell : BashTools::defaultSession();
     ShownScript shown;
-    auto preview = gaia::shellScriptPreview(command, session.cwd(), session.environment(), &shown, session.posixShell());
+    auto preview = gaia::shellScriptPreview(command, session.cwd(), session.environmentForChecks(), &shown, session.posixShell());
+    // An `environment` card stands only for what GAIA couldn't have changed itself, an install and its
+    // virtual environment included; one naming a path GAIA may change is a `file` card.
+    if (preview && preview->value("unsure_reason", "") == "environment") {
+        bool mine = !preview->contains("unsure_paths") || !(*preview)["unsure_paths"].is_array();
+        if (!mine) {
+            for (const auto& p : (*preview)["unsure_paths"]) {
+                const std::string at = p.is_string() ? p.get<std::string>() : "";
+                const fs::path folder = fs::u8path(at).parent_path();
+                const std::string bin = detail::lowerAscii(folder.filename().u8string());
+                mine = mine || agentMayChange(at) ||
+                       ((bin == "bin" || bin == "scripts") && agentMayChange(folder.parent_path().u8string()));
+            }
+        }
+        if (mine) {
+            preview = json{{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+            shown = {};
+        }
+    }
     std::lock_guard<std::mutex> lock(shownScriptsMu_);
     if (shown.path.empty()) shownScripts_.erase(command);
     else shownScripts_[command] = shown;
     return preview;
+}
+
+bool GaiaAgent::shellCommandStartsPython(const std::string& command) const {
+    const ShellSession& session = options_.shell ? *options_.shell : BashTools::defaultSession();
+    return gaia::shellCommandStartsPython(command, session.cwd(), session.environmentForChecks(), session.posixShell());
 }
 
 void GaiaAgent::refuseChangedScript(const ToolInfo& tool, const json& args) const {
@@ -2394,7 +2460,7 @@ void GaiaAgent::refuseChangedScript(const ToolInfo& tool, const json& args) cons
     // Python opens it by name a moment later; the approved line can't be rewritten to the checked path.
     const ShellSession& session = options_.shell ? *options_.shell : BashTools::defaultSession();
     ShownScript now;
-    gaia::shellScriptPreview(args["command"].get<std::string>(), session.cwd(), session.environment(), &now,
+    gaia::shellScriptPreview(args["command"].get<std::string>(), session.cwd(), session.environmentForChecks(), &now,
                              session.posixShell());
     if (now.path == shown.path && now.digest == shown.digest) return;
     throw std::runtime_error(tool.name + " was NOT run: " + shown.path +
@@ -2548,7 +2614,7 @@ GhVerdict GaiaAgent::grantedGh(const std::string& command) const {
     if (verdict.access != GhAccess::Read && verdict.access != GhAccess::Write) return verdict;
     // An exported GH_HOST, GH_TOKEN or PATH changes where gh points or which gh runs.
     const ShellSession& session = options_.shell ? *options_.shell : BashTools::defaultSession();
-    for (const auto& [name, value] : session.environment()) {
+    for (const auto& [name, value] : session.environmentForChecks()) {
         const std::string lower = detail::lowerAscii(name);
         if (lower.rfind("gh_", 0) == 0 || lower.rfind("github_", 0) == 0 || steersShellPrograms(name)) return {};
     }
@@ -2875,7 +2941,7 @@ std::optional<json> GaiaAgent::switchRefusal(const ToolInfo& tool, const json& a
     if (tool.name == "bash_execute" &&
         ((options_.internetOff && options_.internetOff->load()) || options_.webOff)) {
         ShellSession& session = options_.shell ? *options_.shell : BashTools::defaultSession();
-        shellEnv = session.environment();
+        shellEnv = session.environmentForChecks();
         shellDir = session.cwd();
     }
     if (options_.internetOff && options_.internetOff->load()) {

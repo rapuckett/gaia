@@ -40,6 +40,16 @@ Requires the `gaia` Python CLI 0.28.3+ on `PATH`, released with GAIA 0.28.3.
   long to show in full, offers no standing answer for it, and refuses an
   `allow` or `always`, as `--stdio` already did. A connector's card names the
   connector in `mcp_server_label` on both.
+- **A card with a warning offers no standing answer.** A `needs_confirmation`
+  carrying a risk note (`prompt_context.risk_note`), including a shell command
+  the engine can't check, has no `always_scope`, `always_label` or
+  `changes_scope`, and an `always` answer allows that one call, on `--stdio`
+  and HTTP alike. The one exception is a write outside the
+  chat's folders whose only note is that it is outside them: it keeps its
+  folder grant. A grant saved earlier no longer runs a command the engine
+  can't check, any command once the session changed `PATH` or a `GIT_*` or
+  `PYTHON*` variable, or a git command in a repository whose own settings name
+  a program git starts.
 - **A command that runs a Python file shows the script.** The native engine's
   card for `python3 job.py` carries the file's text in `prompt_context.script`
   (and under `full_summary` on `--stdio`), capped as `execute_python_file`'s
@@ -47,12 +57,20 @@ Requires the `gaia` Python CLI 0.28.3+ on `PATH`, released with GAIA 0.28.3.
   a script edited between the card and the run is refused. No command that
   starts Python (a file, `-m`, `-c`) offers "always", and no saved grant skips
   one. A card for a Python command the engine can't pin to one fully shown
-  file, or whose start-up it can't vouch for (a variable on the run, a changed
-  `PATH` or `HOME`, an interpreter it could have written or in a virtual
-  environment, a shell that isn't POSIX, `-x`, or `-m` beyond a short list or
-  beside Python files), is deny-only (`"unsure": true`, with `unsure_reason`
-  `"file"` or `"environment"`), as is any script card in a messaging app
-  (`"deny_only": true`).
+  file, or whose start-up it can't vouch for (a variable on the run or changed
+  in the session, a launcher shim, an interpreter it could have written with
+  no file to show,
+  start-up files in the user's site-packages, a shell that isn't POSIX, `-x`,
+  a `-X` or `-W` value beyond a short list, or `-m` beyond a short list), is
+  deny-only (`"unsure": true`, `unsure_reason` `"file"`). So is a variable the
+  session unset, a program word with a glob, and Python under another name.
+  Only a virtual environment, a Python install the user's account can change
+  running a fully shown script, and a standard module's name beside the
+  program are `"environment"`, and only when each lies outside the folders the
+  engine can change without asking; such a card names the paths in doubt in
+  `unsure_paths` (1 to 5). Those are deny-only too. A yes to either is
+  refused with its reason. Any script card in a messaging app is deny-only
+  as well (`"deny_only": true`).
   `wait_for_condition` refuses a command that runs a Python file.
 - **A connector is named as the catalog's only when it is.** `mcp_server_label`
   carries the catalog's name only for a server that launches the catalog's own

@@ -282,6 +282,10 @@ public:
     /// environment — what a command exported, minus what was inherited.
     std::map<std::string, std::string> environment() const;
 
+    /// environment() plus each variable the session unset, as "": what a check of a command must
+    /// see, since an unset PATH or PYTHONHOME changes what runs as much as a set one.
+    std::map<std::string, std::string> environmentForChecks() const;
+
     /// Whether commands run through a POSIX shell (always outside Windows); false for cmd.exe.
     bool posixShell() const;
 
