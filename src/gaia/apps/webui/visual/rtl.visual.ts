@@ -103,9 +103,14 @@ async function openSkillsPage(page: Page): Promise<void> {
     await expect(page.locator('.loading-text, .spin')).toHaveCount(0);
 }
 
-/** Resolves once the element's box has held still for several frames: a popover re-places itself after it opens. */
+/** Waits until no animation that ends is running. Polled: one in a row content-visibility skips finishes without settling its promise. */
+const animationsDone = (page: Page): Promise<void> =>
+    expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number)).length), { timeout: 30_000 }).toBe(0);
+
+/** Resolves once the element's entrance animations are over and its box has held still for several frames: a popover re-places itself after it opens, and a scaling sheet measures 2% small until its first frame runs. */
 const settled = (target: Locator): Promise<void> =>
-    target.evaluate((el) => new Promise<void>((resolve) => {
+    expect.poll(() => target.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number)).length), { timeout: 30_000 }).toBe(0)
+        .then(() => target.evaluate((el) => new Promise<void>((resolve) => {
         const key = () => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].join(); };
         let last = key();
         let still = 0;
@@ -116,7 +121,7 @@ const settled = (target: Locator): Promise<void> =>
             if (still >= 5) resolve(); else requestAnimationFrame(frame);
         };
         requestAnimationFrame(frame);
-    }));
+    })));
 
 // A cut text's fade follows a scroll timeline, which picks up new text on a later frame; wait up to 1 s for it.
 const nextFrames = (page: Page) =>
@@ -565,7 +570,7 @@ const audit = async (page: Page): Promise<string[]> => {
             if (!icon || !shown(button) || !button.textContent?.trim()) continue;
             const iconBox = icon.getBoundingClientRect();
             // A label cut by its own overflow keeps laying out its hidden text; only the visible part can touch.
-            const visibleRects: { left: number; right: number }[] = [];
+            const visibleRects: { left: number; right: number; top: number; bottom: number }[] = [];
             const words = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
             for (let node = words.nextNode(); node; node = words.nextNode()) {
                 if (!node.textContent?.trim()) continue;
@@ -582,10 +587,12 @@ const audit = async (page: Page): Promise<string[]> => {
                 for (const r of range.getClientRects()) {
                     const left = Math.max(r.left, clipLeft);
                     const right = Math.min(r.right, clipRight);
-                    if (right > left) visibleRects.push({ left, right });
+                    if (right > left) visibleRects.push({ left, right, top: r.top, bottom: r.bottom });
                 }
             }
+            // Only a line beside the icon can touch it; one below it (a name wrapped under a small icon) can't.
             const gaps = visibleRects
+                .filter((r) => r.top < iconBox.bottom - 1 && r.bottom > iconBox.top + 1)
                 .filter((r) => r.left >= iconBox.right - 1 || r.right <= iconBox.left + 1)
                 .map((r) => Math.max(r.left - iconBox.right, iconBox.left - r.right));
             if (gaps.length && Math.min(...gaps) < 3) problems.push(`icon touches its label: ${label(button)}`);
@@ -594,9 +601,10 @@ const audit = async (page: Page): Promise<string[]> => {
     });
 };
 
-// The icon-gap rule on two probes: a label its own box clips just short of the icon (Linux fonts did this to the
-// model pill), which is fine, and a bare label with no gap, which is not.
-test('the icon-gap rule ignores text its own box clips and still catches a label touching its icon', async ({ page }) => {
+// The icon-gap rule on three probes: a label its own box clips just short of the icon (Linux fonts did this to the
+// model pill), and a line that ends 1 px from the icon but on the row below it (the footer's clamped name does this
+// in Arabic: its "…" is about as wide as the icon), which are fine; and a bare label with no gap, which is not.
+test('the icon-gap rule ignores text its own box clips or that sits below the icon, and still catches a label touching its icon', async ({ page }) => {
     await open(page, '', 'ar');
     await page.evaluate(() => {
         const host = document.createElement('div');
@@ -609,6 +617,10 @@ test('the icon-gap rule ignores text its own box clips and still catches a label
             </button>
             <button type="button" class="probe-touching" style="display:flex;align-items:center;gap:0;font-size:12px">
                 <svg width="13" height="13" aria-hidden="true"></svg>محلي
+            </button>
+            <button type="button" class="probe-below" style="display:grid;grid-template-columns:13px 120px;column-gap:1px;font-size:12px">
+                <svg width="13" height="13" aria-hidden="true"></svg>
+                <span style="grid-area:2 / 2;text-align:right">محلي</span>
             </button>`;
         document.body.append(host);
         const span = host.querySelector('.probe-clipped span') as HTMLElement;
@@ -10958,7 +10970,7 @@ for (const [name, { request, title }] of Object.entries(APPROVAL_TITLES)) {
             await expect(page.locator('.perm-card-title')).toHaveText(title);
             await expect(page.locator('.perm-card-actions')).toBeVisible();
             // Measured once the card has finished growing in: its entrance squeezes the body.
-            await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+            await animationsDone(page);
             // The card opens on its first line: nothing scrolled the body, and a location line is in view.
             expect(await page.locator('.perm-card-head').evaluate((el) => el.scrollTop)).toBeLessThanOrEqual(1);
             // No button is cut off by the card's bottom edge.
@@ -11080,7 +11092,7 @@ for (const [name, { args, box }] of Object.entries(LONG_CALLS)) {
             await page.locator('textarea').first().fill('Go ahead');
             await page.keyboard.press('Enter');
             await expect(page.locator('.perm-card-actions')).toBeVisible();
-            await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+            await animationsDone(page);
             for (const label of [/Allow once|السماح مرة واحدة/, /Deny|رفض/]) {
                 // On top where it is drawn, not only inside the page.
                 expect(await page.locator('.perm-card-actions').getByRole('button', { name: label }).evaluate((el) => {
@@ -11185,7 +11197,7 @@ for (const [name, { request, title }] of [['', APPROVAL_TITLES['file-changes']],
         await page.keyboard.press('Enter');
         await expect(page.locator('.perm-card-title')).toHaveText(title);
         await expect(page.locator('.perm-card-actions')).toBeVisible();
-        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+        await animationsDone(page);
         const room = await page.evaluate(() => {
             const card = document.querySelector('.perm-card')!.getBoundingClientRect();
             const header = document.querySelector('.task-header')!.getBoundingClientRect();
@@ -11373,10 +11385,7 @@ async function openSmallCard(page: Page, request: Record<string, unknown>, local
     await page.keyboard.press('Enter');
     const card = page.locator('.perm-card');
     await expect(card.locator('.perm-card-actions')).toBeAttached();
-    // Polled, not awaited: the `finished` of a paused or cancelled animation may never settle.
-    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'
-        || !Number.isFinite(a.effect?.getComputedTiming().endTime as number)
-        || !(a.effect as KeyframeEffect | null)?.target?.checkVisibility({ contentVisibilityAuto: true })), undefined, { timeout: 30_000 });
+    await animationsDone(page);
     await settled(card);
     return card;
 }
@@ -12658,7 +12667,7 @@ for (const [locale, width, height, theme] of [['en', 1440, 900, 'dark'], ['en', 
         await expect(line).toContainText(locale === 'ar' ? 'يؤدي هذا المسار فعليًا إلى' : 'This path really leads to:');
         await expect(line.locator('code[dir="ltr"]')).toHaveText(real);
         await expect(page.getByTestId('perm-other-args')).toHaveCount(0);
-        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => undefined))));
+        await animationsDone(page);
         const at = await line.evaluate((el) => {
             const [own, head] = [el.getBoundingClientRect(), el.closest('.perm-card-head')!.getBoundingClientRect()];
             return { inside: own.top >= head.top && own.bottom <= head.bottom + 1, clipped: el.scrollWidth > el.clientWidth + 1 };
@@ -20957,6 +20966,14 @@ const C390_THREAD = {
     total: 5,
 };
 
+/** An off-screen row skips layout and keeps its last size (320 px before its first): show each once so every box is its own. */
+async function layOutRows(page: Page): Promise<void> {
+    for (const row of await page.locator('.messages-column > [data-message-id]').all()) {
+        await row.scrollIntoViewIfNeeded();
+        await expect.poll(() => row.evaluate((el) => el.firstElementChild!.checkVisibility({ contentVisibilityAuto: true }))).toBe(true);
+    }
+}
+
 const withThread = (p: Page) => p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({ json: C390_THREAD }));
 
 for (const locale of ['en', 'ar']) {
@@ -21006,6 +21023,7 @@ test.describe('phone width on a touch screen', () => {
                 await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
                 expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
                 await expect(page.locator('.msg-assistant')).toHaveCount(3);
+                await layOutRows(page);
                 const shown = await page.locator('.msg-actions').evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
                 expect(shown).toEqual(shown.map(() => '1'));
                 expect(await smallHitAreas(page, '.messages-scroll')).toEqual([]);
@@ -21086,6 +21104,7 @@ test('390 px without touch: a message row is as tall as on integration, the acti
         await open(page, `#${ANSWER_SESSION}`, locale, withThread, 'dark');
         expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(true);
         await expect(page.locator('.msg-user')).toHaveCount(2);
+        await layOutRows(page);
         // Measured on integration (d3f3489165): a user row is 24 px taller than its bubble.
         const extra = await page.locator('.msg-user').evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height - row.querySelector('.msg-inner')!.getBoundingClientRect().height)));
         expect(extra).toEqual([24, 24]);
@@ -22691,11 +22710,12 @@ for (const locale of ['en', 'de', 'ar']) {
                 await toSidebar(page);
                 await settingsButton(page).click();
                 await openSection(page.getByRole('dialog'), section);
+                await expect(page.locator('.loading-text, .spin')).toHaveCount(0);
                 await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
                 const hint = key ? translateBare(locale, key as 'settings.skills.link.placeholder') : 'unsloth/Qwen3-GGUF';
-                const handle = await page.evaluateHandle((h) => [...document.querySelectorAll<HTMLInputElement>('input[placeholder]')].find((i) => i.placeholder === h) ?? null, hint);
-                const el = handle.asElement();
-                expect(el, `a field shows "${hint}"`).not.toBeNull();
+                const field = page.getByPlaceholder(hint, { exact: true });
+                await expect(field.first(), `a field shows "${hint}"`).toBeAttached();
+                const el = await field.first().elementHandle();
                 await el!.scrollIntoViewIfNeeded();
                 const dir = process.env.GAIA_VISUAL_SHOTS;
                 if (dir) {
@@ -24435,7 +24455,11 @@ for (const locale of ['en', 'ar'] as const) {
                 piece.setStart(first, 0);
                 piece.setEnd(first, (/[-.]/.exec(first.data.slice(1))?.index ?? first.data.length - 1) + 2);
                 const left = before ? (getComputedStyle(span).direction === 'rtl' ? before.left - span.getBoundingClientRect().left : span.getBoundingClientRect().right - before.right) : 0;
-                if (before && piece.getBoundingClientRect().width <= left && !same(before, rects[0])) out.push(`${unit.textContent}: starts below the text before it`);
+                // The word space before the name has to fit on that line too (half a pixel for rounding).
+                const ink = document.createElement('canvas').getContext('2d')!;
+                ink.font = getComputedStyle(span).font;
+                ink.letterSpacing = getComputedStyle(span).letterSpacing;
+                if (before && piece.getBoundingClientRect().width + ink.measureText(' ').width + 0.5 <= left && !same(before, rects[0])) out.push(`${unit.textContent}: starts below the text before it`);
                 if (next && !same(letter(next, next.data.search(/[^\s.,،]/)), rects.at(-1)!)) out.push(`${unit.textContent}: the next word is on a new line`);
                 // No line inside the name starts with a hyphen, and a file extension is never split.
                 const chars: { c: string; top: number }[] = [];

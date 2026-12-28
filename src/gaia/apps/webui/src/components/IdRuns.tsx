@@ -45,10 +45,15 @@ function IdUnit({ id }: { id: string }) {
         if (!el) return;
         const measure = () => setFlow(widerThanLine(el));
         measure();
-        if (typeof ResizeObserver === 'undefined') return;
-        const watch = new ResizeObserver(measure);
-        watch.observe(lineBox(el));
-        return () => watch.disconnect();
+        // A web font arriving changes the name's width but not its line's, so the observer below never sees it.
+        const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+        fonts?.addEventListener('loadingdone', measure);
+        const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+        watch?.observe(lineBox(el));
+        return () => {
+            fonts?.removeEventListener('loadingdone', measure);
+            watch?.disconnect();
+        };
     }, [id]);
     const [, stem, ext] = FILE_NAME.exec(id) ?? [];
     return <span ref={ref} className={flow ? 'id-unit id-flow' : 'id-unit'} dir="ltr">{ext && /[A-Za-z]/.test(ext) ? <>{stem}<span className="id-ext">{ext}</span></> : id}</span>;
