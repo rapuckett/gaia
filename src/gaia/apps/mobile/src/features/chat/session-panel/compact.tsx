@@ -116,8 +116,8 @@ interface InlineSegmentProps {
     testID?: string;
 }
 
-// One row is a 44 pt target and the track's padding.
-const TWO_ROWS = 60;
+// The track is taller than its one row and padding only when it wrapped. Wrapped rows are 44 pt, so one row again measures 48.
+const tallerThanOneRow = (height: number, rows: boolean) => height > (rows ? 60 : 36);
 
 /** The desktop's small two-way pill (Ask | Full access), sized to its words. */
 export function InlineSegment({ options, value, onChange, accessibilityLabel, fill, testID }: InlineSegmentProps) {
@@ -129,7 +129,7 @@ export function InlineSegment({ options, value, onChange, accessibilityLabel, fi
             accessibilityRole="radiogroup"
             accessibilityLabel={accessibilityLabel}
             testID={testID}
-            onLayout={fill ? (e) => setRows(e.nativeEvent.layout.height > TWO_ROWS) : undefined}
+            onLayout={fill ? (e) => setRows(tallerThanOneRow(e.nativeEvent.layout.height, rows)) : undefined}
             style={{ flexDirection: 'row', direction: 'ltr', padding: 2, borderRadius: rows ? radius.lg : radius.full, backgroundColor: colors.bgActive, ...(fill ? { flexWrap: 'wrap', alignSelf: 'flex-start', maxWidth: '100%' } : null) }}
         >
             {options.map((o) => {
@@ -148,7 +148,8 @@ export function InlineSegment({ options, value, onChange, accessibilityLabel, fi
                         <View
                             style={{
                                 paddingHorizontal: 10,
-                                height: 24,
+                                // Stacked rows need their own 44 pt, or each one's target covers its neighbor.
+                                minHeight: rows ? 44 : 24,
                                 justifyContent: 'center',
                                 borderRadius: radius.full,
                                 backgroundColor: on ? colors.bgCard : 'transparent',

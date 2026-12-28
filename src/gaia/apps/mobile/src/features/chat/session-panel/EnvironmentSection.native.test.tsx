@@ -192,6 +192,11 @@ describeNative('Environment: Workspace', () => {
         expect(radios.map((r) => r.props.accessibilityLabel)).toEqual(['Ask', 'Auto', 'Workspace', 'Full access']);
         // A mode that has no room beside the others takes the next row instead of being cut.
         expect(StyleSheet.flatten(group.props.style).flexWrap).toBe('wrap');
+        // On two rows each mode is a 44 pt row of its own, so a tap lands on the one under it; back on one row, the small pill returns.
+        await fireEvent(group, 'layout', { nativeEvent: { layout: { height: 52 } } });
+        expect(JSON.stringify(screen.toJSON())).toContain('"paddingHorizontal":10,"minHeight":44');
+        await fireEvent(group, 'layout', { nativeEvent: { layout: { height: 48 } } });
+        expect(JSON.stringify(screen.toJSON())).not.toContain('"paddingHorizontal":10,"minHeight":44');
 
         await fireEvent.press(radios[2]!);
         await waitFor(() => expect(within(group).getByRole('radio', { name: 'Workspace' })).toBeChecked());
