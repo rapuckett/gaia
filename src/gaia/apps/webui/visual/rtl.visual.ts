@@ -107,9 +107,9 @@ async function openSkillsPage(page: Page): Promise<void> {
 const animationsDone = (page: Page): Promise<void> =>
     expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number)).length), { timeout: 30_000 }).toBe(0);
 
-/** Resolves once the element's entrance animations are over and its box has held still for several frames: a popover re-places itself after it opens, and a scaling sheet measures 2% small until its first frame runs. */
+/** Resolves once the element's entrance animations are over and its box has held still for several frames: a popover re-places itself after it opens, and a scaling sheet measures 2% small until its first frame runs. An exit still waiting out its delay (a toast's hold) doesn't count. */
 const settled = (target: Locator): Promise<void> =>
-    expect.poll(() => target.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number)).length), { timeout: 30_000 }).toBe(0)
+    expect.poll(() => target.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().progress != null && Number.isFinite(a.effect?.getComputedTiming().endTime as number)).length), { timeout: 30_000 }).toBe(0)
         .then(() => target.evaluate((el) => new Promise<void>((resolve) => {
         const key = () => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].join(); };
         let last = key();
