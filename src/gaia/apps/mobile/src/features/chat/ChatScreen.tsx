@@ -100,7 +100,8 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     // The card may take the space between the header and the composer, from heights that don't change with the card's own:
     // a cap made from the card's height would change with every layout it causes. It leaves the transcript a point, so a
     // transcript at 0 means the footer overflowed.
-    const [space, setSpace] = useState({ room: 0,above: 0, below: 0, undo: 0, notices: 0, intro: 0, chips: 0, title: 0, body: -1, bodyGave: 0, docsCount: 0, docsPills: 0, docsPill: 0 });
+    const [composerMin, setComposerMin] = useState(0);
+    const [space, setSpace] = useState({ roomGave: 0, room: 0, above: 0, below: 0, undo: 0, notices: 0, intro: 0, chips: 0, title: 0, body: -1, bodyGave: 0, docsCount: 0, docsPills: 0, docsPill: 0 });
     const spaceIs = (part: keyof typeof space, height: number) => setSpace((s) => (s[part] === height ? s : { ...s, [part]: height }));
     const onDocsHeight = useCallback((part: DocsPart, height: number) => {
         const key = ({ count: 'docsCount', pills: 'docsPills', pill: 'docsPill' } as const)[part];
@@ -129,7 +130,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     // The demo's note, or the documents, outrank the title and the chips while they don't all fit. Counted as if they
     // were still there, so hiding them never brings them back.
     const demo = useInDemo();
-    const [aside, setAside] = useState({ title: false, chips: false, docs: AMPLE_ROOM });
+    const [aside, setAside] = useState({ title: false, chips: false, composer: false, docs: AMPLE_ROOM });
     const needed =
         space.intro + docs + space.below + space.undo + queueRoom + (aside.title ? space.title : 0) + (aside.chips ? space.above + space.chips : Math.max(space.above, space.chips));
     const noteCrowded = space.intro > 0 && space.room > 0 && needed > space.room;
@@ -154,10 +155,13 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
               aside.docs,
           )
         : AMPLE_ROOM;
-    const titleAway = noteCrowded || docsFit.titleAway;
+    // The message box with a file showing outranks the title.
+    const composerCrowded =
+        !permission && space.title > 0 && composerMin > 0 && space.room > 0 && space.room - space.roomGave - space.notices - space.undo - queueRoom < composerMin + (aside.composer ? theme.space.sm : 0);
+    const titleAway = noteCrowded || docsFit.titleAway || composerCrowded;
     const chipsAway = noteCrowded || docsFit.misses;
-    if (titleAway !== aside.title || chipsAway !== aside.chips || (['misses', 'titleAway', 'countAway'] as const).some((k) => docsFit[k] !== aside.docs[k])) {
-        setAside({ title: titleAway, chips: chipsAway, docs: docsFit });
+    if (titleAway !== aside.title || chipsAway !== aside.chips || composerCrowded !== aside.composer || (['misses', 'titleAway', 'countAway'] as const).some((k) => docsFit[k] !== aside.docs[k])) {
+        setAside({ title: titleAway, chips: chipsAway, composer: composerCrowded, docs: docsFit });
     }
     // At normal text the title shares the buttons' row, so only the demo's note takes it away.
     const titleAside = demo || (docsInBody && largeText) ? aside.title && (space.intro > 0 || space.title > 0) : undefined;
@@ -362,7 +366,10 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
         <Screen
             keyboard="avoid"
             footerBleed
-            onRoom={(height) => spaceIs('room', height)}
+            onRoom={(room) => {
+                const roomGave = titleAside ? space.title : 0;
+                setSpace((s) => (s.room === room && s.roomGave === roomGave ? s : { ...s, room, roomGave }));
+            }}
             header={
                 <ChatHeader
                     sessionId={sessionId}
@@ -469,6 +476,8 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                             // The box leaves at least one whole document above it.
                             room={space.room > 0 ? space.room - (listed ? Math.min(docs, aroundDocs + onePill) : 0) - space.above - space.undo - space.notices - queueRoom : undefined}
                             running={working}
+                            holdChips={!!permission}
+                            onMinHeight={setComposerMin}
                             attachments={attachments}
                             wrap={research.wrap}
                             prepare={research.prepare}

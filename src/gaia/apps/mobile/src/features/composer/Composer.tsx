@@ -23,7 +23,7 @@ import { describeError, plainFailure, useT } from '@/i18n/useT';
 import { setAppActivity } from '@/state/appActivity';
 import { sameSide } from '@/state/appStorage';
 import { inDemo } from '@/state/demo';
-import { ActionButton, Button, IconButton, Notice, Pressable, Row, ScrollFade, Stack, TextField, useTheme } from '@/ui';
+import { ActionButton, Button, IconButton, Notice, Pressable, Row, ScrollFade, SCROLL_FADE_WIDTH, Stack, TextField, useTheme } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { Presence, Swap } from '@/ui/motion';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
@@ -75,8 +75,12 @@ export interface ComposerProps {
     attachMenu?: { open?: boolean; paste?: boolean };
     /** Developer gallery: removes this attachment id on mount, so its Undo bar shows. */
     seedRemoveAttachment?: string;
-    /** Points the whole composer may take; its text scrolls sooner to stay within them. */
+    /** Points the whole composer may take; its file chips and its text scroll sooner to stay within them. */
     room?: number;
+    /** The file chips keep their height for now, so nothing sized around the composer moves. */
+    holdChips?: boolean;
+    /** Told the least the composer takes with files attached, one of them showing; 0 with none. */
+    onMinHeight?(height: number): void;
     /** The message box takes the cursor as it first appears. */
     startFocused?: boolean;
     /** The text input, for a screen that focuses it after filling the box. */
@@ -146,6 +150,8 @@ export function Composer({
     seedRemoveAttachment,
     options,
     room,
+    holdChips = false,
+    onMinHeight,
     startFocused = false,
     inputRef,
     wrap,
@@ -166,17 +172,35 @@ export function Composer({
     const [largePaste, setLargePaste] = useState<LargePaste | null>(null);
     const preparing = useRef(false);
     const latest = useRef('');
-    // Everything in the composer but its text: read after both have been laid out, so the two sizes belong together.
-    const [chrome, setChrome] = useState(0);
-    const sizes = useRef({ all: 0, text: 0, frame: 0 });
-    const sized = (part: 'all' | 'text', height: number) => {
+    // Everything in the composer but its text (`chrome`): read after all have been laid out, so the sizes belong together.
+    const [fit, setFit] = useState({ chrome: 0, text: 0, box: 0 });
+    const sizes = useRef({ all: 0, text: 0, box: 0, frame: 0 });
+    const sized = useCallback((part: 'all' | 'text' | 'box', height: number) => {
         sizes.current[part] = height;
         cancelAnimationFrame(sizes.current.frame);
         sizes.current.frame = requestAnimationFrame(() => {
-            const { all, text: typedHeight } = sizes.current;
-            if (all > 0 && typedHeight > 0) setChrome(Math.ceil(all - typedHeight));
+            const { all, text: typedHeight, box } = sizes.current;
+            if (all <= 0 || typedHeight <= 0) return;
+            const next = { chrome: Math.ceil(all - typedHeight), text: Math.ceil(typedHeight), box: Math.floor(box) };
+            setFit((was) => (was.chrome === next.chrome && was.text === next.text && was.box === next.box ? was : next));
         });
-    };
+    }, []);
+    const [chip, setChip] = useState({ one: 0, all: 0 });
+    const chipSizes = useMemo(
+        () => ({
+            onBox: (height: number) => sized('box', height),
+            onOne: (one: number) => setChip((c) => (c.one === one ? c : { ...c, one })),
+            onAll: (all: number) => setChip((c) => (c.all === all ? c : { ...c, all })),
+        }),
+        [sized],
+    );
+    // The chips never get less than one whole file, with the fade that says more follow.
+    const chipFloor = chip.one > 0 && fit.box > 0 ? Math.ceil(chip.one + (chip.all > chip.one + 1 ? SCROLL_FADE_WIDTH : 0)) : 0;
+    const capped = chipFloor > 0 && !holdChips;
+    const chipsMax = capped && room && fit.chrome ? Math.max(chipFloor, room - (fit.chrome - fit.box) - fit.text) : undefined;
+    const fieldMax = room && fit.chrome ? room - fit.chrome + (capped ? Math.max(0, fit.box - chipFloor) : 0) : undefined;
+    const minHeight = capped && fit.chrome ? fit.chrome - fit.box + fit.text + Math.min(fit.box, chipFloor) : 0;
+    useEffect(() => onMinHeight?.(minHeight), [minHeight, onMinHeight]);
     useEffect(() => {
         const now = sizes.current;
         return () => cancelAnimationFrame(now.frame);
@@ -526,7 +550,7 @@ export function Composer({
             {disabledReason ? null : <SkillMenu value={text} onPick={(name) => setText(pickSkillCommand(text, name))} />}
             <DictationSurface recording={dictating}>
                 <Stack gap="xs">
-                    {attachments ? <AttachmentChips key={attachments.box} attachments={attachments} seedRemove={seedRemoveAttachment} /> : null}
+                    {attachments ? <AttachmentChips key={attachments.box} attachments={attachments} seedRemove={seedRemoveAttachment} maxHeight={chipsMax} sizes={chipSizes} /> : null}
                     <Swap keyed={dictating}>
                     {dictating ? (
                         <Pressable
@@ -542,7 +566,7 @@ export function Composer({
                         </Pressable>
                     ) : (
                         <TapWhenDisabled onPress={disabledReason ? onDisabledPress : undefined}>
-                        <View onLayout={(e) => sized('text', e.nativeEvent.layout.height)}>
+                        <View onLayout={(e) => sized('text', e.nativeEvent.layout.height)} testID="composer-text">
                         <TextField
                             value={text}
                             onChangeText={typed}
@@ -552,7 +576,7 @@ export function Composer({
                             accessibilityLabel={t('composer.message')}
                             multiline
                             maxLines={MAX_LINES}
-                            maxHeight={room && chrome ? room - chrome : undefined}
+                            maxHeight={fieldMax}
                             disabled={!!disabledReason}
                             bare
                             inputRef={fieldRef}

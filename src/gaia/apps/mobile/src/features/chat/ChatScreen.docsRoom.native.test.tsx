@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Dimensions, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { boxOf, changeAttached, dropAttached } from '@/state/attachments';
+import { currentOwner } from '@/state/owner';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
@@ -143,6 +145,26 @@ describe('a chat’s documents at the largest text on a small phone', () => {
         expect(lines()).toBe(1);
         await laidOut('chat-body', 700);
         expect(lines()).toBe(2);
+    });
+
+    it('keeps Send on screen under files not yet sent, which scroll with one whole file showing', async () => {
+        const box = boxOf(currentOwner(), CHAT);
+        changeAttached(box, () => ['c0', 'c1'].map((id) => ({ id, key: id, name: `${id}.pdf`, uri: '', isImage: false, isMedia: false, status: 'uploaded' as const, serverUrl: `/f/${id}` })));
+        windowIs(320, 568, 3.1);
+        await mount([]);
+        await laidOut('chat-title-room', 58);
+        await laidOut('screen-room', 178);
+        await laidOut('composer-chip-c0', 50);
+        await laidOut('composer-chips-list', 104);
+        await laidOut('composer-chips-box', 104);
+        await laidOut('composer-text', 50);
+        await laidOut('composer', 246);
+        await waitFor(() => expect(screen.queryByTestId('chat-title')).toBeNull());
+        await laidOut('screen-room', 236);
+        const cap = () => StyleSheet.flatten(screen.getByTestId('composer-chips').props.style).maxHeight;
+        await waitFor(() => expect(cap()).toBe(236 - (246 - 50 - 104) - 50));
+        expect(screen.queryByTestId('chat-title')).toBeNull();
+        dropAttached(box);
     });
 
     it('keeps the documents under the header on a wide window at normal text', async () => {
