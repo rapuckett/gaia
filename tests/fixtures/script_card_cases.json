@@ -1,5 +1,5 @@
 {
-  "_doc": "Which script cards may be allowed once. allowed: always, never, or switch (only while ENVIRONMENT_SCRIPT_ALLOWS_ONCE is on). sent: what the PC sends the apps instead, where it changes the script. Read by the relay's tests and the apps'.",
+  "_doc": "Which script cards may be allowed once. allowed: always, never, or switch (only while ENVIRONMENT_SCRIPT_ALLOWS_ONCE is on). sent: what the PC sends the apps instead, where it changes the script. says: the sentence on the card, and in the PC's refusal of a yes, when it can only be denied. Read by the relay's tests and the apps'.",
   "cases": [
     {
       "name": "shown whole",
@@ -27,7 +27,8 @@
         "unsure": true,
         "unsure_reason": "environment"
       },
-      "allowed": "switch"
+      "allowed": "switch",
+      "says": "prompt.scriptUnchecked"
     },
     {
       "name": "empty, Python may load other code",
@@ -37,7 +38,8 @@
         "unsure": true,
         "unsure_reason": "environment"
       },
-      "allowed": "switch"
+      "allowed": "switch",
+      "says": "prompt.scriptUnchecked"
     },
     {
       "name": "a command with no file, Python may load other code",
@@ -45,7 +47,8 @@
         "unsure": true,
         "unsure_reason": "environment"
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.commandUnchecked"
     },
     {
       "name": "lines left out, Python may load other code",
@@ -55,7 +58,8 @@
         "unsure": true,
         "unsure_reason": "environment"
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.cutShort"
     },
     {
       "name": "no count of lines, Python may load other code",
@@ -64,7 +68,8 @@
         "unsure": true,
         "unsure_reason": "environment"
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.commandUnchecked"
     },
     {
       "name": "deny only, Python may load other code",
@@ -75,7 +80,8 @@
         "unsure_reason": "environment",
         "deny_only": true
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.scriptUnchecked"
     },
     {
       "name": "a deny-only mark that is off, Python may load other code",
@@ -86,7 +92,8 @@
         "unsure_reason": "environment",
         "deny_only": false
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.scriptUnchecked"
     },
     {
       "name": "unreadable, Python may load other code",
@@ -97,7 +104,8 @@
         "unsure_reason": "environment",
         "unreadable": "missing"
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.commandUnchecked"
     },
     {
       "name": "a field nobody knows, Python may load other code",
@@ -108,7 +116,8 @@
         "unsure_reason": "environment",
         "later": 1
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.scriptUnchecked"
     },
     {
       "name": "a mark in words, Python may load other code",
@@ -118,7 +127,8 @@
         "unsure": "true",
         "unsure_reason": "environment"
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.scriptUnchecked"
     },
     {
       "name": "the file is in doubt",
@@ -127,7 +137,8 @@
         "unsure": true,
         "unsure_reason": "file"
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
     },
     {
       "name": "the file is in doubt, though it has a text",
@@ -137,7 +148,8 @@
         "unsure": true,
         "unsure_reason": "file"
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
     },
     {
       "name": "in doubt with no reason",
@@ -146,7 +158,8 @@
         "hidden_lines": 0,
         "unsure": true
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
     },
     {
       "name": "in doubt for a reason nobody knows",
@@ -156,14 +169,16 @@
         "unsure": true,
         "unsure_reason": "later"
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
     },
     {
       "name": "compiled",
       "script": {
         "unreadable": "not_text"
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.scriptCantRead"
     },
     {
       "name": "deny only",
@@ -172,7 +187,8 @@
         "hidden_lines": 0,
         "deny_only": true
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.scriptDenyOnly"
     },
     {
       "name": "a count of lines that is no whole number",
@@ -183,17 +199,20 @@
       "sent": {
         "unreadable": "unreadable"
       },
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.scriptCantRead"
     },
     {
       "name": "nothing",
       "script": {},
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.scriptCantRead"
     },
     {
       "name": "null",
       "script": null,
-      "allowed": "never"
+      "allowed": "never",
+      "says": "prompt.scriptCantRead"
     }
   ]
 }

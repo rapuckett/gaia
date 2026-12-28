@@ -531,6 +531,14 @@ _SCRIPT_CARDS = json.loads(
 )["cases"]
 
 
+def _card_sentence(key):
+    """What the apps say under *key*, in English."""
+    source = (_REPO / "src/gaia/apps/webui/src/i18n/locales/en.ts").read_text(
+        encoding="utf-8"
+    )
+    return re.search(rf"^    '{re.escape(key)}': \"(.+)\",$", source, re.M).group(1)
+
+
 def test_every_part_of_gaia_holds_the_same_script_switch():
     held = {
         "src/gaia/apps/webui/src/utils/scriptSwitch.core.ts": (
@@ -671,6 +679,8 @@ class TestConfirmToolRoute:
         )
         resp = _confirm(client, session_id, approved=True, confirm_id="c-1")
         assert resp.status_code == (200 if allowed else 409), resp.text
+        if not allowed:
+            assert resp.json()["detail"]["message"] == _card_sentence(case["says"])
         assert proxy.decisions == ([("r1", "allow", "c-1")] if allowed else [])
 
     def test_a_stale_click_is_a_409(self, client, relayed):

@@ -19,7 +19,7 @@ import {
     cutShort,
     type PermissionDecision,
 } from '../stores/notificationStore';
-import { answerInView, approvalCardHidden, coverOf, enteringAnimations, watchCovers } from '../utils/approvalCover';
+import { answerInView, approvalCardHidden, coverOf, enteringAnimations, noticeRead, watchCovers } from '../utils/approvalCover';
 import { linesLeftOut } from '../utils/cardLeft';
 import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
@@ -87,7 +87,7 @@ import { changeArgs } from '../utils/permissionChange.core';
 import { PermissionDetails } from './PermissionDetails';
 import { FilesApproval, FilesCover, FilesExists, PathList } from './PermissionFiles';
 import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths } from '../utils/permissionFiles.core';
-import { isForwardedNote, relayedNoteText, riskNoteText, splitSummaryNote } from '../utils/riskNote.core';
+import { isForwardedNote, isReachNote, relayedNoteText, riskNoteText, saysAnyCode, splitSummaryNote } from '../utils/riskNote.core';
 import { Presence, Swap } from './motion';
 import { liftToasts } from './ToastDock';
 import './PermissionPrompt.css';
@@ -183,7 +183,7 @@ function MailFacts({ header }: { header: MailHeader }) {
 type Part =
     | 'cutLine' | 'rerunLine' | 'autoLine' | 'commandBlock' | 'imageBlock' | 'realLine'
     | 'placeLines' | 'riskLine' | 'codeBlock' | 'codeRisk' | 'bodyBlock' | 'hiddenLine' | 'relayedLines' | 'relayedRisk' | 'factBlock'
-    | 'consentLine' | 'fileBlock' | 'argsBox' | 'existsNote' | 'fromRow' | 'readsAs' | 'uncheckedLine';
+    | 'consentLine' | 'fileBlock' | 'argsBox' | 'existsNote' | 'fromRow' | 'readsAs';
 
 /** GAIA's From row, warnings, then what is approved, then the rest. */
 const PART_ORDER: readonly Part[] = [
@@ -193,9 +193,10 @@ const PART_ORDER: readonly Part[] = [
     'placeLines',
     'readsAs', 'imageBlock', 'commandBlock', 'codeBlock', 'bodyBlock', 'factBlock', 'fileBlock', 'argsBox',
     'relayedLines', 'consentLine',
-    // Read last, just above the answers: it is about running the script shown.
-    'uncheckedLine',
 ];
+
+/** On a card for a script or Python, these stand together just above the answers instead. */
+const NOTICES: readonly Part[] = ['cutLine', 'riskLine', 'codeRisk', 'hiddenLine', 'relayedRisk'];
 
 /** Each line as its own left-to-right island: an isolate ends at a line break. */
 const isolateLines = (text: string) => text.replace(/[^\r\n]+/g, (line) => isolate(line, 'ltr'));
@@ -486,7 +487,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     useEffect(() => {
         const card = cardRef.current;
         if (!card) return;
-        const again = () => rescrolled();
+        const again = () => {
+            noticeRead(card);
+            rescrolled();
+        };
         card.addEventListener('scroll', again, { capture: true, passive: true });
         return () => card.removeEventListener('scroll', again, { capture: true });
     }, [rescrolled]);
@@ -606,9 +610,11 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const rawNote = typeof args._risk_note === 'string' && !asked ? args._risk_note : '';
     const forwarded = isForwardedNote(rawNote);
     // A calendar's own note on hidden characters gives way to the card's one notice.
-    const riskNote = !rawNote || rawNote === UNSEEN_NOTE || cut ? ''
+    const uncheckedAllow = uncheckedNoteKey(notification);
+    const riskNote = !rawNote || rawNote === UNSEEN_NOTE || cut || (uncheckedAllow && saysAnyCode(rawNote)) ? ''
         : forwarded ? riskNoteText(rawNote, t, (s) => markLtr(visibleStrict(s)))
         : riskNoteText(visibleCode(rawNote, true), t);
+    const reachNote = !!uncheckedAllow && isReachNote(rawNote);
     // A note GAIA can't put in the user's words is the backend's own, and may quote what runs.
     const rawRiskNote = !!riskNote && !forwarded && riskNote === visibleCode(rawNote, true);
     const reader = imageReader(notification);
@@ -621,7 +627,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const script = shownScript(notification.tool, args);
     const code = callCode(notification) || (script?.text?.trim() ? script.text : '');
     // GAIA screens a script's text but can't see what it does when it runs.
-    const codeNote = (code || CODE_TOOLS.has(notification.tool ?? '')) && !riskNote && !cut ? t('prompt.codeRisk') : '';
+    const codeNote = (code || CODE_TOOLS.has(notification.tool ?? '')) && !riskNote && !cut && !uncheckedAllow ? t('prompt.codeRisk') : '';
     // The script is on the card already; the raw arguments don't repeat it.
     const detailArgs = script ? Object.fromEntries(Object.entries(args).filter(([key]) => key !== '_script')) : args;
     const relayed = !hasArgs && COMMAND_SUMMARY_TOOLS.has(notification.tool ?? '')
@@ -787,6 +793,11 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             rescrolled(true);
         }
         const press = decision !== 'deny' && (leaving || justUncovered.current) ? { detail: 1 } : e;
+        // Warnings that scroll with the card are read before an allow counts.
+        if (decision !== 'deny' && cardRef.current && !noticeRead(cardRef.current, true)) {
+            rescrolled();
+            return;
+        }
         // An answer scrolled out of view is brought back first, and a later press counts.
         if (decision !== 'deny' && cardRef.current && !answerInView(cardRef.current, e.currentTarget)) {
             e.currentTarget.scrollIntoView?.({ block: 'nearest' });
@@ -947,7 +958,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     );
     // Deny-only: why, before the part of the call it can't show.
     const unchecked = cutNote === 'prompt.scriptUnchecked' || cutNote === 'prompt.commandUnchecked';
-    const uncheckedNote = unchecked ? cutNote : uncheckedNoteKey(notification);
+    const uncheckedNote = unchecked ? cutNote : uncheckedAllow;
     const uncheckedLine = uncheckedNote && <p className="perm-card-risk" role="note" data-testid={unchecked ? 'perm-cut-short' : 'perm-script-unchecked'}><bdi><MarkedText text={t(uncheckedNote)} /></bdi></p>;
     const cutLine = cutNote && !unchecked && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi><MarkedText text={t(cutNote)} /></bdi></p>;
     // Said first: why this call is unusual, before what it would run.
@@ -1052,7 +1063,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const riskLine = (
         <>
             {riskNote && (
-                <p className="perm-card-risk" role="note">
+                <p className={reachNote ? 'perm-card-reach' : 'perm-card-risk'} role="note">
                     {imageNote
                         ? <MarkedText text={imageNote} />
                         : <bdi>{rawRiskNote ? <IsolatedRuns text={riskNote} /> : <MarkedText text={riskNote} />}</bdi>}
@@ -1130,8 +1141,12 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const parts = {
         cutLine, rerunLine, autoLine, commandBlock, imageBlock, realLine, placeLines,
         riskLine, codeBlock, codeRisk, bodyBlock, hiddenLine, relayedLines, relayedRisk, factBlock, consentLine, fileBlock,
-        argsBox, readsAs, existsNote, fromRow, uncheckedLine,
+        argsBox, readsAs, existsNote, fromRow,
     };
+    const ranScript = !!script || cutNote === 'prompt.scriptDenyOnly' || CODE_TOOLS.has(notification.tool ?? '');
+    const notice = ranScript && (
+        <div className="perm-card-notice" data-testid="perm-notice">{reachNote && riskLine}{cutLine}{uncheckedLine}{!reachNote && riskLine}{codeRisk}{hiddenLine}{relayedRisk}</div>
+    );
     const allowButton = !cut && !expired && (
         <button
             ref={allowRef}
@@ -1192,7 +1207,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         {connector && <ConnectorRows call={connector} part={small ? 'tool' : undefined} />}
                         {unlisted && <UnknownToolRow name={unlisted} />}
                         {/* Keyed, so a layout switch moves a part without forgetting what was opened in it. */}
-                        {PART_ORDER.map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
+                        {PART_ORDER.filter((part) => !ranScript || !NOTICES.includes(part)).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
                         <div className="perm-card-rest">
                         {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(chatOnly.folder) : undefined} />}
                         {hasArgs && !exactText && (
@@ -1230,6 +1245,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             </div>
                         </Presence>
                         </div>
+                        {short && notice}
                         {small && !expired && lastingPair}
                         {short && allowButton}
                     </div>
@@ -1249,6 +1265,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     </div>
                 </Presence>
                 <div className="perm-card-scroll perm-card-scroll-size" aria-hidden="true">{directions}</div>
+                {!short && notice}
                 {/* Pinned above the answers, or in the body where the window has no room for it here. */}
                 {!small && (
                     <Presence show={!!lastingPair && !expired} kind="height" className="perm-card-option">

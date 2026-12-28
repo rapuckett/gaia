@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { approvalCardCovered, approvalCardHidden, spokenAllowCounts, uncoveredApprovalCard, watchCovers } from '../approvalCover';
+import { approvalCardCovered, approvalCardHidden, noticeRead, spokenAllowCounts, uncoveredApprovalCard, watchCovers } from '../approvalCover';
 
 function card(id: string, { armed = true, allow = true, into = document.body }: { armed?: boolean; allow?: boolean; into?: Element } = {}): HTMLElement {
     const section = document.createElement('section');
@@ -17,6 +17,71 @@ function card(id: string, { armed = true, allow = true, into = document.body }: 
 afterEach(() => {
     document.body.innerHTML = '';
     vi.unstubAllGlobals();
+});
+
+describe('the warnings of a script card', () => {
+    /** A body showing 0 to 100 under a heading of 20, with the warnings `at` a distance down what it scrolls. */
+    function scrolling(at: number, height: number, content = 400) {
+        const el = card('c1');
+        const body = el.querySelector<HTMLElement>('.perm-card-head')!;
+        body.innerHTML = '<h2 class="perm-card-title"></h2><div class="perm-card-notice"></div>';
+        const box = (top: number, tall: number) => ({ left: 0, right: 100, top, bottom: top + tall, height: tall, width: 100 }) as DOMRect;
+        el.getBoundingClientRect = () => box(0, 140);
+        body.getBoundingClientRect = () => box(0, 100);
+        body.querySelector('h2')!.getBoundingClientRect = () => box(0, 20);
+        body.querySelector('.perm-card-notice')!.getBoundingClientRect = () => box(at - body.scrollTop, height);
+        Object.defineProperty(body, 'clientHeight', { value: 100 });
+        Object.defineProperty(body, 'scrollHeight', { value: content });
+        return { el, body };
+    }
+
+    it('are read once they were whole in view, and stay read', () => {
+        const { el, body } = scrolling(300, 40);
+        expect(noticeRead(el)).toBe(false);
+        body.scrollTop = 200;
+        expect(noticeRead(el)).toBe(false);
+        body.scrollTop = 250;
+        expect(noticeRead(el)).toBe(true);
+        body.scrollTop = 0;
+        expect(noticeRead(el)).toBe(true);
+    });
+
+    it.each([['from above', 0, 300, 40], ['from below, under the heading', 295, 300, 40]])('are brought into view %s', (_, from, at, height) => {
+        const { el, body } = scrolling(at, height);
+        body.scrollTop = from;
+        expect(noticeRead(el, true)).toBe(false);
+        expect(noticeRead(el)).toBe(true);
+    });
+
+    it('are read part by part when too tall to show whole', () => {
+        const { el, body } = scrolling(200, 150);
+        expect(noticeRead(el, true)).toBe(false);
+        expect(body.scrollTop).toBe(180);
+        expect(noticeRead(el, true)).toBe(false);
+        expect(body.scrollTop).toBe(260);
+        expect(noticeRead(el)).toBe(true);
+    });
+
+    it('are not read by their end alone when too tall to show whole', () => {
+        const { el, body } = scrolling(200, 150);
+        body.scrollTop = 260;
+        expect(noticeRead(el)).toBe(false);
+        expect(noticeRead(el, true)).toBe(false);
+        expect(body.scrollTop).toBe(180);
+    });
+
+    it('are read before a spoken yes counts', () => {
+        const { body } = scrolling(300, 40);
+        expect(spokenAllowCounts('c1')).toBe(false);
+        body.scrollTop = 250;
+        expect(spokenAllowCounts('c1')).toBe(true);
+    });
+
+    it('hold back nothing where they stay in place above the answers', () => {
+        const el = card('c1');
+        el.insertBefore(Object.assign(document.createElement('div'), { className: 'perm-card-notice' }), el.querySelector('.perm-card-actions'));
+        expect(noticeRead(el)).toBe(true);
+    });
 });
 
 describe('a spoken yes counts only as a click on Allow would', () => {

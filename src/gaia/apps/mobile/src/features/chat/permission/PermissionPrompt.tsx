@@ -7,7 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isForwardedNote, relayedNoteText, riskNoteText, splitSummaryNote } from '@webui/utils/riskNote.core';
+import { isForwardedNote, isReachNote, relayedNoteText, riskNoteText, saysAnyCode, splitSummaryNote } from '@webui/utils/riskNote.core';
 import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
 import { bracketParts, isolate, pluralKey, stripIsolates, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
@@ -832,7 +832,7 @@ function grantFolder(prompt: GaiaNotification, scope: string | undefined): strin
     return typeof folder === 'string' && folder ? folder : null;
 }
 
-type CallWarning = { key: string; testID?: string; text: string; pc?: boolean; path?: boolean };
+type CallWarning = { key: string; testID?: string; text: string; pc?: boolean; path?: boolean; info?: boolean };
 
 /** The lasting answer the card offers. A forwarded address asks every time, as on the PC, and a re-run of a declined call is allowed once or not at all. */
 const lastingScope = (prompt: GaiaNotification, forwarded: boolean): string | undefined =>
@@ -937,7 +937,9 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const script = shownScript(tool, args);
     const code = callCode(prompt) || (script?.text?.trim() ? script.text : '');
     // GAIA screens a script's text but can't see what it does when it runs.
-    const codeNote = (code || CODE_TOOLS.has(tool)) && !riskNote ? t('prompt.codeRisk') : '';
+    const uncheckedNote = uncheckedNoteKey(prompt);
+    const oneNote = cut || !!uncheckedNote;
+    const codeNote = !oneNote && (code || CODE_TOOLS.has(tool)) && !riskNote ? t('prompt.codeRisk') : '';
     // The script is on the card already; the raw arguments don't repeat it.
     const detailArgs = script ? Object.fromEntries(Object.entries(args).filter(([key]) => key !== '_script')) : args;
     const hasArgs = Object.keys(args).length > 0;
@@ -1012,8 +1014,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     // Notes the person must read before approving, in the order the body showed them.
     const warnings: CallWarning[] = [];
     if (cutNote) warnings.push({ key: 'cut', testID: 'perm-cut-short', text: t(cutNote) });
-    if (riskNote) {
-        warnings.push(imageNote ? { key: 'risk', testID: 'perm-risk-note', text: imageNote } : outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', ...(riskShown === heldNote ? { text: markedNote, pc: true } : { text: riskShown }) });
+    if (riskNote && !(oneNote && saysAnyCode(riskNote))) {
+        warnings.push(imageNote ? { key: 'risk', testID: 'perm-risk-note', text: imageNote } : outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', info: !!uncheckedNote && isReachNote(riskNote), ...(riskShown === heldNote ? { text: markedNote, pc: true } : { text: riskShown }) });
     }
     if (script?.hiddenLines) {
         warnings.push({
@@ -1026,11 +1028,10 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     if (script?.unreadable && SCRIPT_UNREADABLE[script.unreadable] !== cutNote) {
         warnings.push({ key: 'script-unreadable', testID: 'perm-script-unreadable', text: t(SCRIPT_UNREADABLE[script.unreadable]) });
     }
-    const uncheckedNote = uncheckedNoteKey(prompt);
     if (uncheckedNote) warnings.push({ key: 'script-unchecked', testID: 'perm-script-unchecked', text: t(uncheckedNote) });
     if (codeNote) warnings.push({ key: 'code-risk', testID: 'perm-code-risk', text: codeNote });
     if (hidden) warnings.push({ key: 'hidden', testID: 'perm-hidden-note', text: t('prompt.hiddenChars') });
-    if (relayed?.note) {
+    if (relayed?.note && !(oneNote && saysAnyCode(relayed.note))) {
         const written = shownNote(relayed.note);
         const said = relayedNoteText(written, t);
         warnings.push(said === written ? { key: 'relayed', text: written, pc: true } : { key: 'relayed', text: said });
@@ -1132,8 +1133,8 @@ function CallWarnings({ warnings, sheet, maxScale = NOTE_MAX_SCALE }: { warnings
     if (!warnings.length) return null;
     return (
         <Stack gap="xs" testID={sheet ? 'perm-sheet-warnings' : 'perm-warnings'}>
-            {warnings.map(({ key, testID, text, pc, path }) => {
-                const look = { role: 'caption', tone: 'warning', testID: testID && sheet ? `${testID}-sheet` : testID, accessibilityRole: key === 'risk' ? 'text' : undefined, maxScale } as const;
+            {warnings.map(({ key, testID, text, pc, path, info }) => {
+                const look = { role: 'caption', tone: info ? 'secondary' : 'warning', testID: testID && sheet ? `${testID}-sheet` : testID, accessibilityRole: key === 'risk' ? 'text' : undefined, maxScale } as const;
                 return pc ? (
                     <LeftToRight key={key}>
                         <LtrText {...look} text={text} align="ltr" />

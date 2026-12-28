@@ -49,20 +49,23 @@ function boxPoints(box: Box): Array<[number, number]> {
     return [[(box.left + box.right) / 2, (box.top + box.bottom) / 2], [l, t], [r, t], [l, b], [r, b]];
 }
 
-/** What a card must own on screen: what it asks, its buttons, the lasting choice above them, and each box showing what runs, where it shows inside the card. */
+/** What a card must own on screen: what it asks, its buttons, a script card's warnings, the lasting choice above them, and each box showing what runs, where it shows inside the card. */
 function askedBoxes(card: Element): Box[] {
     const head = card.querySelector('.perm-card-head');
     let headBox: Box | undefined = head?.getBoundingClientRect();
     let actions: Box | undefined = (card.querySelector('.perm-card-actions') ?? card).getBoundingClientRect();
     let option: Box | undefined = card.querySelector('.perm-card-option')?.getBoundingClientRect();
+    const pinned = [...card.children].find((el) => el.classList.contains('perm-card-notice'));
+    let notice: Box | undefined = pinned?.getBoundingClientRect();
     // A card that scrolls as a whole has parts out of its own view: only what shows is sampled.
     if (card.hasAttribute('data-scrolls')) {
         const own = card.getBoundingClientRect();
         headBox = headBox && (clip(headBox, own) ?? undefined);
         actions = clip(actions, own) ?? undefined;
         option = option && (clip(option, own) ?? undefined);
+        notice = notice && (clip(notice, own) ?? undefined);
     }
-    const boxes: Box[] = [headBox, option, actions]
+    const boxes: Box[] = [headBox, notice, option, actions]
         .filter((box): box is Box => !!box && box.right - box.left > 0 && box.bottom - box.top > 0);
     for (const part of card.querySelectorAll('.perm-card-run, .perm-card-head .perm-card-pair')) {
         const shown = headBox ? clip(part.getBoundingClientRect(), headBox) : null;
@@ -125,6 +128,38 @@ export function answerInView(card: Element, button: Element): boolean {
     if (own.height > bottom - top) return bottom > top && shown >= bottom - top - EDGE_FADE_PX - 1;
     // At the very end there is nowhere further to scroll, however little of the answer the card can show.
     return (own.top >= top - 1 && own.bottom <= bottom + 1) || (scrolls && atEnd && shown > 0);
+}
+
+/** Moves a card's warnings into view where they scroll with it, part by part when they are taller than it. True once all of them were seen. */
+export function noticeRead(card: HTMLElement, reveal = false): boolean {
+    const notice = card.querySelector('.perm-card-notice');
+    const view = card.hasAttribute('data-scrolls') ? card : notice?.closest('.perm-card-head');
+    if (!notice || !view || card.hasAttribute('data-notice-read')) return true;
+    const box = view.getBoundingClientRect();
+    const title = view.querySelector('.perm-card-title');
+    const top = box.top + (title && !view.querySelector('[data-loose]') && !view.hasAttribute('data-loose') ? title.getBoundingClientRect().height : 0);
+    const atEnd = view.scrollHeight - view.clientHeight - view.scrollTop <= 1;
+    const hint = view === card && !atEnd ? card.querySelector('.perm-card-down')?.getBoundingClientRect().top : 0;
+    const bottom = Math.min(box.bottom, hint || box.bottom);
+    const own = notice.getBoundingClientRect();
+    const tall = own.height > bottom - top;
+    // How far down it was seen without a gap, for as long as it keeps its height.
+    const [height, before] = (card.getAttribute('data-notice-seen') ?? '').split(' ').map(Number);
+    let seen = tall && height === Math.round(own.height) ? before : 0;
+    if (top - own.top <= seen + 1) seen = Math.max(seen, bottom - own.top);
+    const read = tall ? seen >= own.height - 1 : own.top >= top - 1 && own.bottom <= bottom + 1;
+    if (read) {
+        card.setAttribute('data-notice-read', '');
+        return true;
+    }
+    card.setAttribute('data-notice-seen', `${Math.round(own.height)} ${Math.max(0, Math.floor(seen))}`);
+    if (reveal) {
+        const line = parseFloat(getComputedStyle(notice.firstElementChild ?? notice).lineHeight) || 1;
+        // The next part starts on a whole line, so none is read in halves.
+        const from = tall ? Math.floor(Math.max(0, seen) / line) * line : 0;
+        view.scrollTop += own.top + from - top;
+    }
+    return false;
 }
 
 /** True when so little of the body shows that not even its heading and a line under it do. */
@@ -278,5 +313,5 @@ export function spokenAllowCounts(promptId: string): boolean {
     const card = uncoveredApprovalCard(promptId);
     if (!card?.hasAttribute('data-armed')) return false;
     const allow = card.querySelector<HTMLButtonElement>('.perm-btn.is-primary');
-    return !!allow && !allow.disabled && allow.getAttribute('aria-disabled') !== 'true' && answerInView(card, allow);
+    return !!allow && !allow.disabled && allow.getAttribute('aria-disabled') !== 'true' && noticeRead(card) && answerInView(card, allow);
 }

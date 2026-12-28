@@ -41,7 +41,12 @@ import time
 import uuid
 from typing import Any, Callable, ContextManager, Dict, List, Optional, TypeGuard
 
-from gaia.agents.base.call_risk import RISK_NOTE_ARG, SCRIPT_ARG, script_cut
+from gaia.agents.base.call_risk import (
+    RISK_NOTE_ARG,
+    SCRIPT_ARG,
+    script_cut,
+    script_refusal,
+)
 from gaia.agents.base.live_output import COMMAND_OUTPUT_PHASE
 from gaia.agents.base.person_approval import visible_line
 from gaia.agents.base.script_preview import SCRIPT_TOOL
@@ -746,7 +751,7 @@ def _dispatch_one(
                 request["args"] = args
             if deny_only:
                 request["args_truncated"] = True
-                handler.mark_relay_deny_only(confirm_id)
+                handler.mark_relay_deny_only(confirm_id, script_refusal(args))
             # Auto: answer what the check clears; say why on the prompt otherwise.
             auto_verdict = getattr(handler, "auto_verdict", None)
             if auto_verdict is not None and "needs_person" not in request:

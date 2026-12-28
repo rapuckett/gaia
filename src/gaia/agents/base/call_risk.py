@@ -99,6 +99,55 @@ def script_cut(args: Any) -> bool:
     )
 
 
+#: Why a script card takes no yes, in the words the apps show on it (``prompt.*`` in en.ts).
+SCRIPT_CANT_READ = (
+    "This script can't be read, so it can't be allowed. "
+    "Deny it and ask GAIA to check the file."
+)
+SCRIPT_UNSURE = (
+    "GAIA can't be sure which file this command runs, or what Python loads with "
+    "it, so you can't allow it here. You can run it yourself on your PC."
+)
+SCRIPT_UNCHECKED = (
+    "GAIA can't check everything this script would run, so you can't allow it "
+    "here. You can run it yourself on your PC."
+)
+COMMAND_UNCHECKED = (
+    "GAIA can't check everything this command would run, so you can't allow it "
+    "here. You can run it yourself on your PC."
+)
+SCRIPT_DENY_ONLY = "This script can't be allowed from here, so it can only be denied."
+
+
+def script_refusal(args: Any) -> Optional[str]:
+    """Why the script in *args* can't be allowed; None when only its length says no."""
+    if not isinstance(args, dict) or SCRIPT_ARG not in args:
+        return None
+    script = args[SCRIPT_ARG]
+    if not isinstance(script, dict):
+        return SCRIPT_CANT_READ
+
+    def marked(name: str) -> bool:
+        return script.get(name) is not None and script[name] is not False
+
+    unchecked = marked("unsure") and script.get("unsure_reason") == "environment"
+    if marked("unsure") and not unchecked:
+        return SCRIPT_UNSURE
+    hidden = script.get("hidden_lines")
+    if (
+        isinstance(script.get("text"), str)
+        and "unreadable" not in script
+        and type(hidden) is int
+        and hidden >= 0
+    ):
+        if hidden:
+            return None
+        if unchecked:
+            return SCRIPT_UNCHECKED
+        return SCRIPT_DENY_ONLY if marked("deny_only") else None
+    return COMMAND_UNCHECKED if unchecked else SCRIPT_CANT_READ
+
+
 SHELL_TOOLS = frozenset({"run_shell_command", "wait_for_condition"})
 
 _FILE_WRITE_TOOLS = frozenset(

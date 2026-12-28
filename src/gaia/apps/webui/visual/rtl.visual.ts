@@ -10937,6 +10937,7 @@ const APPROVAL_TITLES: Record<string, { request: Record<string, unknown>; title:
     'script-shown': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args: { command: 'python3 build_report.py', _script: { text: 'import csv\nprint("High water 06:12")', hidden_lines: 0 } } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
     'script-unchecked': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'python3 build_report.py', _script: { text: 'import csv\nprint("High water 06:12")', hidden_lines: 0, unsure: true, unsure_reason: 'environment' } } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
     'command-unchecked': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'python3 -m pytest', _script: { unsure: true, unsure_reason: 'environment' } } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
+    'script-reach': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'python3 build_report.py', _risk_note: "GAIA can't check where this command reads or writes: python3 runs a script file, which GAIA does not read. It can reach files outside the folders this chat may use, and GAIA can't tell whether it goes online.", _script: { text: 'import csv\nprint("High water 06:12")', hidden_lines: 0, unsure: true, unsure_reason: 'environment' } } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
     'script-unsure': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'cd reports && python3 build_report.py', _script: { unreadable: 'unreadable', unsure: true, unsure_reason: 'file' } } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
 };
 
@@ -21629,6 +21630,51 @@ async function pressScrolledAway(page: Page, card: Locator, answered: string[], 
     await page.waitForTimeout(900);
     await page.keyboard.press(key);
     await expect.poll(() => answered.length).toBe(1);
+}
+
+const LONG_SCRIPT_CARD = {
+    tool: 'run_shell_command', tool_label: 'Running a command',
+    args: { command: 'python3 build_report.py', working_directory: '/Users/ada/projects', _script: { text: Array.from({ length: 60 }, (_, i) => `print("berth ${i + 1}")`).join('\n'), hidden_lines: 0 } },
+};
+const NOTICE = '[data-testid="perm-notice"]';
+/** Which rows of a script card's warnings show, two pixels apart, clear of what stays put over them, and how many there are. */
+const noticeRows = (card: Locator) => card.evaluate((c, selector) => {
+    const notice = c.querySelector(selector)!;
+    const own = notice.getBoundingClientRect();
+    const rows = Array.from({ length: Math.floor((own.height - 4) / 2) }, (_, i) => own.top + 2 + i * 2);
+    return { all: rows.length, shown: rows.flatMap((y, i) => (notice.contains(document.elementFromPoint(own.left + own.width / 2, y)) ? [i] : [])) };
+}, NOTICE);
+
+for (const locale of ['en', 'ar']) {
+    for (const [width, height] of [[1280, 800], [900, 700], [480, 420], [480, 330]]) {
+        test(`a script card's warning is read before Allow counts (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+            const answered: string[] = [];
+            const card = await openSmallCard(page, LONG_SCRIPT_CARD, locale, width, height);
+            await page.route('**/api/chat/confirm-tool', (route) => { answered.push(route.request().postData() ?? ''); return route.fulfill({ json: {} }); });
+            await page.waitForTimeout(900);
+            await shotAt(page, info, `script-warning-${width}x${height}-${locale}`);
+            const order = await card.evaluate((c, selector) => ['.perm-card-run', '.perm-card-args button', selector, '.perm-btn.is-primary'].map((part) => {
+                const el = c.querySelector(part)!;
+                return [...c.querySelectorAll('*')].indexOf(el);
+            }), NOTICE);
+            expect(order, 'the script, Show details, the warning, Allow').toEqual([...order].sort((a, b) => a - b));
+            await expect(card.locator(`${NOTICE} [role="note"]`)).toHaveCount(1);
+            const allow = card.locator('.perm-btn.is-primary');
+            await allow.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+            await card.evaluate((c) => { c.scrollTop = 0; c.querySelector('.perm-card-head')!.scrollTop = 0; });
+            await page.waitForTimeout(900);
+            const seen = new Set<number>();
+            for (let press = 0; press < 8 && !answered.length; press += 1) {
+                const { all, shown } = await noticeRows(card);
+                shown.forEach((row) => seen.add(row));
+                await page.keyboard.press('Enter');
+                await page.waitForTimeout(1000);
+                if (answered.length) expect(seen.size, 'every row of the warning showed before Allow counted').toBe(all);
+            }
+            expect(answered).toHaveLength(1);
+            expect(JSON.parse(answered[0]).approved).toBe(true);
+        });
+    }
 }
 
 for (const key of ['Enter', 'Space'] as const) {

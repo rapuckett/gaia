@@ -540,7 +540,11 @@ async def _answer_tool_prompt(request: ToolConfirmRequest, http_request: Request
         handler.relay_deny_only(request.confirm_id)
         or handler.confirm_deny_only(request.confirm_id)
     ):
-        raise HTTPException(status_code=409, detail=REQUEST_CUT_SHORT)
+        why = handler.deny_only_reason(request.confirm_id)
+        raise HTTPException(
+            status_code=409,
+            detail={**REQUEST_CUT_SHORT, "message": why} if why else REQUEST_CUT_SHORT,
+        )
     if handler.relay_confirmation_pending():
         return await _confirm_relayed_tool(handler, request, stale, http_request)
     if request.changes:

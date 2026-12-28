@@ -66,11 +66,14 @@ describe('the card that asks to run a Python file', () => {
         expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
     });
 
-    it('says why right under the title, before the script, with no scroll caption', () => {
+    it('says why after the script and Show details, with no scroll caption', () => {
         const card = show({ text: 'a = 1\nb = 2', hidden_lines: 250 }, 'execute_python_file', true);
         const note = screen.getByTestId('perm-cut-short');
-        expect(card.querySelector('.perm-card-title')?.nextElementSibling).toBe(note);
-        expect(note.compareDocumentPosition(screen.getByTestId('perm-code')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        for (const above of [screen.getByTestId('perm-code'), screen.getByRole('button', { name: 'Show details' })]) {
+            expect(note.compareDocumentPosition(above) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+        }
+        expect(note.compareDocumentPosition(screen.getByRole('button', { name: 'Deny' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(card.querySelector('.perm-card-head')).not.toContainElement(note);
         expect(screen.queryByTestId('perm-more-below')).toBeNull();
     });
 
@@ -123,12 +126,12 @@ describe('the card that asks to run a Python file', () => {
 });
 
 describe('the card for a command that runs a Python file', () => {
-    function showCommand(script: unknown, argsTruncated?: boolean, alwaysScope?: string) {
+    function showCommand(script: unknown, argsTruncated?: boolean, alwaysScope?: string, note?: string) {
         const request: GaiaNotification = {
             id: 'perm-2', type: 'permission_request', agentId: 'chat-1', sessionId: 'chat-1',
             agentName: 'GAIA', title: 'Allow running a command?', message: '', timestamp: 1,
             read: false, dismissed: false, priority: 'high', tool: 'run_shell_command', argsTruncated, alwaysScope,
-            toolArgs: { command: 'python3 build_recon.py', _script: script },
+            toolArgs: { command: 'python3 build_recon.py', _script: script, ...(note ? { _risk_note: note } : {}) },
         };
         useNotificationStore.getState().addNotification(request);
         render(<PermissionPrompt sessionId="chat-1" />);
@@ -151,7 +154,7 @@ describe('the card for a command that runs a Python file', () => {
     it('says it can only be denied when GAIA can\'t tell which file runs', () => {
         showCommand({ unreadable: 'unreadable', unsure: true }, true);
         expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(
-            "GAIA can't tell which file this command will run, so it can only be denied.",
+            "GAIA can't be sure which file this command runs, or what Python loads with it, so you can't allow it here. You can run it yourself on your PC.",
         );
         expect(screen.queryByText(/couldn't read this file|can't be read/)).toBeNull();
         expect(screen.queryByTestId('perm-code')).toBeNull();
@@ -174,11 +177,40 @@ describe('the card for a command that runs a Python file', () => {
         held.on = true;
         showCommand({ text: 'print(1)', hidden_lines: 0, unsure: true, unsure_reason: 'environment' }, undefined, 'bash_execute:cmd:python3');
         expect(screen.getByTestId('perm-script-unchecked')).toHaveTextContent(
-            "GAIA can't check everything this script would run. Allow it only if you trust this project.",
+            "This can run any code with your permissions, and GAIA can't check everything it would run. Allow it only if you trust this project.",
         );
-        expect(screen.queryByTestId('perm-cut-short')).toBeNull();
+        expect(screen.getAllByRole('note')).toHaveLength(1);
         expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Always/ })).toBeNull();
+    });
+
+    it.each([false, true])('says once that it can run any code, though the PC says so too (switch %s)', (on) => {
+        held.on = on;
+        const card = showCommand({ text: 'print(1)', hidden_lines: 0, unsure: true, unsure_reason: 'environment' }, undefined, undefined, 'Can run any code, with your permissions.');
+        expect(screen.getAllByRole('note')).toHaveLength(1);
+        expect(card).not.toHaveTextContent('Can run any code');
+    });
+
+    it.each([
+        ["GAIA can't check where this command reads or writes: python3 runs a script file, which GAIA does not read. It can reach files outside the folders this chat may use.", 'perm-card-reach', 0],
+        ['Changes files or repository state where it runs.', 'perm-card-risk', 1],
+    ])('reads where a command may reach as information above the warning: %s', (note, look, place) => {
+        held.on = true;
+        showCommand({ text: 'print(1)', hidden_lines: 0, unsure: true, unsure_reason: 'environment' }, undefined, undefined, note);
+        const notes = [...screen.getByTestId('perm-notice').children];
+        expect(notes).toHaveLength(2);
+        expect(notes[place]).toHaveClass(look, { exact: true });
+        expect(notes[1 - place]).toHaveAttribute('data-testid', 'perm-script-unchecked');
+        expect(notes[1 - place]).toHaveClass('perm-card-risk');
+    });
+
+    it('keeps every warning of a script card together, above the answers', () => {
+        const card = showCommand({ text: 'print("a\u202Eb")', hidden_lines: 0 }, undefined, undefined, 'Changes files or repository state where it runs.');
+        const notice = screen.getByTestId('perm-notice');
+        const notes = screen.getAllByRole('note');
+        expect(notes).toHaveLength(2);
+        for (const note of notes) expect(notice).toContainElement(note);
+        expect(card.querySelector('.perm-card-head')).not.toContainElement(notice);
     });
 
     it.each([false, true])('says it of a command that names no file, and offers only Deny (switch %s)', (on) => {
@@ -192,7 +224,7 @@ describe('the card for a command that runs a Python file', () => {
 
     it('takes an unsure card with no reason, or one it doesn\'t know, as one whose file is in doubt', () => {
         showCommand({ unsure: true, unsure_reason: 'later' }, true);
-        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent("GAIA can't tell which file this command will run");
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent("GAIA can't be sure which file this command runs, or what Python loads with it");
     });
 
     it.each([
@@ -216,7 +248,7 @@ describe('the card for a command that runs a Python file', () => {
     it('says it in Arabic when GAIA can\'t tell which file runs', () => {
         useChatStore.setState({ locale: 'ar' });
         showCommand({ unreadable: 'unreadable', unsure: true }, true);
-        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent('لا يمكن إلا رفضه');
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent('لا يمكنك السماح به هنا');
     });
 });
 

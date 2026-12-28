@@ -5,7 +5,7 @@
 
 import { screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import type { GaiaNotification } from '@webui/types/agent';
 
@@ -30,11 +30,11 @@ const runs = (tool: string, script: unknown, more: Partial<GaiaNotification> = {
     prompt(tool, { command: COMMAND, _risk_note: NOTE, _script: script }, more);
 
 const CANT_READ = /This script can't be read, so it can't be allowed/;
-const UNSURE = /GAIA can't tell which file this command will run, so it can only be denied/;
+const UNSURE = /GAIA can't be sure which file this command runs, or what Python loads with it, so you can't allow it here\. You can run it yourself on your PC\./;
 const ENVIRONMENT = { unsure: true, unsure_reason: 'environment' };
 const SCRIPT_UNCHECKED = /GAIA can't check everything this script would run, so you can't allow it here\. You can run it yourself on your PC\./;
 const COMMAND_UNCHECKED = /GAIA can't check everything this command would run, so you can't allow it here\. You can run it yourself on your PC\./;
-const TRUST = /GAIA can't check everything this script would run\. Allow it only if you trust this project\./;
+const TRUST = /This can run any code with your permissions, and GAIA can't check everything it would run\. Allow it only if you trust this project\./;
 const NOT_HERE = /This script can't be allowed from here, so it can only be denied/;
 const LASTING = { alwaysScope: 'bash_execute:exact:python3 build_report.py', alwaysLabel: 'python3 build_report.py', changesScope: 'changes to files in /Users/Shared/Projects' };
 const LASTING_IDS = ['perm-always', 'perm-everywhere', 'perm-more'];
@@ -86,6 +86,7 @@ describeNative.each(['run_shell_command', 'bash_execute', 'wait_for_condition'])
         for (const id of ['perm-allow', ...LASTING_IDS]) expect(screen.queryByTestId(id)).toBeNull();
         expect(screen.getByTestId('perm-deny')).toBeTruthy();
         expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(why);
+        expect(screen.queryByTestId('perm-code-risk')).toBeNull();
         expect(screen.getByTestId(noteId)).toHaveTextContent(note);
     });
 
@@ -96,7 +97,26 @@ describeNative.each(['run_shell_command', 'bash_execute', 'wait_for_condition'])
         expect(screen.getByTestId('perm-allow')).toBeTruthy();
         expect(screen.getByTestId('perm-script-unchecked')).toHaveTextContent(TRUST);
         expect(screen.queryByTestId('perm-cut-short')).toBeNull();
+        expect(screen.queryByTestId('perm-code-risk')).toBeNull();
         for (const id of LASTING_IDS) expect(screen.queryByTestId(id)).toBeNull();
+    });
+
+    it.each([
+        ['as information', NOTE, false],
+        ['as a warning', 'Changes files or repository state where it runs.', true],
+    ])('shows the PC\'s own note beside the warning %s', async (_, note, amber) => {
+        mockSwitch.on = true;
+        await shownWhenAllowed(prompt(tool, { command: COMMAND, _risk_note: note, _script: { text: SCRIPT, hidden_lines: 0, ...ENVIRONMENT } }), USUAL, jest.fn());
+        const color = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).color;
+        expect(color('perm-risk-note')).toBeTruthy();
+        expect(color('perm-risk-note') === color('perm-script-unchecked')).toBe(amber);
+    });
+
+    it.each([[true, 'perm-script-unchecked'], [false, 'perm-cut-short']])('says once that it can run any code, though the PC says so too (switch %s)', async (on, noteId) => {
+        mockSwitch.on = on;
+        await shownWhenAllowed(prompt(tool, { command: COMMAND, _risk_note: 'Can run any code, with your permissions.', _script: { text: SCRIPT, hidden_lines: 0, ...ENVIRONMENT } }), USUAL, jest.fn());
+        expect(screen.getByTestId(noteId)).toBeTruthy();
+        for (const id of ['perm-risk-note', 'perm-code-risk']) expect(screen.queryByTestId(id)).toBeNull();
     });
 
     it('stays deny only with no file named, though the switch is on', async () => {
