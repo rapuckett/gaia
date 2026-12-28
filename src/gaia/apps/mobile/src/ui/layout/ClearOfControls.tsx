@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, useContext, type ReactNode } from 'react';
-import { View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
+import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useDirection } from '@/i18n/useT';
 import { useCoveredFrames, type CoveredFrame } from '@/platform/windowControls';
@@ -69,7 +69,8 @@ type Placement = Omit<ClearOfControlsProps, 'children'>;
 /** How far in from each side something at this place has to start to clear whatever covers it there. */
 export function useControlsRoom({ below, height = PRESSABLE_MIN_SIZE, margin, cap }: Placement): Sides {
     const insets = useSafeAreaInsets();
-    const { width } = useWindowDimensions();
+    // The window as the page was laid out in it: React Native's own size can be the whole screen's before a window is up.
+    const { width } = useSafeAreaFrame();
     const frames = useCoveredFrames(insets.top, width);
     const pane = useContext(PaneContext);
     const pushed = useContext(PushedDownContext);

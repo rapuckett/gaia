@@ -55,10 +55,12 @@ describe('the stand-in for an older iPadOS', () => {
     const podspec = readFileSync(join(__dirname, '../../modules/gaia-window-controls/ios/GaiaWindowControls.podspec'), 'utf8');
 
     it('is read only in a Debug build', () => {
-        const release = swift.replace(/^[ \t]*#if DEBUG\n[\s\S]*?^[ \t]*#else\n([\s\S]*?)^[ \t]*#endif\n/gm, '$1');
+        const device = swift.replace(/^[ \t]*#if targetEnvironment\(simulator\)\n[\s\S]*?^[ \t]*#else\n([\s\S]*?)^[ \t]*#endif\n/gm, '$1');
+        expect(swift.match(/getenv\([^)]*\)/g)).toEqual(['getenv("SIMULATOR_MODEL_IDENTIFIER")']);
+        const release = device.replace(/^[ \t]*#if DEBUG\n[\s\S]*?^[ \t]*#else\n([\s\S]*?)^[ \t]*#endif\n/gm, '$1');
         expect(swift).toContain('UserDefaults.standard.string(forKey: "GaiaOlderWindowControls")');
         expect(release).toMatch(/static let older: String\? = \{\n\s*return nil\n\s*\}\(\)/);
-        expect(release.replace(/^\s*\/\/\/.*$/gm, '')).not.toMatch(/GaiaOlderWindowControls|UserDefaults|CommandLine|ProcessInfo\.processInfo\.(arguments|environment)/);
+        expect(release.replace(/^\s*\/\/\/.*$/gm, '')).not.toMatch(/GaiaOlderWindowControls|UserDefaults|CommandLine|getenv|ProcessInfo\.processInfo\.(arguments|environment)/);
         expect(release).not.toContain('#if');
     });
 

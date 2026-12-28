@@ -16,6 +16,7 @@ jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { 
 jest.mock('react-native-safe-area-context', () => ({
     SafeAreaProvider: ({ children }: { children: unknown }) => children,
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+    useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
 }));
 jest.mock('expo-router/drawer', () => ({ useDrawerStatus: () => 'closed' }));
 jest.mock('expo-router', () => ({ useIsFocused: () => true, usePathname: () => '/dev/doc-view', useRouter: () => ({ push: jest.fn() }), useNavigation: () => ({}) }));

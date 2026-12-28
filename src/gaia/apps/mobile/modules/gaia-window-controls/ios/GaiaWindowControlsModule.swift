@@ -24,14 +24,14 @@ public class GaiaWindowControlsModule: Module {
 
     OnCreate {
       guard #available(iOS 26.0, *) else { return }
+      // Set before the app's script can ask, so its first frame already leaves the room.
+      if System.isPadModel { self.last = WindowReport(expected: true) }
       DispatchQueue.main.async { [self] in
-        guard System.saysWhatIsCovered || System.isPad else { return }
-        if System.isPad { self.report(WindowReport(expected: true)) }
-        self.watch()
+        self.follow()
         // The window may not be up yet, and a new scene brings a new one.
         for name in [UIWindow.didBecomeVisibleNotification, UIWindow.didBecomeKeyNotification, UIScene.didActivateNotification] {
           self.observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-            self?.watch()
+            MainActor.assumeIsolated { self?.follow() }
           })
         }
       }
@@ -43,6 +43,15 @@ public class GaiaWindowControlsModule: Module {
       self.observers = []
       DispatchQueue.main.async { view?.removeFromSuperview() }
     }
+  }
+
+  /// Asked again at each window event: UIKit's early answer about the device may not be its last.
+  @available(iOS 26.0, *)
+  @MainActor private func follow() {
+    let isPad = System.isPad
+    guard isPad || System.saysWhatIsCovered else { return }
+    if isPad, last == WindowReport() { report(WindowReport(expected: true)) }
+    watch()
   }
 
   /// Sits in the window itself, behind the app: a full-screen modal takes the app's own views out of the window.
@@ -107,15 +116,25 @@ private enum System {
     return false
   }
 
-  /// An iPhone app on an iPad has the iPhone's idiom, so the hardware is asked too. A Mac calls itself an iPad.
-  @MainActor static let isPad: Bool = {
+  /// The hardware's own name. A simulator's is the Mac's, so there the simulated one is read. A Mac calls itself an iPad.
+  static let isPadModel: Bool = {
     guard !ProcessInfo.processInfo.isiOSAppOnMac else { return false }
+    #if targetEnvironment(simulator)
+    return getenv("SIMULATOR_MODEL_IDENTIFIER").map { String(cString: $0).hasPrefix("iPad") } ?? false
+    #else
     var system = utsname()
     uname(&system)
     let machine = withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-    let device = UIDevice.current
-    return device.userInterfaceIdiom == .pad || device.model.hasPrefix("iPad") || machine.hasPrefix("iPad")
+    return machine.hasPrefix("iPad")
+    #endif
   }()
+
+  /// An iPhone app on an iPad has the iPhone's idiom, so the model is asked too.
+  @MainActor static var isPad: Bool {
+    guard !ProcessInfo.processInfo.isiOSAppOnMac else { return false }
+    let device = UIDevice.current
+    return isPadModel || device.userInterfaceIdiom == .pad || device.model.hasPrefix("iPad")
+  }
 }
 
 /// UIKit runs `updateConstraints` again when a region read in it changes.
