@@ -38,6 +38,7 @@ import { DemoIntro } from './DemoIntro';
 import { DemoPill } from './DemoPill';
 import { LeaveDemoRow } from './LeaveDemoRow';
 import { PairingRoute } from './PairingRoute';
+import { motion } from '@/ui/tokens/generated';
 
 let mockParams: Record<string, string> = {};
 
@@ -176,7 +177,8 @@ function redRefusals(): string[] {
     });
 }
 
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+// Long enough for a closed sheet to finish fading out.
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, motion.duration.Fast + 30)));
 
 beforeEach(() => {
     mockParams = {};

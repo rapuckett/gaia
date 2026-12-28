@@ -55,7 +55,8 @@ export function followWindowControls(source: WindowControlsNative | null): void 
     // Listening comes first, so a report between the two isn't lost.
     subscriptions = source
         ? [
-              source.addListener('onChange', setReport),
+              // Another module's onChange can arrive here too, so what it carries is never used.
+              source.addListener('onChange', readAgain),
               AppState.addEventListener('change', (state) => {
                   if (state === 'active') readAgain();
               }),

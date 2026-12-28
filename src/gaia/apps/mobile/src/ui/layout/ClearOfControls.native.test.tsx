@@ -117,11 +117,15 @@ describe('followWindowControls', () => {
     const UNSETTLED: WindowReport = { ...NOTHING, corners: { top: 0, left: 0, right: 0, below: 0 } };
 
     function fake(first: Partial<WindowReport>) {
-        const state = { now: { ...NOTHING, ...first }, send: (_event: WindowReport): void => undefined, remove: jest.fn() };
+        const state = { now: { ...NOTHING, ...first }, send: (_event: WindowReport): void => undefined, hear: (_event: unknown): void => undefined, remove: jest.fn() };
         const source: WindowControlsNative = {
             report: () => state.now,
             addListener: (_event, listener) => {
-                state.send = listener;
+                state.send = (event) => {
+                    state.now = event;
+                    listener(event);
+                };
+                state.hear = listener as (event: unknown) => void;
                 return { remove: state.remove };
             },
         };
@@ -157,6 +161,22 @@ describe('followWindowControls', () => {
         expect(16 + added().start).toBe(PAST_THE_DOTS);
         await act(async () => state.send({ ...NOTHING, corners: { top: 32, left: 66, right: 9.5, below: 75 } }));
         expect(16 + added().start).toBe(PAST_THE_DOTS);
+    });
+
+    it.each([
+        ['covered frames', { frames: [DOTS] }],
+        ['corner insets', { corners: { top: 32, left: 66, right: 9.5, below: 75 } }],
+        ['the usual place', { expected: true }],
+    ])("keeps the room from %s when a hardware keyboard's own onChange arrives", async (_name, first) => {
+        const { state, source } = fake(first);
+        followWindowControls(source);
+        await render(ui());
+        const room = added();
+        expect(16 + room.start).toBe(PAST_THE_DOTS);
+        await act(async () => state.hear({ attached: false }));
+        expect(added()).toEqual(room);
+        await act(async () => state.hear({ attached: true }));
+        expect(added()).toEqual(room);
     });
 
     it('gives an iPhone and a Mac no room before any report', async () => {

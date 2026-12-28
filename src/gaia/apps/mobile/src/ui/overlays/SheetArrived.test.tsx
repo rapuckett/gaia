@@ -22,6 +22,7 @@ jest.mock('react-native-reanimated', () => {
         __esModule: true,
         default: { View },
         Easing: { bezier: () => undefined },
+        ReduceMotion: { Never: 'never' },
         runOnJS: (fn: unknown) => fn,
         useAnimatedStyle: () => ({}),
         useReducedMotion: () => mockReduced,
@@ -135,7 +136,7 @@ it.each(['its end', 'its time'])('Reduce Motion turned on as a sheet slides in l
     expect(mockEnds.length - 1).toBeGreaterThan(first);
     expect(arrived()).toBe(false);
     if (by === 'its end') await end(-1);
-    else await pass(0);
+    else await pass(motion.duration.Fast + ARRIVED_MARGIN_MS);
     expect(arrived()).toBe(true);
     mockReduced = false;
     await show(true);
@@ -148,13 +149,13 @@ it.each(['its end', 'its time'])('under Reduce Motion it has not before its open
     expect(told.length).toBeGreaterThan(0);
     expect(told).not.toContain(true);
     if (by === 'its end') await end(-1);
-    else await pass(0);
+    else await pass(motion.duration.Fast + ARRIVED_MARGIN_MS);
     expect(arrived()).toBe(true);
 
     await show(false);
     told = [];
     await show(true);
     expect(told).not.toContain(true);
-    await pass(0);
+    await pass(motion.duration.Fast + ARRIVED_MARGIN_MS);
     expect(arrived()).toBe(true);
 });
