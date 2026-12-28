@@ -37,6 +37,13 @@ describe('englishBreaks', () => {
     });
 });
 
+describe('a word the phone would otherwise split in the wrong place', () => {
+    it('breaks at its syllables', () => {
+        expect(germanBreaks('ausgelassen')).toBe(`aus${SHY}ge${SHY}las${SHY}sen`);
+        expect(englishBreaks('passages')).toBe(`pas${SHY}sages`);
+    });
+});
+
 describe('the placeholders of a message', () => {
     it.each([
         ['en', englishBreaks, en],

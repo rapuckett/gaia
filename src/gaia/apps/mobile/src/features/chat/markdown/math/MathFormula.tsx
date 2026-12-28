@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { PhrasingContent } from 'mdast';
-import type { ReactNode } from 'react';
+import { Component, type ReactNode } from 'react';
 import { Platform, View, type ViewStyle } from 'react-native';
 
 import { dirProp } from '@/platform/dirProp';
@@ -45,15 +45,52 @@ export function drawFormula(math: MathContext, tex: string, display: boolean): D
     return rendererOf(math).texToSvg(tex, display);
 }
 
+/** A drawing that throws shows the formula's source; a changed formula, as while streaming, is drawn again. */
+class FormulaBoundary extends Component<{ tex: string; fallback: ReactNode; children: ReactNode }, { tex: string; failed: boolean }> {
+    state = { tex: this.props.tex, failed: false };
+
+    static getDerivedStateFromProps({ tex }: { tex: string }, state: { tex: string }) {
+        return tex === state.tex ? null : { tex, failed: false };
+    }
+
+    static getDerivedStateFromError() {
+        return { failed: true };
+    }
+
+    render(): ReactNode {
+        return this.state.failed ? this.props.fallback : this.props.children;
+    }
+}
+
+interface DrawingProps {
+    formula: DrawnFormula;
+    tex: string;
+    math: MathContext;
+}
+
+/** An inline formula, drawn in its line. */
+export function FormulaDrawing({ fallback, ...drawing }: DrawingProps & { fallback: ReactNode }) {
+    return (
+        <FormulaBoundary tex={drawing.tex} fallback={fallback}>
+            <FormulaBox {...drawing} inline />
+        </FormulaBoundary>
+    );
+}
+
+// SvgXml otherwise draws nothing for SVG it can't parse.
+const rethrow = (error: Error) => {
+    throw error;
+};
+
 /** A drawn formula, read out as its TeX source; inline, its baseline sits on the text's. */
-export function FormulaDrawing({ formula, tex, math, inline }: { formula: DrawnFormula; tex: string; math: MathContext; inline: boolean }) {
+function FormulaBox({ formula, tex, math, inline }: DrawingProps & { inline: boolean }) {
     const { SvgXml } = rendererOf(math);
     const width = formula.width * math.size;
     const height = (formula.height + formula.depth) * math.size;
     const depth = formula.depth * math.size;
     return (
         <View accessible accessibilityRole="text" accessibilityLabel={tex} testID={inline ? 'math-inline' : 'math-display'} style={{ width, height, ...(inline ? inlinePlacement(depth, math.line) : null) }}>
-            <SvgXml xml={formula.svg} width={width} height={height} color={math.color} />
+            <SvgXml xml={formula.svg} width={width} height={height} color={math.color} onError={rethrow} />
         </View>
     );
 }
@@ -91,11 +128,14 @@ function FormulaScroller({ children, center, testID }: { children: ReactNode; ce
 /** A display formula, or an inline one wider than the column, on its own line; a display formula that can't be drawn shows as a code block. */
 export function BlockFormula({ tex, math, display, streaming = false }: { tex: string; math: MathContext; display: boolean; streaming?: boolean }) {
     const formula = drawFormula(math, tex, display);
-    if (!formula) return <CodeBlock lang="tex" code={tex} streaming={streaming} />;
+    const source = <CodeBlock lang="tex" code={tex} streaming={streaming} />;
+    if (!formula) return source;
     return (
-        <FormulaScroller center={display} testID={display ? 'math-display-scroll' : 'math-own-line-scroll'}>
-            <FormulaDrawing formula={formula} tex={tex} math={math} inline={false} />
-        </FormulaScroller>
+        <FormulaBoundary tex={tex} fallback={source}>
+            <FormulaScroller center={display} testID={display ? 'math-display-scroll' : 'math-own-line-scroll'}>
+                <FormulaBox formula={formula} tex={tex} math={math} inline={false} />
+            </FormulaScroller>
+        </FormulaBoundary>
     );
 }
 

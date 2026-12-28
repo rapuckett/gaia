@@ -73,6 +73,8 @@ export function FileName({ children, lines = 1, role = 'body', weight, tone, onC
     const tight = lines === 1 && natural !== undefined ? nameWidth(name, font) - 1 : Infinity;
     const fitted = whole ? null : cutName(name, Math.min(room - 2, tight), font, lines);
     const cut = !!fitted?.cut;
+    // A line break can fall mid-word, so two lines are spoken as the one name too.
+    const broken = cut || (fitted?.text.length ?? 0) > 1;
     useLayoutEffect(() => {
         if (room !== undefined) onCut?.(cut);
     }, [room, cut, onCut]);
@@ -94,7 +96,7 @@ export function FileName({ children, lines = 1, role = 'body', weight, tone, onC
                     </Text>
                 </View>
             ) : null}
-            <Text {...rest} {...text} tone={tone} numberOfLines={lines} largeLines={lines} ellipsize="middle" accessibilityLabel={accessibilityLabel ?? (cut ? name : undefined)}>
+            <Text {...rest} {...text} tone={tone} numberOfLines={lines} largeLines={lines} ellipsize="middle" accessibilityLabel={accessibilityLabel ?? (broken ? name : undefined)}>
                 {(fitted?.text ?? [name]).map(shown).join('\n')}
             </Text>
         </View>
