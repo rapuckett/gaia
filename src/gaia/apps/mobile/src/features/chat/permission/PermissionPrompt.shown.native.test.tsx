@@ -138,6 +138,25 @@ describeNative('the approval card shows what will run beside its answers', () =>
         expect(json.indexOf('echo \\"step 30')).toBeLessThan(json.indexOf('"testID":"perm-allow"'));
     });
 
+    it('and takes no spoken yes while the keyboard leaves it no room to show that', async () => {
+        const allowableRef: Allowable = { current: null };
+        const card = (maxHeight: number) => <Card p={shell('git status')} maxHeight={maxHeight} keyboard allowableRef={allowableRef} />;
+        await render(card(420));
+        await layout('perm-head', 24);
+        await layout('perm-preview-scroll', 40);
+        await previewHolds(40);
+        await layout('perm-answers', 72);
+        await still();
+        await still();
+        expect(allowableRef.current?.()).toBeTruthy();
+        await screen.rerender(card(100));
+        expect(screen.getByTestId('perm-hide-keyboard')).toBeTruthy();
+        expect(screen.queryByTestId('perm-preview')).toBeNull();
+        await still();
+        await still();
+        expect(allowableRef.current?.()).toBeNull();
+    });
+
     it('or offers no answer until the keyboard is away, when there is no room for both', async () => {
         const dismiss = jest.spyOn(Keyboard, 'dismiss');
         await mount(shell(COMMAND), { maxHeight: 150, keyboard: true });
@@ -843,6 +862,23 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         expect(await allow()).toBe(false);
         await moveTo(72);
         // The step rests first, then Allow has its own wait.
+        await still();
+        expect(await allow()).toBe(true);
+    });
+
+    it('but not when a step moves on before its lines could be read', async () => {
+        await mount(shell(COMMAND), { maxHeight: 560 });
+        await at('perm-lead-part', 40, 200);
+        await at('perm-preview-scroll', 0, 72);
+        await previewHolds(400);
+        await act(async () => { jest.advanceTimersByTime(APPROVAL_ARM_MS / 2); });
+        await moveTo(72);
+        await still();
+        expect(await allow()).toBe(false);
+        // Back for long enough, then on again.
+        await moveTo(0);
+        await still();
+        await moveTo(72);
         await still();
         expect(await allow()).toBe(true);
     });
