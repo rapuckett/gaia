@@ -736,14 +736,19 @@
     pointer-events: none;
 }
 
-/* Over the line of text a refusal cuts (--perm-cut, measured as the card scrolls). */
+/* Over the line of text a refusal cuts; the card measures how far as it scrolls. */
+.perm-card-down {
+    --perm-cut: 0px;
+}
+
 .perm-card[data-scrolls] > .perm-card-down.is-refused::before {
     content: '';
     position: absolute;
     inset-inline: 0;
     bottom: 100%;
-    height: var(--perm-cut, 0px);
-    background: linear-gradient(to bottom, transparent, var(--bg-card) 6px);
+    height: var(--perm-cut);
+    background: var(--bg-card);
+    mask-image: linear-gradient(to bottom, transparent, black 6px);
 }
 
 /* The lasting choice and its reach, under what is approved, from the card's start edge. */
