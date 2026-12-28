@@ -10,9 +10,16 @@ import { ThemeProvider } from '@/ui';
 import { Markdown } from './Markdown';
 
 let mockRendererLoads = 0;
+// Drawings of these formulas throw.
+let mockBroken: string[] = [];
 jest.mock('./math/renderer', () => {
     mockRendererLoads += 1;
-    return jest.requireActual('./math/renderer');
+    const actual = jest.requireActual('./math/renderer');
+    const SvgXml = (props: { xml: string }) => {
+        if (mockBroken.some((tex) => [false, true].some((display) => actual.texToSvg(tex, display)?.svg === props.xml))) throw new Error('drawing failed');
+        return <actual.SvgXml {...props} />;
+    };
+    return { ...actual, SvgXml };
 });
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
 jest.mock('@/features/files/openPcFile', () => ({ ...jest.requireActual('@/features/files/openPcFile'), openPcFile: jest.fn() }));
@@ -126,5 +133,54 @@ describe('formulas in an answer', () => {
         expect(await screen.findByTestId('math-own-line-scroll')).toBeTruthy();
         expect(StyleSheet.flatten(screen.getByText(/The vector/).props.style).lineHeight).toBe(PROSE_LINE);
         expect(screen.getByText(/has three parts/)).toBeTruthy();
+    });
+});
+
+describe('a formula whose drawing throws', () => {
+    // React prints every error a boundary catches.
+    let printed: jest.SpyInstance;
+    beforeEach(() => {
+        printed = jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => {
+        printed.mockRestore();
+        mockBroken = [];
+    });
+
+    const answer = (text: string) => (
+        <ThemeProvider>
+            <Markdown text={text} />
+        </ThemeProvider>
+    );
+
+    it('shows its source inline, and the rest of the message stays', async () => {
+        mockBroken = ['a^2'];
+        await show('Sum $a^2$ and $E=mc^2$ here.\n\nThe end.');
+        expect(screen.getByText('\u2066a^2\u2069')).toBeTruthy();
+        expect(screen.getAllByTestId('math-inline')).toHaveLength(1);
+        expect(screen.getByText(/Sum/)).toBeTruthy();
+        expect(screen.getByText('The end.')).toBeTruthy();
+    });
+
+    it('shows its source as a code block, and the rest of the message stays', async () => {
+        mockBroken = ['a+b'];
+        await show('Before.\n\n$$a+b$$\n\nAfter.');
+        expect(screen.getByTestId('code-block-scroll')).toBeTruthy();
+        expect(screen.getByText('a+b')).toBeTruthy();
+        expect(screen.queryByTestId('math-display')).toBeNull();
+        expect(screen.queryByTestId('math-display-scroll')).toBeNull();
+        expect(screen.getByText('Before.')).toBeTruthy();
+        expect(screen.getByText('After.')).toBeTruthy();
+    });
+
+    it.each([
+        ['inline', (tex: string) => `So $${tex}$ holds.`, 'math-inline'],
+        ['display', (tex: string) => `$$${tex}$$`, 'math-display'],
+    ])('draws the %s formula once it changes', async (_kind, text, testID) => {
+        mockBroken = ['a^2'];
+        const view = await show(text('a^2'));
+        expect(screen.queryByTestId(testID)).toBeNull();
+        await view.rerender(answer(text('a^2+b^2')));
+        expect((await screen.findByTestId(testID)).props.accessibilityLabel).toBe('a^2+b^2');
     });
 });
