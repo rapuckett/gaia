@@ -1,8 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, render, screen } from '@testing-library/react-native';
-import { Dimensions, Platform, StyleSheet } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AppState, Dimensions, Platform, StyleSheet, type AppStateStatus } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { followWindowControls, setCoveredFrames, type CoveredFrame, type WindowControlsNative, type WindowReport } from '@/platform/windowControls';
@@ -28,7 +28,7 @@ const header = (
 
 function ui({ top = 32, content = <Screen banner={null} header={header} /> } = {}) {
     return (
-        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 378, height: 1158 }, insets: { top, left: 0, right: 0, bottom: 20 } }}>
+        <SafeAreaProvider testID="page" initialMetrics={{ frame: { x: 0, y: 0, width: 378, height: 1158 }, insets: { top, left: 0, right: 0, bottom: 20 } }}>
             <ThemeProvider>{content}</ThemeProvider>
         </SafeAreaProvider>
     );
@@ -113,28 +113,102 @@ describe('roomBeside', () => {
 });
 
 describe('followWindowControls', () => {
-    afterEach(() => followWindowControls(null));
+    const NOTHING: WindowReport = { frames: null, corners: null, expected: false };
+    const UNSETTLED: WindowReport = { ...NOTHING, corners: { top: 0, left: 0, right: 0, below: 0 } };
 
-    it('takes what was already reported, then each change', async () => {
-        let report: (event: WindowReport) => void = () => undefined;
-        const remove = jest.fn();
+    function fake(first: Partial<WindowReport>) {
+        const state = { now: { ...NOTHING, ...first }, send: (_event: WindowReport): void => undefined, remove: jest.fn() };
         const source: WindowControlsNative = {
-            report: () => ({ frames: [DOTS], corners: null }),
+            report: () => state.now,
             addListener: (_event, listener) => {
-                report = listener;
-                return { remove };
+                state.send = listener;
+                return { remove: state.remove };
             },
         };
+        return { state, source };
+    }
+
+    afterEach(() => {
+        followWindowControls(null);
+        jest.restoreAllMocks();
+    });
+
+    it('takes what was already reported, then each change', async () => {
+        const { state, source } = fake({ frames: [DOTS] });
         followWindowControls(source);
         if (Platform.OS !== 'web') {
             await render(ui());
             expect(16 + added().start).toBe(PAST_THE_DOTS);
-            await act(async () => report({ frames: [], corners: null }));
+            await act(async () => state.send({ ...NOTHING, frames: [] }));
             expect(added()).toEqual({ start: 0, end: 0 });
-            await act(async () => report({ frames: null, corners: { top: 32, left: 0, right: 0, below: 32, windowWidth: 378 } }));
+            await act(async () => state.send({ ...NOTHING, corners: { top: 32, left: 0, right: 0, below: 32 } }));
             expect(16 + added().start).toBe(PAST_THE_DOTS);
         }
         followWindowControls(null);
-        expect(remove).toHaveBeenCalledTimes(1);
+        expect(state.remove).toHaveBeenCalledTimes(1);
+    });
+
+    if (Platform.OS === 'web') return;
+
+    it('starts past the usual place on an iPad from the first frame, and stays there once it is measured', async () => {
+        const { state, source } = fake({ expected: true });
+        followWindowControls(source);
+        await render(ui());
+        expect(16 + added().start).toBe(PAST_THE_DOTS);
+        await act(async () => state.send({ ...NOTHING, corners: { top: 32, left: 66, right: 9.5, below: 75 } }));
+        expect(16 + added().start).toBe(PAST_THE_DOTS);
+    });
+
+    it('gives an iPhone and a Mac no room before any report', async () => {
+        followWindowControls(fake({}).source);
+        await render(ui());
+        expect(added()).toEqual({ start: 0, end: 0 });
+    });
+
+    it('starts past them when the only report came before the safe area settled', async () => {
+        followWindowControls(fake(UNSETTLED).source);
+        await render(ui());
+        expect(16 + added().start).toBe(PAST_THE_DOTS);
+    });
+
+    it.each([0, 100, 744])("goes by the page's own width when React Native says the window is %d wide", async (wrong) => {
+        Dimensions.set({ window: { width: wrong, height: 1158, scale: 2, fontScale: 1 } });
+        const right: CoveredFrame = { x: 316, y: 43, width: 41, height: 22 };
+        await render(ui());
+        await covered(DOTS, right);
+        expect(added()).toEqual({ start: PAST_THE_DOTS - 16, end: PAST_THE_DOTS - 16 });
+    });
+
+    it('asks again as a header appears, so an event that never came leaves nothing covered', async () => {
+        const { state, source } = fake({});
+        followWindowControls(source);
+        state.now = { ...NOTHING, expected: true };
+        await render(ui());
+        expect(16 + added().start).toBe(PAST_THE_DOTS);
+    });
+
+    it('asks again when the window changes, so an event that never came leaves nothing covered', async () => {
+        const { state, source } = fake({});
+        followWindowControls(source);
+        await render(ui());
+        expect(added()).toEqual({ start: 0, end: 0 });
+        state.now = { ...NOTHING, expected: true };
+        const resized = { frame: { x: 0, y: 0, width: 372, height: 700 }, insets: { top: 32, left: 0, right: 0, bottom: 20 } };
+        await fireEvent(screen.getByTestId('page'), 'insetsChange', { nativeEvent: resized });
+        expect(16 + added().start).toBe(PAST_THE_DOTS);
+    });
+
+    it('asks again when the app comes back to the front', async () => {
+        const listen = jest.spyOn(AppState, 'addEventListener');
+        const { state, source } = fake({});
+        followWindowControls(source);
+        await render(ui());
+        expect(added()).toEqual({ start: 0, end: 0 });
+        state.now = { ...NOTHING, frames: [DOTS] };
+        const change = listen.mock.calls.find(([event]) => event === 'change')![1] as (next: AppStateStatus) => void;
+        await act(async () => change('background'));
+        expect(added()).toEqual({ start: 0, end: 0 });
+        await act(async () => change('active'));
+        expect(16 + added().start).toBe(PAST_THE_DOTS);
     });
 });
