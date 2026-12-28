@@ -9,13 +9,14 @@ import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import { pluralCategory } from '@/i18n/plural';
 import { useDirection, useT, type Translate } from '@/i18n/useT';
-import { SCROLL_FADE_WIDTH, Surface, Text, useTheme, VScrollFade, type ScrollWindow } from '@/ui';
+import { Presence, SCROLL_FADE_WIDTH, Surface, Text, useTheme, VScrollFade, type ScrollWindow } from '@/ui';
+import { useScreenReader } from '@/platform/useScreenReader';
 import { lineHeightOf } from '@/ui/text/Text';
 
 import { afterDrawn } from './afterDrawn';
-import { Measured, RemeasureContext, type Remeasure, type Span } from './Measured';
+import { Content, ContentContext, Measured, RemeasureContext, type ContentSpan, type Remeasure, type Span } from './Measured';
 
-/** The least the box shows of a longer text, in lines. */
+/** The least the box shows of a longer text, in whole lines. */
 const MIN_LINES = 3;
 
 /** Lines of what runs that must have been in view before anything can allow it. */
@@ -194,17 +195,40 @@ export function LeadText({ code = false, children }: { code?: boolean; children:
     );
 }
 
+/** The lines for what is left out that the box's bottom edge cuts, or that are below it, by name. */
+const CutContext = createContext<ReadonlySet<string>>(new Set());
+
+/** Says how many lines are left out here. It shows once all of it is clear of the box's bottom edge: until then the count has them. It scrolls away at the top like any other line. Its place is always kept. */
+export function LeftOut({ left, children }: { left: number; children: ReactNode }) {
+    const name = useId();
+    const cut = useContext(CutContext).has(name);
+    const read = useScreenReader(false);
+    return (
+        <Content left={left} name={name}>
+            <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: 0 }}>
+                {children}
+            </View>
+            <View style={{ position: 'absolute', top: 0, start: 0, end: 0 }} testID="perm-lines-left-out">
+                <Presence show={read || !cut} kind="fade">
+                    {children}
+                </Presence>
+            </View>
+        </Content>
+    );
+}
+
 /** The preview's sizes at the person's text size: a line of its code, a labelled value's first lines, and the least height it is worth showing at. */
-export function usePreviewSizes(maxScale: number): { line: number; min: number; row: number } {
+export function usePreviewSizes(maxScale: number): { line: number; min: number; row: number; label: number } {
     const { type, space } = useTheme();
     const { fontScale } = useWindowDimensions();
     const rtl = useDirection() === 'rtl';
     const scale = Math.min(fontScale, maxScale);
     const line = lineHeightOf(type.caption, 'caption', rtl) * scale;
     // A label over the first lines of its value, which is set larger.
-    const row = line + LEAD_LINES * (space.xs + lineHeightOf(type.label, 'label', rtl) * scale);
+    const label = lineHeightOf(type.label, 'label', rtl) * scale;
+    const row = line + LEAD_LINES * (space.xs + label);
     // Its lines, the count under them, the padding and the border.
-    return { line, row, min: Math.ceil((MIN_LINES + 1) * line + 2 * space.sm + 2) };
+    return { line, row, label, min: Math.ceil((MIN_LINES + 1) * line + 2 * space.sm + 2) };
 }
 
 /** How many lines are still below, in the language's own plural form. */
@@ -213,18 +237,28 @@ export function moreLines(t: Translate, n: number): string {
     return t.bare(isMessageKey(form) ? form : 'msg.moreLines.other', { n });
 }
 
+/** A line of the card's that takes the count's place. */
+export interface BoxCaption {
+    shown: boolean;
+    /** As laid out: one that wraps takes its other lines from the text above it, never from the card. */
+    height: number;
+    node: ReactNode;
+}
+
 /**
  * What the call does, wrapped, scrolling inside `maxHeight` with a count of the lines still below. The count has its own
- * strip under the text, kept while the text overflows, so reaching the end moves nothing. While a text is still being drawn, `drawing` is all its lines.
+ * strip under the text, kept while the text overflows, so reaching the end moves nothing; only lines of what is approved
+ * count, never the box's own labels and buttons. While a line in view says how many are left out, the strip says to scroll instead,
+ * so one count shows at a time. `caption` shows there instead of the count. While a text is still being drawn, `drawing` is all its lines.
  * With `cut` the text is only a beginning, whose lines would be the wrong count, so there is none.
  * `onLeadView` is told whether the first lines of what runs are in view, or were read or dragged past; a scroll nobody made
- * doesn't count. Null once the box is gone. `onNeeds` is told the height that holds everything that must be seen, without scrolling the box.
+ * doesn't count. Null once the box is gone. `onOverflows` is told whether the count has its strip. `onNeeds` is told the height that holds everything that must be seen, without scrolling the box.
  * While `paused` something is over the box: nothing in it counts as in view, and what was read before stays read until `since` changes.
  */
-export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false, paused = false, since = 0, onContent, onNeeds, onLeadView, children }: { maxHeight: number; line: number; maxScale: number; drawing?: number; cut?: boolean; paused?: boolean; since?: number; onContent?(height: number): void; onNeeds?(height: number): void; onLeadView?(view: LeadView | null, toward: Toward | null): void; children: ReactNode }) {
+export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false, paused = false, since = 0, caption, onContent, onNeeds, onOverflows, onLeadView, children }: { maxHeight: number; line: number; maxScale: number; drawing?: number; cut?: boolean; paused?: boolean; since?: number; caption?: BoxCaption; onContent?(height: number): void; onNeeds?(height: number): void; onOverflows?(on: boolean): void; onLeadView?(view: LeadView | null, toward: Toward | null): void; children: ReactNode }) {
     const t = useT();
     const { colors, space } = useTheme();
-    const { row: leadRow } = usePreviewSizes(maxScale);
+    const { row: leadRow, label: labelRow } = usePreviewSizes(maxScale);
     // A phone rounds each row up to its own pixels, which adds up over a long text.
     const [rowH, setRowH] = useState(0);
     const codeRow = Math.max(line, rowH);
@@ -269,6 +303,15 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
         // What was read was read somewhere else.
         setCovered(null);
     }, []);
+    const contentAt = useRef(new Map<string, ContentSpan>());
+    const [content, setContent] = useState<readonly (ContentSpan & { name: string })[]>([]);
+    const onLines = useCallback((id: string, at: ContentSpan | null) => {
+        const was = contentAt.current.get(id);
+        if (at ? was && sameSpan(was, at) && was.role === at.role && was.left === at.left : !was) return;
+        if (at) contentAt.current.set(id, at);
+        else contentAt.current.delete(id);
+        setContent([...contentAt.current].map(([name, span]) => ({ ...span, name })));
+    }, []);
     const [remeasure] = useState<Remeasure>(() => new Set());
     const bodyAt = useRef<Span | null>(null);
     const [body, setBody] = useState<Span | null>(null);
@@ -306,7 +349,11 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
     let view: LeadView = 'measuring';
     let toward: Toward | null = null;
     let needs = 0;
-    const strip = Math.ceil(line) + space.xs;
+    const countStrip = Math.ceil(line) + space.xs;
+    const [downH, setDownH] = useState(0);
+    const leftOut = content.some(({ left: out }) => out !== undefined);
+    // Room for both lines from the start: a strip that grew as the text scrolled would move that text.
+    const strip = Math.max(countStrip, leftOut ? Math.ceil(downH) + space.xs : 0, caption?.shown ? Math.ceil(caption.height) + space.xs : 0);
     const rows = Object.entries(lead.rows);
     if (measured && lead.part !== null && rows.every(([, at]) => at !== null)) {
         const top = space.sm + (lead.part?.y ?? 0);
@@ -328,7 +375,9 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
                   ? [span(PART, top, lead.part.height, code)]
                   : [{ id: PART, start: 0, end: Math.min(body?.height ?? 0, space.sm + code) }]),
         ].sort((a, b) => a.start - b.start);
-        if (win.content > 0) needs = Math.min(win.content, Math.ceil(Math.max(...needed.map(({ end }) => end)) + SCROLL_FADE_WIDTH + strip)) + 2;
+        // Room for MIN_LINES of it, whole, though fewer are waited for.
+        const last = Math.max(...needed.map(({ end }) => end)) + (MIN_LINES - LEAD_LINES) * codeRow;
+        if (win.content > 0) needs = Math.min(win.content, Math.ceil(last + SCROLL_FADE_WIDTH + countStrip)) + 2;
         const holds = (r: Range | null, { start, end }: { start: number; end: number }) => r !== null && r.from <= start + 1 && r.to >= end - 1;
         const unread = needed.filter(({ id }) => !read.includes(id));
         const nowRead = sizedFor === sizes && readSince === since ? unread.filter((it) => holds(covered, it)) : [];
@@ -351,10 +400,31 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
     }, [onNeeds, needs]);
     const inner = maxHeight - 2;
     const overflows = !cut && (drawing > 0 || win.content > inner + 1);
+    useLayoutEffect(() => {
+        onOverflows?.(overflows);
+        return () => onOverflows?.(false);
+    }, [onOverflows, overflows]);
     // The bottom padding isn't a line, nor is what the fade leaves of one.
     // While parts still arrive, counted from what has passed: what is below grows with each part.
     const left = drawing > 0 ? drawing - (win.above + win.view - space.sm) / codeRow : (win.below - space.sm) / codeRow;
-    const lines = overflows ? Math.max(0, Math.ceil(left - 0.25)) : 0;
+    const inLines = (height: number, row: number) => Math.max(0, Math.ceil(height / row - 0.25));
+    const edge = win.above + win.view;
+    const clear = shownIn(win, WHOLE_BOX);
+    // One test for both, so what is left out is always counted or said.
+    const isCut = ({ y, height }: Span) => height > 0 && y + height > (clear?.to ?? edge) + 1;
+    const cutNames = content.filter((at) => at.left !== undefined && isCut(at)).map(({ name }) => name).join(' ');
+    const cuts = useMemo(() => new Set(cutNames.split(' ')), [cutNames]);
+    const saysLeftOut = content.some((at) => at.left !== undefined && at.height > 0 && !isCut(at) && at.y + at.height > win.above);
+    const below = ({ y, height, role, left: out }: ContentSpan) =>
+        out !== undefined ? (isCut({ y, height }) ? out : 0) : inLines(Math.min(height, y + height - edge), role === 'label' ? labelRow : codeRow);
+    // Until its lines are laid out, or while they still arrive, the height alone says how many.
+    const counted = drawing === 0 && content.some(({ height }) => height > 0);
+    const lines = !overflows ? 0 : counted ? content.reduce((sum, span) => sum + below(span), 0) : inLines(left * codeRow, codeRow);
+    const down = (
+        <Text role="caption" tone="secondary" weight="medium" maxScale={maxScale}>
+            {t('mobileApp.approval.scrollDown')}
+        </Text>
+    );
     return (
         <Surface tone="recessed" radius="sm" border testID="perm-preview-box">
             <View
@@ -371,19 +441,32 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
                 </Text>
             </View>
             <VScrollFade maxHeight={overflows ? inner - strip : inner} background={colors.bgRecessed} onWindow={onWindow} scrollsToFocus={false} testID="perm-preview">
-                <Measured style={{ padding: space.sm }} onMeasured={onBody} testID="perm-preview-content">
-                    <RemeasureContext.Provider value={remeasure}>
-                        <LeadContext.Provider value={onLead}>{children}</LeadContext.Provider>
-                    </RemeasureContext.Provider>
-                </Measured>
+                <CutContext.Provider value={cuts}>
+                <ContentContext.Provider value={onLines}>
+                    <Measured style={{ padding: space.sm }} onMeasured={onBody} testID="perm-preview-content">
+                        <RemeasureContext.Provider value={remeasure}>
+                            <LeadContext.Provider value={onLead}>{children}</LeadContext.Provider>
+                        </RemeasureContext.Provider>
+                    </Measured>
+                </ContentContext.Provider>
+                </CutContext.Provider>
             </VScrollFade>
             {overflows ? (
                 <View style={{ height: strip, paddingHorizontal: space.sm }} testID="perm-preview-more">
-                    {lines > 0 ? (
-                        <Text role="caption" tone="secondary" weight="medium" maxScale={maxScale} numberOfLines={1}>
+                    {leftOut ? (
+                        <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" onLayout={(e) => setDownH(e.nativeEvent.layout.height)} style={{ position: 'absolute', top: 0, start: space.sm, end: space.sm, opacity: 0 }} testID="perm-preview-down-size">
+                            {down}
+                        </View>
+                    ) : null}
+                    <Presence show={lines > 0 && saysLeftOut && !caption?.shown} kind="fade">
+                        <View testID="perm-preview-down">{down}</View>
+                    </Presence>
+                    <Presence show={lines > 0 && !saysLeftOut && !caption?.shown} kind="fade">
+                        <Text role="caption" tone="secondary" weight="medium" maxScale={maxScale} numberOfLines={1} testID="perm-preview-count">
                             {moreLines(t, lines)}
                         </Text>
-                    ) : null}
+                    </Presence>
+                    {caption?.node}
                 </View>
             ) : null}
         </Surface>

@@ -83,8 +83,7 @@ async function measureRequest(pinned: number) {
     await fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 300, pinned - 40);
     await at('perm-modal-pinned', pinned);
     await at('perm-page-notes', 50);
-    await at('perm-page-hint', 20);
-    await at('perm-page-answer-once', 50);
+        await at('perm-page-answer-once', 50);
     await at('perm-page-answer-deny', 50);
     if (screen.queryByTestId('perm-timer-note')) await at('perm-timer-note', 30);
     if (screen.queryByTestId('perm-timer')) await at('perm-timer', 20);
@@ -227,7 +226,7 @@ describeNative('an early tap on the full-screen page', () => {
 });
 
 /** Heights fed to the page, so the place of each part can be added up. */
-const HEIGHTS: Record<string, number> = { 'perm-page-hint': 20, 'perm-page-answer-once': 50, 'perm-page-answer-always': 90, 'perm-everywhere': 40, 'perm-page-answer-deny': 50, 'perm-timer-note': 30 };
+const HEIGHTS: Record<string, number> = { 'perm-page-answer-once': 50, 'perm-page-answer-always': 90, 'perm-everywhere': 40, 'perm-page-answer-deny': 50, 'perm-timer-note': 30 };
 
 describeNative('the order of the answers on the full-screen page', () => {
     const LASTING = prompt('run_shell_command', { command: 'git status --short' }, { alwaysScope: 'run_shell_command:cmd:git status --short' });
@@ -254,8 +253,7 @@ describeNative('the order of the answers on the full-screen page', () => {
         </SafeAreaProvider>
     );
     const answersLaidOut = async (note = true) => {
-        await at('perm-page-hint', 20);
-        await at('perm-page-answer-once', 50);
+                await at('perm-page-answer-once', 50);
         await at('perm-page-answer-always', 90);
         await fireEvent(screen.getByTestId('perm-everywhere').parent!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 40 } } });
         await at('perm-page-answer-deny', 50);
@@ -277,7 +275,7 @@ describeNative('the order of the answers on the full-screen page', () => {
         await measureRequest(pinned);
         await answersLaidOut(note);
     };
-    const IDS = /"testID":"(perm-page-hint|perm-page-answer-once|perm-page-answer-always|perm-everywhere|perm-page-answer-deny|perm-timer-note)"/g;
+    const IDS = /"testID":"(perm-page-answer-once|perm-page-answer-always|perm-everywhere|perm-page-answer-deny|perm-timer-note)"/g;
     /** What the page holds under the notes, in order, and whether Deny is in the bar. */
     const onPage = () => {
         const json = JSON.stringify(screen.toJSON());
@@ -289,7 +287,7 @@ describeNative('the order of the answers on the full-screen page', () => {
         let y = 0;
         return Object.fromEntries(onPage().map((id) => [id, [y, (y += HEIGHTS[id])]]));
     };
-    const ONE = ['perm-page-hint', 'perm-page-answer-once', 'perm-page-answer-always', 'perm-everywhere', 'perm-page-answer-deny', 'perm-timer-note'];
+    const ONE = ['perm-page-answer-once', 'perm-page-answer-always', 'perm-everywhere', 'perm-page-answer-deny', 'perm-timer-note'];
     const SCROLLING = ONE.filter((id) => id !== 'perm-page-answer-deny');
     const ALLOWING = ['perm-page-answer-once', 'perm-page-answer-always', 'perm-everywhere'];
     /** Nothing that allows, nor Keep, is where Deny was on the page. */
