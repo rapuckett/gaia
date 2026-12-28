@@ -13,13 +13,15 @@ import { GaiaError } from '@/api/errors';
 import { findSaved, useChatActions, useMessages } from '@/data';
 import { queueUnsent } from '@/features/composer/composerQueue';
 import { drawerDiag, useListDiag, useScrollDiag } from '@/features/diagnostics/drawerDiag';
-import { describeHttpFailure, useT } from '@/i18n/useT';
+import { describeHttpFailure, useDirection, useT } from '@/i18n/useT';
 import { useChatStreamStore, type ChatTurn } from '@/state/chatStreams';
 import { useChatStatus } from '@/state/chatStreamSelectors';
 import { useDemoStore, useInDemo } from '@/state/demo';
 import { useUndecidedSends } from '@/state/undecidedSends';
 import { ErrorState, List, ListSkeleton, Presence, SCROLL_FADE_WIDTH, Stack, Text, useTheme, VScrollFade } from '@/ui';
 import { EasedFade, Fade } from '@/ui/layout/VScrollFade';
+import { lineHeightOf } from '@/ui/text/Text';
+import { typeScale } from '@/ui/tokens/type';
 
 import { useAnswerComparison } from '../compare/useAnswerComparison';
 import { AssistantBubble } from './AssistantBubble';
@@ -51,6 +53,8 @@ export interface MessageListViewProps {
     idle?: boolean;
     /** A chat that can't be continued leaves out the line that says to send a message. */
     readOnly?: boolean;
+    /** Documents end just above, so the top fade is a whole line tall and no half line shows. */
+    underDocs?: boolean;
 }
 
 // A long chat draws a few screens around the view, not the whole history.
@@ -100,7 +104,8 @@ function useHiddenMessages() {
     return { olderAbove, newerBelow, measure };
 }
 
-export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, continueShownId = null, idle = false, readOnly = false }: MessageListViewProps) {
+export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, continueShownId = null, idle = false, readOnly = false, underDocs = false }: MessageListViewProps) {
+    const rtl = useDirection() === 'rtl';
     const t = useT();
     const { listRef, following, showJump, onScroll: followScroll, onScrollSettled, jumpToBottom } = useFollowScroll<Message>(sessionId);
     useListDiag({ following, rows: messages.length, loading, error: !!error });
@@ -114,6 +119,8 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
     const introSeen = useDemoStore((s) => s.introSeen);
     const underNote = useInDemo() && !introSeen;
     const tallFade = SCROLL_FADE_WIDTH * Math.max(1, fontScale);
+    const lineFade = Math.max(SCROLL_FADE_WIDTH, lineHeightOf(typeScale.body, 'body', rtl) * fontScale);
+    const topFade = underNote ? Math.max(tallFade, underDocs ? lineFade : 0) : underDocs ? lineFade : undefined;
     const latency = useMemo(() => latencyByMessage(messages), [messages]);
     const shown = useMemo(() => messages.filter((m) => m.role !== 'system' || m.automation || parseScheduleRunMarker(m.content)).reverse(), [messages]);
     const newestReply = shown.find((m) => m.role === 'assistant')?.id;
@@ -257,8 +264,8 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
                 }}
                 testID="transcript"
             />
-            <Presence show={olderAbove} style={underNote ? { ...TOP_EDGE, height: tallFade * 4 } : TOP_EDGE}>
-                <Fade side="top" color={colors.bgPrimary} height={underNote ? tallFade : undefined} testID="transcript-fade" />
+            <Presence show={olderAbove} style={topFade ? { ...TOP_EDGE, height: topFade * 4 } : TOP_EDGE}>
+                <Fade side="top" color={colors.bgPrimary} height={topFade} testID="transcript-fade" />
             </Presence>
             {/* Over the list, not beside it: the list keeps its size, and the fade stays just above the button's row. */}
             <View style={[StyleSheet.absoluteFill, { pointerEvents: 'box-none' }]}>
@@ -281,7 +288,9 @@ export const MessageList = memo(function MessageList({
     fixShownBelowId = null,
     continueShownId = null,
     waiting = false,
+    underDocs = false,
 }: {
+    underDocs?: boolean;
     sessionId: string;
     live?: ReactNode;
     readOnly?: boolean;
@@ -336,6 +345,7 @@ export const MessageList = memo(function MessageList({
                 continueShownId={continueShownId}
                 idle={status === 'idle' && !comparing && !waiting}
                 readOnly={readOnly}
+                underDocs={underDocs}
             />
         </MessageActionsContext.Provider>
     );

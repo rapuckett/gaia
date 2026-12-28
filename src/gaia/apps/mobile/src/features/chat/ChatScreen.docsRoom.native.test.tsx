@@ -145,7 +145,17 @@ describe('a chat’s documents at the largest text on a small phone', () => {
         await laidOut('doc-pill-b', 105);
         await laidOut('chat-body', 370);
         // Padding, the count line and its gap, then one pill and the gap to the second.
-        expect(StyleSheet.flatten(screen.getByTestId('docs-bar').props.style)).toMatchObject({ maxHeight: 8 + 94 + 109, marginBottom: 8 });
+        expect(StyleSheet.flatten(screen.getByTestId('docs-bar').props.style)).toMatchObject({ maxHeight: 8 + 94 + 109, marginBottom: 12 });
+    });
+
+    it('leave the smaller space at normal text', async () => {
+        windowIs(390, 844, 1);
+        await mount();
+        await laidOut('docs-count', 20);
+        await laidOut('docs-pills', 92);
+        await laidOut('doc-pill-a', 44);
+        await laidOut('chat-body', 600);
+        expect(StyleSheet.flatten(screen.getByTestId('docs-bar').props.style).marginBottom).toBe(8);
     });
 
     it('put each name on one line where two do not fit', async () => {

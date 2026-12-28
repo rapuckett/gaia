@@ -150,7 +150,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                   pill: space.docsPill,
                   next: space.docsNext,
                   readable: pillFirstLine,
-                  below: theme.space.sm,
+                  below: largeText ? theme.space.md : theme.space.sm,
                   around: aroundDocs,
                   gap: theme.space.xs,
                   fade: SCROLL_FADE_WIDTH,
@@ -559,6 +559,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                             continueShownId={tail && !tail.live && tail.canContinue ? tail.replyId : null}
                             live={live}
                             waiting={starting && queue.held.length > 0}
+                            underDocs={listed && !keyboardUp}
                         />
                     )}
                 </View>

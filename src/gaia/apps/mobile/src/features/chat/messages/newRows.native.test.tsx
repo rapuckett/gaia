@@ -12,6 +12,8 @@ import { translator } from '@/i18n/useT';
 import { useDemoStore } from '@/state/demo';
 import { atFontScale } from '@/test-support/fontScale';
 import { ThemeProvider } from '@/ui';
+import { lineHeightOf } from '@/ui/text/Text';
+import { typeScale } from '@/ui/tokens/type';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { MessageListView } from './MessageList';
@@ -112,6 +114,24 @@ describeNative('a transcript longer than its room', () => {
         const fade = StyleSheet.flatten(screen.getByTestId('transcript-fade').props.style);
         // A fade with no height of its own is the usual 24 pt.
         expect(fade.height).toBe(height);
+    });
+
+    it('fades its top edge over a whole line of large text under documents', async () => {
+        atFontScale(3.1);
+        useDemoStore.setState({});
+        const row: Message = { id: 2, session_id: 's', role: 'user', content: 'a question', created_at: '2026-12-02T10:00:00Z', rag_sources: null };
+        await render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ThemeProvider>
+                    <MessageListView messages={[row]} idle underDocs />
+                </ThemeProvider>
+            </QueryClientProvider>,
+        );
+        const list = screen.getByTestId('transcript');
+        await fireEvent(list, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 120 } } });
+        await fireEvent(list, 'contentSizeChange', 320, 900);
+        const fade = StyleSheet.flatten(screen.getByTestId('transcript-fade').props.style);
+        expect(fade.height).toBe(lineHeightOf(typeScale.body, 'body', false) * 3.1);
     });
 
     it('fades out under the header while older messages are above, and not at the first one', async () => {
