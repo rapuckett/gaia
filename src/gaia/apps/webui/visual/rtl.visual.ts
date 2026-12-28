@@ -107,9 +107,9 @@ async function openSkillsPage(page: Page): Promise<void> {
 const animationsDone = (page: Page): Promise<void> =>
     expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number)).length), { timeout: 30_000 }).toBe(0);
 
-/** Resolves once the element's entrance animations are over and its box has held still for several frames: a popover re-places itself after it opens, and a scaling sheet measures 2% small until its first frame runs. */
+/** Resolves once the element's entrance animations are over and its box has held still for several frames: a popover re-places itself after it opens, and a scaling sheet measures 2% small until its first frame runs. An exit still waiting out its delay (a toast's hold) doesn't count. */
 const settled = (target: Locator): Promise<void> =>
-    expect.poll(() => target.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number)).length), { timeout: 30_000 }).toBe(0)
+    expect.poll(() => target.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().progress != null && Number.isFinite(a.effect?.getComputedTiming().endTime as number)).length), { timeout: 30_000 }).toBe(0)
         .then(() => target.evaluate((el) => new Promise<void>((resolve) => {
         const key = () => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].join(); };
         let last = key();
@@ -1317,6 +1317,8 @@ for (const locale of ['en', 'ar']) {
         await row.hover();
         await row.locator('.sb-row-delete').click();
         await expect(page.locator('.undo-toast')).toBeVisible();
+        // Focus stops the bar's 5 s clock while it is measured.
+        await page.locator('.undo-toast-action').focus();
         await page.setViewportSize({ width: 390, height: 844 });
         await settled(page.locator('.undo-toast'));
         await page.evaluate(() => {
@@ -1326,22 +1328,19 @@ for (const locale of ['en', 'ar']) {
             toast.textContent = 'Probe';
             document.getElementById('toast-dock')?.append(toast);
         });
-        await settled(page.locator('#probe-toast'));
-        const gap = await page.evaluate(() => {
+        // Polled: a toast still entering is drawn 8px low, and can hold still there for a few frames.
+        await expect.poll(() => page.evaluate(() => {
             const bar = document.querySelector('.undo-toast')!.getBoundingClientRect();
             const toast = document.getElementById('probe-toast')!.getBoundingClientRect();
             return Math.round(bar.top - toast.bottom);
-        });
-        expect(gap, 'the toast above the Undo bar leaves exactly the dock gap').toBe(8);
+        }), { message: 'the toast above the Undo bar leaves exactly the dock gap' }).toBe(8);
         await page.evaluate(() => document.querySelector('.undo-toast-action')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
         await expect(page.locator('.undo-toast')).toHaveCount(0);
-        await settled(page.locator('#probe-toast'));
-        const floor = await page.evaluate(() => {
+        await expect.poll(() => page.evaluate(() => {
             const toast = document.getElementById('probe-toast')!.getBoundingClientRect();
             const dock = document.getElementById('toast-dock')!.getBoundingClientRect();
             return Math.round(dock.bottom - toast.bottom);
-        });
-        expect(floor, 'a lone toast sits on the dock floor, with no gap from empty siblings').toBe(0);
+        }), { message: 'a lone toast sits on the dock floor, with no gap from empty siblings' }).toBe(0);
     });
 
     test(`closing Settings fades over several frames instead of vanishing (${locale})`, async ({ page }) => {
@@ -11461,7 +11460,9 @@ for (const [name, { request, keep, runs }] of Object.entries(SMALL_CARDS)) {
                     });
                     return seen.filter((c) => c.matches('.perm-card-scroll')).length > 1 || (seen.some((c) => c.matches('.perm-card-scroll')) && seen.some((c) => c.matches('.perm-card-below')));
                 });
-                expect.soft(!first.below && await repeated(), 'two captions for the same lines').toBe(false);
+                // What is below and which captions show are read together, until the card has caught up.
+                const twice = async () => !(await card.evaluate(readCard)).below && await repeated();
+                await expect.configure({ soft: true }).poll(twice, { message: 'two captions for the same lines' }).toBe(false);
                 const wanted = await card.locator('.perm-card-everywhere').all();
                 for (const one of wanted) {
                     await one.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
@@ -11477,11 +11478,10 @@ for (const [name, { request, keep, runs }] of Object.entries(SMALL_CARDS)) {
                     await scrollCard(page, to);
                     // The hint cross-fades to its next words.
                     await expect(card.locator('.perm-card-slot .is-exiting')).toHaveCount(0);
-                    const now = await card.evaluate(readCard);
-                    if (!whole) expect.soft(now.sliced, `lines sliced at ${to}`).toEqual([]);
-                    expect.soft(now.overlaps, `text over text at ${to}`).toEqual([]);
-                    expect.soft(!now.below && await repeated(), `two captions for the same lines at ${to}`).toBe(false);
-                    if (!whole) expect.soft(await places(), `the answers stay put at ${to}`).toEqual(atRest);
+                    await expect.configure({ soft: true }).poll(async () => {
+                        const now = await card.evaluate(readCard);
+                        return { sliced: whole ? [] : now.sliced, overlaps: now.overlaps, twoCaptions: !now.below && await repeated(), answers: whole ? atRest : await places() };
+                    }, { message: `at ${to}: no sliced or covered text, one caption, the answers stay put` }).toEqual({ sliced: [], overlaps: [], twoCaptions: false, answers: atRest });
                 }
                 await expect.soft(hint, 'the hint goes once scrolled to the end').toHaveCount(0);
                 await page.screenshot({ path: shots ? `${shots}/window-${name}-${locale}-${width}-end.png` : info.outputPath(`window-${name}-${locale}-${width}-end.png`) });
@@ -12984,8 +12984,10 @@ for (const [name, { request, subject }] of Object.entries(ASKED_CARDS)) {
             // Heights on both sides of where each card changes its layout.
             for (const [width, height] of [[320, 568], [320, 600], [320, 601], [320, 660], [320, 740], [390, 600], [390, 680], [390, 760], [390, 844], [900, 620], [900, 760], [320, 568]]) {
                 await page.setViewportSize({ width, height });
-                await settled(card);
                 const where = `${width}x${height}`;
+                // The card turns compact a render after the resize.
+                if (width === 320 && height <= 600) await expect.soft(card, `a small window at ${where}`).toHaveAttribute('data-compact', 'true');
+                await settled(card);
                 expect.soft(await card.evaluate(unasked, subject), `Allow in view without them at ${where}`).toEqual([]);
                 const seen = await card.evaluate((el) => {
                     const pinned = [...el.querySelectorAll('.perm-card-actions button')].map((b) => Math.round(b.getBoundingClientRect().top));
@@ -15670,6 +15672,7 @@ for (const locale of ['ar', 'en'] as const) {
         // As the single-toast checks do: measure where the toasts rest, once the dock has followed the composer.
         await settled(page.locator('.toast').first());
         await settled(page.locator('.toast').last());
+        await expect.poll(() => controlsUnderToasts(page), { message: 'the dock has followed the composer' }).toEqual([]);
         const boxes = await page.locator('.toast').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom]; }));
         expect(boxes).toHaveLength(2);
         const [a, b] = boxes.sort((x, y) => x[0] - y[0]);
@@ -23939,6 +23942,27 @@ const watchJumps = (page: Page) => page.evaluate(() => {
     };
     frame();
 });
+/** Steps the message's scripted fades once a frame, so frames a busy machine drops can't skip one unseen. */
+const stepFades = (page: Page) => page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    const fades = new Set<Animation>();
+    Element.prototype.animate = function (...args) {
+        const fade = animate.apply(this, args);
+        if (this.matches('.app-restore-toast')) { fade.pause(); fades.add(fade); }
+        return fade;
+    };
+    const step = () => {
+        for (const fade of fades) {
+            // Finished or cancelled: the dock is done with it.
+            if (fade.playState !== 'paused') { fades.delete(fade); continue; }
+            const next = Number(fade.currentTime) + 40;
+            if (next >= Number(fade.effect!.getComputedTiming().endTime)) fade.finish();
+            else fade.currentTime = next;
+        }
+        requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+});
 const jumps = (page: Page) => page.evaluate(() => { const seen = (window as unknown as { __jumps: { most: number; on: boolean; faded: boolean } }).__jumps; seen.on = false; return seen; });
 
 for (const voice of [false, true]) {
@@ -23983,8 +24007,12 @@ for (const voice of [false, true]) {
                     await page.waitForTimeout(700);
                     const from = (await toast.boundingBox())!.y;
                     await watchJumps(page);
+                    await stepFades(page);
                     await ask();
                     await page.waitForTimeout(1100);
+                    // The stepped fades take as long as the frames do.
+                    await expect(page.locator('#toast-dock'), 'lifted above the card').toHaveClass(/is-lifted/);
+                    await expect(page.locator('#toast-dock'), 'the move is over').not.toHaveClass(/is-moving/);
                     expect(await heightUnder(toast), 'px of the request under it').toBeLessThanOrEqual(0);
                     const to = (await toast.boundingBox())!.y;
                     const seen = await jumps(page);
