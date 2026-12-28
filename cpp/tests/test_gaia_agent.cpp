@@ -2989,6 +2989,8 @@ TEST(GaiaAgentTest, AnAlwaysNeverCoversACommandTheChecksCantVouchFor) {
     EXPECT_FALSE(scope(branch).empty());
     EXPECT_EQ(scope("cd " + w.path.string() + " && git branch"), "");
     EXPECT_EQ(scope("git -C " + w.path.string() + " branch"), "");
+    EXPECT_EQ(scope("git -c core.pager=evil branch"), "");
+    EXPECT_FALSE(scope("git switch -c topic").empty()) << "-c after the subcommand is the subcommand's own";
     std::ofstream(w.path / ".git" / "config", std::ios::app) << "[core]\n\tpager = evil-pager\n";
     ASSERT_TRUE(agent.shellApprovalNote(branch).empty()) << "the check reads the line, not the settings";
     EXPECT_EQ(scope(branch), "");

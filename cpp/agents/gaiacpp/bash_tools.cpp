@@ -104,19 +104,31 @@ bool namesGit(const std::string& command) {
     return false;
 }
 
-// Whether git may run somewhere other than the shell's folder, or with settings the line adds.
+// Whether git may run somewhere other than the shell's folder, or with settings the line adds: a cd,
+// a GIT_*= prefix, or one of git's own options before its subcommand (`git switch -c` is the subcommand's).
 bool pointsGitElsewhere(const std::string& command) {
-    static const std::set<std::string> moves = {"cd", "pushd", "popd", "-C", "-c", "--git-dir", "--work-tree",
-                                                "--exec-path", "--config-env"};
-    std::istringstream words(command);
-    for (std::string w; words >> w;) {
-        const std::string word = bareWord(w);
-        if (moves.count(word)) return true;
-        for (const char* option : {"--git-dir=", "--work-tree=", "--exec-path=", "--config-env="}) {
-            if (word.rfind(option, 0) == 0) return true;
-        }
+    static const std::set<std::string> moves = {"--git-dir", "--work-tree", "--exec-path", "--config-env"};
+    std::vector<std::string> words;
+    {
+        std::istringstream in(command);
+        for (std::string w; in >> w;) words.push_back(bareWord(w));
+    }
+    for (size_t i = 0; i < words.size(); ++i) {
+        const std::string& word = words[i];
+        if (word == "cd" || word == "pushd" || word == "popd") return true;
         const std::string name = detail::lowerAscii(word.substr(0, word.find('=')));
         if (word.find('=') != std::string::npos && name.rfind("git_", 0) == 0) return true;
+        const size_t slash = word.find_last_of("/\\");
+        const std::string program = detail::lowerAscii(slash == std::string::npos ? word : word.substr(slash + 1));
+        if (program != "git" && program != "git.exe") continue;
+        for (size_t j = i + 1; j < words.size() && !words[j].empty() && words[j][0] == '-'; ++j) {
+            const std::string& option = words[j];
+            const std::string key = option.substr(0, option.find('='));
+            if (moves.count(key) || (option.size() >= 2 && option[1] != '-' &&
+                                     (option[1] == 'c' || option[1] == 'C'))) {
+                return true;
+            }
+        }
     }
     return false;
 }
