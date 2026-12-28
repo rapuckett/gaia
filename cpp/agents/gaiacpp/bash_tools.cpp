@@ -104,10 +104,15 @@ bool namesGit(const std::string& command) {
     return false;
 }
 
-// Whether git may run somewhere other than the shell's folder, or with settings the line adds: a cd,
-// a GIT_*= prefix, or one of git's own options before its subcommand (`git switch -c` is the subcommand's).
+// Whether git may run somewhere other than the shell's folder, or with settings the line adds: a cd, a
+// GIT_*= prefix, or any of git's own options before its subcommand but a few known to do neither
+// (`git switch -c` is the subcommand's own).
 bool pointsGitElsewhere(const std::string& command) {
-    static const std::set<std::string> moves = {"--git-dir", "--work-tree", "--exec-path", "--config-env"};
+    static const std::set<std::string> harmless = {
+        "--no-pager", "-p", "--paginate", "-P", "--no-replace-objects", "--literal-pathspecs", "--glob-pathspecs",
+        "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks", "--no-lazy-fetch", "--bare",
+        "--version", "-v", "--help", "-h"};
+    static const std::set<std::string> takesValue = {"--namespace", "--super-prefix"};
     std::vector<std::string> words;
     {
         std::istringstream in(command);
@@ -124,10 +129,12 @@ bool pointsGitElsewhere(const std::string& command) {
         for (size_t j = i + 1; j < words.size() && !words[j].empty() && words[j][0] == '-'; ++j) {
             const std::string& option = words[j];
             const std::string key = option.substr(0, option.find('='));
-            if (moves.count(key) || (option.size() >= 2 && option[1] != '-' &&
-                                     (option[1] == 'c' || option[1] == 'C'))) {
-                return true;
+            if (harmless.count(option)) continue;
+            if (takesValue.count(key)) {
+                if (key == option) ++j;  // its value is the next word
+                continue;
             }
+            return true;  // -C, -c, --git-dir, --work-tree, --exec-path, --config-env, or one not known here
         }
     }
     return false;

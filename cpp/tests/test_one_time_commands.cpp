@@ -98,6 +98,19 @@ TEST(OneTimeCommandTest, NoPromptOffersAlwaysForThem) {
     }
 }
 
+// Only git's own options before its subcommand can point it elsewhere; a value word doesn't end them.
+TEST(OneTimeCommandTest, GitsOwnOptionsBeforeItsSubcommandDropTheGrant) {
+    const ToolInfo tool = shellOutsideRepositories();
+    for (const char* kept : {"git switch -c x", "git --no-pager log -1", "git --namespace foo log"}) {
+        EXPECT_NE(grantKeyOf(tool, {{"command", kept}}), "") << kept;
+    }
+    for (const char* dropped : {"git --namespace foo -c core.pager=x status", "git --super-prefix p/ -c core.pager=x status",
+                                "git -c core.pager=x status", "git -C /tmp status", "git --git-dir=/tmp/x status",
+                                "git --some-new-option status"}) {
+        EXPECT_EQ(grantKeyOf(tool, {{"command", dropped}}), "") << dropped;
+    }
+}
+
 TEST(OneTimeCommandTest, AnAlwaysAnswerCountsForThatCallOnly) {
     Shell shell(ToolConfirmResult::ALWAYS_ALLOW);
     shell.run("gh auth token");
