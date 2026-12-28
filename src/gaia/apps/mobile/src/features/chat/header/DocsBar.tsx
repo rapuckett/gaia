@@ -15,9 +15,8 @@ import type { DocumentListResponse } from '@/api/client.types';
 import { useDetachDocument, useDocuments, useSession } from '@/data';
 import { ltr, useT } from '@/i18n/useT';
 import { FileName, Button, Icon, IconButton, Notice, Pressable, Presence, Row, Surface, Text, FirstLine, useTheme, VScrollFade } from '@/ui';
-import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
+import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { CircleAlert, CircleCheck, FileText, X } from '@/ui/icons';
-import { useLargeText } from '@/ui/theme/a11y';
 
 import { failureNotice } from './failureText';
 
@@ -40,7 +39,9 @@ export interface DocsFit {
     aside?: boolean;
     /** Names keep to one line. */
     oneLine?: boolean;
-    /** Told each part's height: 0 with no documents, the count's kept while it is aside. */
+    /** The bar's cap; past it the pills scroll. */
+    maxHeight?: number;
+    /** Told each part's height: 0 with no documents, else kept while it is aside or on one line. */
     onHeight?(part: DocsPart, height: number): void;
 }
 
@@ -51,7 +52,7 @@ interface DocsBarProps extends DocsFit {
 }
 
 /** The documents in this chat, under the header; renders nothing when there are none. Given less height than it needs, its pills scroll. */
-export function DocsBar({ sessionId, onFailed, onManage, aside = false, oneLine = false, onHeight }: DocsBarProps) {
+export function DocsBar({ sessionId, onFailed, onManage, aside = false, oneLine = false, maxHeight, onHeight }: DocsBarProps) {
     const t = useT();
     const largeText = useLargeText();
     const { space } = useTheme();
@@ -125,7 +126,7 @@ export function DocsBar({ sessionId, onFailed, onManage, aside = false, oneLine 
     return (
         // Removing the last document takes the whole bar, so it fades too.
         <Presence show style={SHRINKS}>
-        <View style={[SHRINKS, { paddingHorizontal: space.lg, paddingVertical: space.xs, gap: space.xs }]} testID="docs-bar">
+        <View style={[SHRINKS, { paddingHorizontal: space.lg, paddingVertical: space.xs, gap: space.xs, maxHeight }]} testID="docs-bar">
             <LayoutAnimationConfig skipEntering>
                 <Presence show={!aside} kind="height">
                     <View onLayout={measure('count')} testID="docs-count">
@@ -142,7 +143,7 @@ export function DocsBar({ sessionId, onFailed, onManage, aside = false, oneLine 
             </LayoutAnimationConfig>
             {aside ? <View accessible accessibilityLabel={countLabel} style={UNSEEN} testID="docs-count-unseen" /> : null}
             <VScrollFade maxHeight={windowHeight} style={SHRINKS} keyboardShouldPersistTaps="handled" testID="docs-scroll">
-                <View onLayout={measure('pills')} style={{ gap: space.xs }} testID="docs-pills">
+                <View onLayout={oneLine ? undefined : measure('pills')} style={{ gap: space.xs }} testID="docs-pills">
                     <Row gap="xs" wrap align="center">
                         {visible.map((doc) => {
                             const failed = doc.indexing_status === 'failed';

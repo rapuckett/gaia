@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Dimensions } from 'react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createFakeClient } from '@/api/fake';
@@ -36,8 +36,8 @@ const saved = Dimensions.get('window');
 const windowIs = (width: number, height: number, fontScale: number) => Dimensions.set({ window: { ...saved, width, height, fontScale } });
 afterEach(() => Dimensions.set({ window: saved }));
 
-async function mount() {
-    const client = createFakeClient({ sessions: [SESSION], messages: { [CHAT]: [] }, documents: { documents: [docOf('a'), docOf('b')], total: 2, total_chunks: 2, total_size_bytes: 20 } as never });
+async function mount(ids = ['a', 'b']) {
+    const client = createFakeClient({ sessions: [{ ...SESSION, document_ids: ids }], messages: { [CHAT]: [] }, documents: { documents: ids.map(docOf), total: ids.length, total_chunks: ids.length, total_size_bytes: 20 } as never });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrap = ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={queryClient}>
@@ -51,19 +51,24 @@ async function mount() {
         </QueryClientProvider>
     );
     await render(<ChatScreen sessionId={CHAT} />, { wrapper: wrap });
-    await screen.findByTestId('docs-bar');
+    if (ids.length) await screen.findByTestId('docs-bar');
     await screen.findByTestId('chat-title');
 }
 
 const laidOut = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 320, height } } });
 const lines = () => within(screen.getByTestId('doc-pill-a')).getByText('a.pdf').props.numberOfLines;
-async function measure(body: number) {
+async function measure(body: number, pills = 220) {
     await laidOut('chat-title-room', 80);
     await laidOut('docs-count', 90);
-    await laidOut('docs-pills', 220);
+    await laidOut('docs-pills', pills);
     await laidOut('doc-pill-a', 105);
     await laidOut('chat-body', body);
 }
+/** What is left of a body for the conversation under the documents. */
+const conversation = (body: number, pills: number) => {
+    const cap = StyleSheet.flatten(screen.getByTestId('docs-bar').props.style).maxHeight ?? Infinity;
+    return body - Math.min(cap, 90 + pills + 12);
+};
 
 describe('a chat’s documents at the largest text on a small phone', () => {
     it('sit in the part of the page that gives way to the message box, and scroll there', async () => {
@@ -74,36 +79,69 @@ describe('a chat’s documents at the largest text on a small phone', () => {
         expect(within(body.getByTestId('docs-scroll-scroll')).getByTestId('doc-pill-b')).toBeTruthy();
     });
 
-    it('take the title and their count away only while one whole pill does not fit', async () => {
+    it.each([
+        ['two', ['a', 'b'], 220],
+        ['five', ['a', 'b', 'c', 'd', 'e'], 500],
+    ])('leave the conversation a third of the page with %s of them', async (_, ids, pills) => {
+        windowIs(320, 568, 3.1);
+        await mount(ids);
+        await measure(400, pills);
+        expect(screen.queryByTestId('chat-title')).toBeNull();
+        expect(screen.getByTestId('chat-title-unseen').props.accessibilityLabel).toBe('Quarterly planning');
+        // The body as laid out once the title's 80 are its own.
+        await laidOut('chat-body', 480);
+        expect(conversation(480, pills)).toBeGreaterThanOrEqual(480 / 3);
+        expect(screen.getByTestId('docs-count')).toBeTruthy();
+    });
+
+    it('keep their count while some are hidden, until not one whole document fits beside it', async () => {
         windowIs(320, 568, 3.1);
         await mount();
-        await measure(400);
+        await measure(700);
         expect(screen.getByTestId('chat-title')).toBeTruthy();
-        expect(screen.getByTestId('docs-count')).toBeTruthy();
-        expect(lines()).toBe(2);
 
         await laidOut('chat-body', 200);
         expect(screen.queryByTestId('chat-title')).toBeNull();
-        expect(screen.queryByTestId('docs-count')).toBeNull();
-        expect(screen.getByTestId('chat-title-unseen').props.accessibilityLabel).toBe('Quarterly planning');
-        expect(screen.getByTestId('docs-count-unseen').props.accessibilityLabel).toBeTruthy();
+        expect(screen.getByTestId('docs-count')).toBeTruthy();
         expect(lines()).toBe(2);
 
-        // The room the title left must not bring it back.
-        await laidOut('chat-body', 280);
-        expect(screen.queryByTestId('chat-title')).toBeNull();
+        await laidOut('chat-body', 180);
+        expect(screen.queryByTestId('docs-count')).toBeNull();
+        expect(screen.getByTestId('docs-count-unseen').props.accessibilityLabel).toBeTruthy();
+    });
 
-        await laidOut('chat-body', 400);
+    it('bring the title back only with some room to spare', async () => {
+        windowIs(320, 568, 3.1);
+        await mount();
+        await measure(400);
+        await laidOut('chat-body', 480);
+        expect(screen.queryByTestId('chat-title')).toBeNull();
+        await laidOut('chat-body', 606);
+        expect(screen.queryByTestId('chat-title')).toBeNull();
+        await laidOut('chat-body', 660);
         expect(screen.getByTestId('chat-title')).toBeTruthy();
+    });
+
+    it('stay as they are while a reply grows', async () => {
+        windowIs(320, 568, 3.1);
+        await mount();
+        await measure(400);
+        await laidOut('chat-body', 480);
+        const cap = () => StyleSheet.flatten(screen.getByTestId('docs-bar').props.style).maxHeight;
+        const before = cap();
+        for (const height of [20, 200, 900]) await laidOut('chat-transcript-area', height);
+        expect(screen.queryByTestId('chat-title')).toBeNull();
         expect(screen.getByTestId('docs-count')).toBeTruthy();
+        expect(before).toBeGreaterThan(0);
+        expect(cap()).toBe(before);
     });
 
     it('put each name on one line where two do not fit', async () => {
         windowIs(320, 568, 3.1);
         await mount();
-        await measure(100);
+        await measure(40);
         expect(lines()).toBe(1);
-        await laidOut('chat-body', 400);
+        await laidOut('chat-body', 700);
         expect(lines()).toBe(2);
     });
 
