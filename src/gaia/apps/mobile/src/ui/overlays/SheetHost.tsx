@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n/useT';
 import { IconButton } from '../controls/IconButton';
@@ -246,8 +246,9 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
     }, []);
 
     useEffect(() => {
-        const ms = reduced ? 0 : entry.open ? motion.duration.standard : motion.duration.Fast;
-        const config = { duration: ms, easing: Easing.bezier(...motion.easing.standard) };
+        const ms = reduced || !entry.open ? motion.duration.Fast : motion.duration.standard;
+        // Never: Reanimated would skip the fade under the system setting, and the sheet would pop.
+        const config = { duration: ms, easing: Easing.bezier(...motion.easing.standard), reduceMotion: ReduceMotion.Never };
         const opening = entry.open;
         const from = (run.current += 1);
         focus.current.arrived = false;
@@ -255,7 +256,7 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
         progress.value = withTiming(opening ? 1 : 0, config, (finished) => {
             if (finished && opening) runOnJS(onArrived)(from);
         });
-        const timer = opening ? setTimeout(() => setArrived(true), ms ? ms + ARRIVED_MARGIN_MS : 0) : setTimeout(() => sheetStore.finished(entry.id), ms);
+        const timer = opening ? setTimeout(() => setArrived(true), ms + ARRIVED_MARGIN_MS) : setTimeout(() => sheetStore.finished(entry.id), ms);
         return () => clearTimeout(timer);
     }, [entry.open, entry.id, reduced, progress, onArrived]);
 
@@ -270,18 +271,20 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
             if (drag.value > DISMISS_DISTANCE || e.velocityY > DISMISS_VELOCITY) dismiss();
             // The sheet slides back unless the parent closed it.
             setTimeout(() => {
-                if (latest.current.open) drag.value = withTiming(0, { duration: reduced ? 0 : motion.duration.Fast });
+                if (latest.current.open) drag.value = withTiming(0, { duration: motion.duration.Fast, reduceMotion: ReduceMotion.Never });
             }, 50);
         },
     });
 
     const scrim = useSharedValue(shaded ? 0 : 1);
     useEffect(() => {
-        scrim.value = withTiming(shaded ? 0 : 1, { duration: reduced ? 0 : motion.duration.standard });
+        scrim.value = withTiming(shaded ? 0 : 1, { duration: reduced ? motion.duration.Fast : motion.duration.standard, reduceMotion: ReduceMotion.Never });
     }, [shaded, reduced, scrim]);
     const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value * scrim.value }));
     const panelStyle = useAnimatedStyle(() =>
-        wide
+        reduced
+            ? { opacity: progress.value }
+            : wide
             ? { opacity: progress.value, transform: [{ scale: 0.96 + 0.04 * progress.value }] }
             : { transform: [{ translateY: (1 - progress.value) * height + drag.value }] },
     );
