@@ -30,6 +30,9 @@ import { readUnsent } from '@/state/unsentMessages';
 import { useVoiceStore, VOICE_START } from '@/state/voice';
 import { createRecordingFetch, streamResponse } from '@/test-support/fakeFetch';
 import { fakeOfflineEngine } from '@/test-support/fakeOfflineEngine';
+import { sheetsLeave } from '@/test-support/sheetFade';
+import { ARRIVED_MARGIN_MS } from '@/ui/overlays/SheetHost';
+import { motion } from '@/ui/tokens/generated';
 import { SheetScope, ThemeProvider } from '@/ui';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
@@ -116,6 +119,8 @@ async function granted(m: Awaited<ReturnType<typeof mount>>) {
 
 /** Long enough for the card's wait, and for GAIA's voice to have left the room. */
 const still = async () => {
+    // First the sheet's fade ends and it arrives, then the wait runs.
+    await act(async () => { jest.advanceTimersByTime(motion.duration.Fast + ARRIVED_MARGIN_MS); });
     await act(async () => { jest.advanceTimersByTime(Math.max(APPROVAL_ARM_MS, ANSWER_TAIL_MS) + 50); });
 };
 
@@ -373,7 +378,10 @@ describeNative('voice mode on the phone', () => {
             return { m, speech, step };
         }
         /** Closes the open sheet the way a tap outside it does. */
-        const closeSheet = () => act(async () => Object.values(sheetStore.getState().entries).forEach((e) => e.open && e.onClose()));
+        const closeSheet = async () => {
+            await act(async () => Object.values(sheetStore.getState().entries).forEach((e) => e.open && e.onClose()));
+            await sheetsLeave();
+        };
         const approvals = (m: Awaited<ReturnType<typeof mount>>) => m.client.confirmations.map((c) => [c.confirm_id, c.approved]);
 
         it('not one begun before the card came', async () => {

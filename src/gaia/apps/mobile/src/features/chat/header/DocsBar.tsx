@@ -14,6 +14,7 @@ import type { DocumentListResponse } from '@/api/client.types';
 import { useDetachDocument, useDocuments, useSession } from '@/data';
 import { ltr, useT } from '@/i18n/useT';
 import { FileName, Button, Icon, IconButton, Notice, Pressable, Presence, Row, Stack, Surface, Text, FirstLine } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { CircleAlert, CircleCheck, FileText, X } from '@/ui/icons';
 import { useLargeText } from '@/ui/theme/a11y';
 
@@ -25,6 +26,8 @@ const COLLAPSED_PILLS = 3;
 const DIMMED = { opacity: 0.55 };
 const PILL = { maxWidth: '100%' } as const;
 const NAME = { flexShrink: 1, minWidth: 0 } as const;
+/** A pill's name stops growing here, or one file fills the header. */
+const PILL_MAX_FONT_SCALE = 1.6;
 
 /** The documents in this chat, under the header; renders nothing when there are none. */
 export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; onFailed: (failure: { text: string; detail?: string }) => void; onManage?: () => void }) {
@@ -95,10 +98,10 @@ export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; 
         <Presence show>
         <Stack paddingX="lg" paddingY="xs" gap="xs" testID="docs-bar">
             <Row align="start" gap="xs">
-                <FirstLine role="label">
+                <FirstLine role="label" maxScale={TITLE_MAX_FONT_SCALE}>
                     <Icon icon={failedCount > 0 ? CircleAlert : CircleCheck} size="sm" tone={summaryTone} />
                 </FirstLine>
-                <Text role="label" tone="secondary" accessibilityLabel={failedCount > 0 ? label : t.plural('docsBar.aria', readable)}>
+                <Text role="label" tone="secondary" maxScale={TITLE_MAX_FONT_SCALE} accessibilityLabel={failedCount > 0 ? label : t.plural('docsBar.aria', readable)}>
                     {label}
                 </Text>
             </Row>
@@ -110,7 +113,7 @@ export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; 
                     return (
                         <Presence key={doc.id} show style={PILL}>
                         <View testID={`doc-pill-${doc.id}`} style={[PILL, busy && DIMMED]}>
-                        <Surface tone="card" radius="full" border padding="xs">
+                        <Surface tone="card" radius={largeText ? 'md' : 'full'} border padding="xs" testID={`doc-pill-surface-${doc.id}`}>
                             <Row gap="xs">
                                 {/* In a view of its own, so a long name can't squeeze the mark. */}
                                 <View>
@@ -123,7 +126,7 @@ export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; 
                                         accessibilityLabel={held ? `${doc.filename}. ${heldImagesText(held, t)}` : failed ? t(waitsForServerReturn(doc.error_kind) ? 'docsBar.serverTitle' : needsRetry(doc.error_kind) ? 'docsBar.busyTitle' : 'docsBar.failedTitle', { name: doc.filename }) : doc.filename}
                                         minSize={32}
                                     >
-                                        <FileName lines={largeText ? 2 : 1}>{doc.filename}</FileName>
+                                        <FileName lines={largeText ? 2 : 1} maxScale={PILL_MAX_FONT_SCALE}>{doc.filename}</FileName>
                                     </Pressable>
                                 </View>
                                 <IconButton

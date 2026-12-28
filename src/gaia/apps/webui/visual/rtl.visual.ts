@@ -105,9 +105,13 @@ async function openSkillsPage(page: Page): Promise<void> {
     await expect(page.locator('.loading-text, .spin')).toHaveCount(0);
 }
 
-/** Resolves once the element's box has held still for several frames: a popover re-places itself after it opens. */
+/** Resolves once the element's entrance animations are over and its box has held still for several frames: a popover re-places itself after it opens, and a scaling sheet measures 2% small until its first frame runs. */
 const settled = (target: Locator): Promise<void> =>
-    target.evaluate((el) => new Promise<void>((resolve) => {
+    target.evaluate(async (el) => {
+        await Promise.all(el.getAnimations({ subtree: true })
+            .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+            .map((a) => a.finished.catch(() => undefined)));
+    }).then(() => target.evaluate((el) => new Promise<void>((resolve) => {
         const key = () => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].join(); };
         let last = key();
         let still = 0;
@@ -118,7 +122,7 @@ const settled = (target: Locator): Promise<void> =>
             if (still >= 5) resolve(); else requestAnimationFrame(frame);
         };
         requestAnimationFrame(frame);
-    }));
+    })));
 
 // A cut text's fade follows a scroll timeline, which picks up new text on a later frame; wait up to 1 s for it.
 const nextFrames = (page: Page) =>
@@ -22833,11 +22837,12 @@ for (const locale of ['en', 'de', 'ar']) {
                 await toSidebar(page);
                 await settingsButton(page).click();
                 await openSection(page.getByRole('dialog'), section);
+                await expect(page.locator('.loading-text, .spin')).toHaveCount(0);
                 await page.locator('.settings-disclosure:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
                 const hint = key ? translateBare(locale, key as 'settings.skills.link.placeholder') : 'unsloth/Qwen3-GGUF';
-                const handle = await page.evaluateHandle((h) => [...document.querySelectorAll<HTMLInputElement>('input[placeholder]')].find((i) => i.placeholder === h) ?? null, hint);
-                const el = handle.asElement();
-                expect(el, `a field shows "${hint}"`).not.toBeNull();
+                const field = page.getByPlaceholder(hint, { exact: true });
+                await expect(field.first(), `a field shows "${hint}"`).toBeAttached();
+                const el = await field.first().elementHandle();
                 await el!.scrollIntoViewIfNeeded();
                 const dir = process.env.GAIA_VISUAL_SHOTS;
                 if (dir) {
@@ -24558,6 +24563,7 @@ for (const locale of ['en', 'ar'] as const) {
                 oneLine.remove();
                 return [unit.textContent, fits ? new Set([...whole.getClientRects()].map((r) => Math.round(r.top))).size : 1] as const;
             }))) expect(lines, `${name} on one line`).toBe(1);
+            await shotAt(page, info, `unread-images-run-${names}-${locale}`);
             // The comma after a name stays beside its last letters, however the name breaks.
             const parted = await card.locator('.unread-images-notice .id-unit').evaluateAll((units) => units.flatMap((unit) => {
                 const after = unit.closest('bdi')!.nextSibling;
@@ -24568,14 +24574,61 @@ for (const locale of ['en', 'ar'] as const) {
                 mark.setEnd(after, at + 1);
                 const name = document.createRange();
                 name.selectNodeContents(unit);
-                const last = [...name.getClientRects()].at(-1)!;
                 const box = mark.getBoundingClientRect();
-                return box.top < last.bottom && box.bottom > last.top && Math.min(Math.abs(box.left - last.right), Math.abs(last.left - box.right)) < 3 ? [] : [unit.textContent!];
+                return [...name.getClientRects()].some((r) => box.top < r.bottom && box.bottom > r.top && Math.min(Math.abs(box.left - r.right), Math.abs(r.left - box.right)) < 3) ? [] : [unit.textContent!];
             }));
             // The last name has "and N more" after it instead.
             expect(parted.filter((name) => names !== 'many' || !name.startsWith('team-photo.jpg'))).toEqual([]);
+            // A name wider than its line flows inline: it starts on the line of the text before it, and the next word shares the line of its last fragment.
+            const flowed = await card.locator('.unread-images-notice .id-unit').evaluateAll((units) => units.flatMap((unit) => {
+                const holder = unit.closest('.id-held') ?? unit.closest('bdi')!;
+                const span = holder.closest('.unread-images-notice > span')!;
+                const oneLine = unit.cloneNode(true) as HTMLElement;
+                oneLine.style.cssText = 'position: absolute; white-space: nowrap; max-width: none;';
+                unit.parentElement!.append(oneLine);
+                const wide = oneLine.getBoundingClientRect().width > span.getBoundingClientRect().width;
+                oneLine.remove();
+                if (!wide) return [];
+                const name = document.createRange();
+                name.selectNodeContents(unit);
+                const rects = [...name.getClientRects()];
+                const nodes: Text[] = [];
+                const walk = document.createTreeWalker(span, NodeFilter.SHOW_TEXT);
+                for (let n = walk.nextNode(); n; n = walk.nextNode()) nodes.push(n as Text);
+                const inside = nodes.map((t) => holder.contains(t));
+                const letter = (node: Text, at: number) => {
+                    const r = document.createRange();
+                    r.setStart(node, at);
+                    r.setEnd(node, at + 1);
+                    return r.getBoundingClientRect();
+                };
+                const prev = nodes.filter((t, i) => i < inside.indexOf(true)).reverse().find((t) => /\S/.test(t.data));
+                const next = nodes.filter((t, i) => i > inside.lastIndexOf(true)).find((t) => /[^\s.,،]/.test(t.data));
+                const same = (a: DOMRect, b: DOMRect) => a.top < b.bottom && a.bottom > b.top;
+                const out: string[] = [];
+                if (rects.length < 2) out.push(`${unit.textContent}: wider than its line but not broken`);
+                // Unless its first piece, up to its first break point, can't fit what's left of that line.
+                const before = prev && letter(prev, prev.data.search(/\S\s*$/));
+                const first = nodes.find((t, i) => inside[i])!;
+                const piece = document.createRange();
+                piece.setStart(first, 0);
+                piece.setEnd(first, (/[-.]/.exec(first.data.slice(1))?.index ?? first.data.length - 1) + 2);
+                const left = before ? (getComputedStyle(span).direction === 'rtl' ? before.left - span.getBoundingClientRect().left : span.getBoundingClientRect().right - before.right) : 0;
+                if (before && piece.getBoundingClientRect().width <= left && !same(before, rects[0])) out.push(`${unit.textContent}: starts below the text before it`);
+                if (next && !same(letter(next, next.data.search(/[^\s.,،]/)), rects.at(-1)!)) out.push(`${unit.textContent}: the next word is on a new line`);
+                // No line inside the name starts with a hyphen, and a file extension is never split.
+                const chars: { c: string; top: number }[] = [];
+                for (const node of nodes.filter((_, i) => inside[i])) for (let i = 0; i < node.data.length; i++) chars.push({ c: node.data[i], top: Math.round(letter(node, i).top) });
+                chars.forEach((ch, i) => { if (i && ch.top !== chars[i - 1].top && ch.c === '-') out.push(`${unit.textContent}: a line starts with a hyphen`); });
+                const ext = /\.[A-Za-z0-9]{1,5}(?=[.,،]?$)/.exec(chars.map((ch) => ch.c).join(''));
+                if (ext && /[A-Za-z]/.test(ext[0]) && new Set(chars.slice(ext.index, ext.index + ext[0].length).map((ch) => ch.top)).size > 1) out.push(`${unit.textContent}: the extension is split`);
+                return out;
+            }));
+            expect(flowed).toEqual([]);
+            if (names === 'many' && locale === 'en') {
+                expect(await card.locator('.unread-images-notice .id-unit', { hasText: 'scan-of-the-quarterly' }).first().evaluate((unit) => unit.getClientRects().length), 'the long name breaks inside the card').toBeGreaterThan(1);
+            }
             await expect(card.locator('.unread-images-notice bdi[dir="ltr"] > .id-unit').first()).toHaveText(names === 'many' ? 'harbor-sunrise.jpg' : 'chart.png');
-            await shotAt(page, info, `unread-images-run-${names}-${locale}`);
             expect(await audit(page)).toEqual([]);
 
             const link = card.locator('.unread-images-notice .link-btn');

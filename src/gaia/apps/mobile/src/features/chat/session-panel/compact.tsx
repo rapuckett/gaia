@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { FirstLine, Icon, Pressable, Row, Stack, Text, useTheme } from '@/ui';
@@ -111,20 +111,26 @@ interface InlineSegmentProps {
     value: string;
     onChange: (value: string) => void;
     accessibilityLabel: string;
-    /** Sits on its own line: may take the whole width, and an option that still doesn't fit ends in an ellipsis. */
+    /** Sits on its own line: may take the whole width, and an option with no room beside the others takes the next row. */
     fill?: boolean;
     testID?: string;
 }
 
+// The track is taller than its one row and padding only when it wrapped. Wrapped rows are 44 pt, so one row again measures 48.
+const tallerThanOneRow = (height: number, rows: boolean) => height > (rows ? 60 : 36);
+
 /** The desktop's small two-way pill (Ask | Full access), sized to its words. */
 export function InlineSegment({ options, value, onChange, accessibilityLabel, fill, testID }: InlineSegmentProps) {
     const { colors, radius } = useTheme();
+    // A pill's round ends would swallow the corners of a second row.
+    const [rows, setRows] = useState(false);
     return (
         <View
             accessibilityRole="radiogroup"
             accessibilityLabel={accessibilityLabel}
             testID={testID}
-            style={{ flexDirection: 'row', direction: 'ltr', padding: 2, borderRadius: radius.full, backgroundColor: colors.bgActive, ...(fill ? { alignSelf: 'flex-start', maxWidth: '100%' } : null) }}
+            onLayout={fill ? (e) => setRows(tallerThanOneRow(e.nativeEvent.layout.height, rows)) : undefined}
+            style={{ flexDirection: 'row', direction: 'ltr', padding: 2, borderRadius: rows ? radius.lg : radius.full, backgroundColor: colors.bgActive, ...(fill ? { flexWrap: 'wrap', alignSelf: 'flex-start', maxWidth: '100%' } : null) }}
         >
             {options.map((o) => {
                 const on = o.value === value;
@@ -142,7 +148,8 @@ export function InlineSegment({ options, value, onChange, accessibilityLabel, fi
                         <View
                             style={{
                                 paddingHorizontal: 10,
-                                height: 24,
+                                // Stacked rows need their own 44 pt, or each one's target covers its neighbor.
+                                minHeight: rows ? 44 : 24,
                                 justifyContent: 'center',
                                 borderRadius: radius.full,
                                 backgroundColor: on ? colors.bgCard : 'transparent',

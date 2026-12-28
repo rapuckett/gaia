@@ -115,6 +115,36 @@ describeNative('the approval card shows what will run beside its answers', () =>
         expect(screen.getByTestId('perm-show-details')).toBeTruthy();
     });
 
+    describe('with only "Hide the keyboard to answer" on it', () => {
+        const short = async (toolArgs: Record<string, unknown>, maxHeight = 150, tool = 'write_file') => {
+            await mount(prompt({ tool, toolArgs, addedArgs: Object.keys(toolArgs).filter((key) => key.startsWith('_')) }), { maxHeight, keyboard: true });
+            await layout('perm-head', 24);
+            await previewHolds(600);
+            await layout('perm-answers', 72);
+            expect(screen.queryByTestId('perm-allow')).toBeNull();
+            await layout('perm-hide-keyboard', 48);
+            return screen.queryByTestId('perm-short-file');
+        };
+        const content = 'Call with Maya';
+
+        it("names the file on one line", async () => {
+            const name = (await short({ file_path: '/Users/Shared/notes/summary.md', content }))!;
+            expect(name).toHaveTextContent('summary.md');
+            expect(name.props.numberOfLines).toBe(1);
+        });
+
+        it.each([
+            ['the card has no line to spare', { file_path: '/Users/Shared/summary.md', content }, 125, 'write_file'],
+            ['it leads to another file', { file_path: '/Users/Shared/summary.md', content, _resolved_file_path: '/etc/hosts' }, 150, 'write_file'],
+            ['it has characters that do not show', { file_path: '/Users/Shared/sum\u202Emary.md', content }, 150, 'write_file'],
+            ['it ends in a space', { file_path: '/Users/Shared/summary.md ', content }, 150, 'write_file'],
+            ['the request says more than the file', { file_path: '/Users/Shared/summary.md', content, encoding: 'cp1252' }, 150, 'write_file'],
+            ['there is no file', { command: 'git status' }, 150, 'run_shell_command'],
+        ])('names none where %s', async (_, args, maxHeight, tool) => {
+            expect(await short(args, maxHeight, tool)).toBeNull();
+        });
+    });
+
     it('on a window too short for the details', async () => {
         await mount(shell(COMMAND), { maxHeight: 490 });
         await layout('perm-head', 24);

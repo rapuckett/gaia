@@ -618,11 +618,12 @@ describeNative('the box on the full-screen page', () => {
         expect(sticks()).toBeUndefined();
     });
 
-    it('puts what the countdown says on the page once the answers are measured, and keeps the time with Deny', async () => {
+    it('puts what the countdown says on a page that scrolls once the answers are measured, and keeps the time with Deny', async () => {
         await open(300);
         const inBar = (id: string) => within(screen.getByTestId('perm-modal-bar')).queryByTestId(id);
         expect(screen.queryByTestId('perm-timer-note')).toBeNull();
         expect(inBar('perm-timer')).toHaveTextContent(/Denied automatically/);
+        await at('perm-page-notes', 0, 50);
         await at('perm-page-answer-once', 0, 50);
         await at('perm-page-answer-deny', 0, 50);
         expect(within(screen.getByTestId('perm-page-answers')).getByTestId('perm-timer-note')).toHaveTextContent(/Denied automatically/);

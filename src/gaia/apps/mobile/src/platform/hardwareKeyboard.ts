@@ -63,7 +63,8 @@ function watch() {
             else setInUse(true);
         }),
         from.addListener('onChange', (e) => {
-            if (!e.attached) forget(from);
+            // Another module's onChange can arrive here too, without `attached`.
+            if (e.attached === false) forget(from);
         }),
         soft.addListener('keyboardDidShow', (e) => {
             softUp = heightOnScreen(e.endCoordinates) >= SOFT_KEYBOARD_MIN_HEIGHT;

@@ -33,10 +33,19 @@ const FIREWORKS: ConsentAsk = { key: 'provider:fireworks', about: 'chat', place:
 const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, '').replace(/\u00A0›/g, ' ›');
 const all = () => screen.queryAllByText(/./, HIDDEN).map((n) => bare([n.props.children].flat(9).join(''))).join('\n');
 
-/** Time passes on fake timers: first the sheet arrives, then the yes's wait runs. */
+/** Time passes on fake timers: first the sheet's fade ends and it arrives, then the yes's wait runs. */
 const stays = async (ms: number) => {
-    await act(async () => { jest.advanceTimersByTime(0); });
+    await act(async () => { jest.advanceTimersByTime(motion.duration.Fast + ARRIVED_MARGIN_MS); });
     await act(async () => { jest.advanceTimersByTime(ms); });
+};
+/** Cancels what is asked, and lets its sheet finish fading out (the next ask would otherwise open over it). */
+const cancelAndFade = async () => {
+    await act(async () => cancelConsentAsks());
+    const fake = (setTimeout as unknown as { clock?: unknown }).clock !== undefined;
+    await act(async () => {
+        if (fake) jest.advanceTimersByTime(motion.duration.Fast);
+        else await new Promise((resolve) => setTimeout(resolve, motion.duration.Fast + 30));
+    });
 };
 const armed = () => stays(APPROVAL_ARM_MS + 50);
 
@@ -127,22 +136,23 @@ describeNative('the cloud question', () => {
         for (const [key, place] of [['named', NAMED], ['unnamed', NOBODY], ['unknown', UNKNOWN]] as const) {
             await act(async () => void askConsent({ key, ...readAgain, place }));
             expect(all()).not.toContain("won't ask again");
-            await act(async () => cancelConsentAsks());
+            await cancelAndFade();
         }
     });
 
     it.each([
-        ['en', "GAIA won't ask again for Fireworks AI on this PC after this. You can change that in Settings › Safety and privacy."],
-        ['de', 'Das kannst du unter Einstellungen › Sicherheit und Datenschutz ändern.'],
-        ['es-419', 'Puedes cambiarlo en Configuración › Seguridad y privacidad.'],
-        ['pt-BR', 'Você pode mudar isso em Configurações › Segurança e privacidade.'],
-        ['ar', 'يمكنك تغيير ذلك من الإعدادات › الأمان والخصوصية.'],
-    ] as const)('points at the settings page by its own names: %s', async (locale, path) => {
+        ['en', 'on your PC', "GAIA won't ask again for Fireworks AI on your PC after this. You can change that in Settings › Safety and privacy."],
+        ['de', 'auf deinem PC nicht mehr', 'Das kannst du unter Einstellungen › Sicherheit und Datenschutz ändern.'],
+        ['es-419', 'en tu PC. Puedes', 'Puedes cambiarlo en Configuración › Seguridad y privacidad.'],
+        ['pt-BR', 'no seu PC. Você', 'Você pode mudar isso em Configurações › Segurança e privacidade.'],
+        ['ar', 'على الكمبيوتر لديك. يمكنك', 'يمكنك تغيير ذلك من الإعدادات › الأمان والخصوصية.'],
+    ] as const)('says whose PC and points at the settings page by its own names: %s', async (locale, whose, path) => {
         useLocaleStore.getState().setLocale(locale);
         await mount();
         await act(async () => void askConsent(FIREWORKS));
         // The › is drawn with a no-break space before it.
         expect(all().replace(/\u00A0›/g, ' ›')).toContain(path);
+        expect(all().replace(/\u00A0/g, ' ')).toContain(whose);
         await act(async () => useLocaleStore.getState().setLocale(null));
     });
 
@@ -157,7 +167,7 @@ describeNative('the cloud question', () => {
         for (const [key, place, label] of [['named', FIREWORKS.place, named], ['unnamed', NOBODY, unnamed]] as const) {
             await act(async () => void askConsent({ key, about: 'file', adding: 'file', byPath: true, again: true, place }));
             expect(bare(screen.getByTestId('cloud-consent-continue', HIDDEN).props.accessibilityLabel)).toContain(label);
-            await act(async () => cancelConsentAsks());
+            await cancelAndFade();
         }
         useLocaleStore.getState().setLocale(null);
     });
@@ -170,7 +180,7 @@ describeNative('the cloud question', () => {
         expect(all()).toContain('Send to Fireworks AI?');
         expect(all()).toContain("glm runs on Fireworks AI's servers, not on your PC. While you use it, Fireworks AI gets:");
         for (const what of ["your messages and GAIA's answers", 'your saved memories', 'anything GAIA reads for you, such as files, images, email and web pages']) expect(all()).toContain(what);
-        expect(all()).toContain("GAIA won't ask again for Fireworks AI on this PC");
+        expect(all()).toContain("GAIA won't ask again for Fireworks AI on your PC");
         expect(all()).toContain('You can switch this chat');
         await fireEvent.press(screen.getByText(/privacy policy/, HIDDEN));
         expect(mockOpen).toHaveBeenCalledWith('https://fireworks.ai/privacy-policy');
@@ -239,7 +249,7 @@ describeNative('the cloud question', () => {
             for (const answeredHere of [true, false]) {
                 await act(async () => void askConsent({ key: `${about}${answeredHere}`, about, forImages: { answeredHere }, place: { where: 'cloud', provider: null, name: null, model: null, network: null } }));
                 expect(all()).not.toMatch(/(^|\n|\. )(a cloud|ein Cloud|un proveedor|um provedor)/);
-                await act(async () => cancelConsentAsks());
+                await cancelAndFade();
             }
         await act(async () => useLocaleStore.setState({ locale: 'en' }));
     });
@@ -269,7 +279,7 @@ describeNative('the cloud question', () => {
                 expect(english).toContain(about === 'job' ? 'Use a cloud provider?' : 'Send to a cloud provider?');
                 expect(english.filter((line) => line.includes('a cloud provider')).length).toBeGreaterThan(1);
                 expect(english.filter((line) => /[\u0600-\u06ff]/.test(line))).toEqual([]);
-                await act(async () => cancelConsentAsks());
+                await cancelAndFade();
             }
         await act(async () => useLocaleStore.setState({ locale: 'en' }));
     });
@@ -344,7 +354,7 @@ describeNative('the cloud question', () => {
         expect(flagged).toContain('anything GAIA reads for you, such as files, email and web pages');
         expect(flagged.includes('images and scanned pages in your chats')).toBe(chats);
         expect(flagged).toContain(`images and scanned pages when GAIA works on its own, only if you chose ${picked} in ${PATH}`);
-        await act(async () => cancelConsentAsks());
+        await cancelAndFade();
         await act(async () => void askConsent(jobOf({ place })));
         const plain = all().split('\n');
         expect(plain).toContain('anything GAIA reads for you, such as files, images, email and web pages');
@@ -365,7 +375,7 @@ describeNative('the cloud question', () => {
             await act(async () => void askConsent(jobOf({ forImages, imagesPickedOnly: 'goal' })));
             expect(all()).toContain(page);
             expect(all().includes(title)).toBe(!!forImages);
-            await act(async () => cancelConsentAsks());
+            await cancelAndFade();
         }
         await act(async () => useLocaleStore.setState({ locale: 'en' }));
     });
@@ -405,7 +415,7 @@ describeNative('the cloud question', () => {
             expect(all()).toContain(sentence(what, who));
             expect(all()).toContain('GAIA asks again each time you add files.');
             expect(all()).not.toMatch(NOT_SENT);
-            await act(async () => cancelConsentAsks());
+            await cancelAndFade();
             await screen.unmount();
             sheetStore.reset();
         }
@@ -415,11 +425,11 @@ describeNative('the cloud question', () => {
         await mount();
         await act(async () => void askConsent(adds(FIREWORKS.place, { adding: 'folder', byPath: true, rereads: false })));
         expect(all()).not.toContain(CHANGED);
-        await act(async () => cancelConsentAsks());
+        await cancelAndFade();
         for (const place of [FIREWORKS.place, { where: 'unknown' } as const]) {
             await act(async () => void askConsent(adds(place, { key: place.where, adding: 'folder', byPath: true, rereads: true })));
             expect(all()).toContain(CHANGED);
-            await act(async () => cancelConsentAsks());
+            await cancelAndFade();
         }
     });
 

@@ -28,6 +28,7 @@ import { DemoChips } from '@/features/demo/DemoChips';
 import { DemoIntro } from '@/features/demo/DemoIntro';
 import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
+import { useInDemo } from '@/state/demo';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
 import { useUndecidedSends } from '@/state/undecidedSends';
 import { ErrorState, Notice, Presence, Screen, Stack, Text } from '@/ui';
@@ -95,8 +96,9 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     // The card may take the space between the header and the composer, from heights that don't change with the card's own:
     // a cap made from the card's height would change with every layout it causes. It leaves the transcript a point, so a
     // transcript at 0 means the footer overflowed.
-    const [space, setSpace] = useState({ room: 0, above: 0, below: 0, undo: 0, notices: 0, intro: 0 });
+    const [space, setSpace] = useState({ room: 0, above: 0, below: 0, undo: 0, notices: 0, intro: 0, chips: 0, title: 0 });
     const spaceIs = (part: keyof typeof space, height: number) => setSpace((s) => (s[part] === height ? s : { ...s, [part]: height }));
+    const onChipsHeight = useCallback((height: number) => setSpace((s) => (s.chips === height ? s : { ...s, chips: height })), []);
     // Each measurement keeps the keyboard state it was taken in: one from before the keyboard moved is only a guess.
     const keyboardUp = useKeyboardUp();
     const [list, setList] = useState({ height: -1, keyboardUp: false });
@@ -106,6 +108,12 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     // The card decides on the full-screen page only from a measured cap, never the first guess.
     const approvalFit: ApprovalFit = fresh && list.height > 0 && space.room > 0 ? 'measured' : fresh && list.height === 0 ? 'short' : 'guess';
     const queueRoom = showsCards(queue.held) ? QUEUE_ROOM : 0;
+    // The demo's note outranks the title and the chip while all of them don't fit. Counted as if both were still there, so hiding them never brings them back.
+    const demo = useInDemo();
+    const [aside, setAside] = useState(false);
+    const needed = space.intro + space.below + space.undo + queueRoom + (aside ? space.above + space.chips + space.title : Math.max(space.above, space.chips));
+    const crowded = space.intro > 0 && space.room > 0 && needed > space.room;
+    if (crowded !== aside) setAside(crowded);
     // What the footer leaves with no card in it: the demo's note, the transcript and a card share it.
     const free = space.room > 0 ? space.room - space.above - space.below - space.undo - queueRoom : undefined;
     const approvalMax = free !== undefined ? Math.floor(free - space.intro) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
@@ -308,7 +316,15 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
             keyboard="avoid"
             footerBleed
             onRoom={(height) => spaceIs('room', height)}
-            header={<ChatHeader sessionId={sessionId} onOpenSessionPanel={() => setPanelOpen(true)} onManageDocuments={onManageDocuments} />}
+            header={
+                <ChatHeader
+                    sessionId={sessionId}
+                    onOpenSessionPanel={() => setPanelOpen(true)}
+                    onManageDocuments={onManageDocuments}
+                    titleAside={demo ? aside : undefined}
+                    onTitleHeight={(height) => spaceIs('title', height)}
+                />
+            }
             footer={
                 // Pinned to the bottom: anything here changing height moves the approval card, so its taps wait again.
                 <View
@@ -343,7 +359,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                                 {connectorError ? <ConnectorRetry content={connectorError.content} providers={connectProviders} accounts={connectAccounts} onRetry={() => tryAgain(connectorError.id)} /> : null}
                             </Presence>
                         </NoticeArea>
-                        <DemoChips sessionId={sessionId} busy={hold} onSend={(message) => void send(message)} />
+                        <DemoChips sessionId={sessionId} busy={hold} onSend={(message) => void send(message)} aside={aside} onHeight={onChipsHeight} />
                     </View>
                     {permission ? (
                         // Capped so the composer below always fits; a taller card scrolls its details inside itself.
@@ -441,7 +457,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
             }
         >
             {/* In the body, not the header, so a tall note never pushes the message box off the screen. */}
-            <DemoIntro room={free} onHeight={(height) => spaceIs('intro', height)} />
+            <DemoIntro onHeight={(height) => spaceIs('intro', height)} />
             <View
                 style={{ flex: 1, minHeight: 0 }}
                 onLayout={(e) => {

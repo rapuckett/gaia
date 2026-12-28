@@ -12,6 +12,12 @@ describe('renderFormula', () => {
         expect(renderFormula(nested(5000), true)).toBeNull();
     });
 
+    it('refuses a very long formula without trying to draw it', () => {
+        const started = performance.now();
+        expect(renderFormula('x+'.repeat(500_000), true)).toBeNull();
+        expect(performance.now() - started).toBeLessThan(1000);
+    });
+
     it('draws a formula just inside both caps', () => {
         const atDepth = nested(MAX_NESTING);
         const tex = atDepth + ' '.repeat(MAX_TEX_LENGTH - atDepth.length);

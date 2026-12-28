@@ -81,6 +81,16 @@ describeNative('a file name reads left to right, its extension at the right end'
     });
 });
 
+describeNative('a file name on two lines', () => {
+    it('is spoken whole even when nothing was left out', async () => {
+        await render(inApp('en', <FileName testID="name" lines={2}>trip plan for lisbon.md</FileName>));
+        await room(120);
+        expect(drawn()).toContain('\n');
+        expect(drawn()).not.toContain('…');
+        expect(screen.getByTestId('name').props.accessibilityLabel).toBe('trip plan for lisbon.md');
+    });
+});
+
 describeNative('a row title that only asks to be cut in the middle', () => {
     afterEach(() => jest.restoreAllMocks());
 
