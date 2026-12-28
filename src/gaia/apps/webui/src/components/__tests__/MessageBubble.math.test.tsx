@@ -12,6 +12,7 @@ import temml from 'temml';
 import { MessageBubble } from '../MessageBubble';
 import { normalizeMathDelimiters } from '../../utils/mathDelimiters';
 import type { Message } from '../../types';
+import { MAX_NESTING, MAX_TEX_LENGTH } from '../../utils/formulaLimits';
 
 vi.mock('../../services/api');
 
@@ -94,6 +95,48 @@ describe('maths in an answer', () => {
 });
 
 describe('a formula that cannot be drawn', () => {
+    it('shows a very long one as its source, and the rest of the answer', () => {
+        const tex = 'x+'.repeat(50_000) + 'x';
+        const { container } = renderAnswer(`Before\n\n$$\n${tex}\n$$\n\nAfter the formula.`);
+        expect(formulas(container)).toHaveLength(0);
+        expect(container.querySelector('.code-block code')?.textContent).toBe(tex);
+        expect(container.textContent).toContain('After the formula.');
+    });
+
+    it('still draws one just inside both caps', () => {
+        const atDepth = `${'{'.repeat(MAX_NESTING)}x${'}'.repeat(MAX_NESTING)}`;
+        const tex = atDepth + '+y'.repeat((MAX_TEX_LENGTH - atDepth.length) >> 1);
+        expect(tex.length).toBeLessThanOrEqual(MAX_TEX_LENGTH);
+        const { container } = renderAnswer(`Before\n\n$$\n${tex}\n$$\n\nAfter.`);
+        expect(formulas(container)).toHaveLength(1);
+        expect(formulas(container)[0].querySelector('math')).not.toBeNull();
+    });
+
+    it('keeps the rest of the answer when one does not parse', () => {
+        const { container } = renderAnswer('Before $$\\frac{1}{$$ and $$a^2$$.\n\nAfter the formula.');
+        expect(container.textContent).toContain('Before');
+        expect(container.textContent).toContain('After the formula.');
+        expect(formulas(container)[1].querySelector('math')).not.toBeNull();
+    });
+
+    it('shows its source when drawing it throws, and keeps the rest of the answer', () => {
+        const real = Element.prototype.closest;
+        const spy = vi.spyOn(Element.prototype, 'closest').mockImplementation(function (this: Element, selector: string) {
+            if (this.classList.contains('md-math') && this.textContent?.includes('boom')) throw new TypeError('layout failed');
+            return real.call(this, selector);
+        });
+        const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const { container } = renderAnswer('First $b^{boom}$ then $a^2$.\n\nThe end.');
+            expect(container.querySelector('code.md-math-source')?.textContent).toBe('b^{boom}');
+            expect(formulas(container)).toHaveLength(1);
+            expect(container.textContent).toContain('The end.');
+        } finally {
+            spy.mockRestore();
+            quiet.mockRestore();
+        }
+    });
+
     it('shows one nested 5,000 deep as its source, and the rest of the answer', () => {
         const tex = `${'{'.repeat(5000)}x${'}'.repeat(5000)}`;
         const { container } = renderAnswer(`Before\n\n$$\n${tex}\n$$\n\nAfter the formula.`);

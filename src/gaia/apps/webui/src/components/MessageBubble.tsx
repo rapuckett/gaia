@@ -1155,10 +1155,31 @@ function Linkified({ children }: { children?: React.ReactNode }) {
  */
 function MathFormula({ tex, display }: { tex: string; display: boolean }) {
     const html = useMemo(() => renderFormula(tex, display), [tex, display]);
-    if (html === null) {
-        return display ? <CodeBlock lang="tex" code={tex} /> : <code className="inline-code md-math-source" dir="ltr">{tex}</code>;
+    const source = display ? <CodeBlock lang="tex" code={tex} /> : <code className="inline-code md-math-source" dir="ltr">{tex}</code>;
+    if (html === null) return source;
+    return (
+        <FormulaBoundary fallback={source} length={tex.length}>
+            <DrawnFormula html={html} display={display} />
+        </FormulaBoundary>
+    );
+}
+
+/** A drawing error shows that one formula's source instead of reaching the chat. */
+class FormulaBoundary extends React.Component<{ fallback: React.ReactNode; length: number; children: React.ReactNode }, { failed: boolean }> {
+    state = { failed: false };
+
+    static getDerivedStateFromError() {
+        return { failed: true };
     }
-    return <DrawnFormula html={html} display={display} />;
+
+    componentDidCatch(error: unknown) {
+        // Logged without the formula, which is part of the chat.
+        log.ui.warn(`A ${this.props.length}-character formula failed to draw; showing its source. ${error instanceof Error ? error.name : 'Unknown error'}`);
+    }
+
+    render() {
+        return this.state.failed ? this.props.fallback : this.props.children;
+    }
 }
 
 function DrawnFormula({ html, display }: { html: string; display: boolean }) {
