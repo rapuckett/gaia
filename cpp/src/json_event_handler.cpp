@@ -66,6 +66,7 @@ struct JsonEventOutputHandler::State {
     std::function<std::optional<json>(const std::string&)> scriptPreview;
     std::function<ToolConfirmResult(const std::string&, const json&, const std::function<ToolConfirmResult()>&)> policy;
     std::function<std::optional<std::string>(const std::string&)> grantOffer;
+    std::function<bool(const std::string&)> shellStartsPython;
     std::function<void(const json&)> sink;
 
     std::mutex outMutex;
@@ -150,9 +151,13 @@ struct JsonEventOutputHandler::State {
         const std::string scope = info && info->grantScope ? info->grantScope(args) : "";
         const bool chained = info && isShellTool(tool) && scope.rfind("cmd:", 0) != 0 &&
                              judgeShellCommand(argOf(args, "command"), "", {}, nullptr).compound;
+        // What Python loads can change between runs, so no command that starts it gets "always".
+        const bool startsPython =
+            isShellTool(tool) && shellStartsPython && shellStartsPython(argOf(args, "command"));
         // A note's grant could not cover what a later call carries, so "always" isn't offered.
         const std::optional<std::string> offered = grantOffer ? grantOffer(tool) : std::nullopt;
-        const std::string key = offered                                   ? *offered
+        const std::string key = startsPython                              ? ""
+                                : offered                                 ? *offered
                                 : info && !chained && riskNote.empty()    ? grantKeyOf(*info, args)
                                                                           : "";
         const std::string note = shellNote && isShellTool(tool) ? shellNote(argOf(args, "command")) : "";
@@ -312,6 +317,7 @@ JsonEventOutputHandler::JsonEventOutputHandler(JsonEventOptions options)
     state_->toolNote = options_.toolNote;
     state_->scriptPreview = options_.scriptPreview;
     state_->grantOffer = options_.grantOffer;
+    state_->shellStartsPython = options_.shellStartsPython;
     state_->policy = options_.confirmPolicy;
     state_->sink = options_.sink;
 }

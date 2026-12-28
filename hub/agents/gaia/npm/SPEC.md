@@ -435,17 +435,19 @@ script is `{"unreadable": "unreadable", "unsure": true, "unsure_reason":
 "file"}`: a wrapper such as `timeout` or `sudo`, a second Python run on the
 line, a `cd` that may not happen, a word the shell expands, any `VAR=` on the
 run, a session that changed any variable beyond a few that only shape output
-(such as `TERM`), an interpreter the agent could have written or that is a
-launcher script (a pyenv shim; on macOS `/usr/bin/python3` is judged by the
-developer folder's Python it runs), start-up files in the user's
+(such as `TERM`), an interpreter that is a launcher (a pyenv or asdf shim
+script, or a mise link to a program not named python), one the agent could
+have written run with no file to show, start-up files in the user's
 site-packages, a shell that isn't POSIX, `py`, `-x`, an unfamiliar build such
 as `python3-dbg`, a `-X` or `-W` value outside a short list, a script under
 `/dev` or `/proc`, or `-m` with a module or arguments outside a short list
-(such as `http.server` serving files and `json.tool`). Two causes are
-`"unsure_reason": "environment"` instead: a virtual environment whose real
-interpreter the agent can't write, with no variables changed, and a file in
-the folder Python searches first that is named after a standard module (`-P`
-and `-I` skip that check). An environment card carries the whole script as
+(such as `http.server` serving files and `json.tool`). Three causes are
+`"unsure_reason": "environment"` instead, each with no variables changed: a
+virtual environment, a real Python program the agent could have written (such
+as a Homebrew Python; on macOS `/usr/bin/python3` is judged by the developer
+folder's Python it runs) running a script shown in full, and a file in the
+folder Python searches first that is named after a standard module (`-P` and
+`-I` skip that check). An environment card carries the whole script as
 `text` (and no `unreadable`) when it runs a file, or neither when it runs none
 (`-c`, `-m http.server`). Treat a missing or unknown reason as `"file"`. A yes
 to either is refused with a status line that names the reason. A credential file, a compiled or zipped

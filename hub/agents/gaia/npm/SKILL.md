@@ -236,7 +236,8 @@ To offer questions and approvals, supply a stable `session_id` and
   `changes_scope`), and a script card comes with `args_truncated: true` (deny only)
   when the agent can't pin the one file Python runs or vouch for what it
   loads at start (`"unsure": true`; `unsure_reason` is `"environment"` only for
-  a virtual environment's packages or a file named after a standard module
+  a virtual environment's packages, a Python install the user's account can
+  change running a fully shown script, or a file named after a standard module
   beside the program, `"file"` for every other doubt, and a missing or
   unknown one means `"file"`)
   or the front end is a messaging app (`"deny_only": true`). A script

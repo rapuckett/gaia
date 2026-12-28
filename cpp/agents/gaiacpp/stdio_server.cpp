@@ -785,6 +785,7 @@ ToolConfirmResult StdioServer::decide(const std::string& tool, const json& args,
             ? args["command"].get<std::string>()
             : "";
     const std::string unchecked = shell ? agent_.shellApprovalNote(command) : "";
+    const bool startsPython = shell && agent_.shellCommandStartsPython(command);
     auto note = [this](const std::string& line) {
         std::lock_guard<std::mutex> logLock(logMutex_);
         log() << "[gaiacpp] " << line << std::endl;
@@ -810,7 +811,8 @@ ToolConfirmResult StdioServer::decide(const std::string& tool, const json& args,
     const ToolConfirmResult result = ask();
     std::lock_guard<std::mutex> lock(mutex_);
     --openCards_;
-    if (result == ToolConfirmResult::ALLOW_ONCE && answered_ == "always" && !pathAccess && agent_.fileCard().grant.empty()) {
+    if (result == ToolConfirmResult::ALLOW_ONCE && answered_ == "always" && !pathAccess &&
+        (agent_.fileCard().grant.empty() || startsPython)) {
         note("'always' was not offered for " + tool + ": allowed this one call");
     } else if (result == ToolConfirmResult::UNATTENDED) {
         // The turn's own stop (its time or token limit) ends the wait too, and is not a timeout.
@@ -1219,6 +1221,7 @@ int StdioServer::run() {
             if (script && agent_.appSurface() == "messaging") (*script)["deny_only"] = true;
             return script;
         };
+        wire.shellStartsPython = [this](const std::string& command) { return agent_.shellCommandStartsPython(command); };
         wire.grantOffer = [this](const std::string& tool) -> std::optional<std::string> {
             if (tool == kPathAccessPrompt) return readGrant_;
             const GaiaAgent::FileCard& card = agent_.fileCard();

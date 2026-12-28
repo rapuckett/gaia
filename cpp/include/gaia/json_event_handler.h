@@ -66,6 +66,10 @@ struct JsonEventOptions {
     /// The grant key "always" covers on this card in place of the tool's own ("" offers none), or
     /// nullopt to leave it to the tool. "Always" is then returned as ALWAYS_ALLOW; saving it is the embedder's.
     std::function<std::optional<std::string>(const std::string& tool)> grantOffer;
+    /// Whether a shell command starts Python (shellCommandStartsPython()). Such a card offers no
+    /// "always", whatever grantOffer returns, and "always" on it allows the one call. With
+    /// gaiacpp's GaiaAgent: `[&agent](const std::string& c) { return agent.shellCommandStartsPython(c); }`.
+    std::function<bool(const std::string& command)> shellStartsPython;
     /// The embedder's policy around every approval: return a result to settle the call with
     /// no card, or `ask()` to raise the card and wait. Runs on the asking thread, no lock held.
     /// The approval is open from before it runs, so a deny or timeout with no id sent once

@@ -470,9 +470,10 @@ constexpr size_t kScriptMaxBytes = 1000000;
 
 json unreadableScript(const char* why) { return {{"unreadable", why}}; }
 
-// Why GAIA can't vouch for a Python run. `environment` is kept to two causes: a virtual environment whose
-// real interpreter GAIA can't write, with no variables changed, or a file beside the program named after a
-// standard module. Every other doubt is `file`, which can never be allowed.
+// Why GAIA can't vouch for a Python run. `environment` is kept to three causes, each with the whole script
+// shown or no file at all and no variables changed: a virtual environment, a real Python program (not a
+// launcher) GAIA could have changed, with a script, or a file beside the program named after a standard
+// module. Every other doubt is `file`, which can never be allowed.
 enum class Unsure { File, Environment };
 
 // The one rule for an `environment` card: false keeps it deny-only. True would let one with its whole file
@@ -998,8 +999,9 @@ PythonStartupProbe startupProbe() {
 }
 
 // What GAIA can say of the interpreter a run starts: a plain one it can't have written, one in a virtual
-// environment whose real program it can't have written, or one it can't vouch for at all.
-enum class Interpreter { Plain, VirtualEnv, Untrusted };
+// environment whose real program it can't have written, a real Python program (not a launcher) that GAIA
+// could have changed, or one it can't vouch for at all.
+enum class Interpreter { Plain, VirtualEnv, Writable, Untrusted };
 
 #ifndef _WIN32
 // A launcher script (a pyenv, asdf or mise shim) picks the program it runs itself.
@@ -1019,19 +1021,26 @@ Interpreter judgeInterpreterFile(const std::filesystem::path& named) {
     namespace fs = std::filesystem;
     std::error_code ec;
     const fs::path real = fs::canonical(named, ec);
-    if (ec || interpreterWritable(real) || startsAsScript(real)) return Interpreter::Untrusted;
+    // A launcher picks the program it runs itself: a script (pyenv, asdf), or a link to a program
+    // not named python (mise).
+    if (ec || startsAsScript(real) || real.filename().u8string().rfind("python", 0) != 0) {
+        return Interpreter::Untrusted;
+    }
+    bool writable = interpreterWritable(real);
 #ifdef __APPLE__
     // /usr/bin/python3 is a shim that runs the developer folder's Python (Xcode, often the user's own).
-    if (real.parent_path() == "/usr/bin" && real.filename().u8string().rfind("python", 0) == 0) {
+    if (real.parent_path() == "/usr/bin") {
         if (!getEnvVar("DEVELOPER_DIR").empty()) return Interpreter::Untrusted;
         const fs::path selected = "/var/db/xcode_select_link";
         const fs::path tools = fs::exists(selected, ec) ? selected : fs::path("/Library/Developer/CommandLineTools");
         const fs::path ran = fs::canonical(tools / "usr" / "bin" / real.filename(), ec);
-        if (ec || interpreterWritable(ran) || startsAsScript(ran)) return Interpreter::Untrusted;
+        if (ec || startsAsScript(ran) || ran.filename().u8string().rfind("python", 0) != 0) return Interpreter::Untrusted;
+        writable = writable || interpreterWritable(ran);
     }
 #endif
+    if (writable) return Interpreter::Writable;
     if (inVirtualEnv(named.lexically_normal()) || inVirtualEnv(real)) return Interpreter::VirtualEnv;
-    return interpreterWritable(named.lexically_normal()) ? Interpreter::Untrusted : Interpreter::Plain;
+    return interpreterWritable(named.lexically_normal()) ? Interpreter::Writable : Interpreter::Plain;
 }
 #endif
 
@@ -1282,9 +1291,11 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
 
     const Interpreter interpreter = judgeInterpreter(run.interpreter, folder);
     if (interpreter == Interpreter::Untrusted) return unsure;
-    bool loadsOther = interpreter == Interpreter::VirtualEnv;
+    bool loadsOther = interpreter == Interpreter::VirtualEnv || interpreter == Interpreter::Writable;
 
     if (run.kind == PyRun::NoFile) {
+        // With no file to show, nothing on the card speaks for a program GAIA could have changed.
+        if (interpreter == Interpreter::Writable) return unsure;
         PythonRun noFile;
         noFile.kind = PyRun::NoFile;
         if (!run.module.empty()) {
@@ -1387,10 +1398,10 @@ std::string scriptPreviewText(const json& script) {
     const std::string loadsNote =
         !environment ? ""
         : kEnvironmentUnsureAllowsOnce
-            ? "\n\nPython may also load other code at start (a virtual environment's packages, or a file beside it "
-              "named like a standard module)."
-            : "\n\nPython may also load other code at start (a virtual environment's packages, or a file beside it "
-              "named like a standard module), so it can only be denied.";
+            ? "\n\nPython may also load other code at start (a Python install your account can change, a virtual "
+              "environment's packages, or a file beside it named like a standard module)."
+            : "\n\nPython may also load other code at start (a Python install your account can change, a virtual "
+              "environment's packages, or a file beside it named like a standard module), so it can only be denied.";
     if (script.contains("text") && script["text"].is_string()) {
         const std::string text = script["text"].get<std::string>();
         if (text.find_first_not_of(" \t\r\n") == std::string::npos) return "The script is empty." + loadsNote;
