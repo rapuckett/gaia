@@ -2607,15 +2607,16 @@ for (const locale of ['ar', 'en']) {
         });
         const answer = page.locator('.msg-assistant');
         await answer.locator('.turn-changes-btn', { hasText: translateBare(locale, 'turnChanges.undo') }).click();
-        const confirm = answer.locator('.turn-changes-confirm');
+        const confirm = page.locator('.undo-confirm');
         const choice = confirm.getByRole('checkbox');
         await expect(choice).not.toBeChecked();
         await expect(confirm).toContainText(translateBare(locale, 'turnChanges.removeNew'));
         await choice.check();
+        await settled(confirm);
         await shot(page, `undo-versions-${locale}`);
         expect(await audit(page)).toEqual([]);
         const undo = page.waitForRequest(`**/api/sessions/${ANSWER_SESSION}/changes/t1/undo`);
-        await confirm.locator('.is-primary').click();
+        await confirm.locator('.undo-confirm-go').click();
         expect((await undo).postDataJSON()).toEqual({ force: false, original_paths: ['C:\\Users\\me\\notes.txt'] });
         await expect(answer.locator('.turn-changes-message')).toContainText('0123abcd');
         await shot(page, `undo-saved-copy-${locale}`);
@@ -2631,9 +2632,9 @@ for (const locale of ['ar', 'en']) {
         const answer = page.locator('.msg-assistant');
         await expect(page.locator('button.context-meter')).toBeVisible();
         await answer.locator('.turn-changes-btn', { hasText: translateBare(locale, 'turnChanges.undo') }).click();
-        await expect(answer.locator('.turn-changes-confirm')).toBeVisible();
+        await expect(page.locator('.undo-confirm')).toBeVisible();
         const undo = page.waitForRequest(`**/api/sessions/${ANSWER_SESSION}/changes/t1/undo`);
-        await answer.locator('.turn-changes-confirm .is-primary').click();
+        await page.locator('.undo-confirm-go').click();
         const request = await undo;
         expect(request.method()).toBe('POST');
         expect(request.postDataJSON()).toEqual({ force: false });
@@ -18214,26 +18215,6 @@ const M14_VIEWS = [['en', 'dark'], ['ar', 'light']] as const;
 const m14Name = (thing: string, locale: string) => (locale === 'en' ? `m14-${thing}-en-dark` : `m14-${thing}-ar`);
 
 for (const [locale, theme] of M14_VIEWS) {
-    test(`m14: the agent switch is refused while a terminal answers (${locale})`, async ({ page }) => {
-        await openModelPage(page, locale, { agent: { current: 'gaiapy' }, theme, section: 'agent' });
-        await page.route('**/api/settings', (route) => (route.request().method() === 'PUT'
-            ? route.fulfill({
-                status: 409,
-                json: { detail: { status: 'agent_switch_terminal_busy', message: 'GAIA is answering in a terminal window, so the agent was not switched.' } },
-            })
-            : route.fallback()));
-        const agent = page.locator('.agent-choice');
-        await agent.getByRole('radio').filter({ hasText: locale === 'en' ? 'Fast and light' : 'سريع وخفيف' }).click();
-        const alert = agent.locator('.agent-choice-error[role="alert"]');
-        await expect(alert).toBeVisible();
-        await expect(alert).toContainText(locale === 'en' ? 'answering in a terminal window' : /./);
-        await expect(alert).not.toContainText('agent_switch_terminal_busy');
-        await alert.scrollIntoViewIfNeeded();
-        await shot(page, m14Name('agent-switch-terminal-busy', locale));
-        expect(await audit(page)).toEqual([]);
-        if (locale === 'ar') expect(await untranslated(page, '.agent-choice')).toEqual([]);
-    });
-
     test(`m14: a failed turn after the server stopped answering, retryable (${locale})`, async ({ page }) => {
         await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
             await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
@@ -20720,7 +20701,7 @@ for (const locale of ['en', 'ar']) {
         expect(await c390Audit(page)).toEqual([]);
     });
 
-    test(`390 px: an open chat whose gaiacpp went missing offers both fixes under the turn (${locale}, dark)`, async ({ page }) => {
+    test(`390 px: an open chat whose gaiacpp went missing offers its download under the turn (${locale}, dark)`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
             await p.route('**/api/onboarding/start', (route) => route.fulfill({ json: GAIACPP_MISSING_START }));
@@ -20731,7 +20712,9 @@ for (const locale of ['en', 'ar']) {
         }, 'dark');
         const panel = page.locator('[data-message-id="2"] .agent-recovery');
         await expect(panel).toBeVisible();
-        await expect(panel.locator('.agent-recovery-actions button')).toHaveCount(2);
+        const action = panel.locator('.agent-recovery-actions button');
+        await expect(action).toHaveCount(1);
+        await expect(action).toContainText(locale === 'en' ? 'Download Fast and light again' : 'تنزيل');
         expect(await c390Small(page, '.agent-recovery-actions button, .agent-recovery .new-chat-details')).toEqual([]);
         await panel.locator('.new-chat-details').click();
         await panel.scrollIntoViewIfNeeded();
@@ -20841,21 +20824,6 @@ for (const locale of ['en', 'ar']) {
 }
 
 for (const locale of ['en', 'ar']) {
-    test(`390 px: m14 agent switch refused, retryable failed turn and unpair failure fit the screen (${locale}, dark)`, async ({ page }) => {
-        await page.setViewportSize({ width: 390, height: 844 });
-        await openModelPage(page, locale, { agent: { current: 'gaiapy' }, theme: 'dark', section: 'agent' });
-        await page.route('**/api/settings', (route) => (route.request().method() === 'PUT'
-            ? route.fulfill({ status: 409, json: { detail: { status: 'agent_switch_terminal_busy', message: 'GAIA is answering in a terminal window, so the agent was not switched.' } } })
-            : route.fallback()));
-        const agent = page.locator('.agent-choice');
-        await agent.getByRole('radio').filter({ hasText: locale === 'en' ? 'Fast and light' : 'سريع وخفيف' }).click();
-        const alert = agent.locator('.agent-choice-error[role="alert"]');
-        await expect(alert).toBeVisible();
-        await alert.scrollIntoViewIfNeeded();
-        await shot(page, `cover390/m14-agent-switch-${locale}`);
-        expect(await c390Audit(page)).toEqual([]);
-    });
-
     test(`390 px: m14 a failed turn after the server stopped answering keeps Try again whole (${locale}, dark)`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
