@@ -283,7 +283,8 @@ export function renderInline(nodes: PhrasingContent[], ctx: InlineContext, keyBa
             case 'inlineMath': {
                 // A formula that doesn't parse shows as its source in a code span, as on the desktop.
                 const formula = drawFormula(ctx.math, node.value, false);
-                out.push(formula ? <FormulaDrawing key={key} formula={formula} tex={node.value} math={ctx.math} inline /> : codeSpan(node.value, key));
+                const source = codeSpan(node.value, key);
+                out.push(formula ? <FormulaDrawing key={key} formula={formula} tex={node.value} math={ctx.math} fallback={source} /> : source);
                 return;
             }
             case 'link':
