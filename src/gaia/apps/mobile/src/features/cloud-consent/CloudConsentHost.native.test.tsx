@@ -3,7 +3,8 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
+import * as reanimated from 'react-native-reanimated';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
@@ -13,13 +14,16 @@ import { setAppActivity } from '@/state/appActivity';
 import { askConsent, cancelConsentAsks, type ConsentAsk } from '@/state/cloudConsentPrompt';
 import { useConnectionStore } from '@/state/connection';
 import { Sheet, Text, ThemeProvider } from '@/ui';
-import { SheetHost } from '@/ui/overlays/SheetHost';
+import { ARRIVED_MARGIN_MS, SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
+import { motion } from '@/ui/tokens/generated';
 
 import { AllowedProviders } from './AllowedProviders';
 import { CloudConsentHost } from './CloudConsentHost';
 
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+// Its ripple is a native command, which Jest has none of.
+jest.mock('react-native/Libraries/Components/Pressable/useAndroidRippleForView', () => ({ __esModule: true, default: () => null }));
 const mockOpen = jest.fn(async (..._args: unknown[]) => undefined);
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: (...args: unknown[]) => mockOpen(...args) }));
 
@@ -29,8 +33,24 @@ const FIREWORKS: ConsentAsk = { key: 'provider:fireworks', about: 'chat', place:
 const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, '').replace(/\u00A0›/g, ' ›');
 const all = () => screen.queryAllByText(/./, HIDDEN).map((n) => bare([n.props.children].flat(9).join(''))).join('\n');
 
-/** The yes has waited long enough; the test runs on fake timers. */
-const armed = () => act(async () => { jest.advanceTimersByTime(APPROVAL_ARM_MS + 50); });
+/** Time passes on fake timers: first the sheet's fade ends and it arrives, then the yes's wait runs. */
+const stays = async (ms: number) => {
+    await act(async () => { jest.advanceTimersByTime(motion.duration.Fast + ARRIVED_MARGIN_MS); });
+    await act(async () => { jest.advanceTimersByTime(ms); });
+};
+/** Cancels what is asked, and lets its sheet finish fading out (the next ask would otherwise open over it). */
+const cancelAndFade = async () => {
+    await act(async () => cancelConsentAsks());
+    const fake = (setTimeout as unknown as { clock?: unknown }).clock !== undefined;
+    await act(async () => {
+        if (fake) jest.advanceTimersByTime(motion.duration.Fast);
+        else await new Promise((resolve) => setTimeout(resolve, motion.duration.Fast + 30));
+    });
+};
+const armed = () => stays(APPROVAL_ARM_MS + 50);
+
+/** Whether the line over the yes says to read first; its room is there all along. */
+const saysWait = () => !screen.getAllByTestId('cloud-consent-wait', HIDDEN).at(-1)!.props.accessibilityElementsHidden;
 
 const mount = (extra?: React.ReactNode) =>
     render(
@@ -116,7 +136,7 @@ describeNative('the cloud question', () => {
         for (const [key, place] of [['named', NAMED], ['unnamed', NOBODY], ['unknown', UNKNOWN]] as const) {
             await act(async () => void askConsent({ key, ...readAgain, place }));
             expect(all()).not.toContain("won't ask again");
-            await act(async () => cancelConsentAsks());
+            await cancelAndFade();
         }
     });
 
@@ -146,7 +166,7 @@ describeNative('the cloud question', () => {
         for (const [key, place, label] of [['named', FIREWORKS.place, named], ['unnamed', NOBODY, unnamed]] as const) {
             await act(async () => void askConsent({ key, about: 'file', adding: 'file', byPath: true, again: true, place }));
             expect(bare(screen.getByTestId('cloud-consent-continue', HIDDEN).props.accessibilityLabel)).toContain(label);
-            await act(async () => cancelConsentAsks());
+            await cancelAndFade();
         }
         useLocaleStore.getState().setLocale(null);
     });
@@ -228,7 +248,7 @@ describeNative('the cloud question', () => {
             for (const answeredHere of [true, false]) {
                 await act(async () => void askConsent({ key: `${about}${answeredHere}`, about, forImages: { answeredHere }, place: { where: 'cloud', provider: null, name: null, model: null, network: null } }));
                 expect(all()).not.toMatch(/(^|\n|\. )(a cloud|ein Cloud|un proveedor|um provedor)/);
-                await act(async () => cancelConsentAsks());
+                await cancelAndFade();
             }
         await act(async () => useLocaleStore.setState({ locale: 'en' }));
     });
@@ -258,7 +278,7 @@ describeNative('the cloud question', () => {
                 expect(english).toContain(about === 'job' ? 'Use a cloud provider?' : 'Send to a cloud provider?');
                 expect(english.filter((line) => line.includes('a cloud provider')).length).toBeGreaterThan(1);
                 expect(english.filter((line) => /[\u0600-\u06ff]/.test(line))).toEqual([]);
-                await act(async () => cancelConsentAsks());
+                await cancelAndFade();
             }
         await act(async () => useLocaleStore.setState({ locale: 'en' }));
     });
@@ -333,7 +353,7 @@ describeNative('the cloud question', () => {
         expect(flagged).toContain('anything GAIA reads for you, such as files, email and web pages');
         expect(flagged.includes('images and scanned pages in your chats')).toBe(chats);
         expect(flagged).toContain(`images and scanned pages when GAIA works on its own, only if you chose ${picked} in ${PATH}`);
-        await act(async () => cancelConsentAsks());
+        await cancelAndFade();
         await act(async () => void askConsent(jobOf({ place })));
         const plain = all().split('\n');
         expect(plain).toContain('anything GAIA reads for you, such as files, images, email and web pages');
@@ -354,7 +374,7 @@ describeNative('the cloud question', () => {
             await act(async () => void askConsent(jobOf({ forImages, imagesPickedOnly: 'goal' })));
             expect(all()).toContain(page);
             expect(all().includes(title)).toBe(!!forImages);
-            await act(async () => cancelConsentAsks());
+            await cancelAndFade();
         }
         await act(async () => useLocaleStore.setState({ locale: 'en' }));
     });
@@ -394,7 +414,7 @@ describeNative('the cloud question', () => {
             expect(all()).toContain(sentence(what, who));
             expect(all()).toContain('GAIA asks again each time you add files.');
             expect(all()).not.toMatch(NOT_SENT);
-            await act(async () => cancelConsentAsks());
+            await cancelAndFade();
             await screen.unmount();
             sheetStore.reset();
         }
@@ -404,11 +424,11 @@ describeNative('the cloud question', () => {
         await mount();
         await act(async () => void askConsent(adds(FIREWORKS.place, { adding: 'folder', byPath: true, rereads: false })));
         expect(all()).not.toContain(CHANGED);
-        await act(async () => cancelConsentAsks());
+        await cancelAndFade();
         for (const place of [FIREWORKS.place, { where: 'unknown' } as const]) {
             await act(async () => void askConsent(adds(place, { key: place.where, adding: 'folder', byPath: true, rereads: true })));
             expect(all()).toContain(CHANGED);
-            await act(async () => cancelConsentAsks());
+            await cancelAndFade();
         }
     });
 
@@ -477,6 +497,7 @@ describeNative('the cloud question', () => {
 
     it('two quick taps answer only the first of two questions; Cancel counts at once', async () => {
         jest.useFakeTimers();
+        const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
         await mount();
         const answers: Record<string, boolean> = {};
         await act(async () => {
@@ -484,8 +505,11 @@ describeNative('the cloud question', () => {
             void askConsent({ key: 'unknown:other', about: 'chat', place: { where: 'unknown' } }).then((go) => (answers.second = go));
         });
         const tap = () => fireEvent.press(screen.getAllByTestId('cloud-consent-continue', HIDDEN).at(-1)!);
+        expect(saysWait()).toBe(false);
         await tap();
         expect(answers).toEqual({});
+        expect(saysWait()).toBe(true);
+        expect(announce).toHaveBeenCalledWith('Read it first. The buttons work in a moment.');
         await armed();
         await tap();
         expect(answers).toEqual({ first: true });
@@ -494,6 +518,138 @@ describeNative('the cloud question', () => {
         expect(answers).toEqual({ first: true });
         await fireEvent.press(screen.getAllByTestId('cloud-consent-cancel', HIDDEN).at(-1)!);
         expect(answers).toEqual({ first: true, second: false });
+        announce.mockRestore();
+    });
+
+    it('a finger that came down before the wait was over answers nothing, however late the app hears of it', async () => {
+        jest.useFakeTimers();
+        await mount();
+        let go: boolean | undefined;
+        await act(async () => void askConsent(FIREWORKS).then((v) => (go = v)));
+        const shown = performance.now();
+        await stays(1000);
+        const touch = (timestamp: number) =>
+            act(async () => {
+                const { props } = screen.getByTestId('cloud-consent-continue', HIDDEN);
+                const event = { persist: () => {}, currentTarget: { measure: () => {} }, nativeEvent: { timestamp, touches: [], changedTouches: [], pageX: 0, pageY: 0 } };
+                props.onResponderGrant(event);
+                props.onResponderRelease(event);
+            });
+        await touch(shown + 150);
+        expect(go).toBeUndefined();
+        expect(saysWait()).toBe(true);
+        await touch(performance.now());
+        expect(go).toBe(true);
+    });
+
+    it('a finger that came down before the wait was over, slid off the button and back answers nothing', async () => {
+        jest.useFakeTimers();
+        await mount();
+        let go: boolean | undefined;
+        await act(async () => void askConsent(FIREWORKS).then((v) => (go = v)));
+        const start = performance.now() + 150;
+        await stays(1000);
+        await act(async () => {
+            const { props } = screen.getByTestId('cloud-consent-continue', HIDDEN);
+            const part = (name: string, timestamp: number, pageX: number) => {
+                const touch = { identifier: 0, timestamp, pageX, pageY: 10 };
+                props[name]({ persist: () => {}, dispatchConfig: { registrationName: name }, touchHistory: { touchBank: [{ startTimeStamp: start }] }, currentTarget: { measure: (cb: (...box: number[]) => void) => cb(0, 0, 100, 48, 1, 1) }, nativeEvent: { ...touch, touches: [touch], changedTouches: [touch] } });
+            };
+            part('onResponderGrant', start, 10);
+            part('onResponderMove', start + 10, 900);
+            part('onResponderMove', performance.now(), 10);
+            part('onResponderRelease', performance.now(), 10);
+        });
+        expect(go).toBeUndefined();
+        expect(saysWait()).toBe(true);
+    });
+
+    describe('with motion on', () => {
+        const slides: (() => void)[] = [];
+        beforeEach(() => {
+            jest.useFakeTimers();
+            slides.length = 0;
+            Object.assign(reanimated, { runOnJS: (run: unknown) => run });
+            jest.spyOn(reanimated, 'useReducedMotion').mockReturnValue(false);
+            jest.spyOn(reanimated, 'withTiming').mockImplementation(((value: number, _config: unknown, over?: (finished: boolean) => void) => {
+                if (over) slides.push(() => over(true));
+                return value;
+            }) as unknown as typeof reanimated.withTiming);
+        });
+        afterEach(() => jest.restoreAllMocks());
+        const pass = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
+        const ask = async (question = FIREWORKS) => {
+            await mount();
+            const answer: { go?: boolean } = {};
+            await act(async () => void askConsent(question).then((v) => (answer.go = v)));
+            return answer;
+        };
+        const tap = () => fireEvent.press(screen.getByTestId('cloud-consent-continue', HIDDEN));
+
+        it('its wait starts once the sheet has slid in', async () => {
+            const answer = await ask();
+            await pass(900);
+            await tap();
+            expect(answer.go).toBeUndefined();
+            await act(async () => slides.splice(0).forEach((arrive) => arrive()));
+            await pass(APPROVAL_ARM_MS - 1);
+            await tap();
+            expect(answer.go).toBeUndefined();
+            expect(saysWait()).toBe(true);
+            await pass(1);
+            await tap();
+            expect(answer.go).toBe(true);
+        });
+
+        it.each([
+            ['in a chat', { key: 'images', about: 'chat', forImages: { answeredHere: true } }],
+            ['with a reader nobody can place', { key: 'images', about: 'chat', forImages: { answeredHere: true }, place: UNKNOWN }],
+            ["in a job that leaves them to the PC's setting", { key: 'images', about: 'job', forImages: { answeredHere: true }, imagesPickedOnly: 'schedule' }],
+        ] as const)('and so does that of the question about images %s, whose early tap says to read it first', async (_what, about) => {
+            const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+            announce.mockClear();
+            const answer = await ask({ ...FIREWORKS, ...about });
+            await pass(900);
+            expect(saysWait()).toBe(false);
+            await tap();
+            expect(answer.go).toBeUndefined();
+            expect(saysWait()).toBe(true);
+            expect(announce.mock.calls).toEqual([['Read it first. The buttons work in a moment.']]);
+            await act(async () => slides.splice(0).forEach((arrive) => arrive()));
+            await pass(APPROVAL_ARM_MS - 1);
+            await tap();
+            expect(answer.go).toBeUndefined();
+            await pass(1);
+            await tap();
+            expect(answer.go).toBe(true);
+        });
+
+        it('or once it must have, when nothing says so', async () => {
+            const answer = await ask();
+            await pass(motion.duration.standard + ARRIVED_MARGIN_MS);
+            await pass(APPROVAL_ARM_MS);
+            await tap();
+            expect(answer.go).toBe(true);
+        });
+    });
+
+    it('in a browser the line over the yes is hidden until an early press, which is read out', async () => {
+        jest.useFakeTimers();
+        const os = jest.replaceProperty(Platform, 'OS', 'web');
+        try {
+            await mount();
+            await act(async () => void askConsent(FIREWORKS));
+            const line = () => screen.getByTestId('cloud-consent-wait', HIDDEN).props['aria-hidden'];
+            const spoken = screen.getByTestId('cloud-consent-wait-spoken', HIDDEN);
+            expect(line()).toBe(true);
+            expect(spoken.props['aria-live']).toBe('polite');
+            expect(spoken).toHaveTextContent('');
+            await fireEvent.press(screen.getByTestId('cloud-consent-continue', HIDDEN));
+            expect(line()).toBeUndefined();
+            expect(spoken).toHaveTextContent('Read it first. The buttons work in a moment.');
+        } finally {
+            os.restore();
+        }
     });
 
     it('leaves it to voice mode while that covers the app', async () => {

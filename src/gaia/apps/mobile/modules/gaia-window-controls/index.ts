@@ -19,7 +19,6 @@ export interface CornerInsets {
     right: number;
     /** From the window's top to where a full-width row is clear of both top corners. */
     below: number;
-    windowWidth: number;
 }
 
 export interface WindowReport {
@@ -27,6 +26,8 @@ export interface WindowReport {
     frames: CoveredFrame[] | null;
     /** Only from iPadOS 26.0 to 27.0, on an iPad. */
     corners: CornerInsets | null;
+    /** An iPad whose window isn't measured yet; never an iPhone or a Mac. */
+    expected: boolean;
 }
 
 export interface WindowControlsNative {

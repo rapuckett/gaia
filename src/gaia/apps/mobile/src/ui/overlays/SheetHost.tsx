@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n/useT';
 import { IconButton } from '../controls/IconButton';
@@ -36,6 +36,15 @@ const SheetScopeContext = createContext<string | undefined>(undefined);
 
 export { SheetScrollContext, useSheetScroll, type SheetScrollHandle } from './sheetScroll';
 const ParentSheetContext = createContext<string | undefined>(undefined);
+
+const SheetArrivedContext = createContext(true);
+/** How long after its slide should have ended a sheet counts as arrived, when no end was reported. */
+export const ARRIVED_MARGIN_MS = 1000;
+
+/** Whether the sheet this renders in has finished sliding in; true outside one. */
+export function useSheetArrived() {
+    return useContext(SheetArrivedContext);
+}
 
 /** The sheet whose content renders here, if any. */
 export function useParentSheet() {
@@ -192,10 +201,24 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
         focus.current.done = false;
         focusFirst();
     }, [titleScrolls, focusFirst]);
-    const onArrived = useCallback(() => {
-        focus.current.arrived = true;
-        focusFirst();
-    }, [focusFirst]);
+    const [arrived, setArrived] = useState(false);
+    // As it renders, so what an opening first paints is already on its way in. One that closes stays as it was.
+    const [wasOpen, setWasOpen] = useState(entry.open);
+    if (wasOpen !== entry.open) {
+        setWasOpen(entry.open);
+        if (entry.open) setArrived(false);
+    }
+    /** Which opening or closing is running: an earlier one's end, told late, says nothing about this one. */
+    const run = useRef(0);
+    const onArrived = useCallback(
+        (from: number) => {
+            if (from !== run.current) return;
+            setArrived(true);
+            focus.current.arrived = true;
+            focusFirst();
+        },
+        [focusFirst],
+    );
 
     // Once the sheet over this one has gone, focus comes back: on the web to the control that had it, else to this sheet's title.
     const returnTo = useRef<Element | null>(null);
@@ -223,16 +246,17 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
     }, []);
 
     useEffect(() => {
-        const ms = reduced ? 0 : entry.open ? motion.duration.standard : motion.duration.Fast;
-        const config = { duration: ms, easing: Easing.bezier(...motion.easing.standard) };
+        const ms = reduced || !entry.open ? motion.duration.Fast : motion.duration.standard;
+        // Never: Reanimated would skip the fade under the system setting, and the sheet would pop.
+        const config = { duration: ms, easing: Easing.bezier(...motion.easing.standard), reduceMotion: ReduceMotion.Never };
         const opening = entry.open;
+        const from = (run.current += 1);
         focus.current.arrived = false;
         if (!opening) focus.current.done = false;
         progress.value = withTiming(opening ? 1 : 0, config, (finished) => {
-            if (finished && opening) runOnJS(onArrived)();
+            if (finished && opening) runOnJS(onArrived)(from);
         });
-        if (entry.open) return;
-        const timer = setTimeout(() => sheetStore.finished(entry.id), ms);
+        const timer = opening ? setTimeout(() => setArrived(true), ms + ARRIVED_MARGIN_MS) : setTimeout(() => sheetStore.finished(entry.id), ms);
         return () => clearTimeout(timer);
     }, [entry.open, entry.id, reduced, progress, onArrived]);
 
@@ -247,18 +271,22 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
             if (drag.value > DISMISS_DISTANCE || e.velocityY > DISMISS_VELOCITY) dismiss();
             // The sheet slides back unless the parent closed it.
             setTimeout(() => {
-                if (latest.current.open) drag.value = withTiming(0, { duration: reduced ? 0 : motion.duration.Fast });
+                if (latest.current.open) drag.value = withTiming(0, { duration: motion.duration.Fast, reduceMotion: ReduceMotion.Never });
             }, 50);
         },
     });
 
     const scrim = useSharedValue(shaded ? 0 : 1);
     useEffect(() => {
-        scrim.value = withTiming(shaded ? 0 : 1, { duration: reduced ? 0 : motion.duration.standard });
+        scrim.value = withTiming(shaded ? 0 : 1, { duration: reduced ? motion.duration.Fast : motion.duration.standard, reduceMotion: ReduceMotion.Never });
     }, [shaded, reduced, scrim]);
     const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value * scrim.value }));
     const panelStyle = useAnimatedStyle(() =>
-        wide
+        reduced
+            ? wide
+                ? { opacity: progress.value }
+                : { opacity: progress.value, transform: [{ translateY: drag.value }] }
+            : wide
             ? { opacity: progress.value, transform: [{ scale: 0.96 + 0.04 * progress.value }] }
             : { transform: [{ translateY: (1 - progress.value) * height + drag.value }] },
     );
@@ -308,6 +336,7 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
         <ExactText.Provider value={!!entry.exact}>
             <ParentSheetContext.Provider value={entry.id}>
             <SheetScrollContext.Provider value={scrollHandle}>
+            <SheetArrivedContext.Provider value={arrived}>
             <View
                 style={StyleSheet.absoluteFill}
                 pointerEvents={covered ? 'none' : 'auto'}
@@ -398,6 +427,7 @@ function ActiveSheet({ entry, covered, shaded }: { entry: SheetEntry; covered: b
                     </Animated.View>
                 </KeyboardAvoidingView>
             </View>
+            </SheetArrivedContext.Provider>
             </SheetScrollContext.Provider>
             </ParentSheetContext.Provider>
         </ExactText.Provider>

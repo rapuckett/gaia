@@ -29,6 +29,7 @@ import { UIProvider } from '@/ui';
 import { sheetDrafts } from '@/ui/overlays/sheetDrafts';
 
 import { AppSession } from './AppSession';
+import { motion } from '@/ui/tokens/generated';
 
 /** What the person puts into the demo; the welcome says GAIA sends none of it. */
 const TYPED = 'zqtyped';
@@ -176,7 +177,8 @@ const onScreen = () => marksIn(screen.container!.queryAll(() => true).map((n) =>
 
 type Node = ReturnType<typeof screen.getByRole>;
 
-const settle = (ms = 20) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+// The default is long enough for a closed sheet to finish fading out.
+const settle = (ms = motion.duration.Fast + 30) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
 
 const NewPage = () => {
     const Page = PAGES.new![0]!.load().default;

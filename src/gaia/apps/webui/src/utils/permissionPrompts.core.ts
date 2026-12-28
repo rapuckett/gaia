@@ -26,7 +26,7 @@ export const APPROVAL_ARM_MS = 400;
 /** The buttons must move or resize by more than this many pixels to restart the wait; smaller drift is layout noise. */
 export const APPROVAL_MOVE_PX = 4;
 
-/** The longest an approval card stays unarmed, counted from its first paint, whatever moves. */
+/** The longest Deny waits, counted from the card's first paint, whatever moves; an allow's press must also fall in one wait, so moves can hold it longer. */
 export const APPROVAL_ARM_CAP_MS = 1000;
 
 /** Where the answer buttons sit on screen. */
@@ -37,7 +37,7 @@ export function buttonsMoved(was: ButtonsBox | null, now: ButtonsBox): boolean {
   return !was || ['top', 'left', 'width', 'height'].some((k) => Math.abs(was[k as keyof ButtonsBox] - now[k as keyof ButtonsBox]) > APPROVAL_MOVE_PX);
 }
 
-/** How long to wait from now before arming: the full APPROVAL_ARM_MS, cut short only so the card is armed by APPROVAL_ARM_CAP_MS after its first paint. */
+/** How long to wait from now before arming: the full APPROVAL_ARM_MS, cut short only so the wait is over by APPROVAL_ARM_CAP_MS after the card's first paint. */
 export function armDelay(sinceFirstPaintMs: number): number {
   return Math.max(0, Math.min(APPROVAL_ARM_MS, APPROVAL_ARM_CAP_MS - sinceFirstPaintMs));
 }

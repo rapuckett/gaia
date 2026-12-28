@@ -10,6 +10,7 @@ import { ThemeProvider } from '../theme/ThemeProvider';
 import { Sheet } from './Sheet';
 import { SheetHost } from './SheetHost';
 import { sheetStore } from './sheetStore';
+import { motion } from '../tokens/generated';
 
 // The open animation's end, called by the test: the sheet must wait for it.
 const mockAnimationEnds: ((finished: boolean) => void)[] = [];
@@ -20,6 +21,7 @@ jest.mock('react-native-reanimated', () => {
         __esModule: true,
         default: { View },
         Easing: { bezier: () => undefined },
+        ReduceMotion: { Never: 'never' },
         runOnJS: (fn: () => void) => fn,
         useAnimatedStyle: (style: () => object) => style(),
         useReducedMotion: () => true,
@@ -189,7 +191,7 @@ describeNative('sheet screen-reader focus', () => {
             focus.mockClear();
             nodes = [];
             await view.rerender(both(false));
-            await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+            await act(async () => new Promise((resolve) => setTimeout(resolve, motion.duration.Fast + 30)));
             await view.rerender(both(false));
             expect(layers()).toHaveLength(1);
             expect(layers()[0]!.props).toMatchObject({ pointerEvents: 'auto', accessibilityElementsHidden: false, accessibilityViewIsModal: true });
@@ -217,7 +219,7 @@ describeNative('sheet screen-reader focus', () => {
             expect(save).not.toHaveBeenCalled();
             expect(closeForm).not.toHaveBeenCalled();
             await view.rerender(stack(false));
-            await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+            await act(async () => new Promise((resolve) => setTimeout(resolve, motion.duration.Fast + 30)));
             await view.rerender(stack(false));
             await fireEvent.press(screen.getByTestId('save', hidden));
             expect(save).toHaveBeenCalledTimes(1);
