@@ -84,10 +84,10 @@ class TestUndoAll:
         folder = root / SID / turn
         manifest = folder / fs.MANIFEST
         data = json.loads(manifest.read_text(encoding="utf-8"))
-        (folder / "blobs" / "first").write_bytes(b"draft")
+        (folder / "blobs" / "0001.before").write_bytes(b"draft")
         data["files"][0]["turn_start"] = {
             "existed": True,
-            "before_blob": "first",
+            "before_blob": "0001.before",
             "before_sha256": hashlib.sha256(b"draft").hexdigest(),
             "before_size": 5,
             "mode": data["files"][0]["mode"],

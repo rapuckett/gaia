@@ -1072,7 +1072,27 @@ class TestUndoChecksItsRecord:
         assert manifest["restored_at"] is None
 
     @pytest.mark.parametrize("key", ["before_blob", "after_blob"])
-    @pytest.mark.parametrize("name", ["../../escape.after", "/etc/hosts", "0000.x"])
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "../../escape.after",
+            "/etc/hosts",
+            "0000.x",
+            "first",
+            "0000.saved",
+            "000.written",
+            "0000000.written",
+            "0000.written\n",
+            "0000.written.bak",
+            "0000.shellx",
+            "x0000.reviewed",
+            "0000.reviewed/../../escape",
+            "sub/0000.shell",
+            "../0000.written",
+            "..",
+            "\u0660\u0660\u0660\u0660.before",
+        ],
+    )
     def test_a_copy_name_no_recorder_writes_is_refused(self, root, work, key, name):
         target = work / "a.txt"
         target.write_bytes(b"v0")

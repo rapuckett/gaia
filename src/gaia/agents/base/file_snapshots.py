@@ -64,8 +64,12 @@ _SAFE_ID = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
 #: What :func:`new_turn_id` makes; a turn's folders sort in the order they ran.
 TURN_ID_PATTERN = r"^\d{14}-[0-9a-f]{8}$"
 
+#: What ends a saved copy's name: the first two from both recorders, the rest from
+#: gaiacpp's (``blobName`` in ``cpp/src/file_changes.cpp``).
+BLOB_KINDS = ("before", "after", "written", "reviewed", "shell")
+
 #: The names the recorders give saved copies, in the turn's ``blobs`` folder.
-_BLOB_NAME = re.compile(r"^\d{4,6}\.(before|after)$")
+_BLOB_NAME = re.compile(rf"[0-9]{{4,6}}\.(?:{'|'.join(BLOB_KINDS)})")
 
 #: Where a successful undo keeps the files it replaced, inside the turn.
 UNDONE_DIR = "undone"
@@ -109,7 +113,11 @@ def snapshots_root() -> Path:
 
 
 def _check_id(kind: str, value: str) -> str:
-    if not isinstance(value, str) or not _SAFE_ID.match(value) or value in (".", ".."):
+    if (
+        not isinstance(value, str)
+        or not _SAFE_ID.fullmatch(value)
+        or value in (".", "..")
+    ):
         raise SnapshotError(f"Invalid {kind} {value!r}.")
     return value
 
@@ -763,7 +771,7 @@ def list_turns(session_id: str, root: Optional[Path] = None) -> List[Dict[str, A
 
 def _blob_path(turn: _Turn, blob: str) -> Path:
     """Where the copy *blob* is saved; refuses a name no recorder writes."""
-    if not isinstance(blob, str) or not _BLOB_NAME.match(blob):
+    if not isinstance(blob, str) or not _BLOB_NAME.fullmatch(blob):
         raise UnsafeRecord(
             f"The undo record in {turn.dir} names a saved copy {blob!r} that "
             "GAIA never writes, so it won't be read. Nothing was changed."
