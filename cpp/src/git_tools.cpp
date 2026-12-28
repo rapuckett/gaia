@@ -7,6 +7,7 @@
 #include "gaia/secrets.h"
 #include "gaia/security.h"
 #include "path_utils.h"
+#include "shell_quote.h"
 #include "text_util.h"
 #include "tool_limits.h"
 
@@ -14,9 +15,10 @@
 #include <cctype>
 #include <cstring>
 #include <filesystem>
-#include <regex>
+#include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -62,14 +64,19 @@ bool gitCommandLine(std::string& git, std::string& close, std::string& failure) 
 }
 
 /// Whether the repository at `folder` (the current folder when empty) names a program for git to start in
-/// its own settings, so a git tool asks first. Settings that can't be read count as naming one.
-bool repoSettingsNameAProgram(const std::string& folder = "") {
+/// its own settings, so a git tool asks first. Settings that can't be read count as naming one, and so does
+/// a missing git when `noGitNamesOne` is set.
+bool repoSettingsNameAProgram(const std::string& folder = "", bool noGitNamesOne = false) {
     std::string git, close, failure;
-    if (!gitCommandLine(git, close, failure)) return false;  // the tool reports the missing git itself
+    if (!gitCommandLine(git, close, failure)) return noGitNamesOne;
+    // cmd.exe would expand a %NAME% inside the quotes, and a line break would end the command.
+    if (folder.find_first_of("\r\n%\"") != std::string::npos) return true;
+    // -C, not a cwd: ProcessRunner changes the folder of the whole process, which other threads share.
+    const std::string where = folder.empty() ? "" : " -C " + gaia::detail::shellQuote(folder);
     // Reading settings starts no program (fsmonitor is off). An included file's settings are listed under
     // the scope of the file that includes it, so a repository's includes are judged like its own settings.
     const auto listed = gaia::ProcessRunner::run(
-        git + " -c core.fsmonitor=false config --list --show-scope --includes -z" + close, 30000, folder, {},
+        git + where + " -c core.fsmonitor=false config --list --show-scope --includes -z" + close, 30000, "", {},
         kMaxConfigBytes + 1);
     if (listed.timedOut || listed.exitCode != 0 || listed.stdout_output.size() > kMaxConfigBytes) return true;
     // -z: "scope\0key\nvalue\0", or "scope\0key\0" for a key with no value.
@@ -186,31 +193,46 @@ gaia::ToolParameter makeParam(const std::string& name, gaia::ToolParamType type,
 namespace gaia {
 
 bool gitRepoSettingsNameAProgram(const std::string& folder) {
-    return repoSettingsNameAProgram(folder);
+    // The shell may find a git GAIA can't (Git Bash adds its own), so no git here proves nothing.
+    return repoSettingsNameAProgram(folder, /*noGitNamesOne=*/true);
+}
+
+bool gitConfigKeyRunsProgram(const std::string& rawKey) {
+    static const std::set<std::string> whole = {
+        "core.fsmonitor", "core.pager", "core.editor", "core.sshcommand", "core.askpass", "core.gitproxy",
+        "core.alternaterefscommand", "core.hookspath", "log.showsignature", "sequence.editor",
+        "interactive.difffilter", "diff.external", "web.browser", "init.templatedir", "uploadpack.packobjectshook"};
+    static const std::set<std::string> sections = {"alias", "pager", "sendemail"};
+    static const std::set<std::pair<std::string, std::string>> named = {
+        {"diff", "textconv"},      {"diff", "command"},       {"merge", "driver"},       {"filter", "clean"},
+        {"filter", "smudge"},      {"filter", "process"},     {"gpg", "program"},        {"gpg", "defaultkeycommand"},
+        {"credential", "helper"},  {"protocol", "allow"},     {"remote", "uploadpack"},  {"remote", "receivepack"},
+        {"remote", "vcs"},         {"difftool", "cmd"},       {"difftool", "path"},      {"mergetool", "cmd"},
+        {"mergetool", "path"},     {"browser", "cmd"},        {"browser", "path"},       {"man", "cmd"},
+        {"man", "path"},           {"guitool", "cmd"},        {"trailer", "command"},    {"trailer", "cmd"},
+        {"submodule", "update"},   {"tar", "command"},        {"hook", "command"}};
+    const std::string key = detail::lowerAscii(rawKey);
+    const size_t first = key.find('.');
+    if (first == std::string::npos) return false;
+    const std::string section = key.substr(0, first);
+    return whole.count(key) || sections.count(section) || named.count({section, key.substr(key.rfind('.') + 1)});
 }
 
 bool gitConfigRunsProgram(const std::string& rawKey, bool hasValue, const std::string& value) {
-    // Repository settings under which git can start a program the repository names.
-    static const std::regex kProgramKey(
-        R"(^(?:core\.(?:fsmonitor|pager|editor|sshcommand|askpass|gitproxy|alternaterefscommand))"
-        R"(|pager\..*|log\.showsignature|sequence\.editor|interactive\.difffilter)"
-        R"(|diff\.external|diff\..*\.(?:textconv|command)|merge\..*\.driver)"
-        R"(|filter\..*\.(?:clean|smudge|process))"
-        R"(|gpg\.(?:.*\.)?(?:program|defaultkeycommand))"
-        R"(|credential\.(?:.*\.)?helper|protocol\.(?:.*\.)?allow)"
-        R"(|remote\..*\.(?:uploadpack|receivepack|vcs))"
-        R"(|(?:difftool|mergetool|browser|man)\..*\.(?:cmd|path)|web\.browser)"
-        R"(|trailer\..*\.(?:command|cmd)|sendemail\..*)$)");
-    // Settings that run a shell command only when the value starts with '!'.
-    static const std::regex kShellValueKey(R"(^(?:alias\..*|submodule\..*\.update)$)");
-    std::string key = rawKey;
-    key = detail::lowerAscii(std::move(key));
-    if (std::regex_match(key, kShellValueKey)) return hasValue && !value.empty() && value[0] == '!';
-    if (!std::regex_match(key, kProgramKey)) return false;
+    const std::string key = detail::lowerAscii(rawKey);
+    if (!gitConfigKeyRunsProgram(key)) return false;
+    const size_t first = key.find('.');
+    const std::string section = key.substr(0, first);
+    const std::string last = key.substr(key.rfind('.') + 1);
+    // These run a shell command only when the value starts with '!'.
+    if (section == "alias" || (section == "submodule" && last == "update")) {
+        return hasValue && !value.empty() && value[0] == '!';
+    }
+    // Any value names a folder or a command, even one spelled "false".
+    if (key == "core.hookspath" || (section == "hook" && last == "command")) return true;
     // A key with no value is git's shorthand for true.
     if (!hasValue) return true;
-    std::string lowered = value;
-    lowered = detail::lowerAscii(std::move(lowered));
+    const std::string lowered = detail::lowerAscii(value);
     return lowered != "false" && lowered != "no" && lowered != "off" && lowered != "0" && !lowered.empty();
 }
 

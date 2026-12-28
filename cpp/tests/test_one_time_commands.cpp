@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include <gaia/git_tools.h>
 #include <gaia/process.h>
 #include <gaia/security.h>
 #include <gaia/tool_registry.h>
@@ -106,7 +107,7 @@ TEST(OneTimeCommandTest, GitsOwnOptionsBeforeItsSubcommandDropTheGrant) {
     }
     for (const char* dropped : {"git --namespace foo -c core.pager=x status", "git --super-prefix p/ -c core.pager=x status",
                                 "git -c core.pager=x status", "git -C /tmp status", "git --git-dir=/tmp/x status",
-                                "git --some-new-option status"}) {
+                                "git --some-new-option status", "git --bare status"}) {
         EXPECT_EQ(grantKeyOf(tool, {{"command", dropped}}), "") << dropped;
     }
 }
@@ -133,4 +134,18 @@ TEST(OneTimeCommandTest, AGrantSavedEarlierDoesNotCoverThem) {
     shell.run("gh auth token");
     EXPECT_EQ(shell.asked, 1);
     EXPECT_EQ(shell.ran, 0);
+}
+
+// The once-only `git config` check and the repository check read one list, so they can't drift apart.
+TEST(OneTimeCommandTest, SettingAKeyTheRepositoryCheckCatchesIsOnceOnly) {
+    for (const char* key : {"core.hooksPath", "hook.pre-commit.command", "core.fsmonitor", "core.sshCommand",
+                            "pager.log", "diff.pdf.textconv", "filter.x.clean", "credential.helper", "alias.st",
+                            "protocol.ext.allow", "log.showSignature", "remote.origin.vcs", "web.browser",
+                            "sendemail.smtpServer", "submodule.lib.update"}) {
+        ASSERT_TRUE(gitConfigKeyRunsProgram(key)) << key;
+        EXPECT_TRUE(approvedOneTimeOnly(std::string("git config ") + key + " x")) << key;
+    }
+    EXPECT_TRUE(approvedOneTimeOnly("git config include.path x.cfg"));
+    EXPECT_FALSE(gitConfigKeyRunsProgram("include.path")) << "the repository check reads includes inline";
+    EXPECT_FALSE(approvedOneTimeOnly("git config user.name me"));
 }

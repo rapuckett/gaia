@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 #include "bash_tools.h"
+#include "path_utils.h"
+#include "shell_words.h"
 #include "task_checks.h"
 #include "text_util.h"
 #include "tool_limits.h"
@@ -68,38 +70,41 @@ ShellSession& BashTools::defaultSession() {
 }
 
 namespace {
-// A word as the shell would likely read it, with quotes and grouping marks around it dropped.
-std::string bareWord(std::string w) {
-    const std::string marks = "\"'(){}`;&|$<>";
-    const size_t from = w.find_first_not_of(marks);
-    if (from == std::string::npos) return "";
-    w = w.substr(from, w.find_last_not_of(marks) - from + 1);
-    return w;
-}
-
-// Whether the session holds a variable that decides which program runs or what it loads:
-// PATH, the loader's, the shell's start-up ones, any GIT_* or PYTHON*.
-bool sessionSteersPrograms(const std::map<std::string, std::string>& env) {
-    static const std::set<std::string> steering = {
-        "path", "ld_preload", "ld_library_path", "ld_audit", "dyld_insert_libraries", "dyld_library_path",
-        "dyld_framework_path", "gconv_path", "bash_env", "env", "ps4", "cdpath", "prompt_command", "ifs"};
-    for (const auto& [name, value] : env) {
-        const std::string lower = detail::lowerAscii(name);
-        if (steering.count(lower) || lower.rfind("git_", 0) == 0 || lower.rfind("python", 0) == 0) return true;
-        (void)value;
+// Whether the session changed any variable but a few the shell keeps itself or a terminal size: almost
+// any other (HOME, EDITOR, NODE_OPTIONS, npm_config_*, GOFLAGS...) can make a tool run or load other code.
+bool sessionChangedEnvironment(const std::map<std::string, std::string>& env) {
+    static const std::set<std::string> harmless = {"PWD", "OLDPWD", "SHLVL", "_", "LINES", "COLUMNS"};
+    for (const auto& entry : env) {
+        std::string upper = entry.first;
+        std::transform(upper.begin(), upper.end(), upper.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        if (!harmless.count(upper)) return true;
     }
     return false;
 }
 
-// Whether any word of the command may run git. Errs toward yes.
-bool namesGit(const std::string& command) {
-    std::istringstream words(command);
-    for (std::string w; words >> w;) {
-        std::string name = bareWord(w);
-        const size_t slash = name.find_last_of("/\\");
-        if (slash != std::string::npos) name = name.substr(slash + 1);
-        name = detail::lowerAscii(name);
-        if (name == "git" || name == "git.exe") return true;
+// The program names a word may stand for: as read, and with the shell's backslash escapes dropped.
+std::vector<std::string> programNamesOf(const std::string& word) {
+    std::string unescaped = word;
+    unescaped.erase(std::remove(unescaped.begin(), unescaped.end(), '\\'), unescaped.end());
+    return {detail::programName(word), detail::programName(unescaped)};
+}
+
+bool isGit(const std::string& word) {
+    const auto names = programNamesOf(word);
+    return std::find(names.begin(), names.end(), "git") != names.end();
+}
+
+// Whether any word of the command may run git, or gh, which runs git in the same repository. Errs toward yes.
+bool namesGitOrGh(const std::string& command) {
+    for (const auto& segment : detail::shellWords(command).segments) {
+        for (const std::string& word : segment) {
+            const auto names = programNamesOf(word);
+            if (std::find(names.begin(), names.end(), "git") != names.end() ||
+                std::find(names.begin(), names.end(), "gh") != names.end()) {
+                return true;
+            }
+        }
     }
     return false;
 }
@@ -110,31 +115,28 @@ bool namesGit(const std::string& command) {
 bool pointsGitElsewhere(const std::string& command) {
     static const std::set<std::string> harmless = {
         "--no-pager", "-p", "--paginate", "-P", "--no-replace-objects", "--literal-pathspecs", "--glob-pathspecs",
-        "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks", "--no-lazy-fetch", "--bare",
-        "--version", "-v", "--help", "-h"};
+        "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks", "--no-lazy-fetch", "--version", "-v",
+        "--help", "-h"};
     static const std::set<std::string> takesValue = {"--namespace", "--super-prefix"};
-    std::vector<std::string> words;
-    {
-        std::istringstream in(command);
-        for (std::string w; in >> w;) words.push_back(bareWord(w));
-    }
-    for (size_t i = 0; i < words.size(); ++i) {
-        const std::string& word = words[i];
-        if (word == "cd" || word == "pushd" || word == "popd") return true;
-        const std::string name = detail::lowerAscii(word.substr(0, word.find('=')));
-        if (word.find('=') != std::string::npos && name.rfind("git_", 0) == 0) return true;
-        const size_t slash = word.find_last_of("/\\");
-        const std::string program = detail::lowerAscii(slash == std::string::npos ? word : word.substr(slash + 1));
-        if (program != "git" && program != "git.exe") continue;
-        for (size_t j = i + 1; j < words.size() && !words[j].empty() && words[j][0] == '-'; ++j) {
-            const std::string& option = words[j];
-            const std::string key = option.substr(0, option.find('='));
-            if (harmless.count(option)) continue;
-            if (takesValue.count(key)) {
-                if (key == option) ++j;  // its value is the next word
-                continue;
+    for (const auto& words : detail::shellWords(command).segments) {
+        for (size_t i = 0; i < words.size(); ++i) {
+            const std::string& word = words[i];
+            for (const std::string& n : programNamesOf(word)) {
+                if (n == "cd" || n == "pushd" || n == "popd") return true;
             }
-            return true;  // -C, -c, --git-dir, --work-tree, --exec-path, --config-env, or one not known here
+            const std::string name = detail::lowerAscii(word.substr(0, word.find('=')));
+            if (word.find('=') != std::string::npos && name.rfind("git_", 0) == 0) return true;
+            if (!isGit(word)) continue;
+            for (size_t j = i + 1; j < words.size() && !words[j].empty() && words[j][0] == '-'; ++j) {
+                const std::string& option = words[j];
+                const std::string key = option.substr(0, option.find('='));
+                if (harmless.count(option)) continue;
+                if (takesValue.count(key)) {
+                    if (key == option) ++j;  // its value is the next word
+                    continue;
+                }
+                return true;  // -C, -c, --git-dir, --work-tree, --exec-path, --config-env, or one not known here
+            }
         }
     }
     return false;
@@ -184,12 +186,13 @@ ToolInfo BashTools::bashExecute(std::shared_ptr<ShellSession> session) {
         // No scope means no "always": none is offered, stored, or matched to an earlier one.
         // What Python loads can change between runs, so every run of it is asked about.
         const auto env = shell.environmentForChecks();
-        if (approvedOneTimeOnly(command, posix) || sessionSteersPrograms(env) ||
+        if (approvedOneTimeOnly(command, posix) || sessionChangedEnvironment(env) ||
             shellCommandStartsPython(command, shell.cwd(), env, shell.posixShell())) {
             return std::string();
         }
         // A repository's settings can name a program git starts, so a yes can't vouch for the next run.
-        if (namesGit(command) && (pointsGitElsewhere(command) || gitRepoSettingsNameAProgram(shell.cwd()))) {
+        if (namesGitOrGh(command) &&
+            (pointsGitElsewhere(command) || gitRepoSettingsNameAProgram(paths::fromShellPath(shell.cwd())))) {
             return std::string();
         }
         return shellCommandScope(command, posix);

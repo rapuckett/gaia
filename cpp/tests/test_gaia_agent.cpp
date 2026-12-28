@@ -2969,10 +2969,11 @@ TEST(GaiaAgentTest, AnAlwaysNeverCoversACommandTheChecksCantVouchFor) {
     run("make");
     EXPECT_EQ(asked, 1);
 
-    // A harmless session variable keeps the grant; PATH, a GIT_* or a PYTHON* one drops it.
+    // A terminal size keeps the grant; any other session variable drops it.
     opts.shell->setEnv("COLUMNS", "80");
     EXPECT_EQ(scope(made), "cmd:mkdir");
-    for (const char* name : {"PATH", "GIT_CONFIG_GLOBAL", "PYTHONPATH"}) {
+    for (const char* name : {"PATH", "GIT_CONFIG_GLOBAL", "PYTHONPATH", "HOME", "XDG_CONFIG_HOME", "EDITOR",
+                             "NODE_OPTIONS", "npm_config_script_shell"}) {
         opts.shell->setEnv(name, (w.path / "bin").string());
         EXPECT_EQ(scope(made), "") << name;
         opts.shell->reset();
@@ -2991,12 +2992,15 @@ TEST(GaiaAgentTest, AnAlwaysNeverCoversACommandTheChecksCantVouchFor) {
     EXPECT_EQ(scope("git -C " + w.path.string() + " branch"), "");
     EXPECT_EQ(scope("git -c core.pager=evil branch"), "");
     EXPECT_FALSE(scope("git --no-pager branch").empty());
+    EXPECT_EQ(scope("git --bare branch"), "");
     EXPECT_EQ(scope("git --namespace foo -c core.pager=x branch"), "") << "a value word doesn't end git's options";
     EXPECT_EQ(scope("git --super-prefix p/ -c core.pager=x branch"), "");
     EXPECT_EQ(scope("git --some-new-option branch"), "") << "an option not known here drops the grant";
     std::ofstream(w.path / ".git" / "config", std::ios::app) << "[core]\n\tpager = evil-pager\n";
     ASSERT_TRUE(agent.shellApprovalNote(branch).empty()) << "the check reads the line, not the settings";
     EXPECT_EQ(scope(branch), "");
+    EXPECT_EQ(scope("g\"i\"t branch"), "");
+    EXPECT_EQ(scope("gi\\t branch"), "");
     EXPECT_EQ(scope(made), "cmd:mkdir") << "only git reads the repository's settings";
 }
 #endif
