@@ -1660,7 +1660,7 @@ TEST_F(GaiacppStdio, LookAlikeCharactersInAPathShowAsCodes) {
     }
 }
 
-TEST_F(GaiacppStdio, AJoinerInAProgramNameShowsAsACodeInTheCardAndItsAlwaysLabel) {
+TEST_F(GaiacppStdio, AJoinerInAProgramNameShowsAsACodeAndAnUncheckedOneOffersNoAlways) {
     mock_.pushResponse(toolCall("bash_execute", {{"command", "gi\xE2\x80\x8D" "t status\n\tgi\xE2\x80\x8C" "t log"}}));
     mock_.pushResponse(answer("Not run."));
     Start s;
@@ -1675,13 +1675,15 @@ TEST_F(GaiacppStdio, AJoinerInAProgramNameShowsAsACodeInTheCardAndItsAlwaysLabel
     decide("deny", prompt["confirm_id"]);
     ASSERT_TRUE(waitTerminal(1).is_object());
 
-    // One command: its label is one line, and the name rule codes a tab in it too.
+    // One command GAIA can't check: its name is coded, and the check's warning bars "always" too.
     mock_.pushResponse(toolCall("bash_execute", {{"command", "gi\xE2\x80\x8D" "t status\tgi\xE2\x80\x8C" "t"}}));
     mock_.pushResponse(answer("Not run."));
     ask("check the repo again");
     const json single = waitFor("needs_confirmation", 2);
     ASSERT_TRUE(single.is_object());
-    EXPECT_EQ(single["always_scope"], "Run `gi[U+200D]t status[U+0009]gi[U+200C]t`");
+    EXPECT_NE(single.value("summary", "").find("gi[U+200D]t status"), std::string::npos) << single.dump();
+    EXPECT_NE(single.value("summary", "").find(kUncheckedProgram), std::string::npos) << single.dump();
+    EXPECT_FALSE(single.contains("always_scope")) << "a command GAIA can't check gets no 'always': " << single.dump();
     decide("deny", single["confirm_id"]);
     ASSERT_TRUE(waitTerminal(2).is_object());
 }
