@@ -20,6 +20,7 @@ import { SetupFooterBar, SetupFooterProvider } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
 import { SETUP_STEPS } from '.';
 import { SeedOtherServer } from './OtherServerForm';
+import { sheetsLeave } from '@/test-support/sheetFade';
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { replace: jest.fn() } }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn().mockResolvedValue(true) }));
@@ -84,6 +85,7 @@ describeNative('Setup: a model server on another PC (FR-PLAN-11)', () => {
 
         await fireEvent.press(screen.getByTestId('own-server-confirm'));
         await waitFor(() => expect(client.targetSets).toHaveLength(1));
+        await sheetsLeave();
         expect(client.targetSets[0]).toEqual({ mode: 'external', base_url: 'http://192.168.1.50:8000', api_key: TYPED, confirm: true });
         expect(screen.getByTestId('other-server-key').props.value).toBe('');
         expect(screen.queryByText(TYPED)).toBeNull();
