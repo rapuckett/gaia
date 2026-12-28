@@ -49,6 +49,8 @@ export function fakeHardwareKeyboard({ inUse = false }: { inUse?: boolean } = {}
         attach: () => connection(true),
         /** The last keyboard goes. */
         detach: () => connection(false),
+        /** Another module's `onChange` arrives, as it can on iOS. */
+        othersChange: (event: object) => listeners.onChange.forEach((l) => l(event as { attached: boolean })),
         /** A physical key that isn't a navigation key, such as a letter. */
         type: keyDown,
         /** Presses a navigation key; false when nothing captured it, as the platform would then give it to the views. */
