@@ -5,10 +5,12 @@ import { useEffect, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { glossParts, stripIsolates } from '@webui/i18n/registry';
+
 import { useT } from '@/i18n/useT';
 import { COMPACT_HEIGHT } from '@/platform/layout';
 import { inDemo, useDemoStore, useInDemo } from '@/state/demo';
-import { IconButton, Presence, Pressable, Row, Text, useMotion, useTheme } from '@/ui';
+import { IconButton, Presence, Pressable, Row, Text, useMotion, useTheme, type TextProps } from '@/ui';
 import { X } from '@/ui/icons';
 import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
@@ -23,6 +25,27 @@ interface DemoIntroProps {
 /** Under the header of the first chat the demo opens: what this is. Closed once, it stays closed until GAIA starts again. */
 export function DemoIntro(props: DemoIntroProps) {
     return useInDemo() ? <Intro {...props} /> : null;
+}
+
+/** The English under a translated line grows less than the line itself, or the two would fill a small screen. */
+const GLOSS_MAX_FONT_SCALE = 1.5;
+
+function Words({ children, weight, tone }: { children: string } & Pick<TextProps, 'weight' | 'tone'>) {
+    const parts = glossParts(children);
+    const own = parts ? parts.filter((part) => !part.gloss).map((part) => part.text).join('').trim() : children;
+    const english = parts?.filter((part) => part.gloss).map((part) => stripIsolates(part.text).trim().replace(/^\(|\)$/g, '')).join(' ');
+    return (
+        <>
+            <Text role="label" weight={weight} tone={tone} maxScale={TITLE_MAX_FONT_SCALE}>
+                {own}
+            </Text>
+            {english ? (
+                <Text role="caption" tone="muted" dir="ltr" align="start" maxScale={GLOSS_MAX_FONT_SCALE}>
+                    {english}
+                </Text>
+            ) : null}
+        </>
+    );
 }
 
 const markSeen = () => {
@@ -73,15 +96,11 @@ function Intro({ onHeight }: DemoIntroProps) {
                                 <Row wrap>
                                     {/* A short window's one line sits beside the link; a narrow one's two need the space themselves. */}
                                     <View style={{ maxWidth: '100%', marginEnd: space.md, paddingVertical: short ? space.sm : 0 }}>
-                                        <Text role="label" tone="secondary" maxScale={TITLE_MAX_FONT_SCALE}>
-                                            {t(short ? 'mobileApp.demo.bodyShort' : 'mobileApp.demo.body')}
-                                        </Text>
+                                        <Words tone="secondary">{t(short ? 'mobileApp.demo.bodyShort' : 'mobileApp.demo.body')}</Words>
                                     </View>
                                     <View style={{ maxWidth: '100%' }}>
                                         <Pressable onPress={() => (useDemoStore.getState().changed ? setConfirming(true) : leave(true))} testID="demo-intro-pair">
-                                            <Text role="label" weight="semibold" tone="accent" maxScale={TITLE_MAX_FONT_SCALE}>
-                                                {t('mobileApp.demo.pair')}
-                                            </Text>
+                                            <Words weight="semibold" tone="accent">{t('mobileApp.demo.pair')}</Words>
                                         </Pressable>
                                     </View>
                                 </Row>
