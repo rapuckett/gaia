@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-/** Where the approval card says why an answer waits: over Allow, or beside the button in view. */
+/** Where the approval card says why an answer waits: in the place of the box's count of lines, of the countdown, or beside a pinned Deny. */
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
@@ -66,6 +66,10 @@ const ids = (): string[] => {
 const readFirst = (inside: string) => within(screen.getByTestId(inside, HIDDEN)).queryByTestId('perm-arming-wait', HIDDEN);
 const HINTS = ['perm-arming-wait', 'perm-loading', 'perm-scroll-first', 'perm-scroll-more'];
 const hints = () => ids().filter((id) => HINTS.includes(id));
+/** The box and the place of its count, as tall as they are drawn. */
+const box = () => ({ text: StyleSheet.flatten(screen.getByTestId('perm-preview').props.style).maxHeight as number, count: StyleSheet.flatten(screen.getByTestId('perm-preview-more').props.style).height as number });
+/** Everything on the card that has a place of its own. */
+const parts = () => ids().filter((id) => /-(slot|spacer|allow|deny|more|answers|buttons)$/.test(id));
 const color = (id: string) => StyleSheet.flatten(screen.getByTestId(id, HIDDEN).props.style).color;
 
 /** A card whose command is `height` points tall. */
@@ -95,34 +99,73 @@ describeNative('the hint on a card in the chat', () => {
     });
     afterAll(() => Dimensions.set({ window: saved }));
 
-    it.each(['en', 'ar'] as const)('is over Allow, in one block with it, while the request scrolls (%s)', async (locale) => {
+    it.each(['en', 'ar'] as const)("takes the place of the box's count for its 1.5 seconds, moving nothing (%s)", async (locale) => {
         await act(async () => useLocaleStore.getState().setLocale(locale));
         await card(shell(LONG), 1200);
+        const count = () => screen.queryByTestId('perm-preview-count');
+        expect(count()).toBeTruthy();
+        const before = { box: box(), parts: parts() };
         await press('perm-allow');
-        const block = within(screen.getByTestId('perm-allow-block'));
-        expect(block.getByTestId('perm-allow-hint')).toBeTruthy();
-        expect(block.getByTestId('perm-allow')).toBeTruthy();
-        const order = ids();
-        const hint = Math.max(order.indexOf('perm-arming-wait'), order.indexOf('perm-scroll-first'));
-        expect(hint).toBeGreaterThan(order.indexOf('perm-allow-hint'));
-        expect(hint).toBeLessThan(order.indexOf('perm-allow'));
-        expect(screen.queryByTestId('perm-arming-slot')).toBeNull();
+        expect(readFirst('perm-preview-more')).toBeTruthy();
+        expect(count()).toBeNull();
+        expect(color('perm-arming-wait')).not.toBe(color('perm-timer'));
+        // The countdown stays: only the count gives way.
+        expect(screen.getByTestId('perm-timer')).toBeTruthy();
+        expect({ box: box(), parts: parts() }).toEqual(before);
+        await wait(1500 + motion.duration.standard - 1);
+        expect(readFirst('perm-preview-more')).toBeTruthy();
+        await wait(2);
+        expect(readFirst('perm-preview-more')).toBeNull();
+        expect(count()).toBeTruthy();
+        expect({ box: box(), parts: parts() }).toEqual(before);
     });
 
-    it('keeps its line for as long as the card is open', async () => {
+    it('takes its second line from the text above it, never from the card', async () => {
         await card(shell(LONG), 1200);
-        const room = () => screen.queryByTestId('perm-allow-hint-spacer', HIDDEN);
-        expect(room()).toBeTruthy();
-        await still();
-        await still();
-        expect(room()).toBeTruthy();
-        await press('perm-deny');
-        expect(answered).toHaveBeenCalledWith('deny');
+        const { text, count } = box();
+        await press('perm-allow');
+        await fireEvent(screen.getByTestId('perm-arming-wait', HIDDEN).parent!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 3 * count } } });
+        expect(box().count).toBeGreaterThanOrEqual(3 * count);
+        expect(box().text + box().count).toBe(text + count);
+        await wait(1500 + motion.duration.standard + 5);
+        expect(box()).toEqual({ text, count });
     });
 
-    it('has no line over Allow on a short card, which answers an early tap in place of its countdown', async () => {
+    it('has nothing between the box and Allow but the button for the details', async () => {
+        await card(shell(LONG), 1200);
+        const order = ids();
+        const between = order.slice(order.indexOf('perm-preview-more') + 1, order.indexOf('perm-allow'));
+        expect(between.filter((id) => /slot|spacer|hint/.test(id))).toEqual([]);
+    });
+
+    it('has a line of its own where there is no count and no countdown', async () => {
+        await card({ ...shell('git status'), timeoutSeconds: undefined }, 40);
+        const before = parts();
+        await press('perm-allow');
+        expect(readFirst('perm-arming-slot')).toHaveTextContent('Read it first.');
+        expect(parts()).toEqual(before);
+        expect(answered).not.toHaveBeenCalled();
+    });
+
+    it('keeps its line without a countdown, and still answers in the place of the count where there is one', async () => {
+        await card({ ...shell(LONG), timeoutSeconds: undefined }, 1200);
+        expect(screen.getByTestId('perm-arming-slot')).toBeTruthy();
+        await press('perm-allow');
+        expect(readFirst('perm-preview-more')).toHaveTextContent('Read it first.');
+        expect(readFirst('perm-arming-slot')).toBeNull();
+    });
+
+    it('answers an early tap on a request with no box too', async () => {
+        await mount(prompt('run_shell_command', {}, { timeoutSeconds: 600 }));
+        expect(screen.queryByTestId('perm-preview')).toBeNull();
+        await press('perm-allow');
+        expect(readFirst('perm-arming-slot')).toHaveTextContent('Read it first.');
+        expect(answered).not.toHaveBeenCalled();
+    });
+
+    it('takes the place of the countdown on a short card, whose box has no count', async () => {
         await card(shell('git status'), 40);
-        expect(screen.queryByTestId('perm-allow-hint')).toBeNull();
+        expect(screen.queryByTestId('perm-preview-more')).toBeNull();
         expect(screen.getByTestId('perm-timer')).toBeTruthy();
         const before = ids().filter((id) => /-(slot|spacer|allow|deny)$/.test(id));
         await press('perm-allow');
@@ -177,7 +220,7 @@ describeNative('the hint on a card in the chat', () => {
         announce.mockRestore();
     });
 
-    it.each([['short', 'git status', 40, 'perm-arming-slot'], ['long', LONG, 1200, 'perm-allow-hint']])('answers an early Deny too, on a %s card', async (_, command, height, where) => {
+    it.each([['short', 'git status', 40, 'perm-arming-slot'], ['long', LONG, 1200, 'perm-preview-more']])('answers an early Deny too, on a %s card', async (_, command, height, where) => {
         await card(shell(command), height);
         await press('perm-deny');
         expect(answered).not.toHaveBeenCalled();
@@ -213,7 +256,7 @@ describeNative('the hint on the full-screen page', () => {
     afterAll(() => Dimensions.set({ window: saved }));
     const REGION = 400;
     const scrollPage = (y: number) => fireEvent.scroll(screen.getByTestId('perm-modal-scroll', HIDDEN), { nativeEvent: { contentOffset: { x: 0, y } } });
-    /** A page 1000 points tall in a window of 400, whose answers start at 800: the hint, then Allow at 828. */
+    /** A page 1000 points tall in a window of 400, whose answers start at 800, with Allow at 808. */
     const open = async (p = shell(LONG)) => {
         await mount(p, 300);
         await at('perm-head', 0, 24);
@@ -224,71 +267,73 @@ describeNative('the hint on the full-screen page', () => {
         await at('perm-page-heading', 0, 40);
         await at('perm-modal-pinned', 56, 444);
         await at('perm-page-notes', 500, 300);
-        if (screen.queryByTestId('perm-page-hint', HIDDEN)) await at('perm-page-hint', 8, 16);
-        if (screen.queryByTestId('perm-allow', HIDDEN)) await at('perm-page-answer-once', 28, 44);
+        if (screen.queryByTestId('perm-allow', HIDDEN)) await at('perm-page-answer-once', 8, 44);
         await at('perm-page-answers', 800, 80);
         await fireEvent(screen.getByTestId('perm-modal-scroll', HIDDEN), 'contentSizeChange', 390, 1000);
     };
     const inBar = () => ids().slice(ids().indexOf('perm-modal-bar')).filter((id) => HINTS.includes(id));
 
-    it('stays beside Deny while Allow is out of view, and is over Allow once both show', async () => {
+    it('is beside Deny wherever the page is scrolled, while its box is not whole in view', async () => {
         await open();
-        await press('perm-deny');
-        expect(readFirst('perm-modal-bar')).toBeTruthy();
-        expect(hints()).toHaveLength(1);
-        await scrollPage(600);
-        await press('perm-allow');
-        expect(hints()).toHaveLength(1);
-        expect(inBar()).toEqual([]);
-        const order = ids();
-        const hint = order.indexOf(hints()[0]!);
-        expect(hint).toBeGreaterThan(order.indexOf('perm-allow-hint'));
-        expect(hint).toBeLessThan(order.indexOf('perm-allow'));
+        for (const y of [0, 600, 820]) {
+            await scrollPage(y);
+            await press('perm-allow');
+            expect(hints()).toHaveLength(1);
+            expect(inBar()).toHaveLength(1);
+        }
     });
 
-    it('is beside Deny when Allow shows without the line over it', async () => {
+    it("is in the place of the box's count while the box is whole in view", async () => {
         await open();
-        // Allow starts at 828, its hint at 808.
-        await scrollPage(820);
-        await press('perm-allow');
-        expect(inBar()).toHaveLength(1);
+        await at('perm-modal-pinned', 56, 200);
+        // A box that starts or stops being pinned is drawn anew.
+        await holds(900);
+        await press('perm-deny');
+        expect(readFirst('perm-preview-more')).toBeTruthy();
+        expect(screen.queryByTestId('perm-preview-count')).toBeNull();
         expect(hints()).toHaveLength(1);
+        expect(inBar()).toEqual([]);
     });
 
     // Measured at 320x568 with the largest text: Allow ends at the fold, after the box above it lost a few lines.
     it.each([
-        { card: 'an email', region: 337, head: 69, box: [946, 858], notes: 61, hint: 30, allow: 57, answers: 1092, content: 1118, scrolled: 766 },
-        { card: 'a command', region: 264, head: 78, box: [334, 290], notes: 104, hint: 66, allow: 61, answers: 532, content: 803, scrolled: 363 },
-        { card: 'a connector', region: 337, head: 69, box: [476, 476], notes: 61, hint: 30, allow: 57, answers: 622, content: 736, scrolled: 384 },
-    ])('is over Allow when both just fit, though the answers moved up: $card', async ({ region, head, box, notes, hint, allow, answers, content, scrolled }) => {
+        { card: 'an email', region: 337, head: 69, box: [946, 858], notes: 61, allow: 57, answers: 1092, content: 1318, scrolled: 732 },
+        { card: 'a command', region: 264, head: 78, box: [334, 290], notes: 104, allow: 61, answers: 532, content: 1003, scrolled: 293 },
+        { card: 'a connector', region: 337, head: 69, box: [476, 476], notes: 61, allow: 57, answers: 622, content: 936, scrolled: 350 },
+    ])('says to scroll down until all of Allow shows, though the answers moved up: $card', async ({ region, head, box, notes, allow, answers, content, scrolled }) => {
         const usual = Dimensions.get('window');
         Dimensions.set({ window: { ...usual, width: 320, height: 568, fontScale: 3.1 } });
         await open();
+        await at('perm-preview-scroll', 0, 200);
+        await still();
+        await still();
         await at('perm-modal-scroll', 0, region);
         await at('perm-page-heading', 0, head);
         await at('perm-page-notes', 0, notes);
-        await at('perm-page-hint', 8, hint);
-        await at('perm-page-answer-once', hint + 12, allow);
+        await at('perm-page-answer-once', 8, allow);
         await at('perm-modal-pinned', 0, box[0]!);
         await at('perm-page-answers', answers, 98);
         await at('perm-modal-pinned', 0, box[1]!);
         await fireEvent(screen.getByTestId('perm-modal-scroll', HIDDEN), 'contentSizeChange', 320, content);
+        // A box that starts or stops being pinned is drawn, and read, anew.
+        await holds(900);
+        await at('perm-preview-scroll', 0, 200);
+        await still();
+        await still();
+        const down = () => screen.queryByTestId('perm-scroll-more', HIDDEN);
         await scrollPage(scrolled);
-        await press('perm-allow');
-        expect(hints()).toHaveLength(1);
-        expect(inBar()).toEqual([]);
+        expect(down()).toBeNull();
         // Three points further up, the end of Allow is out of view.
         await scrollPage(scrolled - 3);
-        await press('perm-allow');
-        expect(inBar()).toHaveLength(1);
+        expect(down()).not.toBeNull();
         Dimensions.set({ window: usual });
     });
 
-    it('has both lines from the start, so neither button moves as a hint comes and goes', async () => {
+    it('has its lines in the bar from the start, so no button moves as a hint comes and goes', async () => {
         await open();
         const rooms = () => ids().filter((id) => id.endsWith('-spacer'));
         const before = rooms();
-        expect(before).toEqual(['perm-allow-hint-spacer', 'perm-arming-slot-spacer']);
+        expect(before).toEqual(['perm-arming-slot-spacer', 'perm-time-slot-spacer']);
         for (const y of [600, 820, 0]) {
             await scrollPage(y);
             await press('perm-allow');
@@ -296,9 +341,19 @@ describeNative('the hint on the full-screen page', () => {
         }
     });
 
+    it('has no line of its own in the bar of a page that does not scroll, and answers an early tap all the same', async () => {
+        await open();
+        await at('perm-modal-scroll', 0, 1400);
+        await at('perm-modal-pinned', 56, 200);
+        expect(screen.queryByTestId('perm-arming-slot', HIDDEN)).toBeNull();
+        await press('perm-allow');
+        expect(hints()).toEqual(['perm-arming-wait']);
+        expect(answered).not.toHaveBeenCalled();
+    });
+
     it('has none over the answers of a request that can only be denied', async () => {
         await open({ ...shell(LONG), argsTruncated: true });
-        expect(screen.queryByTestId('perm-allow-hint', HIDDEN)).toBeNull();
+        expect(screen.queryByTestId('perm-allow', HIDDEN)).toBeNull();
         expect(screen.getByTestId('perm-arming-slot', HIDDEN)).toBeTruthy();
     });
 });
