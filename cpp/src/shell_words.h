@@ -30,7 +30,7 @@ struct HereDoc {
 struct ShellText {
     std::string code;
     std::vector<HereDoc> docs;
-    bool sure = true;  // false: a shell may read it another way, so check the original too
+    bool sure = true;  // false: some shell may read it another way, so check the original too
 };
 
 /// A POSIX shell line without its comments and with its here-documents set aside; each leaves `<<x ` in
@@ -38,8 +38,14 @@ struct ShellText {
 GAIA_API ShellText withoutCommentsAndHereDocs(const std::string& command, bool asText = false);
 
 /// Words by segment: any shell's operators end a command, `$(` and backquotes open one, and a
-/// redirection's target is set aside. Quotes are removed and nothing is expanded. Comments are left
-/// out, and the lines of here-documents come after the rest.
+/// redirection's target is set aside. Quotes are removed and nothing is expanded. Comments and
+/// here-documents are read as part of the line.
+GAIA_API ShellWords splitWords(const std::string& command);
+
+/// splitWords() of the line as it stands, and after it the segments that show once comments are left
+/// out and each here-document and substitution, in double quotes too, is read as a script of its own.
+/// Where that can't be done with certainty, its words follow with every quote ignored. For checks that
+/// refuse on any segment.
 GAIA_API ShellWords shellWords(const std::string& command);
 
 /// Where the program of `segment` is, past variable settings, wrappers (sudo, env, xargs) and
