@@ -113,18 +113,18 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
                                             </Text>
                                             <EarlyBadge early={showEarly} />
                                         </Row>
-                                        {meta ? (
-                                            <Text role="caption" tone={metaTone} testID={`phone-model-meta-${key}`}>
-                                                {meta}
-                                            </Text>
-                                        ) : null}
                                     </View>
                                     {picked ? (
                                         <FirstLine role="ui">
-                                            <Icon icon={Check} size="sm" tone="accent" />
+                                            <Icon icon={Check} size="sm" tone="accent" scaled />
                                         </FirstLine>
                                     ) : null}
                                 </Row>
+                                {meta ? (
+                                    <Text role="caption" tone={metaTone} testID={`phone-model-meta-${key}`}>
+                                        {meta}
+                                    </Text>
+                                ) : null}
                             </View>
                         </Pressable>
                     </View>
@@ -132,18 +132,14 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
                 </View>
                 {phase === 'downloading' && !stalled ? (
                     <Presence show kind="height">
-                        <Stack>
-                            <ProgressLine value={percent / 100} accessibilityLabel={meta ?? ''} />
-                        </Stack>
+                        <ProgressLine value={percent / 100} accessibilityLabel={meta ?? ''} />
                     </Presence>
                 ) : null}
                 {hint === key ? (
                     <Presence show kind="height">
-                        <Stack>
-                            <Text role="caption" tone="secondary" testID={`phone-model-hint-${key}`}>
-                                {t('mobileApp.models.phone.downloadFirst', { name })}
-                            </Text>
-                        </Stack>
+                        <Text role="caption" tone="secondary" testID={`phone-model-hint-${key}`}>
+                            {t('mobileApp.models.phone.downloadFirst', { name })}
+                        </Text>
                     </Presence>
                 ) : null}
             </Stack>
@@ -154,7 +150,7 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
         <Stack gap="xs" testID="phone-model-group">
             <Row gap="md" align="start">
                 <FirstLine role="label">
-                    <Icon icon={Smartphone} size="sm" tone="secondary" />
+                    <Icon icon={Smartphone} size="sm" tone="secondary" scaled />
                 </FirstLine>
                 <Text role="label" weight="semibold" tone="secondary" accessibilityRole="header">
                     {t('mobileApp.offline.where')}
@@ -162,29 +158,29 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
             </Row>
             <View style={{ paddingStart: indent }}>
                 <Stack gap="xs">
-            {noneFit ? (
-                <Text role="caption" tone="muted" testID="phone-model-none-fit">
-                    {t('mobileApp.models.phone.noneFit')}
-                </Text>
-            ) : (
-                <>
-                    <Text role="caption" tone="secondary">
-                        {t('mobileApp.models.phone.lede')}
-                    </Text>
-                    {!showEarly ? null : (
-                        <Text role="caption" tone="muted" testID="phone-model-early-lede">
-                            {t('mobileApp.models.phone.earlyLede')}
+                    {noneFit ? (
+                        <Text role="caption" tone="muted" testID="phone-model-none-fit">
+                            {t('mobileApp.models.phone.noneFit')}
                         </Text>
+                    ) : (
+                        <>
+                            <Text role="caption" tone="secondary">
+                                {t('mobileApp.models.phone.lede')}
+                            </Text>
+                            {!showEarly ? null : (
+                                <Text role="caption" tone="muted" testID="phone-model-early-lede">
+                                    {t('mobileApp.models.phone.earlyLede')}
+                                </Text>
+                            )}
+                        </>
                     )}
-                </>
-            )}
-            {nothing ? null : keys.map(row)}
-            {keys.includes('small') ? null : <SmallWithdrawnNotice />}
-            {pressed && storeError ? (
-                <Presence show kind="height">
-                    <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(storeError, 'ltr') })} testID="phone-model-error" />
-                </Presence>
-            ) : null}
+                    {nothing ? null : keys.map(row)}
+                    {keys.includes('small') ? null : <SmallWithdrawnNotice />}
+                    {pressed && storeError ? (
+                        <Presence show kind="height">
+                            <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(storeError, 'ltr') })} testID="phone-model-error" />
+                        </Presence>
+                    ) : null}
                 </Stack>
             </View>
         </Stack>

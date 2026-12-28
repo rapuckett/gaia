@@ -47,12 +47,13 @@ jest.mock('@/ui', () => {
         Presence: (p: { show: boolean; children?: ReactNode }) => (p.show ? p.children : null),
         ProgressLine: () => null,
         Pressable: host('Pressable'),
-        useTheme: () => ({ colors: {}, space: {} }),
+        useTheme: () => ({ colors: {}, space: { xs: 4, md: 12, lg: 16 } }),
         Row: host('Row'),
         Sheet: (p: { open: boolean; children?: ReactNode }) => (p.open ? mockElement('Sheet', null, p.children) : null),
         SmallButton: host('SmallButton'),
         Spinner: () => null,
         Stack: host('Stack'),
+        PRESSABLE_MIN_SIZE: 48,
         StatusDot: () => null,
         Swap: (p: { children?: ReactNode }) => p.children,
         Text: host('Text'),
@@ -304,6 +305,39 @@ describe('run mode menu order and waiting for the PC', () => {
         await done();
     });
 
+    const headerCheck = (r: Root) => byId(r, 'run-mode-row-local').props.accessory;
+
+    it('checks the mode header only while its open list shows no check of its own', async () => {
+        const closed = await openMenu(false, { expanded: [] });
+        expect(headerCheck(closed.r)).toBeDefined();
+        expect(byId(closed.r, 'run-mode-row-local').props.selected).toBe(true);
+        await closed.done();
+
+        const open = await openMenu(false, { expanded: ['local'] });
+        expect(headerCheck(open.r)).toBeUndefined();
+        expect(byId(open.r, 'run-mode-row-local').props.selected).toBe(true);
+        await open.done();
+
+        const loading = await openMenu(false, { expanded: ['local'], override: { listProviderModels: never } });
+        expect(headerCheck(loading.r)).toBeDefined();
+        await loading.done();
+
+        const without = await openMenu(false, { expanded: ['local'], localModels: [model('Qwen3-4B', 'Qwen3 4B')] });
+        expect(headerCheck(without.r)).toBeDefined();
+        await without.done();
+    });
+
+    it('joins the header fill to the selected row only where that row comes first', async () => {
+        // A plain View, which the web project renders with data-testid.
+        const joined = (r: Root) => r.container.queryAll((i) => [i.props.testID, i.props['data-testid']].includes('run-mode-joined-local')).length > 0;
+        const first = await openMenu(false, { expanded: ['local'] });
+        expect(joined(first.r)).toBe(true);
+        await first.done();
+        const second = await openMenu(false, { expanded: ['local'], localModels: [model('Qwen3-4B', 'Qwen3 4B'), model('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B')] });
+        expect(joined(second.r)).toBe(false);
+        await second.done();
+    });
+
     it('shows one loading line, and no mode rows, while the modes load', async () => {
         const { r, done } = await openMenu(false, { expanded: ['local'], override: { getRunModes: never, listProviderModels: never } });
         expect(texts(r, en('modelMenu.loading'))).toHaveLength(1);
@@ -334,7 +368,7 @@ describe('run mode menu order and waiting for the PC', () => {
         };
         const { r, done } = await openMenu(false, { phone: phonePlace, retry: retryUntilPcAnswers, override: { getRunModes } });
         expect(byId(r, 'run-mode-away')).toBeDefined();
-        expect(texts(r, en('mobileApp.unreachable.lost', { pc: 'studio' }))).toHaveLength(1);
+        expect(texts(r, en('mobileApp.unreachable.title', { pc: 'studio' }))).toHaveLength(1);
         expect(texts(r, en('modelMenu.loading'))).toHaveLength(0);
         expect(byId(r, 'run-mode-row-local')).toBeUndefined();
         expect(byId(r, 'run-mode-load-error')).toBeUndefined();

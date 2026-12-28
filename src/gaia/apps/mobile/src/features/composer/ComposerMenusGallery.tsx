@@ -36,7 +36,7 @@ import { useResearch } from './ResearchChip';
 import { useResearchStore } from '@/state/research';
 
 /** Developer gallery (`/dev/composer?state=`): the context meter, spend meter, run mode menu and picked-model load banner in each state. */
-export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills', 'options-open', 'options-open-chat', 'options-open-hybrid', 'options-open-no-place', 'chipHybrid', 'chipNoPlace', 'chipLost', 'menuLost', 'menuPhone', 'menuWaiting', 'menuSlow', 'menuAway', 'attachment-undo', 'queued-undo'] as const;
+export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills', 'options-open', 'options-open-chat', 'options-open-hybrid', 'options-open-no-place', 'chipHybrid', 'chipNoPlace', 'chipLost', 'menuLost', 'menuPhone', 'menuWaiting', 'menuSlow', 'menuAway', 'menuAwayNoFit', 'attachment-undo', 'queued-undo'] as const;
 export type ComposerMenuState = (typeof COMPOSER_MENU_STATES)[number];
 
 const USAGE: ContextUsage = {
@@ -96,18 +96,26 @@ const NAMES: Record<string, string> = {
 const CLOUD_NOTICE = tEn('providers.fireworks.notice');
 const CLOUD = [model(CLOUD_ID, { display_name: 'Qwen3.6', size_gb: null })];
 
-const MENU_STATES: readonly string[] = ['menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'menuLost', 'menuPhone', 'menuWaiting', 'menuSlow', 'menuAway'];
+const MENU_STATES: readonly string[] = ['menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'menuLost', 'menuPhone', 'menuWaiting', 'menuSlow', 'menuAway', 'menuAwayNoFit'];
 
 /** The model sheet with "On this phone", on the fake engine; the waiting ones show what an unanswered or unreachable PC looks like. */
-const PHONE_STATES: readonly string[] = ['menuPhone', 'menuWaiting', 'menuSlow', 'menuAway'];
+const PHONE_STATES: readonly string[] = ['menuPhone', 'menuWaiting', 'menuSlow', 'menuAway', 'menuAwayNoFit'];
 
 /** True once a scene's fake phone engine and PC reach are in place. */
 function usePhoneScene(state: ComposerMenuState): boolean {
     const wanted = PHONE_STATES.includes(state);
     useEffect(() => {
         if (!wanted) return undefined;
-        setGalleryOfflineEngine(fakeOfflineEngine(READY_FOLDER, { download: downloadState('ready'), smallDownload: downloadState('none', {}, 'small') }).native);
-        if (state === 'menuAway') usePcReachStore.setState({ reach: 'unreachable', catchingUp: false });
+        // A phone without the memory for any on-device model has downloaded none.
+        const noFit = state === 'menuAwayNoFit';
+        setGalleryOfflineEngine(
+            fakeOfflineEngine(READY_FOLDER, {
+                download: downloadState(noFit ? 'none' : 'ready'),
+                smallDownload: downloadState('none', {}, 'small'),
+                ...(noFit ? { physical: 4 * 1024 ** 3, available: 1_000_000_000 } : null),
+            }).native,
+        );
+        if (state === 'menuAway' || noFit) usePcReachStore.setState({ reach: 'unreachable', catchingUp: false });
         return () => {
             setGalleryOfflineEngine(null);
             usePcReachStore.setState({ reach: 'answered', catchingUp: false });
@@ -300,7 +308,7 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
             ...(state === 'menuQueuedFailed' ? { selectError: new GaiaApiError(503, 'The model server is not answering.') } : {}),
         });
         const never = () => new Promise<never>(() => undefined);
-        if (state === 'menuSlow' || state === 'menuAway') return { ...base, getRunModes: never };
+        if (state === 'menuSlow' || state === 'menuAway' || state === 'menuAwayNoFit') return { ...base, getRunModes: never };
         if (state === 'menuWaiting') return { ...base, listProviderModels: never };
         if (state === 'skillsLoading') return { ...base, listSkills: () => new Promise<never>(() => undefined) };
         if (state === 'skillsFailed') return { ...base, listSkills: () => Promise.reject(new Error('The PC did not answer.')) };
