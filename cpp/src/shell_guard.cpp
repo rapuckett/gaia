@@ -1811,7 +1811,10 @@ private:
         if (name == "unset") {
             for (size_t i = from + 1; i < fields.size(); ++i) {
                 if (subscripted(i)) hide("unset is given a name that can run a command");
-                else if (isName(text(i))) st.vars[text(i)] = {{}, true};
+                else if (isName(text(i))) {
+                    if (steers(text(i))) opaque("it unsets " + named(text(i)) + ", which decides what later commands do");
+                    st.vars[text(i)] = {{}, true};
+                }
             }
             return;
         }

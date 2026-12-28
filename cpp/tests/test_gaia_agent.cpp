@@ -2908,6 +2908,29 @@ TEST(GaiaAgentTest, ToolsAreConfinedByDefault) {
     EXPECT_TRUE(agent.tools().hasTool("query_documents"));
 }
 
+// An `environment` card stands only for what GAIA couldn't have changed itself: one naming a path in
+// the chat's folders (a planted standard-module name, a project venv) is a `file` card.
+TEST(GaiaAgentTest, AnEnvironmentDoubtGaiaCouldHavePlantedIsAFileCard) {
+    Workdir w;
+    bench::MockLlmServer mock;
+    auto opts = optionsFor(w);
+    opts.shell = std::make_shared<ShellSession>(w.path.u8string());
+    GaiaAgent agent(cfgFor(mock), opts);
+    std::ofstream(w.path / "x.py") << "print('x')\n";
+    std::ofstream(w.path / "traceback.py") << "x\n";
+    const auto direct = shellScriptPreview("python3 x.py", w.path.u8string());
+    ASSERT_TRUE(direct);
+    EXPECT_EQ(direct->value("unsure_reason", ""), "environment") << direct->dump();
+    ASSERT_TRUE(direct->contains("unsure_paths")) << direct->dump();
+    EXPECT_EQ((*direct)["unsure_paths"], json::array({fs::weakly_canonical(w.path / "traceback.py").u8string()}));
+    const auto card = agent.shellScriptPreview("python3 x.py");
+    ASSERT_TRUE(card);
+    EXPECT_EQ(*card, (json{{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}}));
+    EXPECT_TRUE(agent.agentMayChange((w.path / "sub" / "f.py").u8string()));
+    EXPECT_TRUE(agent.agentMayChange((fs::temp_directory_path() / "f.py").u8string()));
+    EXPECT_FALSE(agent.agentMayChange("/gaia-agent-test-nowhere/bin/python3"));
+}
+
 TEST(GaiaAgentTest, ExportIndexedDocumentRequiresConsentWithFullFilesystemAccess) {
     Workdir w;
     bench::MockLlmServer mock;

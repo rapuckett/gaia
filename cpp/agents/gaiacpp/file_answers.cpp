@@ -167,7 +167,7 @@ std::string GaiaAgent::ownFilesReadNote(const std::string& command,
     const bool posix = !BashTools::detectShell().empty();
     const bool plainRead = isReadOnlyShellCommand(command, posix, session.cwd());
     if (!plainRead &&
-        !(posix && onlyLooks(command, session.cwd(), session.environment(), *workspace_->forReading()))) {
+        !(posix && onlyLooks(command, session.cwd(), session.environmentForChecks(), *workspace_->forReading()))) {
         return "";
     }
     const std::string asked = outsidePlace();

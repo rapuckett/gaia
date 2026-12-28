@@ -155,15 +155,18 @@ struct JsonEventOutputHandler::State {
         // What Python loads can change between runs, so no command that starts it gets "always".
         const bool startsPython =
             isShellTool(tool) && shellStartsPython && shellStartsPython(argOf(args, "command"));
+        const std::string note = shellNote && isShellTool(tool) ? shellNote(argOf(args, "command")) : "";
         // A grant can't cover what a later call carries, so a risk note means no "always" from any source,
         // except the embedder's own grant beside the one note it was made for (a file outside the folders).
-        const bool noteBars = !riskNote.empty() && !(noteKeepsGrant && noteKeepsGrant(riskNote));
+        // The shell check's own warning and a fetch's forwarding warning count as one too.
+        const bool forwards = (tool == "web_fetch" || tool == "download_file") && !forwardingNote(argOf(args, "url")).empty();
+        const bool noteBars =
+            (!riskNote.empty() && !(noteKeepsGrant && noteKeepsGrant(riskNote))) || !note.empty() || forwards;
         const std::optional<std::string> offered = grantOffer ? grantOffer(tool) : std::nullopt;
         const std::string key = startsPython || noteBars                  ? ""
                                 : offered                                 ? *offered
                                 : info && !chained && riskNote.empty()    ? grantKeyOf(*info, args)
                                                                           : "";
-        const std::string note = shellNote && isShellTool(tool) ? shellNote(argOf(args, "command")) : "";
         const std::string extra = toolNote ? toolNote(tool) : "";
         const std::string notes = (extra.empty() ? "" : "\n\n" + visible(extra, Shown::Line)) +
                                   (riskNote.empty() ? "" : "\n\n" + visible(riskNote, Shown::Line));

@@ -1418,7 +1418,11 @@ private:
                              judgeShellCommand(args.value("command", ""), "", {}, nullptr).compound;
         // A grant can't cover what a later call carries, so a risk note means no lasting answer from any
         // source, except the folder grant beside the one note it was made for (a file outside the folders).
-        const bool noteBars = !riskNote.empty() && !(s.agent && s.agent->noteKeepsFolderGrant(riskNote));
+        // The shell check's own warning and a fetch's forwarding warning count as risk notes too.
+        const std::string forwarding =
+            tool == "web_fetch" || tool == "download_file" ? forwardingNote(args.value("url", "")) : "";
+        const bool noteBars = (!riskNote.empty() && !(s.agent && s.agent->noteKeepsFolderGrant(riskNote))) ||
+                              !unchecked.empty() || !forwarding.empty();
         const std::string key = noteBars                                   ? ""
                                 : pathAccess                               ? readGrant
                                 : !card.grant.empty() || card.outside      ? card.grant
@@ -1533,10 +1537,7 @@ private:
         const std::string runsIn = s.shell && !s.shell->cwd().empty() ? s.shell->cwd() : s.workingDirectory;
         if (!runsIn.empty()) ev["prompt_context"] = {{"working_directory", runsIn}};
         if (!unchecked.empty()) ev["prompt_context"]["risk_note"] = visible(unchecked, Shown::Line);
-        if (tool == "web_fetch" || tool == "download_file") {
-            const std::string note = forwardingNote(args.value("url", ""));
-            if (!note.empty()) ev["prompt_context"]["risk_note"] = note;
-        }
+        if (!forwarding.empty()) ev["prompt_context"]["risk_note"] = forwarding;
         if (!riskNote.empty()) ev["prompt_context"]["risk_note"] = visible(riskNote, Shown::Line);
         if (script) ev["prompt_context"]["script"] = *script;
         run->push(ev);

@@ -1724,6 +1724,13 @@ std::map<std::string, std::string> ShellSession::environment() const {
     return impl_->overrides;
 }
 
+std::map<std::string, std::string> ShellSession::environmentForChecks() const {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    std::map<std::string, std::string> env = impl_->overrides;
+    for (const auto& name : impl_->unset) env.emplace(name, "");
+    return env;
+}
+
 bool ShellSession::posixShell() const {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     return impl_->posixScript;

@@ -2896,6 +2896,8 @@ TEST_F(GaiacppSidecar, AnUncheckedShellCommandCarriesARiskNote) {
     mock().pushResponse(answerReply("ok"));
     mock().pushResponse(toolReply("bash_execute", {{"command", "mkdir reports"}}));
     mock().pushResponse(answerReply("ok"));
+    mock().pushResponse(toolReply("bash_execute", {{"command", "make"}}));
+    mock().pushResponse(answerReply("ok"));
     ASSERT_NO_FATAL_FAILURE(startSidecar());
     const json allowed = json::array({work_.string()});
 
@@ -2908,6 +2910,15 @@ TEST_F(GaiacppSidecar, AnUncheckedShellCommandCarriesARiskNote) {
     auto checked = runTurn(*this, port_, "run-un2", "chat-note", allowed, "deny");
     ASSERT_TRUE(checked);
     EXPECT_FALSE(checked->contains("prompt_context") && (*checked)["prompt_context"].contains("risk_note")) << checked->dump();
+    EXPECT_TRUE(checked->contains("always_scope")) << "a command GAIA can check keeps its lasting answer: " << checked->dump();
+
+    // The check's own warning counts as a risk note: no lasting answer for a command GAIA can't check.
+    auto make = runTurn(*this, port_, "run-un3", "chat-note", allowed, "deny");
+    ASSERT_TRUE(make);
+    EXPECT_NE((*make)["prompt_context"].value("risk_note", ""), "") << make->dump();
+    for (const char* field : {"always_scope", "always_label", "changes_scope"}) {
+        EXPECT_FALSE(make->contains(field)) << field << ": " << make->dump();
+    }
 }
 
 // A command that runs a Python file shows the script, as execute_python_file's card did.

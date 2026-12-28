@@ -109,7 +109,7 @@ ToolInfo BashTools::bashExecute(std::shared_ptr<ShellSession> session) {
         // No scope means no "always": none is offered, stored, or matched to an earlier one.
         // What Python loads can change between runs, so every run of it is asked about.
         if (approvedOneTimeOnly(command, posix) ||
-            shellCommandStartsPython(command, shell.cwd(), shell.environment(), shell.posixShell())) {
+            shellCommandStartsPython(command, shell.cwd(), shell.environmentForChecks(), shell.posixShell())) {
             return std::string();
         }
         return shellCommandScope(command, posix);
@@ -171,7 +171,7 @@ public:
             return;
         }
         std::vector<ShellScriptInvocation> scripts;
-        const auto judged = judgeShellCommandWithScripts(command, session.cwd(), session.environment(), nullptr, &scripts);
+        const auto judged = judgeShellCommandWithScripts(command, session.cwd(), session.environmentForChecks(), nullptr, &scripts);
         complete_ = judged.writes.complete;
         plan(judged.writes, false);
         // Inline code (python -c, a heredoc) counts; a plain `cd "C:/project"` must not copy the project.
@@ -199,7 +199,7 @@ public:
             if (language == "python" || (language == "file" && file.extension() == ".py"))
                 pythonWrites(body, cwd);
             if (language == "sh" || (language == "file" && file.extension() == ".sh")) {
-                const auto inner = judgeShellCommand(body, cwd, session.environment(), nullptr);
+                const auto inner = judgeShellCommand(body, cwd, session.environmentForChecks(), nullptr);
                 plan(inner.writes, true);
             }
         }

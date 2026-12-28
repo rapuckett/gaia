@@ -280,6 +280,10 @@ public:
     /// What the card for `command` shows of the Python file it runs, read from the shell's folder
     /// (shellScriptPreview()); nullopt when it runs none.
     std::optional<json> shellScriptPreview(const std::string& command) const;
+    /// Whether GAIA could change `path` without a card: inside a folder this chat uses, GAIA's own
+    /// home, the temp folder, or a folder a saved grant covers. An `environment` card naming such a
+    /// path is a `file` card, since what it doubts may be GAIA's own work.
+    bool agentMayChange(const std::string& path) const;
     /// Whether `command` starts Python in the shell's folder and environment (shellCommandStartsPython()).
     bool shellCommandStartsPython(const std::string& command) const;
     /// Throws when the Python file the card for this call showed has changed since: what was

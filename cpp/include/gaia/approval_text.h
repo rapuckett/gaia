@@ -91,19 +91,23 @@ inline constexpr bool kPosixShellByDefault = true;
 /// `{"unreadable": "missing" | "not_text" | "too_large" | "unreadable"}`. When GAIA can't vouch for
 /// the run it is `{"unreadable": "unreadable", "unsure": true, "unsure_reason": "file"}`: a wrapper, a
 /// second run, an unread word, a `cd` that may not happen, any `VAR=` on the run, a session that
-/// changed any variable but a few that only shape output, an interpreter that is a launcher (a script,
-/// or a link to a program not named python), one GAIA could have written run with no file to show,
-/// start-up files in the user's site-packages, a shell that isn't POSIX,
-/// `py`, `-x`, a -X or -W value not known to be harmless, a script under /dev or /proc, or `-m` with a
-/// module or arguments not known to run no other file. Three causes are `"unsure_reason":
-/// "environment"` instead: a virtual environment, a real Python program GAIA could have changed running
-/// a script shown in full, or a file in the folder Python searches first named after a standard
-/// module. Such a card keeps the file's text
-/// when it is shown in full (`{"text", "hidden_lines": 0, "unsure", "unsure_reason"}`), else it is
-/// `{"unsure": true, "unsure_reason": "environment"}`. Both kinds can only be denied. nullopt when the
-/// command runs no Python file (`-c`, a known `-m` module, `--version`) in a folder that shadows
-/// nothing. Paths resolve from `cwd` with links followed, as the kernel opens them. When the card
-/// shows the whole script, `shown` gets that path and the SHA-256 of its bytes.
+/// set or unset any variable but a few that only shape output, a program word with a glob, Python
+/// under another name (a link to it, or a file whose `#!` names it), an interpreter that is a launcher
+/// (a script, or a link to a program not named python), one GAIA could have written run with no file
+/// to show, start-up files in the user's site-packages, a shell that isn't POSIX, `py`, `-x`, a -X or
+/// -W value not known to be harmless, a script under /dev or /proc, or `-m` with a module or arguments
+/// not known to run no other file. Three causes are `"unsure_reason": "environment"` instead: a virtual
+/// environment, a real Python program the user's account can change running a script shown in full,
+/// or a module or package in the folder Python searches first named after a standard module. Such a
+/// card names the paths in doubt in `"unsure_paths"`: 1 to 5 whole paths (the program, the virtual
+/// environment's folder, each shadowing file); more than 5, or a folder it can't read, makes it a
+/// `file` card. It keeps the file's text when it is shown in full (`{"text", "hidden_lines": 0,
+/// "unsure", "unsure_reason", "unsure_paths"}`), else it is `{"unsure": true, "unsure_reason":
+/// "environment", "unsure_paths"}`. An `environment` card whose `unsure_paths` is missing, empty, not
+/// an array, or holds a non-string or empty entry counts as `file`. Both kinds can only be denied.
+/// nullopt when the command runs no Python file (`-c`, a known `-m` module, `--version`) in a folder
+/// that shadows nothing. Paths resolve from `cwd` with links followed, as the kernel opens them. When
+/// the card shows the whole script, `shown` gets that path and the SHA-256 of its bytes.
 struct ShownScript {
     std::string path, digest;
 };

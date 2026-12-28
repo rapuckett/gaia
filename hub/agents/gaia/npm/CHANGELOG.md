@@ -36,9 +36,10 @@ Requires the `gaia` Python CLI 0.28.3+ on `PATH`, released with GAIA 0.28.3.
   `allow` or `always`, as `--stdio` already did. A connector's card names the
   connector in `mcp_server_label` on both.
 - **A card with a warning offers no standing answer.** A `needs_confirmation`
-  carrying a risk note (`prompt_context.risk_note`) has no `always_scope`,
-  `always_label` or `changes_scope`, and an `always` answer allows that one
-  call, on `--stdio` and HTTP alike. The one exception is a write outside the
+  carrying a risk note (`prompt_context.risk_note`), including a shell command
+  the engine can't check, has no `always_scope`, `always_label` or
+  `changes_scope`, and an `always` answer allows that one call, on `--stdio`
+  and HTTP alike. The one exception is a write outside the
   chat's folders whose only note is that it is outside them: it keeps its
   folder grant.
 - **A command that runs a Python file shows the script.** The native engine's
@@ -53,10 +54,13 @@ Requires the `gaia` Python CLI 0.28.3+ on `PATH`, released with GAIA 0.28.3.
   no file to show,
   start-up files in the user's site-packages, a shell that isn't POSIX, `-x`,
   a `-X` or `-W` value beyond a short list, or `-m` beyond a short list), is
-  deny-only (`"unsure": true`, `unsure_reason` `"file"`). Only a virtual
-  environment, a Python install the user's account can change running a fully
-  shown script, and a standard module's name beside the program are
-  `"environment"`; those are deny-only too. A yes to either is
+  deny-only (`"unsure": true`, `unsure_reason` `"file"`). So is a variable the
+  session unset, a program word with a glob, and Python under another name.
+  Only a virtual environment, a Python install the user's account can change
+  running a fully shown script, and a standard module's name beside the
+  program are `"environment"`, and only when each lies outside the folders the
+  engine can change without asking; such a card names the paths in doubt in
+  `unsure_paths` (1 to 5). Those are deny-only too. A yes to either is
   refused with its reason. Any script card in a messaging app is deny-only
   as well (`"deny_only": true`).
   `wait_for_condition` refuses a command that runs a Python file.

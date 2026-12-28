@@ -529,6 +529,21 @@ TEST(ChildEnvScopeTest, EveryProcessTheThreadStartsGetsTheVariables) {
     EXPECT_TRUE(ChildEnvScope::current().empty());
 }
 
+#ifndef _WIN32
+// A variable the session unset changes what runs as much as one it set, so checks see it, as "".
+TEST_F(ShellSessionTest, AnUnsetVariableIsInTheEnvironmentChecksSee) {
+    testsupport::EnvGuard guard("GAIA_TEST_UNSET_MARK");
+    testsupport::setEnv("GAIA_TEST_UNSET_MARK", "1");
+    ShellSession session;
+    EXPECT_EQ(session.environmentForChecks().count("GAIA_TEST_UNSET_MARK"), 0u);
+    EXPECT_EQ(session.run("unset GAIA_TEST_UNSET_MARK", 10000).exitCode, 0);
+    EXPECT_EQ(session.environment().count("GAIA_TEST_UNSET_MARK"), 0u);
+    const auto checked = session.environmentForChecks();
+    ASSERT_EQ(checked.count("GAIA_TEST_UNSET_MARK"), 1u);
+    EXPECT_EQ(checked.at("GAIA_TEST_UNSET_MARK"), "");
+}
+#endif
+
 TEST_F(ShellSessionTest, AScopesVariableIsNeverTheSessionsToKeep) {
     testsupport::EnvGuard guard("GAIA_TEST_CHILD_MARK");
     testsupport::unsetEnv("GAIA_TEST_CHILD_MARK");

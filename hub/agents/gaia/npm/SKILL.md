@@ -238,7 +238,9 @@ To offer questions and approvals, supply a stable `session_id` and
   loads at start (`"unsure": true`; `unsure_reason` is `"environment"` only for
   a virtual environment's packages, a Python install the user's account can
   change running a fully shown script, or a file named after a standard module
-  beside the program, `"file"` for every other doubt, and a missing or
+  beside the program, each outside the folders the agent can change, with the
+  paths in `unsure_paths` (1 to 5; treat a missing or malformed list as
+  deny-only), `"file"` for every other doubt, and a missing or
   unknown one means `"file"`)
   or the front end is a messaging app (`"deny_only": true`). A script
   edited after the card is refused at run time, and `wait_for_condition`
