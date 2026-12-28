@@ -44,6 +44,7 @@ import { ConnectorRetry } from './ConnectorRetry';
 import { isAgentNotGranted } from './GrantNote';
 import { ChatHeader, type DocsPart } from './header';
 import { ChatDocs } from './header/ChatDocs';
+import { usePillFirstLine } from './header/DocsBar';
 import { AMPLE_ROOM, docsRoom } from './header/docsRoom';
 import { useKeyboardUp } from './header/useKeyboardUp';
 import { type ApprovalFit, PermissionPrompt } from './permission/PermissionPrompt';
@@ -101,10 +102,10 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     // a cap made from the card's height would change with every layout it causes. It leaves the transcript a point, so a
     // transcript at 0 means the footer overflowed.
     const [composerMin, setComposerMin] = useState(0);
-    const [space, setSpace] = useState({ roomGave: 0, room: 0, above: 0, below: 0, undo: 0, notices: 0, intro: 0, chips: 0, title: 0, body: -1, bodyGave: 0, docsCount: 0, docsPills: 0, docsPill: 0 });
+    const [space, setSpace] = useState({ roomGave: 0, room: 0, above: 0, below: 0, undo: 0, notices: 0, intro: 0, chips: 0, title: 0, body: -1, bodyGave: 0, docsCount: 0, docsPills: 0, docsPill: 0, docsNext: 0 });
     const spaceIs = (part: keyof typeof space, height: number) => setSpace((s) => (s[part] === height ? s : { ...s, [part]: height }));
     const onDocsHeight = useCallback((part: DocsPart, height: number) => {
-        const key = ({ count: 'docsCount', pills: 'docsPills', pill: 'docsPill' } as const)[part];
+        const key = ({ count: 'docsCount', pills: 'docsPills', pill: 'docsPill', next: 'docsNext' } as const)[part];
         setSpace((s) => (s[key] === height ? s : { ...s, [key]: height }));
     }, []);
     const onChipsHeight = useCallback((height: number) => setSpace((s) => (s.chips === height ? s : { ...s, chips: height })), []);
@@ -120,6 +121,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     // On a phone, or at large text, the documents sit in the part of the page that gives way to the message box, and scroll there.
     const theme = useTheme();
     const largeText = useLargeText();
+    const pillFirstLine = usePillFirstLine();
     const docsInBody = largeText || windowWidth <= contentWidth.reading;
     const listed = docsInBody && space.docsPills > 0;
     const aroundDocs = theme.space.xs * 2;
@@ -146,6 +148,9 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                   count: space.docsCount,
                   pills: space.docsPills,
                   pill: space.docsPill,
+                  next: space.docsNext,
+                  readable: pillFirstLine,
+                  below: theme.space.sm,
                   around: aroundDocs,
                   gap: theme.space.xs,
                   fade: SCROLL_FADE_WIDTH,
@@ -160,7 +165,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
         !permission && space.title > 0 && composerMin > 0 && space.room > 0 && space.room - space.roomGave - space.notices - space.undo - queueRoom < composerMin + (aside.composer ? theme.space.sm : 0);
     const titleAway = noteCrowded || docsFit.titleAway || composerCrowded;
     const chipsAway = noteCrowded || docsFit.misses;
-    if (titleAway !== aside.title || chipsAway !== aside.chips || composerCrowded !== aside.composer || (['misses', 'titleAway', 'countAway'] as const).some((k) => docsFit[k] !== aside.docs[k])) {
+    if (titleAway !== aside.title || chipsAway !== aside.chips || composerCrowded !== aside.composer || (['misses', 'titleAway', 'countAway', 'clipped'] as const).some((k) => docsFit[k] !== aside.docs[k])) {
         setAside({ title: titleAway, chips: chipsAway, composer: composerCrowded, docs: docsFit });
     }
     // At normal text the title shares the buttons' row, so only the demo's note takes it away.
@@ -524,7 +529,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                 testID="chat-body"
             >
                 {docsInBody ? (
-                    <ChatDocs sessionId={sessionId} onManage={onManageDocuments} aside={docsFit.countAway} oneLine={docsFit.oneLine} maxHeight={docsFit.maxHeight} onHeight={onDocsHeight} />
+                    <ChatDocs sessionId={sessionId} onManage={onManageDocuments} aside={docsFit.countAway} oneLine={docsFit.oneLine} maxHeight={docsFit.maxHeight} gapBelow={docsFit.gap} onHeight={onDocsHeight} />
                 ) : null}
                 {/* In the body, not the header, so a tall note never pushes the message box off the screen. */}
                 <DemoIntro onHeight={(height) => spaceIs('intro', height)} />

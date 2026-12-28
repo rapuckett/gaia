@@ -68,8 +68,8 @@ async function measure(body: number, pills = 220) {
 }
 /** What is left of a body for the conversation under the documents. */
 const conversation = (body: number, pills: number) => {
-    const cap = StyleSheet.flatten(screen.getByTestId('docs-bar').props.style).maxHeight ?? Infinity;
-    return body - Math.min(cap, 90 + pills + 12);
+    const { maxHeight = Infinity, marginBottom = 0 } = StyleSheet.flatten(screen.getByTestId('docs-bar').props.style);
+    return body - Math.min(maxHeight, 90 + pills + 12) - marginBottom;
 };
 
 describe('a chat’s documents at the largest text on a small phone', () => {
@@ -136,6 +136,16 @@ describe('a chat’s documents at the largest text on a small phone', () => {
         expect(screen.getByTestId('docs-count')).toBeTruthy();
         expect(before).toBeGreaterThan(0);
         expect(cap()).toBe(before);
+    });
+
+    it('leave a space above the conversation and end on a whole document, not the edge of the next', async () => {
+        windowIs(320, 568, 3.1);
+        await mount();
+        await measure(400, 214);
+        await laidOut('doc-pill-b', 105);
+        await laidOut('chat-body', 370);
+        // Padding, the count line and its gap, then one pill and the gap to the second.
+        expect(StyleSheet.flatten(screen.getByTestId('docs-bar').props.style)).toMatchObject({ maxHeight: 8 + 94 + 109, marginBottom: 8 });
     });
 
     it('put each name on one line where two do not fit', async () => {

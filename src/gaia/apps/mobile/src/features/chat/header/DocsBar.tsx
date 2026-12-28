@@ -13,9 +13,11 @@ import { heldImagesOf, heldImagesText } from '@webui/utils/heldImages';
 
 import type { DocumentListResponse } from '@/api/client.types';
 import { useDetachDocument, useDocuments, useSession } from '@/data';
-import { ltr, useT } from '@/i18n/useT';
+import { ltr, useDirection, useT } from '@/i18n/useT';
 import { FileName, Button, Icon, IconButton, Notice, Pressable, Presence, Row, Surface, Text, FirstLine, useTheme, VScrollFade } from '@/ui';
+import { lineHeightOf } from '@/ui/text/Text';
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
+import { typeScale } from '@/ui/tokens/type';
 import { CircleAlert, CircleCheck, FileText, X } from '@/ui/icons';
 
 import { failureNotice } from './failureText';
@@ -31,8 +33,16 @@ const UNSEEN = { position: 'absolute', width: '100%', height: 1 } as const;
 /** A pill's name stops growing here, or one file fills the header. */
 const PILL_MAX_FONT_SCALE = 1.6;
 
-/** `count` is the line above the pills, `pills` everything under it at its own height, `pill` the first pill. */
-export type DocsPart = 'count' | 'pills' | 'pill';
+/** `count` is the line above the pills, `pills` everything under it at its own height, `pill` and `next` the first two pills. */
+export type DocsPart = 'count' | 'pills' | 'pill' | 'next';
+
+/** How much of a pill shows its first line: the inset, the border and one line of the name. */
+export function usePillFirstLine(): number {
+    const { fontScale } = useWindowDimensions();
+    const { space } = useTheme();
+    const rtl = useDirection() === 'rtl';
+    return space.xs + 1 + lineHeightOf(typeScale.body, 'body', rtl) * Math.min(fontScale, PILL_MAX_FONT_SCALE);
+}
 
 export interface DocsFit {
     /** The count line is out of the way for now; a screen reader still reads it. */
@@ -41,6 +51,8 @@ export interface DocsFit {
     oneLine?: boolean;
     /** The bar's cap; past it the pills scroll. */
     maxHeight?: number;
+    /** Space under the bar, outside its cap. */
+    gapBelow?: number;
     /** Told each part's height: 0 with no documents, else kept while it is aside or on one line. */
     onHeight?(part: DocsPart, height: number): void;
 }
@@ -52,7 +64,7 @@ interface DocsBarProps extends DocsFit {
 }
 
 /** The documents in this chat, under the header; renders nothing when there are none. Given less height than it needs, its pills scroll. */
-export function DocsBar({ sessionId, onFailed, onManage, aside = false, oneLine = false, maxHeight, onHeight }: DocsBarProps) {
+export function DocsBar({ sessionId, onFailed, onManage, aside = false, oneLine = false, maxHeight, gapBelow, onHeight }: DocsBarProps) {
     const t = useT();
     const largeText = useLargeText();
     const { space } = useTheme();
@@ -73,7 +85,7 @@ export function DocsBar({ sessionId, onFailed, onManage, aside = false, oneLine 
     const shown = docs.length > 0;
     useEffect(() => {
         if (shown) return;
-        for (const part of ['count', 'pills', 'pill'] as const) onHeight?.(part, 0);
+        for (const part of ['count', 'pills', 'pill', 'next'] as const) onHeight?.(part, 0);
     }, [shown, onHeight]);
     if (!shown) return <Presence show={false} />;
     const measure = (part: DocsPart) => (e: LayoutChangeEvent) => onHeight?.(part, e.nativeEvent.layout.height);
@@ -126,7 +138,7 @@ export function DocsBar({ sessionId, onFailed, onManage, aside = false, oneLine 
     return (
         // Removing the last document takes the whole bar, so it fades too.
         <Presence show style={SHRINKS}>
-        <View style={[SHRINKS, { paddingHorizontal: space.lg, paddingVertical: space.xs, gap: space.xs, maxHeight }]} testID="docs-bar">
+        <View style={[SHRINKS, { paddingHorizontal: space.lg, paddingVertical: space.xs, gap: space.xs, maxHeight, marginBottom: gapBelow }]} testID="docs-bar">
             <LayoutAnimationConfig skipEntering>
                 <Presence show={!aside} kind="height">
                     <View onLayout={measure('count')} testID="docs-count">
@@ -151,7 +163,7 @@ export function DocsBar({ sessionId, onFailed, onManage, aside = false, oneLine 
                             const held = heldImagesOf(doc);
                             return (
                                 <Presence key={doc.id} show style={PILL}>
-                                <View testID={`doc-pill-${doc.id}`} style={[PILL, busy && DIMMED]} onLayout={doc === visible[0] && !oneLine ? measure('pill') : undefined}>
+                                <View testID={`doc-pill-${doc.id}`} style={[PILL, busy && DIMMED]} onLayout={oneLine ? undefined : doc === visible[0] ? measure('pill') : doc === visible[1] ? measure('next') : undefined}>
                                 <Surface tone="card" radius={largeText ? 'md' : 'full'} border padding="xs" testID={`doc-pill-surface-${doc.id}`}>
                                     <Row gap="xs">
                                         {/* In a view of its own, so a long name can't squeeze the mark. */}
