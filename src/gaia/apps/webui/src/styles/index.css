@@ -1505,3 +1505,9 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     vertical-align: bottom;
 }
 .id-held .id-unit { display: inline; }
+/* Wider than its line (set by IdRuns): flows inline from the preceding text, so its last piece shares a line with what follows. */
+.id-unit.id-flow,
+.id-held:has(.id-flow) {
+    display: inline;
+    word-break: break-all;
+}

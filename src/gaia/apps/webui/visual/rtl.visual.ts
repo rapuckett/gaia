@@ -24369,6 +24369,42 @@ for (const locale of ['en', 'ar'] as const) {
             }));
             // The last name has "and N more" after it instead.
             expect(parted.filter((name) => names !== 'many' || !name.startsWith('team-photo.jpg'))).toEqual([]);
+            // A name wider than its line flows inline: it starts on the line of the text before it, and the next word shares the line of its last fragment.
+            const flowed = await card.locator('.unread-images-notice .id-unit').evaluateAll((units) => units.flatMap((unit) => {
+                const holder = unit.closest('.id-held') ?? unit.closest('bdi')!;
+                const span = holder.closest('.unread-images-notice > span')!;
+                const oneLine = unit.cloneNode(true) as HTMLElement;
+                oneLine.style.cssText = 'position: absolute; white-space: nowrap; max-width: none;';
+                unit.parentElement!.append(oneLine);
+                const wide = oneLine.getBoundingClientRect().width > span.getBoundingClientRect().width;
+                oneLine.remove();
+                if (!wide) return [];
+                const name = document.createRange();
+                name.selectNodeContents(unit);
+                const rects = [...name.getClientRects()];
+                const nodes: Text[] = [];
+                const walk = document.createTreeWalker(span, NodeFilter.SHOW_TEXT);
+                for (let n = walk.nextNode(); n; n = walk.nextNode()) nodes.push(n as Text);
+                const inside = nodes.map((t) => holder.contains(t));
+                const letter = (node: Text, at: number) => {
+                    const r = document.createRange();
+                    r.setStart(node, at);
+                    r.setEnd(node, at + 1);
+                    return r.getBoundingClientRect();
+                };
+                const prev = nodes.filter((t, i) => i < inside.indexOf(true)).reverse().find((t) => /\S/.test(t.data));
+                const next = nodes.filter((t, i) => i > inside.lastIndexOf(true)).find((t) => /[^\s.,،]/.test(t.data));
+                const same = (a: DOMRect, b: DOMRect) => a.top < b.bottom && a.bottom > b.top;
+                const out: string[] = [];
+                if (rects.length < 2) out.push(`${unit.textContent}: wider than its line but not broken`);
+                if (prev && !same(letter(prev, prev.data.search(/\S\s*$/)), rects[0])) out.push(`${unit.textContent}: starts below the text before it`);
+                if (next && !same(letter(next, next.data.search(/[^\s.,،]/)), rects.at(-1)!)) out.push(`${unit.textContent}: the next word is on a new line`);
+                return out;
+            }));
+            expect(flowed).toEqual([]);
+            if (names === 'many' && locale === 'en') {
+                expect(await card.locator('.unread-images-notice .id-unit', { hasText: 'scan-of-the-quarterly' }).first().evaluate((unit) => unit.getClientRects().length), 'the long name breaks inside the card').toBeGreaterThan(1);
+            }
             await expect(card.locator('.unread-images-notice bdi[dir="ltr"] > .id-unit').first()).toHaveText(names === 'many' ? 'harbor-sunrise.jpg' : 'chart.png');
             await shotAt(page, info, `unread-images-run-${names}-${locale}`);
             expect(await audit(page)).toEqual([]);
