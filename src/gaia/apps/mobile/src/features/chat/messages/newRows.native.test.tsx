@@ -3,12 +3,14 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import type { Message } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
+import { useDemoStore } from '@/state/demo';
+import { atFontScale } from '@/test-support/fontScale';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
@@ -84,6 +86,34 @@ describeNative('empty chat', () => {
 });
 
 describeNative('a transcript longer than its room', () => {
+    afterEach(async () => {
+        jest.restoreAllMocks();
+        await act(async () => useDemoStore.setState(useDemoStore.getInitialState()));
+    });
+
+    it.each([
+        ['with the demo note above it', { phase: 'on' as const }, 24 * 3],
+        ['once the note is closed', { phase: 'on' as const, introSeen: true }, 24],
+        ['outside the demo', {}, 24],
+    ])('fades its top edge over a height that fits %s', async (_case, demo, height) => {
+        atFontScale(3);
+        useDemoStore.setState(demo);
+        const row: Message = { id: 2, session_id: 's', role: 'user', content: 'a question', created_at: '2026-12-02T10:00:00Z', rag_sources: null };
+        await render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ThemeProvider>
+                    <MessageListView messages={[row]} idle />
+                </ThemeProvider>
+            </QueryClientProvider>,
+        );
+        const list = screen.getByTestId('transcript');
+        await fireEvent(list, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 108 } } });
+        await fireEvent(list, 'contentSizeChange', 320, 900);
+        const fade = StyleSheet.flatten(screen.getByTestId('transcript-fade').props.style);
+        // A fade with no height of its own is the usual 24 pt.
+        expect(fade.height).toBe(height);
+    });
+
     it('fades out under the header while older messages are above, and not at the first one', async () => {
         const row: Message = { id: 2, session_id: 's', role: 'user', content: 'a question', created_at: '2026-12-02T10:00:00Z', rag_sources: null };
         await render(

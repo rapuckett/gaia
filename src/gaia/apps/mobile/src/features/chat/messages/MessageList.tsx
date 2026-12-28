@@ -16,6 +16,7 @@ import { drawerDiag, useListDiag, useScrollDiag } from '@/features/diagnostics/d
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useChatStreamStore, type ChatTurn } from '@/state/chatStreams';
 import { useChatStatus } from '@/state/chatStreamSelectors';
+import { useDemoStore, useInDemo } from '@/state/demo';
 import { useUndecidedSends } from '@/state/undecidedSends';
 import { ErrorState, List, ListSkeleton, Presence, SCROLL_FADE_WIDTH, Stack, Text, useTheme, VScrollFade } from '@/ui';
 import { EasedFade, Fade } from '@/ui/layout/VScrollFade';
@@ -105,10 +106,14 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
     useListDiag({ following, rows: messages.length, loading, error: !!error });
     const { onScroll, onContentSizeChange } = useScrollDiag(followScroll);
     const { colors } = useTheme();
-    const { height: windowHeight } = useWindowDimensions();
+    const { height: windowHeight, fontScale } = useWindowDimensions();
     const { olderAbove, newerBelow, measure } = useHiddenMessages();
     const scrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => measure({ offset: e.nativeEvent.contentOffset.y });
     const [areaHeight, setAreaHeight] = useState(0);
+    // The demo's note ends in a straight edge, so what scrolls under it needs a fade that grows with the text. `Fade` takes at most a quarter of its box.
+    const introSeen = useDemoStore((s) => s.introSeen);
+    const underNote = useInDemo() && !introSeen;
+    const tallFade = SCROLL_FADE_WIDTH * Math.max(1, fontScale);
     const latency = useMemo(() => latencyByMessage(messages), [messages]);
     const shown = useMemo(() => messages.filter((m) => m.role !== 'system' || m.automation || parseScheduleRunMarker(m.content)).reverse(), [messages]);
     const newestReply = shown.find((m) => m.role === 'assistant')?.id;
@@ -252,8 +257,8 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
                 }}
                 testID="transcript"
             />
-            <Presence show={olderAbove} style={TOP_EDGE}>
-                <Fade side="top" color={colors.bgPrimary} testID="transcript-fade" />
+            <Presence show={olderAbove} style={underNote ? { ...TOP_EDGE, height: tallFade * 4 } : TOP_EDGE}>
+                <Fade side="top" color={colors.bgPrimary} height={underNote ? tallFade : undefined} testID="transcript-fade" />
             </Presence>
             {/* Over the list, not beside it: the list keeps its size, and the fade stays just above the button's row. */}
             <View style={[StyleSheet.absoluteFill, { pointerEvents: 'box-none' }]}>
