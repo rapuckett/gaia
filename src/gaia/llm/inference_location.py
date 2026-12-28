@@ -269,13 +269,14 @@ def declared_on_this_pc(model_id: str) -> bool:
     return any(req.model_id == model_id for req in MODELS.values())
 
 
-def runs_on_this_pc(model_id: Optional[str]) -> bool:
+def runs_on_this_pc(model_id: Optional[str], *, catalog: Optional[dict] = None) -> bool:
     """True only when *model_id* is confirmed to run locally; for data that stays here.
 
     A model GAIA declares in ``MODELS`` (exact id) is local without a network
-    call. Every other id must pass the Local only rule: each catalog entry it
-    names has a known local recipe, so an unlisted id, a ``collection.*`` router
-    or an id also listed as cloud all count as leaving the PC.
+    call unless a supplied catalog says otherwise. Every other id must pass
+    the Local only rule. Each catalog entry it names must have a known local
+    recipe, so an unlisted id, a ``collection.*`` router or an id also listed
+    as cloud all count as leaving the PC.
 
     Raises:
         LemonadeClientError: the catalog couldn't be read, or wasn't a model list.
@@ -287,10 +288,18 @@ def runs_on_this_pc(model_id: Optional[str]) -> bool:
         return False
     if known_cloud_provider(model_id):
         return False
-    if declared_on_this_pc(model_id):
+    declared = declared_on_this_pc(model_id)
+    if declared and catalog is None:
         return True
 
-    recipes = recipes_in_catalog(model_id, {}, lambda: _read_catalog(model_id))
+    def fetch_catalog() -> dict:
+        if catalog is None:
+            return _read_catalog(model_id)
+        return _checked_catalog(model_id, catalog)
+
+    recipes = recipes_in_catalog(model_id, {}, fetch_catalog)
+    if declared and recipes == [None]:
+        return True
     if not recipes_confirm_local(recipes):
         return False
     # Reading the catalog records the cloud ids it lists.
@@ -303,10 +312,21 @@ def _read_catalog(model_id: str, base_url: Optional[str] = None) -> dict:
     Raises:
         LemonadeClientError: it couldn't be read, or wasn't a model list.
     """
-    from gaia.llm.lemonade_client import LemonadeClient, LemonadeClientError
+    from gaia.llm.lemonade_client import LemonadeClient
 
     server = {"base_url": base_url} if base_url else {}
     catalog = LemonadeClient(verbose=False, **server).list_models(show_all=True)
+    return _checked_catalog(model_id, catalog)
+
+
+def _checked_catalog(model_id: str, catalog: object) -> dict:
+    """*catalog* when it is a model list.
+
+    Raises:
+        LemonadeClientError: it wasn't one.
+    """
+    from gaia.llm.lemonade_client import LemonadeClientError
+
     data = catalog.get("data") if isinstance(catalog, dict) else None
     if not isinstance(data, list) or not all(isinstance(e, dict) for e in data):
         raise LemonadeClientError(

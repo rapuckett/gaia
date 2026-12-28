@@ -12,10 +12,27 @@ export interface CoveredFrame {
     height: number;
 }
 
+/** The window's safe area once its corners are allowed for, in points. */
+export interface CornerInsets {
+    top: number;
+    left: number;
+    right: number;
+    /** From the window's top to where a full-width row is clear of both top corners. */
+    below: number;
+}
+
+export interface WindowReport {
+    /** The window controls, and also the status bar and any camera cutout; null from a system that doesn't say (below iOS 27.1). */
+    frames: CoveredFrame[] | null;
+    /** Only from iPadOS 26.0 to 27.0, on an iPad. */
+    corners: CornerInsets | null;
+    /** An iPad whose window isn't measured yet; never an iPhone or a Mac. */
+    expected: boolean;
+}
+
 export interface WindowControlsNative {
-    /** What iOS last reported: the window controls, and also the status bar and any camera cutout. Empty before its first report and below iOS 27.1. */
-    frames(): CoveredFrame[];
-    addListener(event: 'onChange', listener: (event: { frames: CoveredFrame[] }) => void): EventSubscription;
+    report(): WindowReport;
+    addListener(event: 'onChange', listener: (event: WindowReport) => void): EventSubscription;
 }
 
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<WindowControlsNative>('GaiaWindowControls') : null;

@@ -315,6 +315,17 @@
           }
         ],
         "title": "Takes Images Allowed"
+      },
+      "unattended_images_picked_only": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Unattended Images Picked Only"
       }
     },
     "required": [
@@ -2159,6 +2170,11 @@
           }
         ],
         "title": "Origin"
+      },
+      "wanted": {
+        "default": false,
+        "title": "Wanted",
+        "type": "boolean"
       }
     },
     "required": [
@@ -6807,6 +6823,22 @@
   },
   "FollowUpRequest": {
     "properties": {
+      "images_allowed": {
+        "anyOf": [
+          {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Images Allowed"
+      },
       "session_id": {
         "title": "Session Id",
         "type": "string"
@@ -7155,6 +7187,16 @@
       "title": {
         "title": "Title",
         "type": "string"
+      },
+      "unread_images": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/UnreadImagesNotice"
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "updated_at": {
         "title": "Updated At",
@@ -11883,6 +11925,16 @@
             "type": "null"
           }
         ]
+      },
+      "unread_images": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/UnreadImagesNotice"
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     },
     "required": [
@@ -13430,6 +13482,17 @@
           }
         ],
         "title": "Takes Images Allowed"
+      },
+      "unattended_images_picked_only": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Unattended Images Picked Only"
       }
     },
     "required": [
@@ -15371,6 +15434,16 @@
           }
         ],
         "title": "Last Run At"
+      },
+      "last_unread_images": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/UnreadImagesNotice"
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "name": {
         "title": "Name",
@@ -21545,6 +21618,81 @@
       "status"
     ],
     "title": "UnloadModelResponse",
+    "type": "object"
+  },
+  "UnreadImagesItem": {
+    "description": "Images left out for one reason.",
+    "properties": {
+      "files": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Files",
+        "type": "array"
+      },
+      "fixes": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Fixes"
+      },
+      "kind": {
+        "title": "Kind",
+        "type": "string"
+      },
+      "more": {
+        "title": "More",
+        "type": "integer"
+      },
+      "provider": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Provider"
+      }
+    },
+    "required": [
+      "kind",
+      "files",
+      "more",
+      "provider"
+    ],
+    "title": "UnreadImagesItem",
+    "type": "object"
+  },
+  "UnreadImagesNotice": {
+    "description": "The images an unattended run left out, for the apps to word and draw.",
+    "properties": {
+      "items": {
+        "items": {
+          "$ref": "#/components/schemas/UnreadImagesItem"
+        },
+        "title": "Items",
+        "type": "array"
+      },
+      "text": {
+        "title": "Text",
+        "type": "string"
+      }
+    },
+    "required": [
+      "text",
+      "items"
+    ],
+    "title": "UnreadImagesNotice",
     "type": "object"
   },
   "UntrackedWork": {

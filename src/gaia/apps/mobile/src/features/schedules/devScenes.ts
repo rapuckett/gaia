@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createFakeClient, type FakeClientData } from '@/api/fake';
-import type { ScheduleDescription } from '@webui/types';
+import type { ScheduleDescription, UnreadImages, UnreadImagesItem } from '@webui/types';
 
 import type { Automation, GaiaClient, Schedule, ScheduleResult } from '@/api/client.types';
 
@@ -36,6 +36,23 @@ const LONG = schedule('quarterly-report-with-a-very-long-schedule-name-that-wrap
 const run = (id: string, hours: number, over: Partial<ScheduleResult> = {}): ScheduleResult => ({
     id, task_id: 'x', executed_at: hoursFromNow(-hours), result: 'You have 4 unread emails. Two need a reply: the invoice from Acme and the dentist.', error: null, ...over,
 });
+
+/** What a run left out, as the PC sends it. */
+const leftOut = (kind: UnreadImagesItem['kind'], files: string[], provider: string | null, why: string, more = 0): UnreadImages => ({
+    text: `Images GAIA didn't read: ${files.join(', ')}${more ? ` and ${more} more` : ''}. ${why}`,
+    items: [{ kind, files, more, provider }],
+});
+const TO_FIREWORKS = 'When GAIA works on its own, it sends images to Fireworks AI only if you choose a model from Fireworks AI in Settings › Models › Reading images.';
+const LEFT_OUT = leftOut('not_picked', ['chart.png'], 'Fireworks AI', TO_FIREWORKS);
+const LEFT_OUT_MANY = leftOut('not_picked', ['harbor-sunrise.jpg', 'scan-of-the-quarterly-board-report-final-version-2.pdf', 'team-photo.jpg'], 'Fireworks AI', TO_FIREWORKS, 9);
+const LEFT_OUT_UNPLACED = leftOut('not_picked', ['chart.png'], null, "When GAIA works on its own, it sends images to a model it can't place only if you choose that model in Settings › Models › Reading images.");
+const LEFT_OUT_KEPT = leftOut('file_rule', ['chart.png'], null, 'It was added for a different model. To have the model you use now read it, open Documents and read it again.');
+/** A run that never started, on an agent too old to leave images unread. */
+const NOT_RUN: UnreadImages = {
+    text: "This job didn't run: it could have sent images to Fireworks AI, and the GAIA agent on your PC is too old to leave them out. Update GAIA on your PC in Settings › General › Updates, or choose an image model that runs on your PC in Settings › Models › Reading images.",
+    items: [{ kind: 'not_run', files: [], more: 0, provider: 'Fireworks AI', fixes: ['update', 'local_model'] }],
+};
+const endedBy = (result: string, unread_images: UnreadImages) => ({ result: [result, unread_images.text].filter(Boolean).join('\n\n'), unread_images });
 
 const RESULTS: Record<string, ScheduleResult[]> = {
     'daily-summary': [run('r1', 3), run('r2', 27, { result: '' }), run('r3', 51, { error: 'The PC was asleep, so this run was missed.' })],
@@ -79,6 +96,12 @@ export const SCHEDULE_SCENES = {
     'delete-undo': scene({ dev: { deleted: 'daily-summary' } }),
     history: scene({ dev: { historyOpen: 'daily-summary' } }),
     'history-failed': scene({ data: { schedules: [FAILED, DAILY] }, dev: { historyOpen: 'inbox-triage' } }),
+    // A run that left images out: one, a long list, a reader GAIA can't place, and a failed run.
+    'history-images': scene({ data: { scheduleResults: { 'daily-summary': [run('i1', 3, endedBy('Two orders came in.', LEFT_OUT)), run('i2', 27, endedBy('', LEFT_OUT_UNPLACED)), run('i4', 51, endedBy('No orders came in.', LEFT_OUT_KEPT))] } }, dev: { historyOpen: 'daily-summary' } }),
+    'history-images-many': scene({ data: { scheduleResults: { 'daily-summary': [run('i3', 3, endedBy('Two orders came in.', LEFT_OUT_MANY))] } }, dev: { historyOpen: 'daily-summary' } }),
+    'failed-images': scene({ data: { schedules: [{ ...FAILED, last_error: `The run stopped.\n\n${LEFT_OUT.text}`, last_unread_images: LEFT_OUT }, DAILY] } }),
+    'history-not-run': scene({ data: { schedules: [{ ...FAILED, last_error: NOT_RUN.text, last_unread_images: NOT_RUN }, DAILY], scheduleResults: { 'inbox-triage': [run('i5', 2, { result: null, error: NOT_RUN.text, unread_images: NOT_RUN }), run('i6', 4)] } }, dev: { historyOpen: 'inbox-triage' } }),
+    'failed-not-run': scene({ data: { schedules: [{ ...FAILED, last_error: NOT_RUN.text, last_unread_images: NOT_RUN }, DAILY] } }),
     'history-empty': scene({ dev: { historyOpen: 'weekly-backup-check' } }),
     'action-error': scene({ dev: { error: "Schedule 'daily-summary' is already running" } }),
 } satisfies Record<string, SchedulesScene>;

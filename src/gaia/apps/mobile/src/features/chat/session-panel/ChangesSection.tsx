@@ -12,7 +12,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useChangesActions, useSessionChanges, useSessionGit } from '@/data';
 import { plainOr, serverText, useT } from '@/i18n/useT';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
-import { Button, Notice, Presence, Row, Stack, Text } from '@/ui';
+import { FileName, Button, Notice, Presence, Row, Stack, Text } from '@/ui';
 
 import { ChatChangesReview } from '../changes/ChatChangesReview';
 import { ConflictNotice, PartialNotice } from '../changes/ConflictNotice';
@@ -118,7 +118,7 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
             <Stack gap="md" accessibilityRole="list">
                 {changes.files.map((file) => (
                     <Stack key={file.path} gap="xs" testID={`changes-file-${file.path}`}>
-                        <Text weight="medium">{isolate(baseName(file.path), 'ltr')}</Text>
+                        <FileName weight="medium">{baseName(file.path)}</FileName>
                         <Text role="caption" tone="muted" dir="auto">
                             {t(`chg.${file.change}`)}
                             {file.additions != null ? (

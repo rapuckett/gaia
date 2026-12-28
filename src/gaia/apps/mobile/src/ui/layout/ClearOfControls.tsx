@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, useContext, type ReactNode } from 'react';
-import { View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
+import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useDirection } from '@/i18n/useT';
 import { useCoveredFrames, type CoveredFrame } from '@/platform/windowControls';
@@ -64,21 +64,29 @@ export interface ClearOfControlsProps {
     cap?: number;
 }
 
-/** Keeps its children clear of the window controls an iPad draws over the app's top corner. Adds nothing where there are none. */
-export function ClearOfControls({ children, below, height = PRESSABLE_MIN_SIZE, margin, cap }: ClearOfControlsProps) {
-    const frames = useCoveredFrames();
+type Placement = Omit<ClearOfControlsProps, 'children'>;
+
+/** How far in from each side something at this place has to start to clear whatever covers it there. */
+export function useControlsRoom({ below, height = PRESSABLE_MIN_SIZE, margin, cap }: Placement): Sides {
     const insets = useSafeAreaInsets();
-    const { width } = useWindowDimensions();
+    // The window as the page was laid out in it: React Native's own size can be the whole screen's before a window is up.
+    const { width } = useSafeAreaFrame();
+    const frames = useCoveredFrames(insets.top, width);
     const pane = useContext(PaneContext);
     const pushed = useContext(PushedDownContext);
-    const rtl = useDirection() === 'rtl';
     const sides = { left: pane.left + insets.left, right: pane.right + insets.right };
     const centered = cap ? Math.max(0, (width - sides.left - sides.right - cap) / 2) : 0;
-    const { left, right } = roomBeside(
+    return roomBeside(
         frames,
         { top: insets.top + pushed + below, height, sides: { left: sides.left + centered + margin, right: sides.right + centered + margin } },
         width,
     );
+}
+
+/** Keeps its children clear of the window controls an iPad draws over the app's top corner. Adds nothing where there are none. */
+export function ClearOfControls({ children, ...place }: ClearOfControlsProps) {
+    const { left, right } = useControlsRoom(place);
+    const rtl = useDirection() === 'rtl';
     // React Native swaps left and right in a right-to-left layout, so the padding is given as start and end.
     const style = left || right ? { paddingStart: rtl ? right : left, paddingEnd: rtl ? left : right } : undefined;
     return <View style={style}>{children}</View>;

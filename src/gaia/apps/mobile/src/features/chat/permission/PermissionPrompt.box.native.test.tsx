@@ -54,7 +54,7 @@ const app = (card: ReactNode, beside?: ReactNode) => (
     </SafeAreaProvider>
 );
 const card = (p: GaiaNotification, maxHeight = 560, allowableRef?: Allowable) => <PermissionPrompt prompt={p} maxHeight={maxHeight} onAnswer={answered} allowableRef={allowableRef} />;
-const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+const wait = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
 const still = () => wait(APPROVAL_ARM_MS + 50);
 const at = (id: string, y: number, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y, width: 342, height } } });
 const holds = (height: number) => fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 342, height);
@@ -81,7 +81,11 @@ beforeAll(async () => {
     saved = Dimensions.get('window');
     await size({});
 });
-beforeEach(() => answered.mockClear());
+beforeEach(() => {
+    jest.useFakeTimers();
+    answered.mockClear();
+});
+afterEach(() => jest.useRealTimers());
 afterAll(() => Dimensions.set({ window: saved }));
 
 describeNative('Allow while something is over the card', () => {
@@ -348,7 +352,7 @@ describeNative('a finger held down while the wait runs out', () => {
     const p = prompt({ tool: 'edit_file', toolArgs: { file_path: '/Users/Shared/a.md', old_content: 'a', new_content: 'b' }, alwaysScope: 'edit_file on a.md', changesScope: 'changes to files in /Users/Shared' });
     const hold = async (id: string, during: () => Promise<unknown>) => {
         const node = screen.getByTestId(id, HIDDEN);
-        const touch = { persist: () => undefined, currentTarget: { measure: () => undefined }, nativeEvent: { pageX: 1, pageY: 1, locationX: 1, locationY: 1, timestamp: Date.now(), touches: [], changedTouches: [] } };
+        const touch = { persist: () => undefined, currentTarget: { measure: () => undefined }, nativeEvent: { pageX: 1, pageY: 1, locationX: 1, locationY: 1, timestamp: performance.now(), touches: [], changedTouches: [] } };
         await fireEvent(node, 'responderGrant', touch);
         await during();
         await fireEvent(node, 'responderRelease', touch);
@@ -560,6 +564,7 @@ describeNative('the box on the full-screen page', () => {
 
     it('holds everything Allow waits for and still leaves the rest of a long command to scroll', async () => {
         await open(250);
+        await at('perm-page-notes', 0, 60);
         expect(boxHeight()).toBeGreaterThanOrEqual(8 + 400 + 24);
         expect(boxHeight()).toBeLessThan(600);
         expect(screen.getByTestId('perm-preview-more')).toHaveTextContent(/more lines/);

@@ -244,6 +244,7 @@ json automationToJson(const Automation& a) {
         {"checked", a.checked},
         {"failures", a.failures},
         {"last_alert", a.lastAlert},
+        {"last_unread", a.lastUnread},
         {"session_id", a.sessionId},
     };
 }
@@ -286,6 +287,7 @@ Automation automationFromJson(const json& j, const fs::path& path) {
     a.checked = field("checked", false);
     a.failures = field("failures", static_cast<std::int64_t>(0));
     a.lastAlert = field("last_alert", std::string());
+    a.lastUnread = field("last_unread", std::string());
     a.sessionId = field("session_id", std::string());
     return a;
 }

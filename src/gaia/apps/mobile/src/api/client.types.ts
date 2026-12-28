@@ -568,7 +568,13 @@ export interface RequestOptions {
     signal?: AbortSignal;
 }
 
-export interface SendOptions extends RequestOptions {
+/** What a message carries of the person's yes for images. */
+export interface ImagesAllowed {
+    /** Providers the person let read images here, by `rememberedAs`. `withCloudConsent` sets it, only for a PC that takes it. */
+    imagesAllowed?: readonly string[];
+}
+
+export interface SendOptions extends RequestOptions, ImagesAllowed {
     /** `voice` asks for a reply that opens with a short `<spoken>` block. */
     replyStyle?: 'voice';
     /**
@@ -576,8 +582,6 @@ export interface SendOptions extends RequestOptions {
      * turn once that turn is answered, and come back if it never is.
      */
     replaceFrom?: number;
-    /** Providers the person let read images here, by `rememberedAs`. `withCloudConsent` sets it, only for a PC that takes it. */
-    imagesAllowed?: readonly string[];
 }
 
 /** What `POST /api/voice/models/download` answers once the speech model is on the PC. */
@@ -778,7 +782,7 @@ export interface GaiaClient {
     /** Deletes the message and everything after it, so the exchange can be asked again. */
     deleteMessagesFrom(sessionId: string, messageId: number, options?: RequestOptions): Promise<DeleteMessagesResult>;
     /** Hands a message to the running turn, read at its next step; rejects when the turn can't take it. */
-    sendFollowUp(sessionId: string, text: string, options?: RequestOptions): Promise<FollowUpResult>;
+    sendFollowUp(sessionId: string, text: string, options?: RequestOptions & ImagesAllowed): Promise<FollowUpResult>;
     /** Starts a turn and streams it to its `done` or `error` event. */
     sendMessage(sessionId: string, message: string, options?: SendOptions): AsyncIterable<StreamEvent>;
     /**

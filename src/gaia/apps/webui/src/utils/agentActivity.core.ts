@@ -456,7 +456,7 @@ export function consolidateSteps(steps: AgentStep[], isActive: boolean): Activit
 }
 
 /** A call with no outcome once the turn ended was cut short (Stop, timeout). */
-function cutShort(calls: AgentStep[]): boolean {
+export function cutShort(calls: AgentStep[]): boolean {
     const last = calls[calls.length - 1];
     return !!last && !last.active && last.success == null && !last.result;
 }
@@ -505,7 +505,7 @@ const stageTexts = (list: AgentStep) =>
 const stageKey = (text: string) => text.trim().toLowerCase();
 
 /** The stage a list has under way: the one in progress, else the first not done, else its last. */
-function stageUnderWay(marks: StageStatus[]): number {
+export function stageUnderWay(marks: StageStatus[]): number {
     const at = marks.indexOf('in_progress');
     const next = at >= 0 ? at : marks.findIndex((m) => m !== 'completed');
     return next >= 0 ? next : marks.length - 1;
@@ -661,9 +661,28 @@ const SUMMARY_KINDS = 3;
  * On a turn that went on and `answered`, a call that failed is said calmly ("1 didn't work",
  * "Tried searching web 3 times"); the row itself still says it failed.
  */
-export function stepsSummary(rows: ActivityRow[], t: Translate = tEn, answered = false): string {
+export function stepsSummary(all: ActivityRow[], t: Translate = tEn, answered = false): string {
+    const rows = worthSaying(all, answered);
     // Written once per language, so a bracketed locale brackets the whole line, not each piece.
     return t.compose((sayIn) => summaryIn(rows, sayIn, answered));
+}
+
+/** How GAIA got ready rather than what it did: left out of the line once a real step ran. Its rows stay. */
+const GETTING_READY_TOOLS = new Set(['load_skill', 'use_skill', 'unload_skill', 'list_skills', 'search_tools', 'update_plan']);
+
+/** Tools whose failed try is no news once another try answered instead; one that opens a page needs a later one. */
+const RETRIED_TOOLS = new Set(['search_web', 'fetch_page', 'fetch_webpage', 'browser_open']);
+
+/** The steps the line speaks for: what was done, without getting ready for it or a failed try another made up for. */
+function worthSaying(rows: ActivityRow[], answered: boolean): ActivityRow[] {
+    const bare = (r: ActivityRow) => bareToolName(r.tool ?? '');
+    const worked = (r: ActivityRow) => r.type === 'tool' && r.success !== false && !declinedCall(r) && !r.timedOut && !r.skipped;
+    const madeUpFor = (r: ActivityRow, at: number) => r.success === false && !declinedCall(r) && !r.timedOut
+        && RETRIED_TOOLS.has(bare(r))
+        && rows.some((o, i) => o.tool === r.tool && worked(o) && (i > at || bare(r) !== 'browser_open'));
+    const said = answered ? rows.filter((r, i) => !madeUpFor(r, i)) : rows;
+    const gettingReady = (r: ActivityRow) => r.type === 'plan' || (worked(r) && GETTING_READY_TOOLS.has(bare(r)));
+    return said.some((r) => worked(r) && !gettingReady(r)) ? said.filter((r) => !gettingReady(r)) : said;
 }
 
 /** Tools whose count names things ("Read 3 web pages"), so calls on the same thing count once. */

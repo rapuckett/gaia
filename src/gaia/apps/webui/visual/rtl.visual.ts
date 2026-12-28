@@ -10,9 +10,11 @@
  *   npm run test:rtl
  */
 
+import { readFileSync } from 'node:fs';
+
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { ANSWER_SESSION, AUTOMATIONS, CHAT_PERFORMANCE, CONNECTORS, DEVICE_STATES, DISCORD_STATES, MESSAGES, MODEL_LIST, NOW, RESOURCES, SESSIONS, SETTINGS, SYSTEM_STATUS, TOOL_STATUS, VOICE_STATUS, USAGE_REPORT, holdOnToolStatus, mockApi, shownText, useLocale, useTheme, withAutomations, withConnectors, withCrashedBackend, withDesktopBridges, withDevicePrompt, withDevices, withDevicesOff, withDiscord, withMemory, withModelPage, runModes, withSettingsPanes, withoutFlagship, withAgentPrograms, withResourceStrip, harness, withHarness, AUTO_LIGHT_16GB, AGENT_DOWNLOADING, AGENT_DOWNLOAD_FAILED, type AgentProgramsAnswers, type MemoryState, CHAT_CONTEXT_FIT, answersLike } from './fixtures';
+import { ANSWER_SESSION, AUTOMATIONS, CHAT_PERFORMANCE, CONNECTORS, DEVICE_STATES, DISCORD_STATES, MESSAGES, MODEL_LIST, NOW, RESOURCES, SESSIONS, SETTINGS, SYSTEM_STATUS, TOOL_STATUS, VOICE_STATUS, USAGE_REPORT, holdOnToolStatus, mockApi, shownText, useLocale, useTheme, withAutomations, withConnectors, withCrashedBackend, withDesktopBridges, withDevicePrompt, withDevices, withDevicesOff, withDiscord, withMemory, withModelPage, withRunNotStarted, withUnreadImages, runModes, withSettingsPanes, withoutFlagship, withAgentPrograms, withResourceStrip, harness, withHarness, AUTO_LIGHT_16GB, AGENT_DOWNLOADING, AGENT_DOWNLOAD_FAILED, type AgentProgramsAnswers, type MemoryState, CHAT_CONTEXT_FIT, answersLike } from './fixtures';
 import { ARABIC_DOCUMENT_TEXT, DOCUMENT_PATH, DOCUMENT_TEXT, GROUP_DOCUMENTS, GROUP_ICONS, GROUP_MIXED, WRAPPED_DOCUMENT_TEXT, holdOnDraft, withDocument, withDocumentGroup, declineDraft } from './document-scenes';
 import { ENGINE_FAILED, NARROW_SCENES, PLAN_COLD, SETUP_SCENES, expectSnugTags, scene, withSetup, agentRow } from './setup-scenes';
 import { CHAT_ICONS, type ChatIconName } from '../src/utils/chatIcons';
@@ -947,6 +949,24 @@ for (const locale of ['en', 'ar']) {
     }
 }
 
+test('with reduced motion, a box that asks for no transition changes size at once', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await open(page, '', 'en', withSkillList);
+    await page.locator('.new-chat textarea').first().fill('/');
+    const menu = page.locator('.skill-menu');
+    await expect(menu.getByRole('option')).toHaveCount(3);
+    await nextFrames(page);
+    const height = await menu.evaluate((el: HTMLElement) => {
+        const before = el.offsetHeight;
+        el.style.maxHeight = '40px';
+        return { before, after: el.offsetHeight };
+    });
+    expect(height.before).toBeGreaterThan(40);
+    expect(height.after, 'the list is drawn at its old height for a frame, past the edge of a short window').toBe(40);
+    // A control that does ask for one keeps it, so whatever waits for its end still hears it.
+    expect(await page.locator('.composer').first().evaluate((el) => getComputedStyle(el, '::before').transitionProperty)).toBe('box-shadow');
+});
+
 async function withSkillList(p: Page): Promise<void> {
     await p.route((url) => url.pathname === '/api/skills', (route) => route.fulfill({ json: { skills: SKILL_LIST, invalid: {} } }));
 }
@@ -1212,10 +1232,10 @@ for (const locale of ['en', 'ar']) {
         const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
         await row.hover();
         await row.locator('.sb-row-delete').click();
-        await expect(page.locator('.undo-bar')).toBeVisible();
+        await expect(page.locator('.undo-toast')).toBeVisible();
         await shot(page, `undo-bar-chat-${locale}`);
         expect(await audit(page)).toEqual([]);
-        await page.locator('.undo-bar-action').click();
+        await page.locator('.undo-toast-action').click();
         await expect(row).toBeVisible();
     });
 }
@@ -1226,7 +1246,7 @@ for (const locale of ['en', 'ar']) {
         const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
         await row.hover();
         await row.locator('.sb-row-delete').click();
-        const bar = page.locator('.undo-bar');
+        const bar = page.locator('.undo-toast');
         await expect(bar).toBeVisible();
         await page.setViewportSize({ width: 390, height: 844 });
         await settled(bar);
@@ -1242,16 +1262,16 @@ for (const locale of ['en', 'ar']) {
         const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
         await row.locator('.sb-row-more').click();
         await page.locator('.sb-row-menu-delete').click();
-        const action = page.locator('.undo-bar-action');
+        const action = page.locator('.undo-toast-action');
         await expect(action).toBeVisible();
-        await settled(page.locator('.undo-bar'));
+        await settled(page.locator('.undo-toast'));
         const hit = await page.evaluate(() => {
-            const bar = document.querySelector('.undo-bar')!.getBoundingClientRect();
-            const button = document.querySelector('.undo-bar-action')!;
+            const bar = document.querySelector('.undo-toast')!.getBoundingClientRect();
+            const button = document.querySelector('.undo-toast-action')!;
             const b = button.getBoundingClientRect();
             const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
             const corner = document.elementFromPoint(bar.left + 2, bar.top + 2);
-            return { onButton: !!top && (top === button || button.contains(top)), cornerInBar: !!corner?.closest('.undo-bar') };
+            return { onButton: !!top && (top === button || button.contains(top)), cornerInBar: !!corner?.closest('.undo-toast') };
         });
         expect(hit).toEqual({ onButton: true, cornerInBar: true });
         await shot(page, `undo-bar-drawer-${locale}`);
@@ -1284,9 +1304,9 @@ for (const locale of ['en', 'ar']) {
         const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
         await row.hover();
         await row.locator('.sb-row-delete').click();
-        await expect(page.locator('.undo-bar')).toBeVisible();
+        await expect(page.locator('.undo-toast')).toBeVisible();
         await page.setViewportSize({ width: 390, height: 844 });
-        await settled(page.locator('.undo-bar'));
+        await settled(page.locator('.undo-toast'));
         await page.evaluate(() => {
             const toast = document.createElement('div');
             toast.className = 'toast toast-dismissible';
@@ -1296,13 +1316,13 @@ for (const locale of ['en', 'ar']) {
         });
         await settled(page.locator('#probe-toast'));
         const gap = await page.evaluate(() => {
-            const bar = document.querySelector('.undo-bar')!.getBoundingClientRect();
+            const bar = document.querySelector('.undo-toast')!.getBoundingClientRect();
             const toast = document.getElementById('probe-toast')!.getBoundingClientRect();
             return Math.round(bar.top - toast.bottom);
         });
         expect(gap, 'the toast above the Undo bar leaves exactly the dock gap').toBe(8);
-        await page.evaluate(() => document.querySelector('.undo-bar-action')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-        await expect(page.locator('.undo-bar')).toHaveCount(0);
+        await page.evaluate(() => document.querySelector('.undo-toast-action')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+        await expect(page.locator('.undo-toast')).toHaveCount(0);
         await settled(page.locator('#probe-toast'));
         const floor = await page.evaluate(() => {
             const toast = document.getElementById('probe-toast')!.getBoundingClientRect();
@@ -1916,6 +1936,26 @@ async function withSentLongAttachment(page: Page): Promise<void> {
     );
 }
 
+for (const locale of ['ar', 'en']) for (const width of [390, 1200]) {
+    test(`a deleted message offers Undo above the message box (${locale}, ${width}px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale);
+        const answer = page.locator('.msg-assistant').last();
+        await answer.locator('.msg-delete').click();
+        const bar = page.locator('.input-column .undo-bar');
+        await expect(bar.locator('.undo-bar-btn')).toBeFocused();
+        await expect(answer).toHaveCount(0);
+        await shot(page, `message-deleted-${locale}-${width}`);
+        // The closed sidebar drawer waits off screen on a phone; judge the bar there.
+        const problems = (await audit(page)).filter((p) => width > 480 || /undo|scrolls sideways/.test(p));
+        expect(problems).toEqual([]);
+        const box = (await bar.boundingBox())!;
+        expect(box.x >= 0 && box.x + box.width <= width, 'the Undo bar runs off screen').toBe(true);
+        await bar.locator('.undo-bar-btn').click();
+        await expect(answer).toBeVisible();
+    });
+}
+
 for (const locale of ['ar', 'en']) {
     test(`a sent message shows a long attachment name shortened, on one line (${locale})`, async ({ page }) => {
         await open(page, `#${ANSWER_SESSION}`, locale, withSentLongAttachment);
@@ -2291,6 +2331,41 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+/** Finished turns as gaiacpp sends them: a reminder, a weather look-up, and a page that opened on the second try. */
+const EVERYDAY_TURNS = [
+    { ask: 'Remind me to call the dentist tomorrow at 9', answer: "Done. I'll remind you tomorrow at 9:00 AM.", line: 'Created automation', steps: [
+        ['load_skill', 'Loading skill: automations'], ['search_tools', 'Looking up tools: create reminder'], ['create_automation', 'Creating automation: Call dentist'],
+    ] },
+    { ask: "What's the weather in Seattle this weekend?", answer: 'Rain on Saturday, drier on Sunday.', line: 'Searched the web 2 times, read 1 web page', steps: [
+        ['search_web', 'Searching web: Seattle weekend weather'], ['fetch_page', 'Reading web page: api.weather.gov'], ['fetch_page', 'Reading web page: api.weather.gov/forecast', false],
+        ['search_web', 'Searching web: Seattle forecast'], ['fetch_page', 'Reading web page: world-weather.info', false],
+    ] },
+    { ask: 'Make a to-do list web page and open it', answer: 'The page is open beside this chat.', line: 'Wrote 1 file, opened 1 page', steps: [
+        ['write_file', 'Writing file: a-very-long-name-for-a-to-do-list-page-with-no-short-form-at-all.html'], ['browser_open', 'Opening page: file:///todo-list.html', false], ['browser_open', 'Opening page: http://localhost:8931/todo-list.html'],
+    ] },
+] as const;
+
+for (const [locale, theme] of [['en', 'light'], ['en', 'dark'], ['ar', 'light']] as const) {
+    test(`a finished answer says what was done, not how GAIA got there (${locale}, ${theme})`, async ({ page }, info) => {
+        const messages = EVERYDAY_TURNS.flatMap(({ ask, answer, steps }, turn) => [
+            { ...MESSAGES.messages[0], id: turn * 2 + 1, content: ask },
+            { ...MESSAGES.messages[1], id: turn * 2 + 2, content: answer, library_notices: [], agent_steps: steps.map(([tool, narration, success = true], i) => ({
+                id: i + 1, type: 'tool', label: 'Using tool', tool, narration, result: 'ok', active: false, success, latencyMs: 900,
+            })) },
+        ]);
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({ json: { messages, total: messages.length } })), theme);
+        const lines = page.locator('.flow-steps-text');
+        await expect(lines).toHaveCount(EVERYDAY_TURNS.length);
+        if (locale === 'en') await expect(lines).toHaveText(EVERYDAY_TURNS.map((t) => t.line));
+        expect(await audit(page)).toEqual([]);
+        // Every step, the failed ones too, is one click away.
+        await lines.nth(1).click();
+        await expect(page.locator('.flow-tool-failure')).toHaveCount(2);
+        expect(await audit(page)).toEqual([]);
+        await page.locator('.messages-column').screenshot({ path: info.outputPath(`everyday-turns-${locale}-${theme}.png`) });
+    });
+}
+
 /** A turn that ran two winget commands Undo cannot reverse. */
 async function withUntrackedCommands(page: Page): Promise<void> {
     await withFailedAnswer(page);
@@ -2315,7 +2390,7 @@ for (const locale of ['ar', 'en']) {
         await open(page, `#${ANSWER_SESSION}`, locale, withUntrackedCommands);
         // A quiet chip by default; the full sentence opens on click.
         const chip = page.locator('.turn-changes-warning .quiet-note-chip');
-        await expect(chip).toContainText(locale === 'en' ? '2 commands outside Undo' : 'خارج التراجع');
+        await expect(chip).toContainText(locale === 'en' ? "Undo doesn't cover 2 commands" : 'التراجع لا يشمل');
         await expect(page.locator('.turn-changes-warning .quiet-note-detail')).toHaveCount(0);
         await page.locator('.msg-assistant .turn-changes').screenshot({ path: info.outputPath(`undo-footer-chip-${locale}.png`) });
         await chip.click();
@@ -6688,9 +6763,9 @@ const leftoverEnglish = (root: Page, within = '.setup') =>
             const parent = node.parentElement!;
             const text = node.textContent?.trim() ?? '';
             if (!/[A-Za-z]{3,}/.test(text) || /[؀-ۿ]/.test(text)) continue;
-            // A <bdi> or ltr island is for names and paths; a sentence in one, or two plain lowercase words in a row inside a hint line ("Fireworks list price"), is a backend line the UI never translated.
+            // A <bdi> or ltr island is for names and paths (a model name in running text is always a name); a sentence in one, or two plain lowercase words in a row inside a hint line ("Fireworks list price"), is a backend line the UI never translated.
             const island = parent.closest('bdi, [dir="ltr"]');
-            const sentence = !!island && (/^(?:\S+\s+){3,}\S+\.$/.test(text) || (!!parent.closest('.settings-hint, .setup-hint') && /(?:^|\s)[a-z]{3,}\s+[a-z]{3,}(?:\s|[,.]|$)/.test(text)));
+            const sentence = !!island && !parent.closest('.id-unit') && (/^(?:\S+\s+){3,}\S+\.$/.test(text) || (!!parent.closest('.settings-hint, .setup-hint') && /(?:^|\s)[a-z]{3,}\s+[a-z]{3,}(?:\s|[,.]|$)/.test(text)));
             // What a tool sends stays as sent.
             if (parent.closest('.i18n-gloss, pre, code, .setup-result-error, .perm-card-box')) continue;
             if (island && !sentence) continue;
@@ -7427,6 +7502,60 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+// Settings › Advanced › Custom model ID: each example ID in the help line is one unit at phone width.
+for (const locale of ['ar', 'de', 'en'] as const) {
+    test(`custom model help line keeps each example ID whole at 390 (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, withSettingsPanes, 'dark');
+        await page.locator('.sidebar-toggle').click();
+        await page.getByRole('button', { name: translateBare(locale, 'sidebar.settings') }).first().click();
+        const dialog = page.getByRole('dialog');
+        await openSection(dialog, 'advanced');
+        const section = dialog.locator('details[data-settings-target="custom-model"]');
+        await section.locator('summary').first().scrollIntoViewIfNeeded();
+        if (!(await section.evaluate((el) => (el as HTMLDetailsElement).open))) await section.locator('summary').first().click();
+        const ids = section.locator('.model-status-hint .id-unit');
+        // Arabic also shows the English gloss, so each ID appears twice there.
+        await expect(ids).toHaveCount(locale === 'ar' ? 4 : 2);
+        for (let i = 0; i < await ids.count(); i++) {
+            const id = ids.nth(i);
+            await expect(id).toBeVisible();
+            const text = (await id.textContent()) ?? '';
+            expect(['Qwen3-4B-Instruct-2507-GGUF', 'unsloth/Qwen3-4B-GGUF']).toContain(text);
+            expect(await id.evaluate((el) => el.getClientRects().length), text).toBe(1);
+            expect(await id.evaluate((el) => el.getBoundingClientRect().height), text).toBeLessThan(30);
+        }
+        await ids.first().scrollIntoViewIfNeeded();
+        await shot(page, `custom-model-ids-${locale}`);
+    });
+}
+
+// Settings › Abilities: the chat model's name in the notes is one unit at phone width.
+for (const locale of ['ar', 'en'] as const) {
+    test(`ability notes keep the chat model ID whole at 390 (${locale})`, async ({ page }) => {
+        const model = 'Qwen3-4B-Instruct-2507-GGUF';
+        await page.setViewportSize({ width: 390, height: 844 });
+        const view = harness('balanced', {}, {
+            harness: 'gaiacpp', auto: true, auto_reason: 'model', chat_model: model, measured: false,
+            unreliable: { pictures: 'failed_tests', helpers: 'not_tested' }, model_off: ['pictures', 'helpers'],
+        });
+        await openFeatures(page, locale, view, undefined, 'dark');
+        const ids = page.locator('.features-pane .id-unit');
+        expect(await ids.count()).toBeGreaterThan(2);
+        for (let i = 0; i < await ids.count(); i++) {
+            const id = ids.nth(i);
+            await id.scrollIntoViewIfNeeded();
+            expect(await id.textContent()).toBe(model);
+            expect(await id.evaluate((el) => el.getClientRects().length), `unit ${i}`).toBe(1);
+            expect(await id.evaluate((el) => el.getBoundingClientRect().height), `unit ${i}`).toBeLessThan(30);
+        }
+        await page.locator('.features-mode[data-mode="auto"]').scrollIntoViewIfNeeded();
+        await shot(page, `ability-auto-ids-${locale}`);
+        await page.locator('.features-part[data-part="pictures"] .features-part-note').scrollIntoViewIfNeeded();
+        await shot(page, `ability-note-ids-${locale}`);
+    });
+}
+
 // Settings › Safety and privacy › Delete old chats: on, then saved with chats deleted.
 for (const locale of ['ar', 'en']) {
     test(`old-chat deletion (${locale})`, async ({ page }) => {
@@ -7498,8 +7627,8 @@ for (const locale of ['ar', 'en']) {
 }
 
 // Settings › Abilities: the mode cards, the part switches and their notes, in each state.
-async function openFeatures(page: Page, locale: string, view: Record<string, unknown>, put?: { status: number; json: unknown }): Promise<void> {
-    await open(page, '', locale, (p) => withHarness(p, view, put));
+async function openFeatures(page: Page, locale: string, view: Record<string, unknown>, put?: { status: number; json: unknown }, theme?: 'dark'): Promise<void> {
+    await open(page, '', locale, (p) => withHarness(p, view, put), theme);
     const sidebar = page.getByRole('button', { name: /Open sidebar/ });
     if (await sidebar.isVisible()) await sidebar.click();
     await page.getByRole('button', { name: /Settings/ }).first().click();
@@ -7809,11 +7938,14 @@ test.describe('arrivals ease in (en)', () => {
         await expect(page.locator(PAGE_TITLE)).toBeVisible();
     };
 
+    // On the live page only: the page left behind still fades out, and its sections unmount mid-sample.
+    const closedSection = (page: Page) => page.locator(`${LIVE_PAGE} [data-pane="skills"] details:not([open])`).first();
+
     // The section's height sampled every few ms for 300ms after its summary is
     // clicked. Wall-clock sampling, not rAF counting: a loaded runner drops
     // frames, and frame-counted samples then miss the heights in between
     // even though the section still grows instead of jumping.
-    const openFrames = (page: Page) => page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
+    const openFrames = (page: Page) => closedSection(page).evaluate((el) =>
         new Promise<number[]>((done) => {
             const heights: number[] = [];
             (el.querySelector('summary') as HTMLElement).click();
@@ -7829,7 +7961,7 @@ test.describe('arrivals ease in (en)', () => {
     test('a section grows open over several frames instead of jumping', async ({ page }) => {
         await openSkills(page, 'no-preference');
         // On the animation clock from the click: under load Chromium holds the ease for the compositor, then backdates it.
-        const { clicked, frames } = await page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
+        const { clicked, frames } = await closedSection(page).evaluate((el) =>
             new Promise<{ clicked: number; frames: { at: number; height: number }[] }>((done) => {
                 const seen: { at: number; height: number }[] = [];
                 const clicked = Number(document.timeline.currentTime);
@@ -8481,6 +8613,11 @@ for (const locale of ['ar', 'en']) {
             await tile.locator('.connector-tile-header').click();
             await tile.locator('.configure-actions .btn-secondary').click();
             const ask = page.getByRole('alertdialog');
+            await expect(ask).toContainText('Google');
+            await shot(page, `connectors-${locale}-disconnect-ask`);
+            expect(await audit(page)).toEqual([]);
+            if (locale === 'ar') expect(await untranslated(page, '.confirm-sheet', 'bdi')).toEqual([]);
+            await ask.locator('.btn-danger').click();
             await expect(ask.locator('.confirm-accounts li')).toHaveCount(2);
             await shot(page, `connectors-${locale}-disconnect-all`);
             expect(await audit(page)).toEqual([]);
@@ -8682,6 +8819,39 @@ for (const locale of ['en', 'de', 'ar']) {
             await expect(page.locator('#devices-enable-switch')).not.toBeChecked();
             await expect(page.locator('.devices-access')).toHaveCount(0);
             await shot(page, `devices-${locale}-enableFailed${size}`);
+            expect(await audit(page)).toEqual([]);
+        });
+    }
+}
+
+for (const locale of ['en', 'ar']) {
+    for (const width of [390, 1024]) {
+        test(`settings devices: Tailscale waiting shows on with its note (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.emulateMedia({ colorScheme: 'dark' });
+            await open(page, '', locale, (p) => withDevices(p, DEVICE_STATES.tailnetWaiting), 'dark');
+            const sidebar = page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ });
+            if (await sidebar.isVisible()) await sidebar.click();
+            await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+            await openSection(page.getByRole('dialog'), 'devices');
+            await expect(page.locator('.devices-pane')).toBeVisible();
+            const note = page.locator('.devices-pane .devices-route-waiting[role="status"]');
+            await expect(note).toBeVisible();
+            await expect(note).not.toContainText(locale === 'ar' ? 'مُفعّل' : 'On.');
+            await note.scrollIntoViewIfNeeded();
+            // The clock sits on the first line, at the start edge.
+            const icon = (await note.locator('.devices-route-waiting-icon').boundingBox())!;
+            const text = (await note.locator('span').boundingBox())!;
+            if (locale === 'ar') expect(icon.x).toBeGreaterThan(text.x + text.width - 1);
+            else expect(icon.x + icon.width).toBeLessThan(text.x + 1);
+            expect(icon.y).toBeLessThan(text.y + 20);
+            if (locale === 'ar') {
+                const [gloss, own] = await Promise.all([note.locator('.i18n-gloss').evaluate((el) => getComputedStyle(el).color), note.evaluate((el) => getComputedStyle(el).color)]);
+                expect(gloss).not.toBe(own);
+            }
+            await expect(page.locator('.devices-pane [role="switch"][aria-describedby="devices-tailnet-hint"]')).toBeChecked();
+            await expect(page.locator('.devices-pane .form-need')).toHaveCount(0);
+            await shot(page, `devices-${locale}-tailnetWaiting-${width}-dark`);
             expect(await audit(page)).toEqual([]);
         });
     }
@@ -12682,11 +12852,11 @@ for (const locale of ['ar', 'en'] as const) {
         await expect(card).toBeVisible();
         const always = card.getByTestId('perm-always');
         if (locale === 'en') {
-            await expect(always).toHaveAttribute('title', `changing files in ${FOLDER}`);
+            expect(stripIsolates((await always.getAttribute('title'))!)).toBe(`changing files in ${FOLDER}`);
             await expect(always.locator('.perm-steady > :first-child')).toHaveText(`Always allow changing files in ${FOLDER} in this chat`);
         } else {
             const title = await always.getAttribute('title');
-            expect(title?.replace(/[\u2066-\u2069]/g, '')).toBe(`تغيير الملفات في ${FOLDER}`);
+            expect(stripIsolates(title!)).toBe(`تغيير الملفات في ${FOLDER}`);
             await expect(always).toContainText(FOLDER);
             expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
         }
@@ -14585,6 +14755,20 @@ for (const locale of ['ar', 'en']) {
             await checkMemory(page, locale, 'about-forgotten');
         });
 
+        test('advanced, a deleted memory offers Undo', async ({ page }) => {
+            await openMemory(page, locale);
+            await memoryTab(page, /Advanced/);
+            const row = page.locator('.mem-knowledge-table tbody tr').first();
+            await row.hover();
+            await row.locator('.mem-row-action-btn.delete').click();
+            const bar = page.locator('.undo-bar');
+            await expect(bar.locator('.undo-bar-btn')).toBeFocused();
+            await bar.scrollIntoViewIfNeeded();
+            await checkMemory(page, locale, 'advanced-deleted');
+            await bar.locator('.undo-bar-btn').click();
+            await expect(bar).toHaveCount(0);
+        });
+
         test('about you, editing a memory', async ({ page }) => {
             await openMemory(page, locale);
             const item = page.locator('.mem-about-item', { hasText: 'Lives in Calgary' });
@@ -16473,14 +16657,14 @@ test('a document that is gone says so and offers the folder', async ({ page }) =
 });
 
 /** The desktop app's browser pane, open beside ANSWER_SESSION on *tabs* example tabs, at *width* when given. */
-async function withBrowserPane(page: Page, tabs = 1, width?: number, activeTab = 1): Promise<void> {
-    await page.addInitScript(([chat, count, wide, active]) => {
+async function withBrowserPane(page: Page, tabs = 1, width?: number, activeTab = 1, acting = false): Promise<void> {
+    await page.addInitScript(([chat, count, wide, active, agentActing]) => {
         localStorage.setItem('gaia.browserPane.openChats', JSON.stringify([chat]));
         if (wide) localStorage.setItem('gaia.browserPane.width', String(wide));
         const list = Array.from({ length: count as number }, (_, i) => ({
             id: `tab-${i + 1}`, url: 'https://example.com/', title: `Example Domain ${i + 1}`, loading: false,
             canGoBack: true, canGoForward: false, devToolsOpen: false, notice: null, openedBy: null,
-            agentBusy: false, agentActing: false, control: 'shared', pauseReason: null, viewport: null, dialog: null,
+            agentBusy: false, agentActing, control: 'shared', pauseReason: null, viewport: null, dialog: null,
         }));
         let state = { chat, visible: true, occluded: false, tabs: list, activeTabId: `tab-${active}`, recent: [], picking: false, devServers: [] };
         let push: (next: typeof state) => void = () => {};
@@ -16496,7 +16680,7 @@ async function withBrowserPane(page: Page, tabs = 1, width?: number, activeTab =
                 togglePicking: done, stopDevServer: done,
             },
         });
-    }, [ANSWER_SESSION, tabs, width ?? 0, activeTab] as const);
+    }, [ANSWER_SESSION, tabs, width ?? 0, activeTab, acting] as const);
 }
 
 for (const [tabs, width] of [[1, undefined], [6, 360]] as const) test(`the browser pane keeps its address field wide and its buttons clear of the window controls (${tabs} tab${tabs > 1 ? 's' : ''})`, async ({ page }) => {
@@ -16654,6 +16838,31 @@ for (const locale of ['en', 'ar']) {
         await handle.press('End');
         const sidebar = Math.round((await page.locator('.sb').boundingBox())!.width);
         await expect.poll(width).toBe(1400 - sidebar - 560);
+    });
+}
+
+// The desktop shell keeps `agentActing` up for ten seconds, to cover the model's thinking between two steps.
+for (const theme of ['light', 'dark'] as const) {
+    test(`the browser pane stops saying GAIA is using it when the answer is done (${theme})`, async ({ page }, info) => {
+        let running = true;
+        let finish = () => {};
+        const over = new Promise<void>((done) => { finish = done; });
+        await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => {
+            await p.route('**/api/chat/active', (route) => route.fulfill({ json: { session_ids: running ? [ANSWER_SESSION] : [], queued: [], awaiting_user: {} } }));
+            // The answer's stream stays open for as long as GAIA works.
+            await p.route('**/api/chat/attach**', async (route) => {
+                await over;
+                await route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' });
+            });
+            await withBrowserPane(p, 1, undefined, 1, true);
+        }, theme);
+        const strip = page.locator('.bp-agent-strip');
+        await expect(strip).toContainText('GAIA is using this tab');
+        await page.locator('.browser-pane').screenshot({ path: info.outputPath(`browser-pane-working-${theme}.png`) });
+        running = false;
+        finish();
+        await expect(strip).toHaveCount(0, { timeout: 15_000 });
+        await page.locator('.browser-pane').screenshot({ path: info.outputPath(`browser-pane-finished-${theme}.png`) });
     });
 }
 
@@ -18191,16 +18400,16 @@ for (const locale of ['en', 'ar'] as const) {
 
         // The fork's Undo bar replaces the sidebar's own toast.
         await expect(row).toHaveCount(0);
-        const toast = page.locator('.undo-bar');
+        const toast = page.locator('.undo-toast');
         await expect(toast).toContainText(translateBare(locale, 'undo.chatDeleted'));
-        await expect(toast.locator('.undo-bar-action')).toContainText(translateBare(locale, 'undo.action'));
+        await expect(toast.locator('.undo-toast-action')).toContainText(translateBare(locale, 'undo.action'));
         await shot(page, `chat-delete-undo-${locale}`);
         expect(await audit(page)).toEqual([]);
-        if (locale === 'ar') expect(await untranslated(page, '.undo-bar')).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.undo-toast')).toEqual([]);
 
-        await toast.locator('.undo-bar-action').click();
+        await toast.locator('.undo-toast-action').click();
         await expect(page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' })).toBeVisible();
-        await expect(page.locator('.undo-bar')).toHaveCount(0);
+        await expect(page.locator('.undo-toast')).toHaveCount(0);
     });
 }
 
@@ -20146,6 +20355,36 @@ for (const locale of ['en', 'ar'] as const) {
     });
 }
 
+// "Local / Qwen4 35B / A3B" once took three lines, beside a chip that read "Fast and light Full".
+for (const [locale, theme, width] of [['en', 'light', 1440], ['en', 'dark', 1440], ['en', 'light', 390], ['de', 'light', 1440], ['ar', 'light', 1440]] as const) {
+    test(`the default model's name takes one line and the agent chip says what Full means (${locale}, ${theme}, ${width}px)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        // At 260px the name wrapped only at a fractional display scale; 240px wraps it at any.
+        await page.addInitScript(() => localStorage.setItem('gaia-chat-sidebar-width', '240'));
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === '/api/providers/active', (route) => route.fulfill({ json: {
+                provider: 'local', model: 'Qwen4-35B-A3B-GGUF', display_name: 'Qwen4 35B A3B', label: 'Qwen4 35B A3B · local', remote: false, is_default: true, restore: { status: 'none', message: null },
+            } }));
+            await withAgentPrograms(p, { current: 'gaiacpp' });
+        }, theme);
+        const detail = page.locator('main .composer-chip-agent .composer-chip-detail');
+        await expect(detail).toContainText({ en: 'Features: Full', de: 'Funktionen: ', ar: 'الميزات: ' }[locale]);
+        expect(await detail.evaluate(uncut), 'how much runs is cut').toBe(true);
+        expect(await composerOverlaps(page)).toEqual([]);
+        await shot(page, `agent-chip-features-${locale}-${theme}-${width}`);
+        if (width < 500) await page.getByRole('button', { name: 'Open sidebar' }).click();
+        const name = page.locator('.sb-location-name');
+        await expect(name).toHaveText('Qwen4 35B A3B');
+        expect(await name.evaluate((el) => {
+            const text = document.createRange();
+            text.selectNodeContents(el);
+            return new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size;
+        }), 'lines the model name takes').toBe(1);
+        await page.locator('.sb-bottom').screenshot({ path: test.info().outputPath(`footer-${locale}-${theme}-${width}.png`) });
+        expect((await audit(page)).filter((p) => width > 500 || /sb-/.test(p))).toEqual([]);
+    });
+}
+
 // The footer once cut a gateway model to "DeepSeek-V4.1-Fla…" (#10188).
 for (const locale of ['en', 'ar']) {
     test(`the sidebar footer shows a long model name whole (${locale})`, async ({ page }) => {
@@ -20321,6 +20560,24 @@ for (const locale of ['en', 'ar']) {
         expect(new Set(parts.map((p) => p.top)).size, 'one row each').toBe(3);
     });
 
+    test(`390 px: the Advanced model-id field and its Save button stay inside the pane (${locale}, dark)`, async ({ page }) => {
+        await c390Settings(page, locale, 'advanced', withSettingsPanes);
+        const disclosure = page.locator('[data-settings-target="custom-model"]');
+        await disclosure.locator('summary').click();
+        const row = disclosure.locator('.model-input-row');
+        await row.scrollIntoViewIfNeeded();
+        const [pane, parts] = await Promise.all([
+            page.locator('.settings-scroll').boundingBox(),
+            row.locator('input, button').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right }; })),
+        ]);
+        expect(parts.length).toBeGreaterThanOrEqual(2);
+        for (const part of parts) {
+            expect.soft(part.left, 'inside the pane, start').toBeGreaterThanOrEqual(pane!.x - 1);
+            expect.soft(part.right, 'inside the pane, end').toBeLessThanOrEqual(pane!.x + pane!.width + 1);
+        }
+        await shot(page, `advanced-model-id-${locale}`);
+    });
+
     test(`390 px: Advanced lists both GPUs and the start hint without leaving the screen (${locale}, dark)`, async ({ page }) => {
         await c390Settings(page, locale, 'advanced', async (p) => {
             await withSettingsPanes(p);
@@ -20413,9 +20670,9 @@ for (const locale of ['en', 'ar']) {
         const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
         await row.locator('.sb-row-more').click();
         await page.locator('.sb-row-menu-delete').click();
-        await expect(page.locator('.undo-bar')).toBeVisible();
-        await settled(page.locator('.undo-bar'));
-        expect(await c390Small(page, '.undo-bar-action, .sb-row-menu-delete')).toEqual([]);
+        await expect(page.locator('.undo-toast')).toBeVisible();
+        await settled(page.locator('.undo-toast'));
+        expect(await c390Small(page, '.undo-toast-action, .sb-row-menu-delete')).toEqual([]);
         await shot(page, `cover390/undo-bar-${locale}`);
         expect((await audit(page)).filter((p) => /undo|toast/.test(p))).toEqual([]);
     });
@@ -23683,10 +23940,10 @@ for (const voice of [false, true]) {
                 // The Undo bar and an error share the place, also in the app's own window with its title bar.
                 await page.evaluate(() => { document.documentElement.dataset.titlebar = 'overlay'; });
                 await expect(toast).toHaveCount(0, { timeout: 6000 });
-                for (const html of ['<div class="undo-region"><div class="presence"><div class="undo-bar"><span class="undo-bar-text">Chat deleted</span><button class="undo-bar-action">Undo</button></div></div></div>', '<div class="toast toast-dismissible"><span>The permission service did not answer</span></div>']) {
+                for (const html of ['<div class="undo-region"><div class="presence"><div class="undo-toast"><span class="undo-toast-text">Chat deleted</span><button class="undo-toast-action">Undo</button></div></div></div>', '<div class="toast toast-dismissible"><span>The permission service did not answer</span></div>']) {
                     await page.evaluate((code) => { const box = document.createElement('div'); box.innerHTML = code; box.firstElementChild!.id = 'probe'; document.getElementById('toast-dock')!.append(box.firstElementChild!); }, html);
                     await page.waitForTimeout(600);
-                    const probe = page.locator('#probe .undo-bar, #probe.toast');
+                    const probe = page.locator('#probe .undo-toast, #probe.toast');
                     const { y } = (await probe.boundingBox())!;
                     expect(y).toBeGreaterThanOrEqual(0);
                     // One too tall for the room above the card is at the very top of the window.
@@ -23763,7 +24020,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
             const seen = { most: 0, under: 0, what: '', on: true };
             (window as unknown as { __turns: typeof seen }).__turns = seen;
             const frame = () => {
-                const drawn = [...document.querySelectorAll('#toast-dock :is(.toast, .undo-bar)')].filter((el) => parseFloat(getComputedStyle(el).opacity) > 0.02 && el.getBoundingClientRect().height > 0);
+                const drawn = [...document.querySelectorAll('#toast-dock :is(.toast, .undo-toast)')].filter((el) => parseFloat(getComputedStyle(el).opacity) > 0.02 && el.getBoundingClientRect().height > 0);
                 seen.most = Math.max(seen.most, drawn.length);
                 const head = document.querySelector('.perm-card-head')?.getBoundingClientRect().top ?? Infinity;
                 for (const el of drawn) {
@@ -23782,16 +24039,16 @@ for (const motion of ['no-preference', 'reduce'] as const) {
         }, [id, html]);
         const remove = (id: string) => page.evaluate((key) => document.getElementById(key)!.remove(), id);
         const shows = async (words: string) => {
-            await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#toast-dock :is(.toast, .undo-bar)')]
+            await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#toast-dock :is(.toast, .undo-toast)')]
                 .filter((el) => getComputedStyle(el).opacity === '1').map((el) => el.textContent)), { timeout: 3000 }).toEqual([words]);
-            await expect.poll(() => page.evaluate(() => Math.max(...[...document.querySelectorAll('#toast-dock :is(.toast, .undo-bar):not([data-waiting])')].map((el) => el.getBoundingClientRect().bottom - document.querySelector('.perm-card-head')!.getBoundingClientRect().top))), { message: `${words}, px over the request`, timeout: 2000 }).toBeLessThanOrEqual(0);
+            await expect.poll(() => page.evaluate(() => Math.max(...[...document.querySelectorAll('#toast-dock :is(.toast, .undo-toast):not([data-waiting])')].map((el) => el.getBoundingClientRect().bottom - document.querySelector('.perm-card-head')!.getBoundingClientRect().top))), { message: `${words}, px over the request`, timeout: 2000 }).toBeLessThanOrEqual(0);
         };
 
         await raise();
         await shows('Restored your last model.');
         await add('error', '<div class="toast toast-dismissible">Save failed<button class="toast-dismiss"><svg width="14" height="14"></svg></button></div>');
         await shows('Save failed');
-        await add('undo', '<div class="undo-region"><div class="undo-bar"><span class="undo-bar-text">Chat deleted.</span><button class="undo-bar-action">Undo</button></div></div>');
+        await add('undo', '<div class="undo-region"><div class="undo-toast"><span class="undo-toast-text">Chat deleted.</span><button class="undo-toast-action">Undo</button></div></div>');
         await shows('Chat deleted.Undo');
         await shotAt(page, info, `turns-${motion}`);
         await add('late', '<div class="toast" style="--toast-hold: 60s">Later news</div>');
@@ -23843,5 +24100,348 @@ for (const locale of ['en', 'ar']) {
         await expect(page.locator('.perm-card')).toBeVisible();
         await page.keyboard.press('Escape');
         await expect.poll(() => sent.length).toBe(1);
+    });
+}
+
+// Right to left, the floating sidebar button's corner is where Windows draws its own buttons.
+for (const locale of ['ar', 'en']) {
+    test(`in a small window the sidebar button stays clear of the window controls and the page's header (${locale})`, async ({ page }, info) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, withWindowsControls, 'dark');
+        const toggle = page.locator('.sidebar-toggle');
+        const check = async (where: string) => {
+            await page.setViewportSize({ width: 480, height: 420 });
+            await expect(toggle).toBeVisible();
+            await page.waitForTimeout(500);
+            const shots = process.env.GAIA_VISUAL_SHOTS;
+            // Stand-ins for the three window buttons, for the picture only.
+            const drawn = await page.addStyleTag({ content: `body::after { content: "— ▢ ✕"; position: fixed; right: 0; top: 0; width: ${WINDOW_CONTROLS_W}px; height: 40px; display: flex; align-items: center; justify-content: space-evenly; direction: ltr; background: #555; color: #fff; z-index: 999; pointer-events: none; }` });
+            await page.screenshot({ path: shots ? `${shots}/titlebar-${where}-${locale}.png` : info.outputPath(`titlebar-${where}-${locale}.png`) });
+            await drawn.evaluate((el) => (el as Element).remove());
+            const problems = await page.evaluate((w) => {
+                const button = document.querySelector('.sidebar-toggle')!.getBoundingClientRect();
+                const barHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--titlebar-h'));
+                const found: string[] = [];
+                if (button.right > innerWidth - w && button.top < barHeight) found.push(`under the window controls: ${Math.round(button.left)}-${Math.round(button.right)}`);
+                if (button.left < 0 || button.right > innerWidth) found.push('outside the window');
+                const walker = document.createTreeWalker(document.querySelector('.main-content')!, NodeFilter.SHOW_TEXT);
+                const boxes: Array<[string, DOMRect]> = [...document.querySelectorAll('.main-content button, .main-content input')].map((el) => [el.getAttribute('aria-label') ?? el.textContent ?? '', el.getBoundingClientRect()]);
+                for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                    if (!node.textContent!.trim()) continue;
+                    const range = document.createRange();
+                    range.selectNodeContents(node);
+                    // Only what is drawn: a cut title or a scrolled answer ends at the box that clips it.
+                    for (const box of range.getClientRects()) {
+                        let { left, top, right, bottom } = box;
+                        for (let el = node.parentElement; el; el = el.parentElement) {
+                            if (getComputedStyle(el).overflow === 'visible') continue;
+                            const clip = el.getBoundingClientRect();
+                            left = Math.max(left, clip.left);
+                            top = Math.max(top, clip.top);
+                            right = Math.min(right, clip.right);
+                            bottom = Math.min(bottom, clip.bottom);
+                        }
+                        if (right > left && bottom > top) boxes.push([node.textContent!, new DOMRect(left, top, right - left, bottom - top)]);
+                    }
+                }
+                for (const [name, box] of boxes) {
+                    if (box.width && box.left < button.right && box.right > button.left && box.top < button.bottom && box.bottom > button.top) found.push(`covers ${name.slice(0, 30)}`);
+                }
+                return found;
+            }, WINDOW_CONTROLS_W);
+            expect.soft(problems, where).toEqual([]);
+            await toggle.click({ trial: true });
+            await page.setViewportSize({ width: 1400, height: 900 });
+        };
+        await check('chat');
+        await page.locator('.sb').getByRole('button', { name: /Usage|الاستخدام/ }).first().click();
+        await expect(page.locator('.usage-header')).toBeVisible();
+        await check('usage');
+    });
+}
+
+for (const locale of ['ar', 'en']) {
+    test(`under "More choices", the checkbox has room around it (${locale}, dark)`, async ({ page }, info) => {
+        const card = await openSmallCard(page, FILE_CARDS.new, locale, 1280, 900);
+        await card.locator('.perm-card-more > .perm-card-args-toggle').click();
+        const box = card.locator('.perm-card-more .perm-card-everywhere');
+        await expect(box).toBeVisible();
+        await page.waitForTimeout(700);
+        await shotAt(page, info, `more-choices-${locale}`);
+        const gaps = await box.evaluate((el) => {
+            const own = el.getBoundingClientRect();
+            const above = el.closest('.perm-card-more')!.querySelector('.perm-card-args-toggle')!.getBoundingClientRect();
+            const below = el.closest('.perm-card-more')!.querySelector('[data-testid="perm-always-changes"]')!.getBoundingClientRect();
+            return [own.top - above.bottom, below.top - own.bottom].map(Math.round);
+        });
+        for (const gap of gaps) expect.soft(gap, `${locale}: ${gaps}`).toBeGreaterThanOrEqual(6);
+        const places = () => card.locator('[data-testid^="perm-always"], [data-testid="perm-everywhere"], .perm-card-actions .perm-btn').evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(' '); }));
+        const before = await places();
+        await box.locator('input').click();
+        await page.waitForTimeout(300);
+        expect(await places(), 'ticking moves nothing').toEqual(before);
+        await box.locator('input').click();
+    });
+}
+
+// In the smallest window a long message ends above the answers and starts under the window's own buttons.
+for (const frame of ['mac', 'overlay']) {
+    for (const locale of ['en', 'ar']) {
+        for (const closable of [false, true]) {
+            test(`a long message stays clear of the window's buttons (${frame}, ${closable ? 'with a close button' : 'passing'}, 480x373, ${locale}, dark)`, async ({ page }, info) => {
+                const { ask } = await cardAndRestore(page, locale, 480, 373, false, SHORT_CARD);
+                const sent = await answersSent(page);
+                await page.evaluate(([kind, w]) => {
+                    document.documentElement.dataset.titlebar = kind;
+                    if (kind === 'overlay') document.documentElement.style.setProperty('--titlebar-controls-w', `${w}px`);
+                }, [frame, String(WINDOW_CONTROLS_W)]);
+                await ask();
+                await page.waitForTimeout(1200);
+                await page.evaluate((withClose) => {
+                    const add = (name: string, words: string) => {
+                        const toast = document.createElement('div');
+                        toast.className = `toast probe ${name}${withClose ? ' toast-dismissible' : ''}`;
+                        toast.style.setProperty('--toast-hold', '60s');
+                        const text = document.createElement('span');
+                        text.className = 'toast-text';
+                        text.textContent = words;
+                        toast.append(text);
+                        // As the app builds one: a passing message's button shows only once its text is cut.
+                        const close = document.createElement('button');
+                        close.className = `toast-dismiss${withClose ? '' : ' toast-close'}`;
+                        close.setAttribute('aria-label', 'Dismiss');
+                        close.textContent = '✕';
+                        close.onclick = () => toast.remove();
+                        toast.append(close);
+                        document.getElementById('toast-dock')!.append(toast);
+                    };
+                    add('long', Array.from({ length: 9 }, () => "Couldn't save the probe: this is a made-up error message.").join(' '));
+                }, closable);
+                const long = page.locator('.toast.probe.long');
+                await page.waitForTimeout(700);
+                await shotAt(page, info, `long-message-${frame}-${closable ? 'close' : 'passing'}-${locale}`);
+                const box = (await long.boundingBox())!;
+                expect(box.y, 'under the title bar').toBeGreaterThanOrEqual(48);
+                for (const answer of await page.locator('.perm-card-actions .perm-btn').all()) {
+                    const b = (await answer.boundingBox())!;
+                    expect(box.y + box.height, 'above the answers').toBeLessThanOrEqual(b.y);
+                }
+                // Its text is read in full by wheel and keyboard, and its close button stays.
+                const text = long.locator('.toast-text');
+                const close = long.getByRole('button', { name: 'Dismiss' });
+                await expect(long).toHaveAttribute('data-cut');
+                await expect(close).toBeVisible();
+                await close.click({ trial: true });
+                await text.hover();
+                await expect(long).toHaveAttribute('data-held');
+                await page.mouse.wheel(0, 40);
+                await expect.poll(() => text.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+                await shotAt(page, info, `long-message-${frame}-${closable ? 'close' : 'passing'}-${locale}-scrolled`);
+                await text.focus();
+                await page.keyboard.press('End');
+                await expect.poll(() => text.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1);
+                await close.focus();
+                await shotAt(page, info, `long-message-${frame}-${closable ? 'close' : 'passing'}-${locale}-focused`);
+                await page.mouse.move(0, 372);
+                await expect(long).toHaveAttribute('data-held');
+                // A second one waits.
+                await page.evaluate(() => {
+                    const toast = document.createElement('div');
+                    toast.className = 'toast probe second';
+                    toast.style.setProperty('--toast-hold', '60s');
+                    toast.textContent = 'Saved.';
+                    document.getElementById('toast-dock')!.append(toast);
+                });
+                await page.waitForTimeout(700);
+                await expect(page.locator('.toast.probe[data-waiting]')).toHaveCount(1);
+                // Allow waits while one lies over the request.
+                const allow = page.locator('.perm-card .perm-btn.is-primary');
+                if (await allow.isVisible() && Math.max(...await Promise.all((await page.locator('.toast.probe:not([data-waiting])').all()).map(heightUnder))) > 8) {
+                    await allow.focus();
+                    await page.keyboard.press('Enter');
+                    await page.waitForTimeout(200);
+                    expect(sent).toEqual([]);
+                }
+                // With the newer one gone, the long one is back and closes by hand.
+                await page.locator('.toast.probe.second').evaluate((el) => el.remove());
+                await long.getByRole('button', { name: 'Dismiss' }).click();
+                await expect(long).toHaveCount(0);
+                expect(sent).toEqual([]);
+            });
+        }
+    }
+}
+
+// The command box and the card both count lines; one of them speaks at a time, and the handover moves nothing.
+for (const locale of ['en', 'ar']) {
+    for (const [width, height] of [[900, 500], [500, 600]]) {
+        test(`one line count at a time under a long command (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, LONG_COMMAND_CARD, locale, width, height);
+            await page.waitForTimeout(700);
+            const seen = () => card.evaluate((c) => {
+                const view = c.querySelector('.perm-card-head')!.getBoundingClientRect();
+                const own = c.querySelector('[data-testid="perm-lines-below"]');
+                const box = own?.getBoundingClientRect();
+                const line = c.querySelector('.perm-card-scroll.is-shown .presence:not(.is-exiting)');
+                return {
+                    card: /\d/.test(line?.textContent ?? ''),
+                    box: !!own && Number(getComputedStyle(own).opacity) > 0.02 && box!.bottom > view.top && box!.top < view.bottom,
+                    hidden: own?.getAttribute('aria-hidden') === 'true',
+                    height: Math.round(box?.height ?? 0),
+                    said: !!line?.textContent?.trim(),
+                    lines: /\d/.test(own?.textContent ?? ''),
+                };
+            });
+            const places = () => card.locator('.perm-card-actions .perm-btn, [data-testid="perm-lines-below"]').evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return [r.width, r.height].map(Math.round).join(' '); }));
+            const first = await places();
+            const heights = new Set<number>();
+            let handed = false;
+            for (let at = 0; at <= 10; at++) {
+                await card.locator('.perm-card-head').evaluate((el, share) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * share; }, at / 10);
+                await page.waitForTimeout(700);
+                const now = await seen();
+                await shotAt(page, info, `one-count-${locale}-${width}-${at}`);
+                expect(now.card && now.box, `two counts at step ${at}`).toBe(false);
+                expect(now.hidden, `read out as drawn at step ${at}`).toBe(now.card);
+                if (!now.said && now.lines) expect(now.box, `no count and no hint at step ${at}`).toBe(true);
+                heights.add(now.height);
+                handed ||= now.card;
+                expect(await places(), `sizes at step ${at}`).toEqual(first);
+            }
+            expect([...heights]).toHaveLength(1);
+            if (width === 900) expect(handed, 'the card counts when the box\'s line is out of view').toBe(true);
+        });
+    }
+}
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`a run that never started says why in its history (${locale}, dark)`, async ({ page }, info) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, withRunNotStarted, 'dark');
+        await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+        const card = page.locator('.schedule-card').first();
+        await card.locator('.schedule-history-toggle').click();
+        await expect(card.locator('.schedule-result-error')).toContainText(locale === 'ar' ? 'لم تُنفَّذ هذه المهمة' : "This job didn't run: it could have");
+        // Amber: what to change, not a failure.
+        await expect(card.locator('.schedule-result-error')).toHaveClass(/is-fixable/);
+        await expect(card.locator('.unread-images-notice')).toHaveCount(0);
+        await shotAt(page, info, `run-not-started-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
+
+    for (const names of ['one', 'many', 'kept'] as const) {
+        test(`images a run left out show in an amber notice (${names}, ${locale}, dark)`, async ({ page }, info) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withUnreadImages(p, names), 'dark');
+            const notice = page.locator('.unread-images-notice');
+            await expect(notice).toContainText(names === 'many' ? 'team-photo.jpg' : 'chart.png');
+            await shotAt(page, info, `unread-images-${names}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+
+            await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+            const card = page.locator('.schedule-card').first();
+            await card.locator('.schedule-history-toggle').click();
+            await expect(card.locator('.unread-images-notice')).toBeVisible();
+            // The whole explanation shows without scrolling the past runs.
+            expect(await card.locator('.schedule-results-list').evaluate((list) => list.scrollHeight - list.clientHeight)).toBeLessThanOrEqual(0);
+            // A name that fits a line sits on one, left to right, whatever the app's direction.
+            for (const [name, lines] of await card.locator('.unread-images-notice .id-unit').evaluateAll((units) => units.map((unit) => {
+                const whole = document.createRange();
+                whole.selectNodeContents(unit);
+                const room = unit.closest('.unread-images-notice > span')!.getBoundingClientRect().width;
+                const oneLine = unit.cloneNode(true) as HTMLElement;
+                oneLine.style.cssText = 'position: absolute; white-space: nowrap; max-width: none;';
+                unit.parentElement!.append(oneLine);
+                const fits = oneLine.getBoundingClientRect().width <= room;
+                oneLine.remove();
+                return [unit.textContent, fits ? new Set([...whole.getClientRects()].map((r) => Math.round(r.top))).size : 1] as const;
+            }))) expect(lines, `${name} on one line`).toBe(1);
+            // The comma after a name stays beside its last letters, however the name breaks.
+            const parted = await card.locator('.unread-images-notice .id-unit').evaluateAll((units) => units.flatMap((unit) => {
+                const after = unit.closest('bdi')!.nextSibling;
+                const mark = document.createRange();
+                if (after?.nodeType !== Node.TEXT_NODE || !/^\u2069?[.,،]/.test(after.textContent!)) return [`${unit.textContent}: no mark beside it`];
+                const at = after.textContent!.search(/[.,،]/);
+                mark.setStart(after, at);
+                mark.setEnd(after, at + 1);
+                const name = document.createRange();
+                name.selectNodeContents(unit);
+                const last = [...name.getClientRects()].at(-1)!;
+                const box = mark.getBoundingClientRect();
+                return box.top < last.bottom && box.bottom > last.top && Math.min(Math.abs(box.left - last.right), Math.abs(last.left - box.right)) < 3 ? [] : [unit.textContent!];
+            }));
+            // The last name has "and N more" after it instead.
+            expect(parted.filter((name) => names !== 'many' || !name.startsWith('team-photo.jpg'))).toEqual([]);
+            await expect(card.locator('.unread-images-notice bdi[dir="ltr"] > .id-unit').first()).toHaveText(names === 'many' ? 'harbor-sunrise.jpg' : 'chart.png');
+            await shotAt(page, info, `unread-images-run-${names}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+
+            const link = card.locator('.unread-images-notice .link-btn');
+            if (names === 'kept') {
+                // The setting doesn't decide about a file added for a different model.
+                await expect(link).toHaveCount(1);
+                await link.click();
+                await expect(page.locator('.schedule-card')).toHaveCount(0);
+                await expect(page.locator('.doc-modal')).toBeVisible();
+                return;
+            }
+            await link.click();
+            await expect(page.locator('.schedule-card')).toHaveCount(0);
+            await expect(page.locator('#vision-model')).toBeVisible();
+        });
+    }
+}
+
+for (const dir of ['ltr', 'rtl'] as const) {
+    test(`the browser pane cursor's label stays whole at every edge (${dir} page)`, async ({ page }) => {
+        const world = readFileSync(new URL('../services/browser-pane/cursor-world.js', import.meta.url), 'utf8');
+        await page.setViewportSize({ width: 485, height: 500 });
+        await page.setContent(`<!doctype html><html dir="${dir}"><body style="height:3000px"><h1>Page</h1></body></html>`);
+        await page.evaluate((source) => {
+            const attach = Element.prototype.attachShadow;
+            Element.prototype.attachShadow = function () { return attach.call(this, { mode: 'open' }); };
+            (0, eval)(`(${source})({})`);
+        }, world);
+        const look = () => page.evaluate(() => {
+            const host = document.querySelector('gaia-agent-cursor')!;
+            const box = (sel: string) => host.shadowRoot!.querySelector(sel)!.getBoundingClientRect();
+            const [pill, tip, arrow, view] = [box('.pill'), box('.cursor'), box('.pointer'), host.getBoundingClientRect()];
+            return {
+                cut: pill.left < view.left || pill.top < view.top || pill.right > view.right || pill.bottom > view.bottom,
+                tip: [tip.left, tip.top],
+                // The arrow floats a few pixels around the spot it points at.
+                onSpot: Math.hypot(arrow.left - tip.left, arrow.top - tip.top) < 8,
+                side: [pill.left > tip.left ? 'right' : 'left', pill.top > tip.top ? 'below' : 'above'].join(' '),
+            };
+        });
+        const call = (method: 'move' | 'setStatus', arg: object) => page.evaluate(([m, a]) => {
+            (globalThis as unknown as { __gaiaAgentCursor: Record<string, (x: unknown) => void> }).__gaiaAgentCursor[m as string](a);
+        }, [method, arg] as const);
+        const labels = ['Thinking...', 'Liest die Seite...', 'جارٍ قراءة الصفحة...', 'Clicking the Documentation link in the page header', 'النقر على رابط الوثائق في أعلى الصفحة الرئيسية للموقع'];
+
+        for (const width of [485, 160]) {
+            await page.setViewportSize({ width, height: 500 });
+            for (const label of labels) {
+                for (const x of [0, Math.round(width / 2), width - 1]) {
+                    for (const y of [0, 250, 499]) {
+                        await call('move', { x, y, label });
+                        const seen = await look();
+                        expect(seen, `${label} at ${x},${y} in ${width}px`).toMatchObject({ cut: false, tip: [x, y], onSpot: true });
+                    }
+                }
+            }
+        }
+
+        await page.setViewportSize({ width: 485, height: 500 });
+        const at = async (x: number, y: number) => { await call('move', { x, y, label: 'Thinking...' }); return (await look()).side; };
+        expect(await at(120, 100)).toBe('right below');
+        expect(await at(120, 490)).toBe('right above');
+        expect(await at(430, 60)).toBe('left below');
+        await shot(page, `pane-cursor-right-edge-${dir}`);
+
+        await call('move', { x: 330, y: 200, label: 'GAIA' });
+        expect((await look()).side).toBe('right below');
+        await call('setStatus', { label: labels[3] });
+        expect(await look(), 'a longer label is placed again').toMatchObject({ cut: false, tip: [330, 200], side: 'left below' });
+        await call('move', { x: 150, y: 200, label: labels[3] });
+        await page.setViewportSize({ width: 300, height: 215 });
+        await expect.poll(async () => (await look()).cut, 'a pane made smaller places it again').toBe(false);
     });
 }

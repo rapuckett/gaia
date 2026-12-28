@@ -116,6 +116,12 @@ def unsupported_type_message(filename: str) -> str:
 # Threshold for switching to background indexing
 LARGE_FILE_THRESHOLD = 5 * 1024 * 1024  # 5 MB
 
+# Both an explicit add and a watched edit leave the same retryable library row.
+EMBEDDER_MISSING_HINT = (
+    "The document search model isn't downloaded. Add it in "
+    "Settings › Models › Model provider, then retry."
+)
+
 
 # ── Data Conversion Helpers ────────────────────────────────────────────────────
 
@@ -307,6 +313,7 @@ def message_to_response(msg: dict, *, away: bool = False) -> MessageResponse:
         retryable=(None if msg.get("retryable") is None else bool(msg["retryable"])),
         retry_of=msg.get("retry_of"),
         no_answer=bool(msg.get("no_answer")),
+        unread_images=msg.get("unread_images"),
         automation=msg.get("automation"),
     )
 

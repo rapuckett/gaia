@@ -43,6 +43,7 @@ import { STEP_TIMEOUT_MS } from './voiceSteps';
 
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+    useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
     SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 jest.mock('expo-keep-awake', () => ({ activateKeepAwakeAsync: jest.fn(async () => undefined), deactivateKeepAwake: jest.fn(async () => undefined) }));
@@ -61,11 +62,8 @@ function gate() {
     return { asks, useMic };
 }
 
-/** Set while a test runs on jest's fake timers, where a real zero-delay wait would never end. */
-let fakeTimers = false;
-
 const flush = async () => {
-    for (let i = 0; i < 8; i++) await act(async () => (fakeTimers ? void jest.advanceTimersByTime(0) : new Promise((resolve) => setTimeout(resolve, 0))));
+    for (let i = 0; i < 8; i++) await act(async () => { jest.advanceTimersByTime(0); });
 };
 
 const event = (e: Record<string, unknown>) => e as unknown as StreamEvent;
@@ -118,7 +116,7 @@ async function granted(m: Awaited<ReturnType<typeof mount>>) {
 
 /** Long enough for the card's wait, and for GAIA's voice to have left the room. */
 const still = async () => {
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, Math.max(APPROVAL_ARM_MS, ANSWER_TAIL_MS) + 50)); });
+    await act(async () => { jest.advanceTimersByTime(Math.max(APPROVAL_ARM_MS, ANSWER_TAIL_MS) + 50); });
 };
 
 const say = async (speech: FakeSpeech, text: string) => {
@@ -127,8 +125,10 @@ const say = async (speech: FakeSpeech, text: string) => {
     await flush();
 };
 
+beforeEach(() => jest.useFakeTimers());
 afterEach(async () => {
     await cleanup();
+    jest.useRealTimers();
 });
 
 describeNative('voice mode on the phone', () => {
@@ -562,26 +562,19 @@ describeNative('voice mode before the microphone', () => {
     });
 
     it('shows that it is getting the microphone ready, and names the check that hung instead of closing', async () => {
-        jest.useFakeTimers();
-        fakeTimers = true;
-        try {
-            const speech = new FakeSpeech();
-            speech.hang.add('recognitionAvailability');
-            const m = await mount(speech);
-            expect(screen.getByText('Getting the microphone ready…')).toBeTruthy();
-            await act(async () => jest.advanceTimersByTime(STEP_TIMEOUT_MS.recognitionAvailability));
-            expect(screen.getByText("The phone didn't answer in time")).toBeTruthy();
-            expect(screen.getByText(/recognitionAvailability didn't answer/)).toBeTruthy();
-            expect(m.onClose).not.toHaveBeenCalled();
-            expect(m.mic.asks).toHaveLength(0);
-            speech.hang.clear();
-            await act(async () => fireEvent.press(screen.getByText('Try again')));
-            await flush();
-            expect(m.mic.asks).toHaveLength(1);
-        } finally {
-            fakeTimers = false;
-            jest.useRealTimers();
-        }
+        const speech = new FakeSpeech();
+        speech.hang.add('recognitionAvailability');
+        const m = await mount(speech);
+        expect(screen.getByText('Getting the microphone ready…')).toBeTruthy();
+        await act(async () => jest.advanceTimersByTime(STEP_TIMEOUT_MS.recognitionAvailability));
+        expect(screen.getByText("The phone didn't answer in time")).toBeTruthy();
+        expect(screen.getByText(/recognitionAvailability didn't answer/)).toBeTruthy();
+        expect(m.onClose).not.toHaveBeenCalled();
+        expect(m.mic.asks).toHaveLength(0);
+        speech.hang.clear();
+        await act(async () => fireEvent.press(screen.getByText('Try again')));
+        await flush();
+        expect(m.mic.asks).toHaveLength(1);
     });
 
     it('a check that fails shows why, with Close, instead of closing on its own', async () => {

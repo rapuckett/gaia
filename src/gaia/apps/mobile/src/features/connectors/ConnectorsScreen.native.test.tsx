@@ -92,7 +92,7 @@ describeNative('ConnectorsScreen OAuth account', () => {
         await render(<ConnectorsScreen />, { wrapper: wrap });
         fireEvent.press(await screen.findByLabelText(/^Microsoft(,|$)/));
         fireEvent.press(await screen.findByLabelText('Disconnect'));
-        await screen.findByText(/^Disconnect Microsoft/);
+        await screen.findByText(/^Disconnect .*Microsoft/);
         fireEvent.press((await screen.findAllByLabelText('Disconnect')).at(-1)!);
         expect(await screen.findByText(/removed GAIA's access \(timeout\)/)).toBeTruthy();
         queryClient.clear();
@@ -104,7 +104,7 @@ describeNative('ConnectorsScreen OAuth account', () => {
         await render(<ConnectorsScreen />, { wrapper: wrap });
         fireEvent.press(await screen.findByLabelText(/^Microsoft(,|$)/));
         fireEvent.press(await screen.findByLabelText('Disconnect'));
-        await screen.findByText(/^Disconnect Microsoft/);
+        await screen.findByText(/^Disconnect .*Microsoft/);
         fireEvent.press((await screen.findAllByLabelText('Disconnect')).at(-1)!);
         expect(await screen.findByText(/Nothing was stored for this connector/)).toBeTruthy();
         expect(screen.queryByText(/didn't confirm it removed GAIA's access/)).toBeNull();
@@ -131,12 +131,41 @@ describeNative('ConnectorsScreen MCP server', () => {
         await render(<ConnectorsScreen />, { wrapper: wrap });
         fireEvent.press(await screen.findByLabelText(/^Slack(,|$)/));
         fireEvent.press(await screen.findByTestId('connector-disconnect-slack'));
-        expect(await screen.findByText(/^Disconnect Slack\?/)).toBeTruthy();
+        expect(await screen.findByText(/^Disconnect .*Slack.*\?/)).toBeTruthy();
         expect(screen.getByTestId('connector-disconnect-confirm')).toBeTruthy();
         expect(((await client.listConnectors()).connectors[0] as ConnectorRow).configured).toBe(true);
 
         fireEvent.press((await screen.findAllByLabelText('Disconnect')).at(-1)!);
         await waitFor(async () => expect(((await client.listConnectors()).connectors[0] as ConnectorRow).configured).toBe(false));
+        queryClient.clear();
+    });
+});
+
+describeNative('ConnectorsScreen disconnect warning', () => {
+    const cloudish = { ...slack, id: 'mcp-cloudish', display_name: 'Cloudish', mcp_env_keys: ['CLOUDISH_API_KEY'], can_generate: true, configured: true } as ConnectorRow;
+    const stillThere = async (client: ReturnType<typeof createFakeClient>) => ((await client.listConnectors()).connectors[0] as ConnectorRow).configured;
+
+    it.each([
+        ['the tile button', async () => fireEvent.press(await screen.findByTestId('connector-disconnect-mcp-cloudish'))],
+        [
+            'the server menu',
+            async () => {
+                fireEvent.press(await screen.findByTestId('connector-actions-mcp-cloudish'));
+                await screen.findByLabelText('Disable');
+                fireEvent.press(screen.getAllByLabelText('Disconnect').at(-1)!);
+            },
+        ],
+    ])('warns about a generated key from %s, and keeps it until confirmed', async (_from, open) => {
+        const { client, queryClient, wrap } = setup([cloudish]);
+        await render(<ConnectorsScreen />, { wrapper: wrap });
+        fireEvent.press(await screen.findByLabelText(/^Cloudish(,|$)/));
+        await open();
+        expect(await screen.findByText('Are you sure your API key is saved?')).toBeTruthy();
+        expect(screen.getByText(/deletes the key from your PC, and it can't be shown again/)).toBeTruthy();
+        expect(await stillThere(client)).toBe(true);
+
+        fireEvent.press(screen.getByTestId('connector-disconnect-confirm'));
+        await waitFor(async () => expect(await stillThere(client)).toBe(false));
         queryClient.clear();
     });
 });
@@ -149,7 +178,7 @@ describeNative('ConnectorsGallery list states', () => {
     };
 
     it.each([
-        ['loading', 'Connect accounts and MCP servers so GAIA can use them on your behalf. Choose what GAIA may do with each one.'],
+        ['loading', 'Connect accounts, tools and services so GAIA can use them on your behalf. Choose what GAIA may do with each one.'],
         ['none', 'No connectors yet'],
         ['error', /connectors service is not running/],
         ['groups', 'Unavailable'],
@@ -169,7 +198,7 @@ describeNative('ConnectorsGallery list states', () => {
 
     it('groups lists the folded groups', async () => {
         await scene('groups');
-        for (const title of ['Connected', 'Accounts', 'MCP servers', 'Custom agent servers']) expect((await screen.findAllByText(title)).length).toBeGreaterThan(0);
+        for (const title of ['Connected', 'Accounts', 'Tools and services', 'Custom agent servers']) expect((await screen.findAllByText(title)).length).toBeGreaterThan(0);
     });
 
     it('codeFailed ends the sign-in with the failure text', async () => {

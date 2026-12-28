@@ -28,6 +28,7 @@ from .library_reading import (
     read_again,
     read_by_gaia,
 )
+from .utils import EMBEDDER_MISSING_HINT
 from .utils import compute_file_hash as _compute_file_hash
 
 logger = logging.getLogger(__name__)
@@ -367,8 +368,16 @@ class DocumentMonitor:
             self._db.update_document_mtime(doc_id, mtime)
             logger.info("Changed file %s waits: %s", filepath, e)
         except Exception as e:
+            missing = getattr(e, "kind", None) == "embedder_missing"
             self._db.update_document_status(
-                doc_id, "failed", last_error=f"Re-indexing the edited file failed: {e}"
+                doc_id,
+                "failed",
+                error_kind="embedder_missing" if missing else None,
+                last_error=(
+                    EMBEDDER_MISSING_HINT
+                    if missing
+                    else f"Re-indexing the edited file failed: {e}"
+                ),
             )
             logger.exception("Re-indexing failed for %s", filepath)
         finally:

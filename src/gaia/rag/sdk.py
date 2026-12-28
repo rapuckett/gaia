@@ -50,19 +50,29 @@ except ImportError:
 from gaia import config as gaia_config
 from gaia.chat.sdk import AgentConfig, AgentSDK
 from gaia.daemon.broker_client import LeaseWaitCancelled
-from gaia.llm.image_gate import current_gate, images_withheld_from, reading_document
+from gaia.llm.image_gate import (
+    gates_in_force,
+    image_left_unread,
+    images_withheld_from,
+    reading_document,
+    text_withheld_from,
+)
 from gaia.llm.lemonade_client import (
     DEFAULT_EMBEDDING_MODEL,
     EMBED_MAX_CHARS,
     EMBEDDER_LLAMACPP_ARGS,
+    EMBEDDER_MODELS,
     EMBEDDER_UBATCH_TOKENS,
     RERANK_QUERY_MAX_CHARS,
     RERANKER_LLAMACPP_ARGS,
+    model_load_id,
     resident_vision_model,
     resolve_default_vision_model,
+    resolve_lemonade_base_url,
     resolve_local_chat_model,
     vision_off_reason,
 )
+from gaia.llm.local_model import downloaded_on_this_pc, runs_on_this_pc
 from gaia.llm.vlm_client import ImageNotAllowedError, VLMExtractionError
 from gaia.logger import get_logger
 from gaia.rag.arabic_text import extract_pdf_page_text, normalize_arabic_pdf_text
@@ -626,6 +636,33 @@ _EMBEDDER_SWAP = _EmbedderSwapLock()
 EMBEDDER_RELEASE_DELAY_S = 20.0
 
 
+class _MissingEmbedderError(RuntimeError):
+    """The server answered but didn't list the requested model as downloaded."""
+
+
+def _require_downloaded_embedder(client: Any, model: str) -> None:
+    """Check the same server that will embed the document, before any model swap."""
+    catalog = client.list_models(show_all=True)
+    # /unload and /embeddings use the configured id, but /load may add
+    # user. for a registered model. Check both before disturbing either.
+    targets = dict.fromkeys((model, model_load_id(model)))
+    if not all(downloaded_on_this_pc(name, catalog=catalog) for name in targets):
+        # Setup knows how to register the default embedder, but an SDK
+        # caller's base_url can point at a different server than setup uses.
+        hint = "Download it in that server's Model Manager."
+        if model in EMBEDDER_MODELS and client.base_url == resolve_lemonade_base_url():
+            hint = f"Run `gaia init --download-model {DEFAULT_EMBEDDING_MODEL}`."
+        raise _MissingEmbedderError(
+            f"The embedding model {model} isn't downloaded on this Lemonade server. "
+            f"{hint}"
+        )
+    if not all(runs_on_this_pc(name, catalog=catalog) for name in targets):
+        raise RuntimeError(
+            "Lemonade can't confirm it runs locally. Choose a downloaded local "
+            "embedding model for document search."
+        )
+
+
 class _EmbedderRelease:
     """Reloads the embedder once indexing has gone quiet, freeing what it grew.
 
@@ -658,6 +695,7 @@ class _EmbedderRelease:
         from gaia.daemon.broker_client import model_lease
 
         try:
+            _require_downloaded_embedder(client, model)
             with model_lease(model, priority="background"), _EMBEDDER_SWAP.swap():
                 client.unload_model(model, ignore_if_not_loaded=True)
                 client.load_model(model, llamacpp_args=EMBEDDER_LLAMACPP_ARGS)
@@ -681,13 +719,18 @@ class EmbeddingUnavailableError(RuntimeError):
     ``unreachable`` is True when Lemonade Server itself could not be reached,
     as opposed to the server answering with an error. ``busy`` is True when
     the server was reached but did not answer in time — the hardware it runs
-    on is shared with other work.
+    on is shared with other work. ``missing`` means the model must be
+    downloaded on the server before a retry can work.
     """
 
     def __init__(self, model: str, cause: BaseException):
         self.model = model
+        self.missing = isinstance(cause, _MissingEmbedderError)
         self.unreachable = _is_connection_failure(cause)
         self.busy = not self.unreachable and _is_read_timeout(cause)
+        if self.missing:
+            super().__init__(str(cause))
+            return
         if self.unreachable:
             what = (
                 f"Lemonade Server is not reachable, so the embedding model "
@@ -1372,9 +1415,8 @@ class RAGSDK:
         model answers now. Pages the model failed on count only while the gate
         asks for them again. Older caches never recorded it and are left alone.
         """
-        gate = current_gate()
-        retry = bool(metadata.get("failed_image_pages")) and bool(
-            gate and gate.retry_failed
+        retry = bool(metadata.get("failed_image_pages")) and any(
+            gate.retry_failed for gate in gates_in_force()
         )
         if not retry and not _images_skipped(metadata):
             return False
@@ -1810,37 +1852,17 @@ class RAGSDK:
                 raise EmbeddingUnavailableError(self.config.embedding_model, e) from e
 
     def _start_embedder(self):
-        """Register, download and load the embedder; ``_load_embedder`` wraps it."""
+        """Load a downloaded local embedder. Setup owns registration and downloads."""
         self.log.info(
             f"Loading embedding model via Lemonade: {self.config.embedding_model}"
         )
 
-        from gaia.llm.lemonade_client import MODELS, LemonadeClient
+        from gaia.llm.lemonade_client import LemonadeClient
 
         if not hasattr(self, "llm_client") or self.llm_client is None:
             self.llm_client = LemonadeClient(base_url=self.config.base_url)
 
-        # Register + download the embedder before loading. Custom
-        # (``user.``) embedders aren't Lemonade built-ins — they need
-        # checkpoint + recipe + the embedding label on first pull. Fail
-        # loudly if registration fails (no silent fall-back to another model).
-        mr = next(
-            (m for m in MODELS.values() if m.model_id == self.config.embedding_model),
-            None,
-        )
-        if mr and self.config.embedding_model.startswith("user."):
-            if not self.llm_client.ensure_model_downloaded(
-                self.config.embedding_model,
-                checkpoint=mr.checkpoint,
-                recipe=mr.recipe,
-                embedding=mr.embedding,
-            ):
-                raise RuntimeError(
-                    f"Failed to register/download embedding model "
-                    f"{self.config.embedding_model!r}. Ensure Lemonade Server "
-                    f"is running and reachable, then retry "
-                    f"(or run `gaia init --profile rag`)."
-                )
+        _require_downloaded_embedder(self.llm_client, self.config.embedding_model)
 
         # Serialize the whole unload→load swap through the broker (#2248).
         # Not an eviction guard — per #1544 the embedder is co-resident in
@@ -2370,6 +2392,8 @@ class RAGSDK:
                             unread_image_pages += 1
                     except PdfPageInspectionError:
                         unread_image_pages += 1  # may hold images: unknown
+                    if unread_image_pages:
+                        image_left_unread()
 
                 # Step 3: Extract from images if present
                 image_texts = []
@@ -2401,6 +2425,7 @@ class RAGSDK:
                         # As if withheld from the start, so a later index reads it.
                         unread_image_pages += 1
                         withheld_from = withheld.withheld_from
+                        image_left_unread()
                         vlm_available, unavailable = False, True
                 if image_texts:
                     vlm_pages_count += 1
@@ -2824,6 +2849,8 @@ class RAGSDK:
                             "count_images_in_slide failed on slide %d: %s", i, e
                         )
                         unread_image_pages += 1  # may hold images: unknown
+                    if unread_image_pages:
+                        image_left_unread()
 
                 # Step 4: Extract from images if present
                 image_texts = []
@@ -2845,6 +2872,7 @@ class RAGSDK:
                         # As if withheld from the start, so a later index reads it.
                         unread_image_pages += 1
                         withheld_from = withheld.withheld_from
+                        image_left_unread()
                         vlm_available, unavailable = False, True
                     except Exception as img_error:
                         self.log.warning(
@@ -3906,10 +3934,7 @@ These positions indicate where to split the text."""
         overlap_tokens = self.config.chunk_overlap
 
         if self.config.use_llm_chunking:
-            gate = current_gate()
-            withheld_from = gate and gate.text_withheld_from(
-                self.config.model, self.config.base_url
-            )
+            withheld_from = text_withheld_from(self.config.model, self.config.base_url)
             if withheld_from:
                 raise _withheld(
                     ValueError(
@@ -4817,19 +4842,20 @@ These positions indicate where to split the text."""
         previous = getattr(_HEARTBEAT, "fn", None)
         _HEARTBEAT.fn = heartbeat
         try:
-            with reading_document():
+            with reading_document(display_name or file_path):
                 stats = self._index_document(
                     file_path, progress_callback, wait_callback
                 )
+                if stats.get("unread_image_pages") or stats.get("images_withheld_from"):
+                    image_left_unread()
         finally:
             _HEARTBEAT.fn = previous
         if stats["success"]:
             self.files_read.update(
                 (str(Path(file_path).absolute()), os.path.realpath(file_path))
             )
-        gate = current_gate()
-        if gate is not None:
-            read_in_part = stats["success"] and bool(stats.get("unread_image_pages"))
+        read_in_part = stats["success"] and bool(stats.get("unread_image_pages"))
+        for gate in gates_in_force():
             gate.images_unread = gate.images_unread or read_in_part
             gate.readers_failed = (
                 list(stats.get("image_readers_failed") or ())
@@ -5577,6 +5603,7 @@ These positions indicate where to split the text."""
         stats["error_type"] = "embedding_unavailable"
         stats["lemonade_unreachable"] = error.unreachable
         stats["embedder_busy"] = error.busy
+        stats["embedder_missing"] = error.missing
         return stats
 
     def _retrieve_chunks_from_file(self, query: str, file_path: str) -> tuple:

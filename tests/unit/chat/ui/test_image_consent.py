@@ -472,10 +472,12 @@ def test_a_yes_in_this_process_ends_at_stop_and_with_the_run():
             stop.set()
             seen.append(images_withheld_from(CLOUD_READER))
 
-    run = helpers._asking_about_images(_run, True, request, stop.is_set)
-    run()
+    def turn():
+        helpers._asking_about_images(_run, True, request, stop.is_set)()
+
+    turn()
     assert left_behind[0].run(images_withheld_from, CLOUD_READER) == "Fireworks AI"
-    run()
+    turn()
     assert seen == [None, None, "Fireworks AI"]
 
 

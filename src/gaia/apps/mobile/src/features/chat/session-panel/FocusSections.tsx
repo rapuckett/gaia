@@ -10,6 +10,7 @@ import { visibleText } from '@webui/utils/calendarApproval.core';
 import type { ChatDocument, CommandState, FocusFacet, FocusKind, LivePlan, RanCommand } from '@webui/utils/sessionFocus.core';
 import { sameFile } from '@webui/utils/sessionFocus.core';
 import { commandsSummary, planProgress } from '@webui/utils/sessionPanelSummary.core';
+import { isRefused, localizeUnreadImages } from '@webui/utils/unreadImages.core';
 import type { Message, Schedule } from '@webui/types';
 
 import { useRunSchedule, useUpdateScheduleStatus } from '@/data';
@@ -17,7 +18,7 @@ import { dateLocale, translator } from '@webui/i18n/translator';
 import { describeSchedule, nextRunLine } from '@webui/utils/scheduleText.core';
 import { heldImagesOf, heldImagesText, onlyWaits } from '@webui/utils/heldImages';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Chip, Icon, IconButton, Notice, Pressable, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
+import { FileName, Button, Chip, Icon, IconButton, Notice, Pressable, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 import { Ban, CalendarClock, Check, Circle, CircleAlert, Code, FileText, Globe, ListChecks, Mail, MessageSquare, Pause, Play, Square, Terminal, X, Zap, type LucideIcon } from '@/ui/icons';
 import { joinLines } from '@/ui/text/catalogForms';
 
@@ -171,9 +172,13 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
                                 <Text role="caption" tone="muted">
                                     {joinLines([running ? t('schedules.card.running') : next, t('schedules.card.runs', { n: schedule.run_count })], ' · ')}
                                 </Text>
-                                {schedule.last_error ? (
+                                {schedule.last_error && isRefused(schedule.last_unread_images) ? (
+                                    <Text role="caption" tone="warning" dir="auto">
+                                        {localizeUnreadImages(t, schedule.last_error, schedule.last_unread_images)}
+                                    </Text>
+                                ) : schedule.last_error ? (
                                     <Text role="caption" tone="danger" dir="ltr">
-                                        {t('schedules.card.lastFailed', { error: isolate(schedule.last_error, 'ltr') })}
+                                        {t('schedules.card.lastFailed', { error: isolate(localizeUnreadImages(t, schedule.last_error, schedule.last_unread_images), 'ltr') })}
                                     </Text>
                                 ) : null}
                             </Stack>
@@ -303,9 +308,9 @@ export function DocumentsSection({ documents, messages }: { documents: ChatDocum
                             <Row gap="md">
                                 {indexing ? <Spinner size="sm" /> : <Icon icon={failed ? CircleAlert : FileText} size="sm" tone={failed ? 'danger' : 'muted'} />}
                                 <Stack flex={1}>
-                                    <Text role="label" tone="secondary" numberOfLines={1} ellipsize="middle">
-                                        {isolate(name, 'ltr')}
-                                    </Text>
+                                    <FileName role="label" tone="secondary">
+                                        {name}
+                                    </FileName>
                                 </Stack>
                                 {trailing ? (
                                     <Text role="caption" tone={failed ? 'danger' : used > 0 ? 'accent' : 'muted'}>

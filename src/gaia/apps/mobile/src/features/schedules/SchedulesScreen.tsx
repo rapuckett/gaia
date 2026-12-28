@@ -22,7 +22,7 @@ import { ChatScheduleCard } from './ChatScheduleCard';
 import { ChipButton } from './ChipButton';
 import { usePendingStates, type Observed, type PendingState } from './pendingStates';
 import { NewScheduleSheet } from './NewScheduleSheet';
-import { ScheduleCard } from './ScheduleCard';
+import { ScheduleCard, type ScheduleCardProps } from './ScheduleCard';
 import { isCountdownRange } from '@webui/utils/scheduleText.core';
 import { REMOVE_UNDO_MS } from '@webui/utils/undo';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
@@ -82,6 +82,7 @@ type PendingDelete = { kind: 'schedule'; name: string } | { kind: 'chat'; id: st
 
 export interface SchedulesScreenProps {
     onOpenChat: (sessionId: string) => void;
+    onOpenUnreadImages: ScheduleCardProps['onOpenUnreadImages'];
     /** Settings > Automations, where the reminders and alerts made in chat are listed. */
     onOpenAutomations: () => void;
     dev?: SchedulesDevStart;
@@ -95,7 +96,7 @@ export function SchedulesScreen(props: SchedulesScreenProps) {
     );
 }
 
-function SchedulesScreenPage({ onOpenChat, onOpenAutomations, dev }: SchedulesScreenProps) {
+function SchedulesScreenPage({ onOpenChat, onOpenUnreadImages, onOpenAutomations, dev }: SchedulesScreenProps) {
     const pc = useNeedsPc();
     const t = useT();
     const { space } = useTheme();
@@ -301,6 +302,7 @@ function SchedulesScreenPage({ onOpenChat, onOpenAutomations, dev }: SchedulesSc
                             now={now}
                             runPending={run.isPending && run.variables === row.schedule.name}
                             onOpenChat={onOpenChat}
+                            onOpenUnreadImages={onOpenUnreadImages}
                             onRunNow={() => run.mutate(row.schedule.name, callbacks)}
                             onToggleStatus={() => {
                                 const key = `schedule:${row.schedule.name}`;

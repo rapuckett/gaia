@@ -43,6 +43,7 @@ from gaia.client_hangups import quiet_client_hangups
 from gaia.config import GaiaConfigError, UnsafeGaiaHomeError
 from gaia.disk_full import DISK_FULL, disk_full_message, full_drive, is_disk_full
 from gaia.listener_guard import keep_listening_after_client_resets
+from gaia.llm.image_gate import run_gate, unattended_gate
 from gaia.ports import AGENT_UI_PORT
 from gaia.security import AllowedPathsEnvError, env_allowed_paths
 
@@ -253,6 +254,7 @@ def _run_scheduled_prompt(
         _should_relay_to_sidecar,
         get_agent_registry,
     )
+    from gaia.ui.unread_images import UnreadImages
 
     registry = get_agent_registry()
     if registry is None:
@@ -286,14 +288,44 @@ def _run_scheduled_prompt(
         memory_incognito=not memory_enabled(db),
         library_files=_library_told(db),
     )
+    stopped = cancel_event.is_set if cancel_event is not None else lambda: False
+    gate = unattended_gate(stopped)
+    unread = console.unread_images if console is not None else UnreadImages()
+    unread.follow(gate)
+    try:
+        with run_gate(gate):
+            result = _run_scheduled_agent(
+                GaiaAgent, config, prompt, cancel_event, console
+            )
+    except Exception as e:
+        gate.run_over()
+        failed = unread.added_to_error(e)
+        if failed is e:
+            raise
+        raise failed from e
+    gate.run_over()
+    if isinstance(result, dict):
+        val = result.get("result")
+        answer = val if val is not None else result.get("answer", "")
+        if result.get("model_failed"):
+            raise unread.added_to_error(
+                RuntimeError(str(answer or "The GAIA agent's run failed."))
+            )
+        return unread.added_to(answer)
+    return unread.added_to(str(result) if result else "")
+
+
+def _run_scheduled_agent(agent_class, config, prompt, cancel_event, console):
+    """Build the agent, run *prompt* and close it; returns what the run returned."""
+    # Building the agent can index saved documents, images included.
     with writing_tool_registry():
-        agent = GaiaAgent(config)
+        agent = agent_class(config)
     agent._incognito_reason = "memory_off"
     agent._cancel_event = cancel_event
     if console is not None:
         agent.console = console
     try:
-        result = agent.process_query(prompt)
+        return agent.process_query(prompt)
     finally:
         from gaia.agents.base.memory import drain_memory_extraction
 
@@ -301,15 +333,8 @@ def _run_scheduled_prompt(
         drain_memory_extraction(agent)
         try:
             agent.close()
-        except Exception as exc:  # noqa: BLE001 — logged; the run's own result stands
+        except Exception as exc:  # noqa: BLE001 — logged; the run's result stands
             logger.warning("Scheduled run: closing its agent failed: %s", exc)
-    if isinstance(result, dict):
-        val = result.get("result")
-        answer = val if val is not None else result.get("answer", "")
-        if result.get("model_failed"):
-            raise RuntimeError(str(answer or "The GAIA agent's run failed."))
-        return answer
-    return str(result) if result else ""
 
 
 def _scheduled_model(db: ChatDatabase) -> Optional[str]:
@@ -352,23 +377,30 @@ def _relay_scheduled_prompt(
     ) or handler.cancelled.is_set():
         raise RuntimeError("Scheduled run was stopped before it started.")
 
-    answer = relay_one_prompt(
-        handler,
-        prompt,
-        agent_type=_SCHEDULED_AGENT,
-        model_id=_scheduled_model(db),
-        memory=_memory_mode({}, db),
-        max_steps=_SCHEDULED_MAX_STEPS,
-        library_files=_library_told(db),
-    )
-    if handler.cancelled.is_set():
-        raise RuntimeError("Scheduled run was stopped before it finished.")
-    if answer is None:
-        raise RuntimeError(
-            "The GAIA agent ended the scheduled run without an answer. Check "
-            "the agent log under ~/.gaia/logs/ and re-run the scheduled task."
+    unread = handler.unread_images
+    try:
+        answer = relay_one_prompt(
+            handler,
+            prompt,
+            agent_type=_SCHEDULED_AGENT,
+            model_id=_scheduled_model(db),
+            memory=_memory_mode({}, db),
+            max_steps=_SCHEDULED_MAX_STEPS,
+            library_files=_library_told(db),
         )
-    return answer
+        if handler.cancelled.is_set():
+            raise RuntimeError("Scheduled run was stopped before it finished.")
+        if answer is None:
+            raise RuntimeError(
+                "The GAIA agent ended the scheduled run without an answer. Check "
+                "the agent log under ~/.gaia/logs/ and re-run the scheduled task."
+            )
+    except Exception as e:
+        failed = unread.added_to_error(e)
+        if failed is e:
+            raise
+        raise failed from e
+    return unread.added_to(answer)
 
 
 class _ScheduledRuns:
@@ -396,6 +428,7 @@ class _ScheduledRuns:
             cancel = threading.Event()
             # Background mode: nobody can approve, so a gated step ends the run.
             console = SSEOutputHandler(background_mode=True)
+            unread_images = console.unread_images
             worker = run_in_own_thread(
                 lambda: _run_scheduled_prompt(
                     self._db, prompt, cancel_event=cancel, console=console
@@ -422,9 +455,11 @@ class _ScheduledRuns:
                 if self._timeout >= 120
                 else f"{self._timeout:g} seconds"
             )
-            raise asyncio.TimeoutError(
-                f"This scheduled task took longer than {limit} and was stopped. "
-                "Try a shorter or simpler task, or run it again."
+            raise unread_images.added_to_error(
+                asyncio.TimeoutError(
+                    f"This scheduled task took longer than {limit} and was stopped. "
+                    "Try a shorter or simpler task, or run it again."
+                )
             )
         finally:
             turn_queue.release()

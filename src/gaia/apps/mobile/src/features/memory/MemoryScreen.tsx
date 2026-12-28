@@ -23,7 +23,7 @@ import { Ellipsis, RefreshCw } from '@/ui/icons';
 import { failureNotice, MAINTENANCE_ACTIONS, MAINTENANCE_LABELS, outcomeNotice } from './maintenance';
 import { MemoryTabs } from './MemoryTabs';
 import { MemoryScrollContext } from './revealNotice';
-import { MEMORY_TABS, type MemoryTabKey } from './tabs';
+import { MEMORY_TABS, type MemoryPaneProps, type MemoryTabKey } from './tabs';
 import { useMemoryNotice } from './useMemoryNotice';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 
@@ -33,6 +33,7 @@ export interface MemoryScreenProps {
     onBack: () => void;
     /** Opens a chat from the conversation history. */
     onOpenChat?: (sessionId: string) => void;
+    onOpenUnreadImages: MemoryPaneProps['onOpenUnreadImages'];
     /** The tab to open on; the dev gallery uses it. */
     initialTab?: MemoryTabKey;
 }
@@ -45,7 +46,7 @@ export function MemoryScreen(props: MemoryScreenProps) {
     );
 }
 
-function MemoryScreenPage({ onBack, onOpenChat, initialTab = 'about' }: MemoryScreenProps) {
+function MemoryScreenPage({ onBack, onOpenChat, onOpenUnreadImages, initialTab = 'about' }: MemoryScreenProps) {
     const t = useT();
     const [tab, setTab] = useState<MemoryTabKey>(initialTab);
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -163,7 +164,7 @@ function MemoryScreenPage({ onBack, onOpenChat, initialTab = 'about' }: MemorySc
                     </Stack>
                 ) : (
                     <MemoryScrollContext.Provider value={scrollRef}>
-                        <Pane notify={notify} dismissNotice={dismiss} memoryEnabled={settings.data?.memory_enabled} onOpenAdvanced={() => setTab('advanced')} onOpenChat={onOpenChat} />
+                        <Pane notify={notify} dismissNotice={dismiss} memoryEnabled={settings.data?.memory_enabled} onOpenAdvanced={() => setTab('advanced')} onOpenChat={onOpenChat} onOpenUnreadImages={onOpenUnreadImages} />
                     </MemoryScrollContext.Provider>
                 )}
             </Swap>

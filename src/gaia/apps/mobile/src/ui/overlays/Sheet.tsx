@@ -14,6 +14,8 @@ export interface SheetProps {
     open: boolean;
     onClose: (reason?: SheetCloseReason) => void;
     title?: string;
+    /** The title is a file name: two lines at most, and the body starts with the whole name when they can't hold it. */
+    fileTitle?: boolean;
     children?: ReactNode;
     footer?: ReactNode;
     /** Whether the handle, the scrim, Android back and the escape gesture close it. Default true. */
@@ -31,13 +33,13 @@ export interface SheetProps {
 }
 
 // Renders nothing in place: the content shows in the SheetHost, one sheet at a time, except that a sheet opened from inside another shows over it.
-export function Sheet({ open, onClose, title, children, footer, dismissible = true, scrollTestID, scrollToEnd, tagged = true, maxScale, over, owner }: SheetProps) {
+export function Sheet({ open, onClose, title, fileTitle, children, footer, dismissible = true, scrollTestID, scrollToEnd, tagged = true, maxScale, over, owner }: SheetProps) {
     const id = useId();
     const scope = useSheetScope();
     const parent = useParentSheet();
     const exact = useContext(ExactText);
     useEffect(() => {
-        if (open) sheetStore.present({ id, open: true, onClose, title, children, footer, dismissible, scrollTestID, scrollToEnd, tagged, maxScale, scope, parent, over, owner, exact });
+        if (open) sheetStore.present({ id, open: true, onClose, title, fileTitle, children, footer, dismissible, scrollTestID, scrollToEnd, tagged, maxScale, scope, parent, over, owner, exact });
         else sheetStore.release(id);
     });
     useEffect(() => () => sheetStore.release(id), [id]);

@@ -520,6 +520,36 @@ def _read_install_record(record: Path) -> "tuple[str, str]":
     return version, sha.lower()
 
 
+def installed_flagship_version(program: str) -> Optional[str]:
+    """The version of the installed *program*, which is not verified.
+
+    A gaiacpp whose download left no record is run once with ``--version``.
+    ``None`` when it isn't installed or its install doesn't record one.
+    """
+    if program == NATIVE_FLAGSHIP:
+        from gaia.daemon.sidecars import gaiacpp_fetch
+
+        native = native_flagship()
+        return gaiacpp_fetch.installed_version(native) if native else None
+
+    from gaia.hub import installer
+
+    cache = default_cache_dir(FLAGSHIP_AGENT_ID)
+    sentinel = installer.read_sentinel(cache.name, cache.parent)
+    if (
+        sentinel is not None
+        and sentinel.artifact_kind == installer.ARTIFACT_KIND_BINARY
+        and sentinel.executable
+        and (cache / sentinel.executable).is_file()
+    ):
+        return sentinel.version or None
+    placed = installer_placed_flagship()
+    record = placed.parent / INSTALL_RECORD_NAME if placed else None
+    if record is None or not record.is_file():
+        return None
+    return _read_install_record(record)[0]
+
+
 def installer_verified_binary(
     agent_dir_name: str, platform_key: Optional[str] = None
 ) -> Optional[FetchResult]:

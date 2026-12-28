@@ -921,7 +921,8 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
         },
 
         sendFollowUp(sessionId, text, options) {
-            return postJson<FollowUpResult>(ENDPOINTS.chatFollowup, { session_id: sessionId, text }, options?.signal);
+            const body = { session_id: sessionId, text, ...(options?.imagesAllowed?.length ? { images_allowed: options.imagesAllowed } : {}) };
+            return postJson<FollowUpResult>(ENDPOINTS.chatFollowup, body, options?.signal);
         },
 
         updateSession(sessionId, update, options) {

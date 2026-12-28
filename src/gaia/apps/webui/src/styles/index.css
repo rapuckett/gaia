@@ -489,6 +489,8 @@ a:hover { text-decoration: underline; }
     bottom: var(--bell-gap, 56px);
     inset-inline-start: 12px;
     z-index: 120;
+    /* The gap is measured once the footer settles; easing to it leaves the panel over the bell. */
+    transition: none;
 }
 
 /* The phone sheet is the window's full width, so it starts at the edge. */
@@ -893,7 +895,7 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
         position: static;
         inset: auto;
     }
-    .toast-dock .undo-bar {
+    .toast-dock .undo-toast {
         max-width: none;
         width: 100%;
         justify-content: space-between;
@@ -906,6 +908,7 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     --toast-lift: 0px;
     --toast-lift-left: 0px;
     --toast-lift-w: 100%;
+    --toast-room: none;
 }
 /* While an approval card is open the dock is a box at every size: right above the card, or at the very top of
    the window (ToastDock.tsx). The toasts keep their own animations, so none starts over as it moves. */
@@ -938,6 +941,8 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     position: absolute !important;
     opacity: 0 !important;
     animation-play-state: paused !important;
+    /* A running transition outranks !important, so easing into the wait would draw it for a frame. */
+    transition: none !important;
 }
 .toast-dock [data-waiting],
 .toast-dock [data-waiting] * { pointer-events: none !important; }
@@ -946,7 +951,48 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     .toast-dock > [data-waiting] { inset-inline: 0 !important; }
 }
 /* At the top of the window they lie on the strip that drags it. */
-.toast-dock.is-lifted :is(.toast, .undo-bar) { -webkit-app-region: no-drag; }
+.toast-dock.is-lifted :is(.toast, .undo-toast) { -webkit-app-region: no-drag; }
+
+/* Messages stay clear of the window's buttons: ToastDock.tsx reads how far in they reach from here. */
+:root[data-titlebar="mac"] .toast-dock { scroll-margin-left: 84px; }
+:root[data-titlebar="overlay"] .toast-dock { scroll-margin-right: var(--titlebar-controls-w); }
+/* A long one ends below the title bar and scrolls; its close button stays in view. */
+:root[data-titlebar] .toast {
+    max-height: calc(100vh - var(--titlebar-h) - 8px - var(--toast-floor));
+    overflow-y: auto;
+}
+.toast-dock.is-lifted .toast,
+.toast-dock.is-lifted .mem-toast {
+    max-height: var(--toast-room);
+    overflow-y: auto;
+}
+/* One that fits is drawn as its words alone, with no close button of its own. */
+.toast > .toast-text { display: contents; }
+.toast > .toast-close,
+.mem-toast > .toast-close { display: none; }
+/* One whose text is cut (ToastDock.tsx) takes the pointer: its words scroll beside a close button that stays. */
+.toast-dock [data-cut] {
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+}
+.toast-dock .toast[data-cut],
+.toast-dock .mem-toast[data-cut] {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    overflow: hidden;
+}
+.toast-dock [data-cut] > .toast-text {
+    display: block;
+    flex: 1;
+    align-self: stretch;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+}
+.toast-dock [data-cut] > .toast-close { display: inline-flex; }
+/* One being read stays. */
+.toast-dock [data-held] { animation-play-state: paused; }
 
 /* ── Animations ──────────────────────────────────────────────────── */
 
@@ -986,6 +1032,8 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 @media (prefers-reduced-motion: reduce) {
     /* Near-zero, not none: elements still land on their final frame, and delays
        still hold (a toast's fade-out waits its turn). */
+    /* transition-property starts as `all`: without this the duration below gives every element a one-frame lag. */
+    *, *::before, *::after { transition-property: none; }
     *, *::before, *::after {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
@@ -1072,10 +1120,10 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     overflow-wrap: anywhere;
 }
 /* Only the line itself is amber; its English gloss keeps the shared gray. */
-:is(.form-need, .tap-reason, .sp-error.is-fixable, .turn-changes-message.is-warning, .undo-confirm-conflict, .doc-held-text) .i18n-gloss.i18n-gloss {
+:is(.form-need, .tap-reason, .sp-error.is-fixable, .schedule-result-error.is-fixable, .turn-changes-message.is-warning, .undo-confirm-conflict, .doc-held-text) .i18n-gloss.i18n-gloss {
     color: oklch(from var(--text-secondary) max(l, 0.49) c h);
 }
-[data-theme="dark"] :is(.form-need, .tap-reason, .sp-error.is-fixable, .turn-changes-message.is-warning, .undo-confirm-conflict, .doc-held-text) .i18n-gloss.i18n-gloss {
+[data-theme="dark"] :is(.form-need, .tap-reason, .sp-error.is-fixable, .schedule-result-error.is-fixable, .turn-changes-message.is-warning, .undo-confirm-conflict, .doc-held-text) .i18n-gloss.i18n-gloss {
     color: oklch(from var(--text-secondary) min(l, 0.84) c h);
 }
 /* The field a failed tap points at, in the same amber as its line. */
@@ -1093,6 +1141,10 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5v.01'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5v.01'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
 }
+
+/* Under the answer or run it belongs to, at that text's own width. */
+.unread-images-notice { margin: 8px 0 0; }
+.unread-images-notice > span { overflow-wrap: anywhere; }
 
 /* Too narrow for the words beside the buttons, the buttons wrap under the words. */
 .app-notice > span,
@@ -1305,6 +1357,19 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 :root[data-titlebar="mac"][dir="rtl"] .task-header {
     padding-left: 84px;
 }
+/* Narrow windows, right to left: the floating sidebar button sits beside the
+   window controls, and the top rows start after the button. */
+:root[data-titlebar="overlay"][dir="rtl"] {
+    --sidebar-toggle-clearance: calc(var(--titlebar-controls-w) + 58px);
+}
+:root[data-titlebar="overlay"][dir="rtl"] .sidebar-toggle {
+    inset-inline-start: calc(var(--titlebar-controls-w) + 10px);
+}
+@media (max-width: 768px) {
+    :root[data-titlebar="overlay"][dir="rtl"] .task-header {
+        padding-right: var(--sidebar-toggle-clearance);
+    }
+}
 /* A docked pane sits under the window's buttons instead, so the chat keeps its whole row. */
 :root[data-titlebar]:is([data-titlebar="overlay"]:not([dir="rtl"]), [data-titlebar="mac"][dir="rtl"])
     .app:has(> :is(.document-pane.is-docked, .browser-pane)) :is(.task-header, .new-chat-actions) {
@@ -1424,3 +1489,19 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
 .whole-name {
     white-space: nowrap;
 }
+
+/* A model id inside a sentence: atomic, so it moves to the next line whole; shrinks to the line (and breaks anywhere) only when alone it is wider. */
+.id-unit {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    vertical-align: bottom;
+}
+/* The same with the comma or period after it: the pair is the unit, so a broken name never sends its comma to the next line. */
+.id-held {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    vertical-align: bottom;
+}
+.id-held .id-unit { display: inline; }
