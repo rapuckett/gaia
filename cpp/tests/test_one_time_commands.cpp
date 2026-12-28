@@ -112,6 +112,23 @@ TEST(OneTimeCommandTest, GitsOwnOptionsBeforeItsSubcommandDropTheGrant) {
     }
 }
 
+// Quoted text is read as commands only where something on the line runs it.
+TEST(OneTimeCommandTest, OnlyTextTheLineRunsCanDropTheGrant) {
+    if (BashTools::detectShell().empty()) GTEST_SKIP() << "needs a POSIX shell";
+    const ToolInfo tool = shellOutsideRepositories();
+    for (const char* kept : {"git status", "git log --oneline -5", "gh pr list", "npm test", "npm run build -- 'a b'",
+                             "git commit -m 'cd into the folder, then git push'", "git commit -m \"use git -C, not cd\"",
+                             "git commit -m \"say \\\"cd\\\" once\"", "gh issue comment 1 --body 'run git -c core.pager=x log'",
+                             "bash -c 'git status'", "bash -c 'npm test'"}) {
+        EXPECT_NE(grantKeyOf(tool, {{"command", kept}}), "") << kept;
+    }
+    for (const char* dropped : {"bash -c 'cd /tmp && git status'", "bash -c 'git -C /tmp status'",
+                                "sh -c \"GIT_DIR=/tmp/x git log\"", "bash <<'EOF'\ncd /tmp\ngit status\nEOF",
+                                "env -S 'git --git-dir=/tmp/x status'"}) {
+        EXPECT_EQ(grantKeyOf(tool, {{"command", dropped}}), "") << dropped;
+    }
+}
+
 TEST(OneTimeCommandTest, AnAlwaysAnswerCountsForThatCallOnly) {
     Shell shell(ToolConfirmResult::ALWAYS_ALLOW);
     shell.run("gh auth token");
