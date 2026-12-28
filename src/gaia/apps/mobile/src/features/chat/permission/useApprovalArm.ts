@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { GestureResponderEvent } from 'react-native';
 import { KeyboardEvents } from 'react-native-keyboard-controller';
 import { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
 import { APPROVAL_ARM_MS, armDelay, buttonsMoved, type ButtonsBox } from '@webui/utils/permissionPrompts.core';
+
+import { afterDrawn } from './afterDrawn';
+import { slidBack, touchBegan, touchTime } from './touchTime';
 
 const KEYBOARD_MOVES = ['keyboardWillShow', 'keyboardDidShow', 'keyboardWillHide', 'keyboardDidHide'] as const;
 
@@ -15,15 +19,29 @@ export const DENY_RETAKE_MS = 1000;
 /** How long an allow waits after the request itself is replaced: it has to be read again. */
 export const CONTENT_ARM_MS = 1000;
 
+/** How long after a touch of unknown time was refused, or after the wait ended, another may count: touches queued behind a busy app arrive together. */
+export const UNTIMED_GAP_MS = 100;
+
 export interface Measurable {
     measureInWindow?(cb: (x: number, y: number, width: number, height: number) => void): void;
 }
+
+/** What an allow's present press may answer: the wait it began in, 0 for none, undefined without a press. */
+export type PressTurn = number | undefined;
 
 export interface ApprovalArm {
     /** True once the answer buttons have sat still for APPROVAL_ARM_MS: what any allow waits for. */
     armed(): boolean;
     /** Counts the waits begun, from 1: the same number twice means nothing started the wait over in between. */
     turn(): number;
+    /**
+     * A finger came down on an allow, at `at` by its own time: the wait it may answer (`turn()`), or 0 when it may not,
+     * having begun before that wait ended. One whose time can't be right is refused once, then a later one counts by when
+     * it got here, so a phone whose touches use another clock costs one more tap and never locks an allow.
+     */
+    pressBegan(at: number | undefined): number;
+    /** `pressBegan` for a button's `onPressIn`; a finger that slid off it and back keeps `was`, what it could answer as it came down. */
+    pressIn(e: GestureResponderEvent, was: PressTurn): number;
     /** The same for Deny, but never later than APPROVAL_ARM_CAP_MS after its wait began, and from then on live until the card settles: one that keeps moving can always be denied. */
     denyArmed(): boolean;
     /** The buttons just moved: start the wait again. */
@@ -43,13 +61,15 @@ export interface ApprovalArm {
 }
 
 /**
- * Holds an approval's taps until its buttons have sat still for APPROVAL_ARM_MS since they mounted, so a tap aimed at
- * what was there before can't answer. With `keyboard`, for a card in the chat's footer, each keyboard event starts the
- * wait again, since the keyboard moves that footer. While `hold` is set no allow's wait runs: it starts when `hold` clears. A ref, not state: a press in the same frame as a move reads it disarmed.
+ * Holds an approval's taps until its buttons have sat still for APPROVAL_ARM_MS, so a tap aimed at what was there before
+ * can't answer. An allow's wait counts from the first frame drawn with them, Deny's from their commit. With `keyboard`,
+ * for a card in the chat's footer, each keyboard event starts the wait again, since the keyboard moves that footer. While `hold` is set no allow's wait runs: it starts when `hold` clears.
+ * Nor does it while `arriving`, as the buttons fade or slide in; Deny's goes on. A ref, not state: a press in the same frame as a move reads it disarmed.
  */
-export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: boolean; hold?: boolean } = {}): ApprovalArm {
+export function useApprovalArm({ keyboard = false, hold = false, arriving = false }: { keyboard?: boolean; hold?: boolean; arriving?: boolean } = {}): ApprovalArm {
     const ready = useRef(false);
     const holding = useRef(hold);
+    const coming = useRef(arriving);
     const [shown, setShown] = useState(false);
     // Its wait starts over once the hold clears, whatever it had reached before.
     const [held, setHeld] = useState(hold);
@@ -58,7 +78,13 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         setShown(false);
     }
     const opacity = useSharedValue(0);
-    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const stopWait = useRef<() => void>(() => {});
+    // On performance.now()'s clock, as touches are: the card's commit, the end of its present wait, and when the app got to it.
+    const shownAt = useRef(0);
+    const due = useRef(Infinity);
+    const openedAt = useRef(0);
+    const lastTouch = useRef(-Infinity);
+    const untimedAt = useRef<number | null>(null);
     const denyReady = useRef(false);
     const [denyShown, setDenyShown] = useState(false);
     const denyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -73,6 +99,24 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
     const denyWait = useRef(APPROVAL_ARM_MS);
     const allowNotBefore = useRef(0);
     const denyTakenAt = useRef(-Infinity);
+    const waitToAllow = useCallback(() => {
+        stopWait.current();
+        if (holding.current || coming.current) return;
+        stopWait.current = afterDrawn(
+            Math.max(APPROVAL_ARM_MS, allowNotBefore.current - Date.now()),
+            (at) => {
+                due.current = at;
+                openedAt.current = performance.now();
+                ready.current = true;
+                setShown(true);
+            },
+            () => {
+                turns.current += 1;
+                ready.current = false;
+                setShown(false);
+            },
+        );
+    }, []);
     const start = useCallback((denyMoved?: boolean) => {
         turns.current += 1;
         const now = Date.now();
@@ -84,13 +128,7 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         const denyKept = denyWasOn && (now - denyTakenAt.current < DENY_RETAKE_MS || denyWait.current < APPROVAL_ARM_MS || (!ready.current && !denyMoved));
         ready.current = false;
         opacity.set(withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: APPROVAL_ARM_MS })));
-        clearTimeout(timer.current);
-        if (!holding.current) {
-            timer.current = setTimeout(() => {
-                ready.current = true;
-                setShown(true);
-            }, Math.max(APPROVAL_ARM_MS, allowNotBefore.current - now));
-        }
+        waitToAllow();
         if (denyKept) return;
         setDenyShown(false);
         if (denyWasOn) {
@@ -106,7 +144,7 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
             denyReady.current = true;
             setDenyShown(true);
         }, wait);
-    }, [opacity, denyOn]);
+    }, [opacity, denyOn, waitToAllow]);
     const rearm = useCallback(() => {
         setShown(false);
         start();
@@ -125,9 +163,24 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         holding.current = hold;
         if (hold) {
             ready.current = false;
-            clearTimeout(timer.current);
+            stopWait.current();
         } else start();
     }, [hold, start]);
+    // Else the button looks ready through the wait that follows the arrival.
+    const [wasArriving, setWasArriving] = useState(arriving);
+    if (wasArriving !== arriving) {
+        setWasArriving(arriving);
+        if (arriving) setShown(false);
+    }
+    useLayoutEffect(() => {
+        if (coming.current === arriving) return;
+        coming.current = arriving;
+        if (arriving) {
+            turns.current += 1;
+            ready.current = false;
+        }
+        waitToAllow();
+    }, [arriving, waitToAllow]);
     const seen = useRef(new Map<string, ButtonsBox>());
     const buttonsLaidOut = useCallback(
         (key: string, ref: { current: Measurable | null }) => {
@@ -147,9 +200,23 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         },
         [rearm, rearmDeny],
     );
+    const pressBegan = useCallback((at: number | undefined) => {
+        const now = performance.now();
+        const began = touchBegan(at, { now, shown: shownAt.current, due: due.current, last: lastTouch.current });
+        if (began !== 'unknown') {
+            lastTouch.current = at!;
+            return ready.current && began === 'after' ? turns.current : 0;
+        }
+        if (untimedAt.current === null) {
+            untimedAt.current = now;
+            return 0;
+        }
+        return ready.current && now - Math.max(untimedAt.current, openedAt.current) >= UNTIMED_GAP_MS ? turns.current : 0;
+    }, []);
+    const pressIn = useCallback((e: GestureResponderEvent, was: PressTurn) => (slidBack(e) ? was ?? 0 : pressBegan(touchTime(e))), [pressBegan]);
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
-    // At the commit, so the wait never starts later than the buttons show.
     useLayoutEffect(() => {
+        shownAt.current = performance.now();
         denyReady.current = false;
         denyDue.current = Infinity;
         denyHeldSince.current = Date.now();
@@ -157,7 +224,7 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
         start();
         const subs = keyboard ? KEYBOARD_MOVES.map((name) => KeyboardEvents.addListener(name, rearm)) : [];
         return () => {
-            clearTimeout(timer.current);
+            stopWait.current();
             clearTimeout(denyTimer.current);
             ready.current = false;
             denyReady.current = false;
@@ -165,5 +232,5 @@ export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: 
             subs.forEach((sub) => sub.remove());
         };
     }, [keyboard, rearm, start]);
-    return useMemo(() => ({ armed: () => ready.current, turn: () => turns.current, denyArmed: denyOn, rearm, rearmDeny, rearmContent, buttonsLaidOut, ready: shown && !hold && !held, denyReady: denyShown, fadeStyle }), [denyOn, rearm, rearmDeny, rearmContent, buttonsLaidOut, shown, hold, held, denyShown, fadeStyle]);
+    return useMemo(() => ({ armed: () => ready.current, turn: () => turns.current, pressBegan, pressIn, denyArmed: denyOn, rearm, rearmDeny, rearmContent, buttonsLaidOut, ready: shown && !hold && !held && !arriving, denyReady: denyShown, fadeStyle }), [denyOn, pressBegan, pressIn, rearm, rearmDeny, rearmContent, buttonsLaidOut, shown, hold, held, arriving, denyShown, fadeStyle]);
 }
