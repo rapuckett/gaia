@@ -50,6 +50,7 @@
 #include "gaia/types.h"
 #include "support/child_process.h"
 #include "support/mock_llm_server.h"
+#include "support/python_startup.h"
 #include "support/wait_until.h"
 
 using gaia::json;
@@ -255,6 +256,26 @@ void expectSingleTerminal(const std::vector<json>& events, const std::string& ty
 }
 
 // ---- the fixture: a mock model server and a gaiacpp sidecar child ----
+
+// The sidecar runs as its own process, so it judges the Python a command starts by this PC's real
+// checks. Whether that PC has a python3 on PATH GAIA can vouch for (one it can't write); without one,
+// every Python command is a deny-only card there.
+bool pcHasPythonGaiaCanVouchFor(const fs::path& folder) {
+    gaia::PythonStartupProbe real;
+    real.userSiteBases = std::vector<std::string>{};  // the sidecar runs with a throwaway HOME
+    testsupport::PythonStartupFor machine(real);
+    const auto card = gaia::shellScriptPreview("python3 gaia-vouch-check.py", folder.string());
+    return card && !card->value("unsure", false);
+}
+
+// A PATH for a sidecar whose Python cards are only looked at and denied: on macOS it holds no python3,
+// so the card is a plain one; on Linux /bin is usually /usr/bin, whose python3 only root can change.
+const testsupport::EnvOverrides kPathForDeniedPythonCards = {{"PATH", std::string("/bin")}};
+
+#define SKIP_WITHOUT_PYTHON_GAIA_CAN_VOUCH_FOR()                                                   \
+    if (!pcHasPythonGaiaCanVouchFor(work_))                                                        \
+    GTEST_SKIP() << "no python3 on PATH outside every folder GAIA can write, so every Python card " \
+                    "here is deny-only"
 
 class GaiacppSidecar : public ::testing::Test {
 protected:
@@ -2895,7 +2916,7 @@ TEST_F(GaiacppSidecar, ACommandThatRunsAPythonFileShowsTheScriptInFull) {
     std::ofstream(script) << "print('hello')\nprint('again')\n";
     mock().pushResponse(toolReply("bash_execute", {{"command", "python3 -u " + script.string()}}));
     mock().pushResponse(answerReply("ok"));
-    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    ASSERT_NO_FATAL_FAILURE(startSidecar(kPathForDeniedPythonCards));
     auto card = runTurn(*this, port_, "run-py1", "chat-py", json::array({work_.string()}), "deny");
     ASSERT_TRUE(card);
     ASSERT_TRUE(card->contains("prompt_context")) << card->dump();
@@ -2903,6 +2924,10 @@ TEST_F(GaiacppSidecar, ACommandThatRunsAPythonFileShowsTheScriptInFull) {
               (json{{"text", "print('hello')\nprint('again')"}, {"hidden_lines", 0}}))
         << card->dump();
     EXPECT_FALSE(card->contains("args_truncated")) << card->dump();
+    // A script shown in full still offers no lasting answer of any kind.
+    for (const char* field : {"always_scope", "always_label", "changes_scope"}) {
+        EXPECT_FALSE(card->contains(field)) << field << ": " << card->dump();
+    }
 }
 
 // A script cut short, unreadable or missing leaves a card that can only be denied, and an allow runs nothing.
@@ -2930,7 +2955,7 @@ TEST_F(GaiacppSidecar, AScriptTheCardCantShowWholeIsDenyOnly) {
         mock().pushResponse(toolReply("bash_execute", {{"command", "python3 " + c.path.string()}}));
         mock().pushResponse(answerReply("Not run."));
     }
-    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    ASSERT_NO_FATAL_FAILURE(startSidecar(kPathForDeniedPythonCards));
     for (const auto& c : cases) {
         const std::string run = "run-py-" + c.name;
         Turn t(port_, queryBody(run, "do it", {{"session_id", "chat-" + run}, {"allowed_paths", json::array({work_.string()})}}));
@@ -2959,8 +2984,35 @@ TEST_F(GaiacppSidecar, AScriptTheCardCantShowWholeIsDenyOnly) {
     }
 }
 
+// A yes to a card GAIA can't vouch for is refused with that reason, not as a request too long to show.
+TEST_F(GaiacppSidecar, AYesToAnUnsureScriptCardIsRefusedWithItsReason) {
+    const fs::path marker = work_ / "ran.txt";
+    std::ofstream(work_ / "job.py") << "open('" << marker.string() << "', 'w').write('x')\n";
+    mock().pushResponse(toolReply("bash_execute", {{"command", "timeout 9 python3 " + (work_ / "job.py").string()}}));
+    mock().pushResponse(answerReply("Not run."));
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    Turn t(port_, queryBody("run-unsure", "do it", {{"session_id", "chat-unsure"}, {"allowed_paths", json::array({work_.string()})}}));
+    const auto card = t.waitType("needs_confirmation");
+    ASSERT_TRUE(card) << t.describe();
+    EXPECT_EQ((*card)["prompt_context"].value("script", json()).value("unsure_reason", ""), "file") << card->dump();
+    EXPECT_EQ(card->value("args_truncated", false), true) << card->dump();
+    const auto r = decideFor("run-unsure", "allow", (*card)["confirm_id"].get<std::string>());
+    ASSERT_TRUE(r && r->status == 200);
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    bool said = false, tooLong = false;
+    for (const auto& e : t.events()) {
+        if (e.value("type", "") != "status") continue;
+        said |= e.value("message", "").find("GAIA can't be sure which Python file this command runs") != std::string::npos;
+        tooLong |= e.value("message", "").find("too long to show") != std::string::npos;
+    }
+    EXPECT_TRUE(said) << t.describe().substr(0, 2000);
+    EXPECT_FALSE(tooLong);
+    EXPECT_FALSE(fs::exists(marker));
+}
+
 // A script edited between its card and the run is refused; an unchanged one runs.
 TEST_F(GaiacppSidecar, AScriptChangedAfterItsCardIsNotRun) {
+    SKIP_WITHOUT_PYTHON_GAIA_CAN_VOUCH_FOR();
     const fs::path script = work_ / "job.py";
     const fs::path ran = work_ / "ran.txt";
     const fs::path swapped = work_ / "swapped.txt";
@@ -2996,6 +3048,7 @@ TEST_F(GaiacppSidecar, AScriptChangedAfterItsCardIsNotRun) {
 
 // A card that shows a script offers no "always": an "always" answer runs it once, and the next run asks again.
 TEST_F(GaiacppSidecar, AScriptCardOffersNoAlwaysAndAnAlwaysAnswerRunsItOnce) {
+    SKIP_WITHOUT_PYTHON_GAIA_CAN_VOUCH_FOR();
     const fs::path marker = work_ / "ran.txt";
     const fs::path script = work_ / "job.py";
     std::ofstream(script) << "open('" << marker.string() << "', 'a').write('x')\n";
@@ -3020,6 +3073,7 @@ TEST_F(GaiacppSidecar, AScriptCardOffersNoAlwaysAndAnAlwaysAnswerRunsItOnce) {
 
 // A Python command with no script on its card offers no lasting answer either, and an "always" runs it once.
 TEST_F(GaiacppSidecar, APythonCommandWithNoScriptOffersNoLastingAnswer) {
+    SKIP_WITHOUT_PYTHON_GAIA_CAN_VOUCH_FOR();
     const fs::path marker = work_ / "ran.txt";
     const std::string code = "python3 -c \"open('" + marker.string() + "', 'a').write('x')\"";
     for (int i = 0; i < 2; ++i) {

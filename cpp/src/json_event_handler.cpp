@@ -173,6 +173,9 @@ struct JsonEventOutputHandler::State {
         // The Python file a command runs goes on the card; part of one, or none, can only be denied.
         const std::optional<json> script =
             scriptPreview && isShellTool(tool) ? scriptPreview(argOf(args, "command")) : std::nullopt;
+        // Why a yes is refused: the request itself was too long, else what the script check found.
+        const std::string refusal = cut || !script ? "part of this request is too long to show"
+                                                   : scriptRefusalText(*script);
         if (script) {
             const std::string shown = event.contains("full_summary") ? event["full_summary"].get<std::string>()
                                                                      : event["summary"].get<std::string>();
@@ -225,8 +228,9 @@ struct JsonEventOutputHandler::State {
         if (cut && (decision == "allow" || decision == "always")) {
             lock.unlock();
             write({{"type", "status"},
-                   {"message", "Refused to allow " + visible(tool, Shown::Name) +
-                                   ": part of this request is too long to show, so it can't be allowed."}});
+                   {"message", "Refused to allow " + visible(tool, Shown::Name) + ": " +
+                                   (refusal.empty() ? "part of this request is too long to show" : refusal) +
+                                   ", so it can't be allowed."}});
             return ToolConfirmResult::DENY;
         }
         if (decision == "allow") return ToolConfirmResult::ALLOW_ONCE;

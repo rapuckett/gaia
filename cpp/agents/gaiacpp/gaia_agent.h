@@ -277,6 +277,8 @@ public:
     /// What the card for `command` shows of the Python file it runs, read from the shell's folder
     /// (shellScriptPreview()); nullopt when it runs none.
     std::optional<json> shellScriptPreview(const std::string& command) const;
+    /// Whether `command` starts Python in the shell's folder and environment (shellCommandStartsPython()).
+    bool shellCommandStartsPython(const std::string& command) const;
     /// Throws when the Python file the card for this call showed has changed since: what was
     /// approved is not what would run. For the registry's run observer; consumes the record.
     void refuseChangedScript(const ToolInfo& tool, const json& args) const;

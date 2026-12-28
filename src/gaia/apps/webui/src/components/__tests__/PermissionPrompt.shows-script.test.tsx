@@ -147,7 +147,7 @@ describe('the card for a command that runs a Python file', () => {
     it('says it can only be denied when GAIA can\'t tell which file runs', () => {
         showCommand({ unreadable: 'unreadable', unsure: true }, true);
         expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(
-            "GAIA can't tell which file this command will run, so it can only be denied.",
+            "GAIA can't be sure which file this command runs, or what Python loads with it, so it can only be denied.",
         );
         expect(screen.queryByText(/couldn't read this file|can't be read/)).toBeNull();
         expect(screen.queryByTestId('perm-code')).toBeNull();
@@ -165,7 +165,7 @@ describe('the card for a command that runs a Python file', () => {
 
     it('takes an unsure card with no reason, or one it doesn\'t know, as one whose file is in doubt', () => {
         showCommand({ unsure: true, unsure_reason: 'later' }, true);
-        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent("GAIA can't tell which file this command will run");
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent("GAIA can't be sure which file this command runs");
     });
 
     it('says it in Arabic when GAIA can\'t tell which file runs', () => {

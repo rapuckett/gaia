@@ -42,12 +42,15 @@ Requires the `gaia` Python CLI 0.28.3+ on `PATH`, released with GAIA 0.28.3.
   a script edited between the card and the run is refused. No command that
   starts Python (a file, `-m`, `-c`) offers "always", and no saved grant skips
   one. A card for a Python command the engine can't pin to one fully shown
-  file, or whose start-up it can't vouch for (a variable on the run, a changed
-  `PATH` or `HOME`, an interpreter it could have written or in a virtual
-  environment, a shell that isn't POSIX, `-x`, or `-m` beyond a short list or
-  beside Python files), is deny-only (`"unsure": true`, with `unsure_reason`
-  `"file"` or `"environment"`), as is any script card in a messaging app
-  (`"deny_only": true`).
+  file, or whose start-up it can't vouch for (a variable on the run or changed
+  in the session, an interpreter it could have written or a launcher shim,
+  start-up files in the user's site-packages, a shell that isn't POSIX, `-x`,
+  a `-X` or `-W` value beyond a short list, or `-m` beyond a short list), is
+  deny-only (`"unsure": true`, `unsure_reason` `"file"`). Only a virtual
+  environment the engine can't write and a standard module's name beside the
+  program are `"environment"`; those are deny-only too. A yes to either is
+  refused with its reason. Any script card in a messaging app is deny-only
+  as well (`"deny_only": true`).
   `wait_for_condition` refuses a command that runs a Python file.
 - **A connector is named as the catalog's only when it is.** `mcp_server_label`
   carries the catalog's name only for a server that launches the catalog's own

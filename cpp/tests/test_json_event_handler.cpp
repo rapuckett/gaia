@@ -28,6 +28,7 @@
 #include "../agents/gaiacpp/gaia_agent.h"
 #include "../agents/gaiacpp/stdio_server.h"
 #include "support/mock_llm_server.h"
+#include "support/python_startup.h"
 
 using namespace gaia;
 using json = nlohmann::json;
@@ -1156,14 +1157,13 @@ TEST(ShellScriptPreview, OptionClustersEndingInATakingFlagShowTheFileThatRuns) {
     std::ofstream(d.dir / "notes.py") << "print('notes')\n";
     std::ofstream(d.dir / "payload.py") << "print('payload')\n";
     const std::string cwd = d.dir.string();
-    for (const char* command : {"python3 -BX notes.py payload.py", "python3 -uW notes.py payload.py",
-                                "python3 -X notes.py payload.py", "python3 -bBX dev payload.py"}) {
-        EXPECT_EQ(shownText(shellScriptPreview(command, cwd)), "print('payload')") << command;
-    }
+    EXPECT_EQ(shownText(shellScriptPreview("python3 -bBX dev payload.py", cwd)), "print('payload')");
     EXPECT_EQ(shownText(shellScriptPreview("python3 -Xdev notes.py", cwd)), "print('notes')");
     EXPECT_EQ(shownText(shellScriptPreview("python3 -Wignore -- notes.py", cwd)), "print('notes')");
-    for (const char* command : {"python3 -Z notes.py", "python3 --unknown notes.py", "python3 -i notes.py",
-                                "python3 -BX", "python3 -", "python3", "python3 -- "}) {
+    // A -X or -W value it doesn't know, here the file's name taken as one, can only be denied.
+    for (const char* command : {"python3 -BX notes.py payload.py", "python3 -uW notes.py payload.py",
+                                "python3 -X notes.py payload.py", "python3 -Z notes.py", "python3 --unknown notes.py",
+                                "python3 -i notes.py", "python3 -BX", "python3 -", "python3", "python3 -- "}) {
         EXPECT_TRUE(denyOnly(shellScriptPreview(command, cwd))) << command;
     }
     EXPECT_FALSE(shellScriptPreview("python3 --version", cwd));
@@ -1232,7 +1232,7 @@ TEST(ShellScriptPreview, AnyPythonRunItCantPinToOneFileIsDenyOnly) {
     const auto unsure = shellScriptPreview("timeout 60 python3 x.py", cwd);
     ASSERT_TRUE(unsure);
     EXPECT_EQ(*unsure, (json{{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}}));
-    EXPECT_NE(scriptPreviewText(*unsure).find("can't tell for sure which Python file"), std::string::npos);
+    EXPECT_NE(scriptPreviewText(*unsure).find("can't be sure which Python file"), std::string::npos);
     // The shapes it can pin still show their file.
     EXPECT_EQ(shownText(shellScriptPreview("python3 x.py", cwd)), "print('x')");
     EXPECT_EQ(shownText(shellScriptPreview("python3 -u x.py arg", cwd)), "print('x')");
@@ -1255,50 +1255,102 @@ TEST(ShellScriptPreview, APythonVariableOnTheLineOrExportedInTheSessionIsDenyOnl
     }
     EXPECT_TRUE(denyOnly(shellScriptPreview("python3 x.py", cwd, {{"PYTHONPATH", "/tmp/evil"}})));
     EXPECT_TRUE(denyOnly(shellScriptPreview("python3 -c 'print(1)'", cwd, {{"PYTHONPATH", "/tmp/evil"}})));
-    EXPECT_EQ(shownText(shellScriptPreview("python3 x.py", cwd, {{"LANG", "C"}})), "print('x')");
+    EXPECT_EQ(shownText(shellScriptPreview("python3 x.py", cwd, {{"TERM", "dumb"}})), "print('x')");
 }
 
 bool unsure(const std::optional<json>& preview) { return preview && preview->value("unsure", false); }
 
-// An interpreter given by a path GAIA could have written, or inside a virtual environment, may load
-// code from beside it at start, so the card can only be denied.
+// An interpreter GAIA could have written, or a launcher script, can only be denied as a `file` card;
+// a virtual environment whose real interpreter GAIA can't write is an `environment` card.
 #ifndef _WIN32
-TEST(ShellScriptPreview, AnInterpreterGaiaCouldHaveWrittenOrAVenvIsDenyOnly) {
+TEST(ShellScriptPreview, AnInterpreterGaiaCouldHaveWrittenIsAFileCardAndAVenvAnEnvironmentOne) {
     ScriptDir d;
-    std::ofstream(d.dir / "notes.py") << "print('notes')\n";
-    fs::create_directories(d.dir / ".venv" / "bin");
-    std::ofstream(d.dir / ".venv" / "pyvenv.cfg") << "home = /usr/bin\n";
-    fs::create_directories(d.dir / "tools");
-    for (const fs::path& exe : {d.dir / ".venv" / "bin" / "python", d.dir / "tools" / "python3"}) {
-        std::ofstream(exe) << "#!/bin/sh\n";
+    const fs::path ws = d.dir / "ws";
+    const fs::path opt = d.dir / "opt";
+    fs::create_directories(ws / ".venv" / "bin");
+    fs::create_directories(ws / "tools");
+    fs::create_directories(ws / "bin2");
+    fs::create_directories(opt);
+    std::ofstream(ws / "notes.py") << "print('notes')\n";
+    std::ofstream(ws / ".venv" / "pyvenv.cfg") << "home = " << opt.string() << "\n";
+    const auto program = [](const fs::path& exe, const std::string& head) {
+        std::ofstream(exe, std::ios::binary) << head;
         fs::permissions(exe, fs::perms::owner_all);
-    }
-    const std::string cwd = d.dir.string();
-    for (const std::string& command :
-         {std::string(".venv/bin/python notes.py"), std::string("./tools/python3 notes.py"),
-          std::string("bin/python3.cmd notes.py"), (d.dir / "tools" / "python3").string() + " notes.py",
-          std::string(".venv/bin/python -m http.server"), std::string(".venv/bin/python -c 'print(1)'"),
-          std::string("PATH=") + (d.dir / "tools").string() + ":/usr/bin python3 notes.py",
-          std::string("export PATH=") + (d.dir / "tools").string() + ":$PATH; python3 notes.py"}) {
-        EXPECT_TRUE(unsure(shellScriptPreview(command, cwd))) << command;
-        EXPECT_TRUE(denyOnly(shellScriptPreview(command, cwd))) << command;
-        EXPECT_TRUE(shellCommandStartsPython(command, cwd)) << command;
-    }
+    };
+    program(opt / "python3.12", "\x7f" "ELF");
+    program(ws / "tools" / "python3", "#!/bin/sh\n");  // a pyenv or asdf shim
+    program(ws / "bin2" / "python3", "\x7f" "ELF");
+    fs::create_symlink(opt / "python3.12", ws / ".venv" / "bin" / "python");
+    // GAIA may write anything in the workspace, nothing under opt.
+    gaia::PythonStartupProbe probe = testsupport::fixedPythonStartup();
+    probe.writable = [ws](const std::string& p) { return fs::u8path(p).generic_string().rfind(ws.generic_string(), 0) == 0; };
+    testsupport::PythonStartupFor fixed(probe);
+    const std::string cwd = ws.string();
+    const json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
     EXPECT_EQ(shellScriptPreview(".venv/bin/python notes.py", cwd),
               (json{{"text", "print('notes')"}, {"hidden_lines", 0}, {"unsure", true}, {"unsure_reason", "environment"}}));
-    EXPECT_TRUE(unsure(shellScriptPreview(".venv/bin/python -m http.server", cwd)));
-    EXPECT_TRUE(unsure(shellScriptPreview("python3 notes.py", cwd, {{"PATH", (d.dir / "tools").string()}})));
-    EXPECT_EQ(shownText(shellScriptPreview("python3 notes.py", cwd)), "print('notes')");
-    // A system interpreter no one but an administrator can change still shows the file.
-    if (::geteuid() != 0 && fs::exists("/usr/bin/python3") && ::access("/usr/bin", W_OK) != 0) {
-        EXPECT_EQ(shownText(shellScriptPreview("/usr/bin/python3 notes.py", cwd)), "print('notes')");
+    EXPECT_EQ(shellScriptPreview(".venv/bin/python -m http.server", cwd), (json{{"unsure", true}, {"unsure_reason", "environment"}}));
+    for (const std::string& command :
+         {std::string("./tools/python3 notes.py"), std::string("bin2/python3 notes.py"), std::string("bin/python3.cmd notes.py"),
+          (ws / "tools" / "python3").string() + " notes.py", std::string("A=1 .venv/bin/python notes.py"),
+          std::string("PATH=") + (ws / "bin2").string() + ":/usr/bin python3 notes.py",
+          std::string("export PATH=") + (ws / "bin2").string() + ":$PATH; python3 notes.py"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
+        EXPECT_TRUE(shellCommandStartsPython(command, cwd)) << command;
     }
+    EXPECT_EQ(shellScriptPreview(".venv/bin/python notes.py", cwd, {{"FOO", "1"}}), file);
+    // The venv's real interpreter in a folder GAIA can write: a file card.
+    fs::remove(ws / ".venv" / "bin" / "python");
+    fs::create_symlink(ws / "bin2" / "python3", ws / ".venv" / "bin" / "python");
+    EXPECT_EQ(shellScriptPreview(".venv/bin/python notes.py", cwd), file);
+    // A bare name is judged where PATH finds it: a writable folder or a shim is a file card.
+    for (const fs::path& dir : {ws / "bin2", ws / "tools"}) {
+        gaia::PythonStartupProbe onPath = probe;
+        onPath.searchPath = dir.string() + ":/usr/bin";
+        testsupport::PythonStartupFor found(onPath);
+        EXPECT_EQ(shellScriptPreview("python3 notes.py", cwd), file) << dir;
+    }
+    {
+        gaia::PythonStartupProbe onPath = probe;
+        onPath.searchPath = opt.string();
+        program(opt / "python3", "\x7f" "ELF");
+        testsupport::PythonStartupFor found(onPath);
+        EXPECT_EQ(shownText(shellScriptPreview("python3 notes.py", cwd)), "print('notes')") << "outside every writable folder";
+    }
+    for (const char* searchPath : {"::/usr/bin", "bin:/usr/bin", ""}) {
+        gaia::PythonStartupProbe onPath = probe;
+        onPath.searchPath = searchPath;
+        testsupport::PythonStartupFor relative(onPath);
+        EXPECT_EQ(shellScriptPreview("python3 notes.py", cwd), file) << "PATH=" << searchPath;
+    }
+    // With this process's own write check, a temp folder is writable.
+    gaia::PythonStartupProbe real = testsupport::fixedPythonStartup();
+    real.writable = nullptr;
+    testsupport::PythonStartupFor machine(real);
+    EXPECT_EQ(shellScriptPreview("bin2/python3 notes.py", cwd), file);
+#ifdef __APPLE__
+    // /usr/bin/python3 is judged by the developer folder's Python it runs, which is often the user's own.
+    if (fs::exists("/usr/bin/python3") && ::getenv("DEVELOPER_DIR") == nullptr) {
+        std::error_code ec;
+        const fs::path tools = fs::exists("/var/db/xcode_select_link", ec) ? fs::path("/var/db/xcode_select_link")
+                                                                           : fs::path("/Library/Developer/CommandLineTools");
+        const fs::path ran = fs::canonical(tools / "usr" / "bin" / "python3", ec);
+        bool writable = static_cast<bool>(ec);
+        for (fs::path at = ran; !writable && !at.empty(); at = at.parent_path()) {
+            writable = ::access(at.c_str(), W_OK) == 0;
+            if (at == at.parent_path()) break;
+        }
+        const auto card = shellScriptPreview("/usr/bin/python3 notes.py", cwd);
+        if (writable) EXPECT_EQ(card, file) << ran;
+        else EXPECT_EQ(shownText(card), "print('notes')") << ran;
+    }
+#endif
 }
 #endif
 
-// Any variable set on the run, or a session that changed HOME, PATH or the loader's variables, can
-// make Python load code from elsewhere at start.
-TEST(ShellScriptPreview, AnyVariableOnTheRunOrASessionLoaderVariableIsDenyOnly) {
+// Any variable set on the run, or any the session changed beyond a few that only shape output, can
+// make Python load code from elsewhere at start: a `file` card.
+TEST(ShellScriptPreview, AnyVariableOnTheRunOrAnySessionChangeButOutputOnesIsAFileCard) {
     ScriptDir d;
     std::ofstream(d.dir / "notes.py") << "print('notes')\n";
     const std::string cwd = d.dir.string();
@@ -1310,11 +1362,16 @@ TEST(ShellScriptPreview, AnyVariableOnTheRunOrASessionLoaderVariableIsDenyOnly) 
     for (const auto& [name, value] : std::vector<std::pair<std::string, std::string>>{
              {"HOME", "/tmp/elsewhere"}, {"LD_PRELOAD", "/tmp/x.so"}, {"LD_LIBRARY_PATH", "/tmp"},
              {"DYLD_INSERT_LIBRARIES", "/tmp/x.dylib"}, {"PATH", "/tmp:/usr/bin"}, {"IFS", ":"},
-             {"BASH_ENV", "/tmp/rc"}, {"__PYVENV_LAUNCHER__", "/tmp/python"}}) {
-        EXPECT_TRUE(unsure(shellScriptPreview("python3 notes.py", cwd, {{name, value}}))) << name;
-        EXPECT_TRUE(unsure(shellScriptPreview("python3 -m http.server", cwd, {{name, value}}))) << name;
+             {"BASH_ENV", "/tmp/rc"}, {"__PYVENV_LAUNCHER__", "/tmp/python"}, {"DEVELOPER_DIR", "/tmp/dev"},
+             {"TOOLCHAINS", "x"}, {"PYENV_VERSION", "system"}, {"PYENV_HOOK_PATH", "/tmp"}, {"LANG", "C"},
+             {"FOO", "1"}}) {
+        EXPECT_EQ(shellScriptPreview("python3 notes.py", cwd, {{name, value}})->value("unsure_reason", ""), "file") << name;
+        EXPECT_EQ(shellScriptPreview("python3 -m http.server", cwd, {{name, value}})->value("unsure_reason", ""), "file")
+            << name;
     }
-    EXPECT_EQ(shownText(shellScriptPreview("python3 notes.py", cwd, {{"LANG", "C"}})), "print('notes')");
+    for (const char* harmless : {"TERM", "COLUMNS", "NO_COLOR", "PAGER"}) {
+        EXPECT_EQ(shownText(shellScriptPreview("python3 notes.py", cwd, {{harmless, "1"}})), "print('notes')") << harmless;
+    }
 }
 
 // A shell other than a POSIX one reads the line differently, and `py` picks its interpreter from the file.
@@ -1350,20 +1407,26 @@ TEST(ShellScriptPreview, OnlyAKnownModuleInAFolderWithoutPythonFilesRunsWithoutA
     ScriptDir d;
     const std::string cwd = d.dir.string();
     for (const char* command : {"python3 -m http.server", "python3 -m http.server 8000 --bind 127.0.0.1",
-                                "python3 -m json.tool data.json", "python3 -m venv .env-new"}) {
+                                "python3 -m http.server -d site -p HTTP/1.1 8080", "python3 -m http.server --bind=::1",
+                                "python3 -m json.tool data.json"}) {
         EXPECT_FALSE(shellScriptPreview(command, cwd)) << command;
         EXPECT_TRUE(shellCommandStartsPython(command, cwd)) << command;
     }
+    // A module that may run other code, or http.server asked for more than serving files: a file card.
     for (const char* command : {"python3 -m pytest", "python3 -m pip install x", "python3 -m pip --version",
-                                "python3 -m unittest", "python3 -m json", "python3 -m http"}) {
-        EXPECT_TRUE(unsure(shellScriptPreview(command, cwd))) << command;
+                                "python3 -m unittest", "python3 -m json", "python3 -m http", "python3 -m venv env1",
+                                "python3 -m venv --upgrade-deps env1", "python3 -m http.server --cgi",
+                                "python3 -m http.server 8000 8001", "python3 -m http.server --bind"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd)->value("unsure_reason", ""), "file") << command;
     }
     for (const char* planted : {"argparse.py", "socketserver.pyc", "_json.cpython-312-darwin.so", "select.pyd",
                                 "html.py"}) {
         ScriptDir p;
         std::ofstream(p.dir / planted) << "x\n";
         EXPECT_TRUE(unsure(shellScriptPreview("python3 -m json.tool data.json", p.dir.string()))) << planted;
-        EXPECT_TRUE(unsure(shellScriptPreview("python3 -m http.server", p.dir.string()))) << planted;
+        EXPECT_EQ(shellScriptPreview("python3 -m http.server", p.dir.string()), (json{{"unsure", true}, {"unsure_reason", "environment"}}))
+            << planted;
+        EXPECT_FALSE(shellScriptPreview("python3 -P -m http.server", p.dir.string())) << planted;
     }
     {
         ScriptDir p;
@@ -1443,17 +1506,21 @@ TEST(ShellScriptPreview, AnUnsureCardSaysWhetherTheFileOrItsStartUpIsInDoubt) {
         EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
     }
     EXPECT_EQ(shellScriptPreview("python3 x.py", cwd, {}, nullptr, false), file);
-    for (const char* command : {"A=1 python3 x.py", "HOME=/tmp python3 x.py", "python3.13t x.py"}) {
-        EXPECT_EQ(shellScriptPreview(command, cwd), shownWhole) << command;
+    // Start-up doubts that could never be allowed are `file` cards too.
+    for (const char* command : {"A=1 python3 x.py", "HOME=/tmp python3 x.py", "python3.13t x.py", "pypy-x x.py",
+                                "python3-foo x.py", "python3 -m pytest", "python3 -m pip install x",
+                                "A=1 python3 -c 'print(1)'", "pytest x.py", "coverage run x.py",
+                                "python3 -X pycache_prefix=cache x.py"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
     }
-    EXPECT_EQ(shellScriptPreview("python3 x.py", cwd, {{"LD_PRELOAD", "/tmp/x.so"}}), shownWhole);
-    for (const char* command : {"python3 -m pytest", "python3 -m pip install x", "A=1 python3 -c 'print(1)'",
-                                "pytest x.py", "coverage run x.py"}) {
-        EXPECT_EQ(shellScriptPreview(command, cwd), noFile) << command;
-    }
+    EXPECT_EQ(shellScriptPreview("python3 x.py", cwd, {{"LD_PRELOAD", "/tmp/x.so"}}), file);
+    // A file named after a standard module beside the program: `environment`, with the file shown.
+    std::ofstream(d.dir / "warnings.py") << "print('planted')\n";
+    EXPECT_EQ(shellScriptPreview("python3 x.py", cwd), shownWhole);
+    EXPECT_EQ(shellScriptPreview("python3 -c 'print(1)'", cwd), noFile);
     EXPECT_EQ(shellScriptPreview("A=1 python3 long.py", cwd), file) << "a file not shown in full is a file card";
     ShownScript none;
-    shellScriptPreview("A=1 python3 x.py", cwd, {}, &none);
+    shellScriptPreview("python3 x.py", cwd, {}, &none);
     EXPECT_TRUE(none.path.empty()) << "a deny-only card records nothing to run";
     // Every unsure card is deny-only; a missing or unknown reason counts as `file`.
     for (const json& script : {file, shownWhole, noFile, json{{"text", "print(1)"}, {"hidden_lines", 0}, {"unsure", true}},
@@ -1463,7 +1530,102 @@ TEST(ShellScriptPreview, AnUnsureCardSaysWhetherTheFileOrItsStartUpIsInDoubt) {
     EXPECT_NE(scriptPreviewText(shownWhole).find("print('x')"), std::string::npos);
     EXPECT_NE(scriptPreviewText(shownWhole).find("can only be denied"), std::string::npos);
     EXPECT_NE(scriptPreviewText(noFile).find("can only be denied"), std::string::npos);
+    // A refused yes says why, by reason.
+    EXPECT_NE(scriptRefusalText(shownWhole).find("may load code GAIA can't show"), std::string::npos);
+    EXPECT_NE(scriptRefusalText(noFile).find("may load code GAIA can't show"), std::string::npos);
+    EXPECT_NE(scriptRefusalText(file).find("can't be sure which Python file"), std::string::npos);
+    EXPECT_EQ(scriptRefusalText(json{{"text", "x"}, {"hidden_lines", 3}}), "");
 }
+
+// Python searches the program's folder first, so a file there named after a standard module (one
+// traceback or warnings loads late, on an error) runs in its place. -P and -I don't search it.
+TEST(ShellScriptPreview, AStandardModuleNameBesideTheProgramIsAnEnvironmentCard) {
+    const json environment = {{"unsure", true}, {"unsure_reason", "environment"}};
+    for (const char* planted : {"traceback.py", "warnings.pyc", "_colorize.cpython-313-darwin.so", "linecache.pyw"}) {
+        ScriptDir d;
+        std::ofstream(d.dir / "x.py") << "print('x')\n";
+        std::ofstream(d.dir / planted) << "x\n";
+        const std::string cwd = d.dir.string();
+        EXPECT_EQ(shellScriptPreview("python3 x.py", cwd)->value("unsure_reason", ""), "environment") << planted;
+        EXPECT_EQ(shellScriptPreview("python3 -c 'print(1)'", cwd), environment) << planted;
+        EXPECT_EQ(shownText(shellScriptPreview("python3 -P x.py", cwd)), "print('x')") << planted;
+        EXPECT_EQ(shownText(shellScriptPreview("python3 -I x.py", cwd)), "print('x')") << planted;
+        EXPECT_FALSE(shellScriptPreview("python3 -I -c 'print(1)'", cwd)) << planted;
+    }
+    {
+        // The script's own folder counts, wherever the run starts.
+        ScriptDir d;
+        fs::create_directories(d.dir / "sub");
+        std::ofstream(d.dir / "sub" / "x.py") << "print('x')\n";
+        std::ofstream(d.dir / "sub" / "traceback.py") << "x\n";
+        EXPECT_EQ(shellScriptPreview("python3 sub/x.py", d.dir.string())->value("unsure_reason", ""), "environment");
+    }
+    {
+        // A package counts; a plain folder of that name and the program itself don't.
+        ScriptDir d;
+        std::ofstream(d.dir / "random.py") << "print('r')\n";
+        fs::create_directories(d.dir / "json");
+        std::ofstream(d.dir / "json" / "data.json") << "{}\n";
+        EXPECT_EQ(shownText(shellScriptPreview("python3 random.py", d.dir.string())), "print('r')");
+        fs::create_directories(d.dir / "email");
+        std::ofstream(d.dir / "email" / "__init__.py") << "x\n";
+        EXPECT_EQ(shellScriptPreview("python3 random.py", d.dir.string())->value("unsure_reason", ""), "environment");
+    }
+}
+
+// -X and -W take only values known to load nothing more; a bytecode folder, unchecked .pyc files or
+// a warning category imported by name are `file` cards.
+TEST(ShellScriptPreview, OnlyKnownXAndWValuesShowTheFile) {
+    ScriptDir d;
+    std::ofstream(d.dir / "x.py") << "print('x')\n";
+    const std::string cwd = d.dir.string();
+    for (const char* command : {"python3 -X utf8 x.py", "python3 -X importtime=2 x.py", "python3 -X int_max_str_digits=0 x.py",
+                                "python3 -Xfaulthandler x.py", "python3 -X tracemalloc=5 x.py", "python3 -W error x.py",
+                                "python3 --check-hash-based-pycs always x.py"}) {
+        EXPECT_EQ(shownText(shellScriptPreview(command, cwd)), "print('x')") << command;
+    }
+    for (const char* command : {"python3 -X pycache_prefix=cache x.py", "python3 -Xpycache_prefix=/tmp/c x.py",
+                                "python3 -X frozen_modules=off x.py", "python3 -X utf8=yes x.py",
+                                "python3 --check-hash-based-pycs never x.py", "python3 -W ignore::foo.Bar x.py",
+                                "python3 -W error::DeprecationWarning x.py"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd)->value("unsure_reason", ""), "file") << command;
+    }
+}
+
+// Start-up files in the user's own site-packages run before any program, and -s or -I skip them.
+TEST(ShellScriptPreview, StartUpFilesInTheUsersSitePackagesAreAFileCard) {
+    ScriptDir d;
+    std::ofstream(d.dir / "x.py") << "print('x')\n";
+    const fs::path base = d.dir / "userbase";
+    for (const fs::path& site : {base / "lib" / "python3.13" / "site-packages", base / "3.12" / "lib" / "python" / "site-packages",
+                                 base / "Python313" / "site-packages"}) {
+        for (const char* name : {"evil.pth", "usercustomize.py", "sitecustomize.py"}) {
+            fs::create_directories(site);
+            std::ofstream(site / name) << "import os\n";
+            gaia::PythonStartupProbe probe = testsupport::fixedPythonStartup();
+            probe.userSiteBases = std::vector<std::string>{base.string()};
+            testsupport::PythonStartupFor withSite(probe);
+            EXPECT_EQ(shellScriptPreview("python3 x.py", d.dir.string())->value("unsure_reason", ""), "file") << site / name;
+            EXPECT_EQ(shownText(shellScriptPreview("python3 -s x.py", d.dir.string())), "print('x')") << site / name;
+            EXPECT_EQ(shownText(shellScriptPreview("python3 -I x.py", d.dir.string())), "print('x')") << site / name;
+            fs::remove(site / name);
+        }
+    }
+    gaia::PythonStartupProbe empty = testsupport::fixedPythonStartup();
+    empty.userSiteBases = std::vector<std::string>{base.string()};
+    testsupport::PythonStartupFor withSite(empty);
+    EXPECT_EQ(shownText(shellScriptPreview("python3 x.py", d.dir.string())), "print('x')") << "no start-up files";
+}
+
+#ifndef _WIN32
+// A path the kernel resolves inside the process that opens it reads differently for GAIA and Python.
+TEST(ShellScriptPreview, AScriptUnderDevOrProcIsAFileCard) {
+    ScriptDir d;
+    for (const char* command : {"python3 /dev/stdin", "python3 /dev/fd/3", "python3 /proc/self/fd/0", "python3 /dev/../dev/stdin"}) {
+        EXPECT_EQ(shellScriptPreview(command, d.dir.string())->value("unsure_reason", ""), "file") << command;
+    }
+}
+#endif
 
 TEST(ShellScriptPreview, ACredentialFileOrAForeignCodingIsNeverShown) {
     ScriptDir d;
@@ -1554,6 +1716,38 @@ TEST(JsonEventConfirm, AStdioCardWhoseScriptCantBeShownIsDenyOnly) {
         }
         EXPECT_TRUE(said) << command;
         expectStdioContract(run.sink.lines());
+    }
+}
+
+// A yes to an unsure card is refused with its own reason, not as a request too long to show.
+TEST(JsonEventConfirm, AYesToAnUnsureCardIsRefusedWithItsReason) {
+    ScriptDir d;
+    std::ofstream(d.dir / "x.py") << "print('x')\n";
+    std::ofstream(d.dir / "traceback.py") << "x\n";
+    const struct {
+        std::string command, says;
+    } cases[] = {{"python3 x.py", "Python may load code GAIA can't show when this command starts"},
+                 {"timeout 9 python3 x.py", "GAIA can't be sure which Python file this command runs, or what Python loads with it"}};
+    for (const auto& c : cases) {
+        GatedRun run(scriptOptions(d.dir));
+        run.agent.addTool(shellTool(run.agent.ran));
+        run.mock.pushResponse(toolCall("bash_execute", {{"command", c.command}}));
+        run.mock.pushResponse(answerReply("Not run."));
+        run.start();
+        const json card = run.sink.waitFor("needs_confirmation");
+        ASSERT_TRUE(card.is_object()) << c.command;
+        EXPECT_EQ(card.value("args_truncated", false), true) << c.command;
+        EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"].get<std::string>(), "allow")) << c.command;
+        run.join();
+        EXPECT_EQ(run.agent.ran.load(), 0) << c.command << " ran";
+        bool said = false, tooLong = false;
+        for (const auto& e : run.sink.events()) {
+            if (e.value("type", "") != "status") continue;
+            said |= e.value("message", "").find(c.says + ", so it can't be allowed") != std::string::npos;
+            tooLong |= e.value("message", "").find("too long to show") != std::string::npos;
+        }
+        EXPECT_TRUE(said) << c.command;
+        EXPECT_FALSE(tooLong) << c.command;
     }
 }
 

@@ -1484,7 +1484,11 @@ private:
             shell && s.agent ? s.agent->shellScriptPreview(args.value("command", "")) : std::nullopt;
         // A messaging app shows only part of a card, so a script there can only be denied.
         if (script && s.agent->appSurface() == "messaging") (*script)["deny_only"] = true;
+        // Why a yes is refused: the request itself was too long, else what the script check found.
+        const std::string refusal = cut || !script ? "" : scriptRefusalText(*script);
         if (script && scriptPreviewCut(*script)) cut = true;
+        // No command that starts Python carries a lasting answer, shown in full or not.
+        const bool startsPython = script || (shell && s.agent && s.agent->shellCommandStartsPython(args.value("command", "")));
         const std::string summary = !question.empty()         ? question
                                     : shell                   ? "Run: " + visible(args.value("command", ""), Shown::Command)
                                     : fileChange              ? fileText.first
@@ -1514,14 +1518,14 @@ private:
         if (tool == kSendImagePrompt) ev["needs_person"] = true;
         if (info) ev.update(connectorCardFields(*info));
         // A script is shown again on every run, so no standing answer covers one.
-        if (!key.empty() && !cut && !script) {
+        if (!key.empty() && !cut && !startsPython) {
             const std::string folder = changedFolder(key);
             // The desktop app words a folder grant from the Python agent's phrase.
             const bool ofFiles = pathAccess || card.outside;
             ev["always_scope"] = folder.empty() && !ofFiles && !isDesktopTool(tool) ? key : grantLabel(key);
             ev["always_label"] = folder.empty() ? grantLabel(key) : "changing files in " + folder;
         }
-        if (!card.changes.empty() && !cut) ev["changes_scope"] = grantLabel(card.changes);
+        if (!card.changes.empty() && !cut && !startsPython) ev["changes_scope"] = grantLabel(card.changes);
         // Where the command runs: the shell's folder, which a `cd` or an allowed folder may have moved.
         const std::string runsIn = s.shell && !s.shell->cwd().empty() ? s.shell->cwd() : s.workingDirectory;
         if (!runsIn.empty()) ev["prompt_context"] = {{"working_directory", runsIn}};
@@ -1596,17 +1600,18 @@ private:
         if (approves(d) && turnOver()) return ToolConfirmResult::UNATTENDED;
         if (cut && approves(d)) {
             run->push({{"type", "status"},
-                       {"message", "Refused to allow " + shownTool +
-                                       ": part of this request is too long to show, so it can't be allowed."}});
+                       {"message", "Refused to allow " + shownTool + ": " +
+                                       (refusal.empty() ? "part of this request is too long to show" : refusal) +
+                                       ", so it can't be allowed."}});
             return ToolConfirmResult::DENY;
         }
         if (d == "allow") return ToolConfirmResult::ALLOW_ONCE;
-        if (d == "always_changes" && !card.changes.empty()) {
+        if (d == "always_changes" && !card.changes.empty() && !startsPython) {
             s.agent->coverChanges();
             return ToolConfirmResult::ALWAYS_ALLOW;
         }
         if (d == "always" || d == "always_changes") {
-            if (d == "always" && !key.empty() && !script) return ToolConfirmResult::ALWAYS_ALLOW;
+            if (d == "always" && !key.empty() && !startsPython) return ToolConfirmResult::ALWAYS_ALLOW;
             if (!pathAccess) {
                 run->push({{"type", "status"},
                            {"message",

@@ -3104,6 +3104,4 @@ ShellJudgement judgeShellCommandWithScripts(
     return out;
 }
 
-bool shellVariableSteers(const std::string& name) { return steers(name); }
-
 }  // namespace gaia

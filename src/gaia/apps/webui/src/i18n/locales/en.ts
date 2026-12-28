@@ -2759,7 +2759,7 @@ export const enMessages = {
     'prompt.deny': 'Deny',
     'prompt.cutShort': "Part of this request is too long to show, so it can't be allowed. Deny it and ask GAIA to do it in smaller steps.",
     'prompt.scriptCantRead': "This script can't be read, so it can't be allowed. Deny it and ask GAIA to check the file.",
-    'prompt.scriptUnsure': "GAIA can't tell which file this command will run, so it can only be denied.",
+    'prompt.scriptUnsure': "GAIA can't be sure which file this command runs, or what Python loads with it, so it can only be denied.",
     'prompt.scriptLoadsOther': "Python may also load code GAIA can't show when this command starts, so it can only be denied.",
     'prompt.coveredFirst': "Allow works only while this request is on screen. Close what's covering it first.",
     'prompt.coveredPassing': "A message is covering this request. Try again once it's gone.",

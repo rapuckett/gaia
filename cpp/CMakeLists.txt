@@ -716,6 +716,7 @@ if(GAIA_BUILD_TESTS)
 
     add_executable(tests_mock
         tests/support/private_temp.cpp
+        tests/support/python_startup.cpp
         tests/test_types.cpp
         tests/test_image.cpp
         tests/test_tool_registry.cpp

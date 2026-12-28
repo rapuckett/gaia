@@ -2368,6 +2368,11 @@ std::optional<json> GaiaAgent::shellScriptPreview(const std::string& command) co
     return preview;
 }
 
+bool GaiaAgent::shellCommandStartsPython(const std::string& command) const {
+    const ShellSession& session = options_.shell ? *options_.shell : BashTools::defaultSession();
+    return gaia::shellCommandStartsPython(command, session.cwd(), session.environment(), session.posixShell());
+}
+
 void GaiaAgent::refuseChangedScript(const ToolInfo& tool, const json& args) const {
     if (!isShellTool(tool.name) || !args.is_object() || !args.contains("command") || !args["command"].is_string()) return;
     ShownScript shown;

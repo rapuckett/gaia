@@ -235,8 +235,10 @@ To offer questions and approvals, supply a stable `session_id` and
   starts Python offers "always" (no `always_scope`, `always_label` or
   `changes_scope`), and a script card comes with `args_truncated: true` (deny only)
   when the agent can't pin the one file Python runs or vouch for what it
-  loads at start (`"unsure": true`; `unsure_reason` is `"file"` or
-  `"environment"`, and a missing or unknown one means `"file"`)
+  loads at start (`"unsure": true`; `unsure_reason` is `"environment"` only for
+  a virtual environment's packages or a file named after a standard module
+  beside the program, `"file"` for every other doubt, and a missing or
+  unknown one means `"file"`)
   or the front end is a messaging app (`"deny_only": true`). A script
   edited after the card is refused at run time, and `wait_for_condition`
   never runs a Python file.
