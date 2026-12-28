@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { approvalCardCovered, approvalCardHidden, noticeRead, spokenAllowCounts, uncoveredApprovalCard, watchCovers } from '../approvalCover';
+import { approvalCardCovered, approvalCardHidden, cutLineCover, noticeRead, spokenAllowCounts, uncoveredApprovalCard, watchCovers } from '../approvalCover';
 
 function card(id: string, { armed = true, allow = true, into = document.body }: { armed?: boolean; allow?: boolean; into?: Element } = {}): HTMLElement {
     const section = document.createElement('section');
@@ -17,6 +17,30 @@ function card(id: string, { armed = true, allow = true, into = document.body }: 
 afterEach(() => {
     document.body.innerHTML = '';
     vi.unstubAllGlobals();
+});
+
+describe('the line of text a pinned refusal cuts', () => {
+    /** A card whose refusal starts 60 down, over text lines at the given heights, under a heading that ends at `heading`. */
+    function pinned(lines: Array<[number, number]>, heading = 20, scrolls = true) {
+        const el = card('c1');
+        if (scrolls) el.setAttribute('data-scrolls', 'true');
+        el.innerHTML = '<div class="perm-card-head"><h2 class="perm-card-title">Run this?</h2><p>Warning</p></div><p class="perm-card-down">Zoom out</p>';
+        const box = (top: number, bottom: number) => ({ left: 0, right: 100, width: 100, top, bottom, height: bottom - top }) as DOMRect;
+        const hint = el.querySelector('.perm-card-down')!;
+        hint.getBoundingClientRect = () => box(60, 80);
+        el.querySelector('h2')!.getBoundingClientRect = () => box(heading - 20, heading);
+        vi.spyOn(document, 'createRange').mockImplementation(() => {
+            let of: Node | null = null;
+            return { selectNodeContents: (node: Node) => { of = node; }, getClientRects: () => (of?.textContent === 'Warning' ? lines : [[50, 70]]).map(([a, b]) => box(a, b)) } as unknown as Range;
+        });
+        return cutLineCover(el, hint);
+    }
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('is covered whole, with room to fade', () => expect(pinned([[30, 46], [48, 64]])).toBe(15));
+    it('is nothing where every line shows whole', () => expect(pinned([[28, 44], [44, 60], [62, 78]])).toBe(0));
+    it('leaves the heading clear', () => expect(pinned([[48, 64]], 50)).toBe(10));
+    it('is nothing on a card that keeps its answers pinned', () => expect(pinned([[48, 64]], 20, false)).toBe(0));
 });
 
 describe('the warnings of a script card', () => {

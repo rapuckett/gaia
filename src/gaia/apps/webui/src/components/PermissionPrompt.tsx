@@ -19,7 +19,7 @@ import {
     cutShort,
     type PermissionDecision,
 } from '../stores/notificationStore';
-import { answerInView, approvalCardHidden, coverOf, enteringAnimations, noticeRead, watchCovers } from '../utils/approvalCover';
+import { answerInView, approvalCardHidden, coverOf, cutLineCover, enteringAnimations, noticeRead, watchCovers } from '../utils/approvalCover';
 import { linesLeftOut } from '../utils/cardLeft';
 import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
@@ -1177,8 +1177,24 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // Its words stay while it fades.
     const lastDown = useRef('');
     useEffect(() => { if (downText) lastDown.current = downText; }, [downText]);
+    const downRef = useRef<HTMLParagraphElement>(null);
+    useLayoutEffect(() => {
+        const card = cardRef.current;
+        const hint = downRef.current;
+        if (!card || !hint || !refusal) return;
+        const cover = () => hint.style.setProperty('--perm-cut', `${cutLineCover(card, hint)}px`);
+        cover();
+        card.addEventListener('scroll', cover, { passive: true });
+        const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(cover);
+        sized?.observe(card);
+        sized?.observe(hint);
+        return () => {
+            card.removeEventListener('scroll', cover);
+            sized?.disconnect();
+        };
+    }, [refusal, squeezed]);
     const downHint = squeezed && !expired && (
-        <p className={`perm-card-down${downText ? ' is-shown' : ''}${refusal ? ' is-refused' : ''}${covered === 'menu' ? ' is-beside-menu' : ''}`} data-testid="perm-scroll-down" role="status" aria-live="polite">
+        <p ref={downRef} className={`perm-card-down${downText ? ' is-shown' : ''}${refusal ? ' is-refused' : ''}${covered === 'menu' ? ' is-beside-menu' : ''}`} data-testid="perm-scroll-down" role="status" aria-live="polite">
             {/* Sized by an unseen copy of the longer hint, so a change of words never moves Deny. */}
             <span className="perm-card-down-size" aria-hidden="true">{t('mobileApp.approval.scrollDown')}</span>
             <span><MarkedText text={downText || lastDown.current} /></span>

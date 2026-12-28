@@ -165,6 +165,30 @@ export function noticeRead(card: HTMLElement, reveal = false): boolean {
     return false;
 }
 
+/** Room over a cut line in which it fades out. */
+const CUT_FADE_PX = 3;
+
+/** How far a refusal pinned to the end of a scrolling card covers what is above it, so no line of text shows in part. The heading stays clear. */
+export function cutLineCover(card: Element, hint: Element): number {
+    if (!card.hasAttribute('data-scrolls')) return 0;
+    const edge = hint.getBoundingClientRect().top;
+    const title = card.querySelector('.perm-card-title');
+    const texts = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let from = edge;
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const own = node.parentElement!;
+        if (hint.contains(own) || title?.contains(own)) continue;
+        range.selectNodeContents(node);
+        for (const line of range.getClientRects()) {
+            if (line.width > 0 && line.top < edge - 1 && line.bottom > edge + 1) from = Math.min(from, line.top);
+        }
+    }
+    if (from === edge) return 0;
+    const heading = title?.getBoundingClientRect().bottom ?? 0;
+    return Math.max(0, Math.ceil(edge - Math.max(from - CUT_FADE_PX, heading)));
+}
+
 /** True when so little of the body shows that not even its heading and a line under it do. */
 function squeezed(card: Element): boolean {
     const body = card.querySelector('.perm-card-head');

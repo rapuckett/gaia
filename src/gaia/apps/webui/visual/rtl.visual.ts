@@ -21645,7 +21645,7 @@ const noticeRows = (card: Locator) => card.evaluate((c, selector) => {
     return { all: rows.length, shown: rows.flatMap((y, i) => (notice.contains(document.elementFromPoint(own.left + own.width / 2, y)) ? [i] : [])) };
 }, NOTICE);
 
-/** Whether a refusal stands inside its card's view, and which of the menu button and the card's heading its words run over. */
+/** Whether a refusal stands inside its card's view, which of the menu button and the card's heading its words run over, and the text lines that show in part above it. */
 const reasonShown = (said: Locator) => said.evaluate((el) => {
     const card = el.closest('.perm-card')!;
     const view = card.getBoundingClientRect();
@@ -21656,9 +21656,23 @@ const reasonShown = (said: Locator) => said.evaluate((el) => {
         const box = other?.getBoundingClientRect();
         return !!box && words.some((r) => Math.min(r.right, box.right) - Math.max(r.left, box.left) > 1 && Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) > 2);
     };
+    // Text the refusal's own top edge cuts must be under the cover above it.
+    const slicedLines = (hint: Element, within: Element) => {
+        const edge = hint.getBoundingClientRect().top;
+        const cover = edge - (parseFloat(getComputedStyle(hint, '::before').height) || 0);
+        const texts = document.createTreeWalker(within, NodeFilter.SHOW_TEXT);
+        const out: string[] = [];
+        for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+            if (hint.contains(node) || node.parentElement!.closest('.perm-card-title')) continue;
+            range.selectNodeContents(node);
+            if ([...range.getClientRects()].some((r) => r.width > 0 && r.top < edge - 1 && r.bottom > edge + 1 && r.top < cover - 1)) out.push(node.textContent!.trim());
+        }
+        return out;
+    };
     return {
         inside: words.length > 0 && words.every((r) => r.top >= view.top - 1 && r.bottom <= view.bottom + 1 && r.left >= view.left && r.right <= view.right),
         under: ['.sidebar-toggle', '.perm-card-title'].filter((part) => over(document.querySelector(part))),
+        sliced: slicedLines(el, card),
     };
 });
 
@@ -21701,7 +21715,7 @@ for (const locale of ['en', 'ar']) {
             const said = card.locator('.is-refused');
             await expect(said).toContainText(stripIsolates(translateBare(locale, 'prompt.underMenu')));
             await shotAt(page, info, `script-refused-${width}x${height}-${locale}`);
-            expect(await reasonShown(said), 'the reason is in view, clear of the menu button and the heading').toEqual({ inside: true, under: [] });
+            expect(await reasonShown(said), 'the reason is in view, clear of the menu button and the heading').toEqual({ inside: true, under: [], sliced: [] });
             await card.locator('.perm-card-actions .perm-btn:not(.is-primary)').last().focus();
             await page.keyboard.press('Enter');
             await expect.poll(() => answered.length, { message: 'Deny answers' }).toBe(1);
@@ -21722,7 +21736,7 @@ for (const locale of ['de', 'es-419', 'pt-BR']) {
         }
         await expect(said).toContainText(stripIsolates(translateBare(locale, 'prompt.underMenu')));
         await shotAt(page, info, `script-refused-400x250-${locale}`);
-        expect(await reasonShown(said)).toEqual({ inside: true, under: [] });
+        expect(await reasonShown(said)).toEqual({ inside: true, under: [], sliced: [] });
     });
 }
 
@@ -21744,7 +21758,7 @@ for (const locale of ['en', 'ar']) {
         const said = card.locator('.is-refused');
         await expect(said).toContainText(stripIsolates(translateBare(locale, 'prompt.closeCover')));
         await shotAt(page, info, `script-covered-480x330-${locale}`);
-        expect(await reasonShown(said)).toEqual({ inside: true, under: [] });
+        expect(await reasonShown(said)).toEqual({ inside: true, under: [], sliced: [] });
     });
 }
 
