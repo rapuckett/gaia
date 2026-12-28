@@ -22,7 +22,6 @@ function request(sessionId: string, confirmId?: string): GaiaNotification {
         dismissed: false,
         priority: 'high',
         tool: 'write_file',
-        alwaysScope: 'new files in /work',
     };
 }
 

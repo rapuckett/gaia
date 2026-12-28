@@ -125,7 +125,7 @@ describe('respondToPermission for chat prompts', () => {
 describe('respondToPermission for OS-agent prompts', () => {
     it('delivers through IPC, forwarding always', async () => {
         withIpc();
-        useNotificationStore.getState().addNotification(permissionRequest('p1', 'read_file'));
+        useNotificationStore.getState().addNotification(permissionRequest('p1', 'read_file', undefined, { alwaysScope: 'read_file' }));
         await useNotificationStore.getState().respondToPermission('p1', 'always');
         expect(respondPermission).toHaveBeenCalledExactlyOnceWith('p1', 'allow', true);
         expect(confirmTool).not.toHaveBeenCalled();
