@@ -77,8 +77,8 @@ export interface ComposerProps {
     seedRemoveAttachment?: string;
     /** Points the whole composer may take; its file chips and its text scroll sooner to stay within them. */
     room?: number;
-    /** The file chips keep their height for now, so nothing sized around the composer moves. */
-    holdChips?: boolean;
+    /** An approval card waits above. The file chips stay as tall as when it arrived, so adding files moves nothing; `keyboard` (it is up) takes them down to one whole file. */
+    cardWaiting?: 'keyboard' | 'open';
     /** Told the least the composer takes with files attached, one of them showing; 0 with none. */
     onMinHeight?(height: number): void;
     /** The message box takes the cursor as it first appears. */
@@ -150,7 +150,7 @@ export function Composer({
     seedRemoveAttachment,
     options,
     room,
-    holdChips = false,
+    cardWaiting,
     onMinHeight,
     startFocused = false,
     inputRef,
@@ -196,8 +196,12 @@ export function Composer({
     );
     // The chips never get less than one whole file, with the fade that says more follow.
     const chipFloor = chip.one > 0 && fit.box > 0 ? Math.ceil(chip.one + (chip.all > chip.one + 1 ? SCROLL_FADE_WIDTH : 0)) : 0;
-    const capped = chipFloor > 0 && !holdChips;
-    const chipsMax = capped && room && fit.chrome ? Math.max(chipFloor, room - (fit.chrome - fit.box) - fit.text) : undefined;
+    const capped = chipFloor > 0;
+    // The chips' height when a card arrived, or of the first file added under it; 0 with no card.
+    const [held, setHeld] = useState(0);
+    if (cardWaiting ? held === 0 && fit.box > 0 : held !== 0) setHeld(cardWaiting ? fit.box : 0);
+    const spare = room && fit.chrome ? Math.max(chipFloor, room - (fit.chrome - fit.box) - fit.text) : undefined;
+    const chipsMax = !capped ? undefined : !cardWaiting ? spare : Math.min(held || fit.box || chipFloor, cardWaiting === 'keyboard' ? chipFloor : Infinity);
     const fieldMax = room && fit.chrome ? room - fit.chrome + (capped ? Math.max(0, fit.box - chipFloor) : 0) : undefined;
     const minHeight = capped && fit.chrome ? fit.chrome - fit.box + fit.text + Math.min(fit.box, chipFloor) : 0;
     useEffect(() => onMinHeight?.(minHeight), [minHeight, onMinHeight]);

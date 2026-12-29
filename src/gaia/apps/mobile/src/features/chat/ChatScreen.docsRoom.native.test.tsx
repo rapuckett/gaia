@@ -2,19 +2,23 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Dimensions, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
+
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { boxOf, changeAttached, dropAttached } from '@/state/attachments';
+import { applyEvent, IDLE_TURN, useChatStreamStore } from '@/state/chatStreams';
 import { currentOwner } from '@/state/owner';
-import { ThemeProvider } from '@/ui';
+import { SCROLL_FADE_WIDTH, ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { ChatScreen } from './ChatScreen';
+import { KeyboardUpOverride } from './header/useKeyboardUp';
 
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
@@ -30,6 +34,14 @@ jest.mock('expo-router', () => ({
     useGlobalSearchParams: () => ({}),
 }));
 
+// The cap the screen hands the card, which the card's own drawing does not show.
+const mockCaps: (number | undefined)[] = [];
+jest.mock('./permission/PermissionPrompt', () => {
+    const actual = jest.requireActual('./permission/PermissionPrompt');
+    const { createElement } = jest.requireActual('react');
+    return { ...actual, PermissionPrompt: (props: { maxHeight?: number }) => (mockCaps.push(props.maxHeight), createElement(actual.PermissionPrompt, props)) };
+});
+
 const CHAT = 'chat-1';
 const SESSION = { id: CHAT, title: 'Quarterly planning', created_at: '2026-11-14T00:00:00Z', updated_at: '2026-11-14T00:00:00Z', model: '', system_prompt: null, message_count: 0, document_ids: ['a', 'b'] };
 const docOf = (id: string) => ({ id, filename: `${id}.pdf`, filepath: `/d/${id}.pdf`, file_size: 10, chunk_count: 1, indexed_at: '2026-11-14T00:00:00Z', indexing_status: 'complete' });
@@ -38,7 +50,7 @@ const saved = Dimensions.get('window');
 const windowIs = (width: number, height: number, fontScale: number) => Dimensions.set({ window: { ...saved, width, height, fontScale } });
 afterEach(() => Dimensions.set({ window: saved }));
 
-async function mount(ids = ['a', 'b']) {
+async function mount(ids = ['a', 'b'], keyboardUp: boolean | null = null) {
     const client = createFakeClient({ sessions: [{ ...SESSION, document_ids: ids }], messages: { [CHAT]: [] }, documents: { documents: ids.map(docOf), total: ids.length, total_chunks: ids.length, total_size_bytes: 20 } as never });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrap = ({ children }: { children: ReactNode }) => (
@@ -46,7 +58,9 @@ async function mount(ids = ['a', 'b']) {
             <GaiaClientProvider client={client}>
                 <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 320, height: 568 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
                     <ThemeProvider>
-                        <SheetHost>{children}</SheetHost>
+                        <SheetHost>
+                            <KeyboardUpOverride.Provider value={keyboardUp}>{children}</KeyboardUpOverride.Provider>
+                        </SheetHost>
                     </ThemeProvider>
                 </SafeAreaProvider>
             </GaiaClientProvider>
@@ -55,6 +69,7 @@ async function mount(ids = ['a', 'b']) {
     await render(<ChatScreen sessionId={CHAT} />, { wrapper: wrap });
     if (ids.length) await screen.findByTestId('docs-bar');
     await screen.findByTestId('chat-title');
+    return client;
 }
 
 const laidOut = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 320, height } } });
@@ -191,5 +206,140 @@ describe('a chat’s documents at the largest text on a small phone', () => {
         windowIs(1024, 768, 1);
         await mount();
         expect(within(screen.getByTestId('chat-body')).queryByTestId('docs-bar')).toBeNull();
+    });
+});
+
+const asked = { type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1', timeout_seconds: 600, args: { command: 'ls' }, always_scope: 'run_shell_command:ls' } as never;
+const cardArrives = () => act(async () => useChatStreamStore.setState({ turns: { [CHAT]: applyEvent({ ...IDLE_TURN, status: 'streaming' }, asked) }, resolved: {} }));
+const cardLeaves = () => act(async () => useChatStreamStore.setState({ turns: {}, resolved: {} }));
+const files = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `c${i}`, key: `c${i}`, name: `c${i}.pdf`, uri: '', isImage: false, isMedia: false, status: 'uploaded' as const, serverUrl: `/f/c${i}` }));
+const styleOf = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style);
+
+describe('while an approval card waits', () => {
+    afterEach(cardLeaves);
+
+    const filled = async (n: number, keyboardUp: boolean | null = null) => {
+        const box = boxOf(currentOwner(), CHAT);
+        changeAttached(box, () => files(n));
+        windowIs(390, 844, 1);
+        await mount([], keyboardUp);
+        const all = n * 54 - 4;
+        await laidOut('screen-room', 600);
+        await laidOut('composer-chip-c0', 50);
+        await laidOut('composer-chips-list', all);
+        await laidOut('composer-chips-box', all);
+        await laidOut('composer-text', 50);
+        await laidOut('composer', all + 142);
+        const cap = () => styleOf('composer-chips').maxHeight;
+        await waitFor(() => expect(cap()).toBe(600 - 92 - 50));
+        return { box, cap };
+    };
+    const add = async (box: ReturnType<typeof boxOf>, n: number) => {
+        await act(async () => changeAttached(box, () => files(n)));
+        await laidOut('composer-chips-list', n * 54 - 4);
+    };
+
+    it.each([1, 5])('the files not yet sent keep the height they had with %s, however many are added', async (n) => {
+        const { box, cap } = await filled(n);
+        await cardArrives();
+        expect(cap()).toBe(n * 54 - 4);
+        await add(box, 7);
+        expect(cap()).toBe(n * 54 - 4);
+        await cardLeaves();
+        expect(cap()).toBe(600 - 92 - 50);
+        dropAttached(box);
+    });
+
+    it('the files not yet sent show one whole file under the keyboard', async () => {
+        const { box, cap } = await filled(5, true);
+        await cardArrives();
+        expect(cap()).toBe(50 + SCROLL_FADE_WIDTH);
+        await add(box, 7);
+        expect(cap()).toBe(50 + SCROLL_FADE_WIDTH);
+        dropAttached(box);
+    });
+
+    it.each([false, true])('files, documents and title keep their size, and Allow waits again only if the card’s place changes (%s)', async (moves) => {
+        const box = boxOf(currentOwner(), CHAT);
+        changeAttached(box, () => files(2));
+        windowIs(320, 568, 3.1);
+        await mount(['a', 'b'], false);
+        await measure(400);
+        await laidOut('screen-room', 400);
+        await laidOut('composer-chip-c0', 50);
+        await laidOut('composer-chips-list', 104);
+        await laidOut('composer-chips-box', 104);
+        await laidOut('composer-text', 50);
+        await laidOut('composer', 246);
+        await laidOut('chat-body', 480);
+        const sizes = () => ({ title: !!screen.queryByTestId('chat-title'), docs: styleOf('docs-bar').maxHeight, files: screen.getByTestId('composer-chips').props.style });
+        await waitFor(() => expect(StyleSheet.flatten(sizes().files).maxHeight).toBeGreaterThan(0));
+        const drawn = () => Math.min(104, StyleSheet.flatten(sizes().files).maxHeight as number);
+        const before = { ...sizes(), files: drawn() };
+        await cardArrives();
+        expect({ ...sizes(), files: drawn() }).toEqual(before);
+        await act(() => new Promise((done) => setTimeout(done, APPROVAL_ARM_MS + 100)));
+        if (moves) await laidOut('chat-footer', 500);
+        await fireEvent.press(screen.getByTestId('perm-allow', { includeHiddenElements: true }));
+        expect(!!screen.queryByTestId('perm-arming-wait', { includeHiddenElements: true })).toBe(moves);
+        dropAttached(box);
+    });
+
+    it('an error from removing a document is taken out of the card’s room', async () => {
+        windowIs(320, 568, 3.1);
+        const client = await mount(['a', 'b'], false);
+        jest.spyOn(client, 'detachDocument').mockRejectedValue(new Error('gone'));
+        await laidOut('screen-room', 900);
+        await measure(700);
+        await cardArrives();
+        const before = mockCaps.at(-1)!;
+        await fireEvent.press(within(screen.getByTestId('doc-pill-a')).getByRole('button'));
+        await screen.findByTestId('chat-docs-error');
+        await laidOut('chat-docs-error', 120);
+        expect(mockCaps.at(-1)).toBe(before - 120);
+    });
+
+    it('the title and documents that stepped aside stay as they were', async () => {
+        windowIs(320, 568, 3.1);
+        await mount();
+        await measure(400);
+        await laidOut('chat-body', 480);
+        const before = styleOf('docs-bar');
+        expect(before.maxHeight).toBeGreaterThan(0);
+        await cardArrives();
+        // No layout is sent after the card: this is the one it arrives in.
+        expect(screen.getByTestId('perm-card')).toBeTruthy();
+        expect(screen.queryByTestId('chat-title')).toBeNull();
+        expect(styleOf('docs-bar').maxHeight).toBe(before.maxHeight);
+        expect(styleOf('docs-bar').marginBottom).toBe(before.marginBottom);
+    });
+
+    it('the title steps aside for a card under the keyboard at large text', async () => {
+        windowIs(320, 568, 3.1);
+        await mount([], true);
+        await laidOut('chat-title-room', 62);
+        expect(screen.getByTestId('chat-title')).toBeTruthy();
+        await cardArrives();
+        expect(screen.queryByTestId('chat-title')).toBeNull();
+        expect(screen.getByTestId('chat-title-unseen').props.accessibilityLabel).toBe('Quarterly planning');
+        await cardLeaves();
+        expect(screen.getByTestId('chat-title')).toBeTruthy();
+    });
+
+    it('the title stays for a card with the keyboard down', async () => {
+        windowIs(320, 568, 3.1);
+        await mount([], false);
+        await laidOut('chat-title-room', 62);
+        await cardArrives();
+        expect(screen.getByTestId('chat-title')).toBeTruthy();
+    });
+
+    it('an early tap on Allow is answered on screen', async () => {
+        windowIs(390, 844, 1);
+        await mount([]);
+        await cardArrives();
+        await fireEvent.press(screen.getByTestId('perm-allow', { includeHiddenElements: true }));
+        expect(screen.getByTestId('perm-card')).toBeTruthy();
+        expect(screen.getByTestId('perm-arming-wait', { includeHiddenElements: true })).toBeTruthy();
     });
 });
