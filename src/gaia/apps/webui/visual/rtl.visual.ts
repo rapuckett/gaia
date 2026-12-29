@@ -1318,8 +1318,9 @@ for (const locale of ['en', 'ar']) {
             toast.textContent = 'Probe';
             document.getElementById('toast-dock')?.append(toast);
         });
+        await expect(page.locator('#probe-toast'), 'one that stays until dismissed never fades out by itself').toHaveCSS('animation-name', 'toastInFull');
         await settled(page.locator('#probe-toast'));
-        const gap = await page.evaluate(() => {
+        const gap =await page.evaluate(() => {
             const bar = document.querySelector('.undo-toast')!.getBoundingClientRect();
             const toast = document.getElementById('probe-toast')!.getBoundingClientRect();
             return Math.round(bar.top - toast.bottom);
