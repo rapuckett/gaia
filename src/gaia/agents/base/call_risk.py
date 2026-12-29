@@ -83,7 +83,8 @@ def script_cut(args: Any) -> bool:
     hidden = script.get("hidden_lines")
     whole = (
         isinstance(script.get("text"), str)
-        and type(hidden) is int  # True and False are ints too
+        and isinstance(hidden, int)
+        and not isinstance(hidden, bool)  # True and False are ints too
         and hidden == 0
         and "unreadable" not in script
     )
@@ -137,7 +138,8 @@ def script_refusal(args: Any) -> Optional[str]:
     if (
         isinstance(script.get("text"), str)
         and "unreadable" not in script
-        and type(hidden) is int
+        and isinstance(hidden, int)
+        and not isinstance(hidden, bool)
         and hidden >= 0
     ):
         if hidden:
