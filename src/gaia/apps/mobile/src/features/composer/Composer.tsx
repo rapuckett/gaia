@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { AccessibilityInfo, Pressable as RNPressable, Platform, useWindowDimensions, View, type TextInput, type ViewStyle } from 'react-native';
 
-import { bracketParts } from '@webui/i18n/registry';
+import { bracketParts, getLocale } from '@webui/i18n/registry';
 import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
 import { pickSkillCommand } from '@webui/utils/skillCommands.core';
 
@@ -19,7 +19,7 @@ import { useMicAccess } from '@/features/voice/useMicAccess';
 import { useVoicePrefs } from '@/features/voice/voicePrefs';
 import { useSpeechGate } from '@/features/voice/useSpeechGate';
 import { voiceStep } from '@/features/voice/voiceSteps';
-import { describeError, plainFailure, useT } from '@/i18n/useT';
+import { describeError, plainFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { setAppActivity } from '@/state/appActivity';
 import { sameSide } from '@/state/appStorage';
 import { inDemo } from '@/state/demo';
@@ -27,6 +27,9 @@ import { ActionButton, Button, IconButton, Notice, Pressable, Row, ScrollFade, S
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { Presence, Swap } from '@/ui/motion';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
+import { contentDir } from '@/ui/text/direction';
+import { metrics } from '@/ui/tokens/generated';
+import { typeScale } from '@/ui/tokens/type';
 
 import { MicModal } from './MicModal';
 import { AttachButton } from './AttachButton';
@@ -165,6 +168,8 @@ export function Composer({
 }: ComposerProps) {
     const t = useT();
     const { colors } = useTheme();
+    const uiDir = getLocale(useLocaleCode()).meta.dir;
+    const { fontScale } = useWindowDimensions();
     const [own, setOwn] = useState('');
     const [stopping, setStopping] = useState(false);
     const [prepareError, setPrepareError] = useState<unknown>(null);
@@ -194,6 +199,9 @@ export function Composer({
         }),
         [sized],
     );
+    // One line of the message field, as TextField works it out from the text's own direction.
+    const lineHeight = Math.round(Math.max(typeScale.body, metrics.inputFontSize) * (contentDir(value ?? own, uiDir) === 'rtl' ? metrics.lineHeightAr : 1.4));
+    const oneLine = Math.ceil(Math.max(40, lineHeight * Math.min(fontScale, INPUT_MAX_FONT_SCALE) + 16));
     // The chips never get less than one whole file, with the fade that says more follow.
     const chipFloor = chip.one > 0 && fit.box > 0 ? Math.ceil(chip.one + (chip.all > chip.one + 1 ? SCROLL_FADE_WIDTH : 0)) : 0;
     const capped = chipFloor > 0;
@@ -201,9 +209,13 @@ export function Composer({
     const [held, setHeld] = useState(0);
     if (cardWaiting ? held === 0 && fit.box > 0 : held !== 0) setHeld(cardWaiting ? fit.box : 0);
     const spare = room && fit.chrome ? Math.max(chipFloor, room - (fit.chrome - fit.box) - fit.text) : undefined;
-    const chipsMax = !capped ? undefined : !cardWaiting ? spare : Math.min(held || fit.box || chipFloor, spare ?? Infinity, cardWaiting === 'keyboard' ? chipFloor : Infinity);
-    // With `open` the files don't give way to the text, so the text has only what is left beside them.
-    const fieldMax = room && fit.chrome ? room - fit.chrome + (capped && cardWaiting !== 'open' ? Math.max(0, fit.box - chipFloor) : 0) : undefined;
+    // With `open` the files don't give way to the text. Only one side may follow the other's measured height, or both
+    // shrink, both grow back and never settle: the files leave one line, and the text takes what they leave.
+    const openMax = room && fit.chrome ? Math.max(chipFloor, room - (fit.chrome - fit.box) - oneLine) : Infinity;
+    const chipsMax = !capped ? undefined : !cardWaiting ? spare : Math.min(held || fit.box || chipFloor, cardWaiting === 'keyboard' ? chipFloor : openMax);
+    const fieldMax = !room || !fit.chrome ? undefined
+        : capped && cardWaiting === 'open' ? room - (fit.chrome - fit.box) - Math.min(chipsMax ?? 0, chip.all || Infinity)
+        : room - fit.chrome + (capped ? Math.max(0, fit.box - chipFloor) : 0);
     const minHeight = capped && fit.chrome ? fit.chrome - fit.box + fit.text + Math.min(fit.box, chipFloor) : 0;
     useEffect(() => onMinHeight?.(minHeight), [minHeight, onMinHeight]);
     useEffect(() => {

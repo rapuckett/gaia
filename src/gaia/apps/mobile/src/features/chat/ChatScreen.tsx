@@ -67,6 +67,8 @@ const NO_MESSAGES: never[] = [];
 export const APPROVAL_MAX_FRACTION = 0.4;
 /** About one status row: the card leaves the transcript's "Waiting for you" showing when it can. */
 const WAITING_ROW_HEIGHT = 56;
+/** By when a layout caused by a card leaving has arrived. */
+const CARD_GONE_MS = 100;
 
 interface ChatScreenProps {
     sessionId: string;
@@ -180,8 +182,19 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     const titleForCard = held && keyboardUp && docsInBody && largeText;
     const titleAside = demo || (docsInBody && largeText) ? (titleForCard || aside.title) && (space.intro > 0 || space.title > 0) : undefined;
     // What the footer leaves with no card in it: the demo's note, the documents, the transcript and a card share it.
-    const free = space.room > 0 ? space.room - docs - (listed ? docsFit.gap : 0) - (docsInBody ? space.docsError : 0) -space.above - space.below - space.undo - queueRoom : undefined;
+    const free = space.room > 0 ? space.room - docs - (listed ? docsFit.gap : 0) - (docsInBody ? space.docsError : 0) - space.above - space.below - space.undo - queueRoom : undefined;
     const approvalMax = free !== undefined ? Math.floor(free - space.intro) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
+    // No layout follows a card that took nothing from the body: what was last laid out under it is the body then.
+    const underCard = useRef<{ body: number; bodyGave: number } | null>(null);
+    useEffect(() => {
+        if (held) return undefined;
+        const later = setTimeout(() => {
+            const last = underCard.current;
+            underCard.current = null;
+            if (last) setSpace((s) => ({ ...s, ...last }));
+        }, CARD_GONE_MS);
+        return () => clearTimeout(later);
+    }, [held]);
     const answer = useAnswerQuestion();
     const followUps = useFollowUpEvents(sessionId, stream.events);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(null);
@@ -531,10 +544,11 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
             <View
                 style={{ flex: 1, minHeight: 0 }}
                 onLayout={(e) => {
-                    // A card squeezes the body: kept from before it, so the next card isn't decided on that.
-                    if (permission) return;
                     const body = Math.round(e.nativeEvent.layout.height);
                     const bodyGave = (titleAside ? space.title : 0) + (aside.chips ? space.chips : 0);
+                    // A card squeezes the body: kept aside, so the next card isn't decided on that.
+                    underCard.current = permission ? { body, bodyGave } : null;
+                    if (permission) return;
                     setSpace((s) => (s.body === body && s.bodyGave === bodyGave ? s : { ...s, body, bodyGave }));
                 }}
                 testID="chat-body"
