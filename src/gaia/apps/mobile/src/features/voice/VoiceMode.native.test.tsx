@@ -293,6 +293,8 @@ describeNative('voice mode on the phone', () => {
     it.each([
         ['cut', { text: 'print(1)', hidden_lines: 9 }, 'mobileApp.voice.tooLong' as const],
         ['unreadable', { unreadable: 'missing' }, 'prompt.scriptCantRead' as const],
+        ['not certain', { unreadable: 'unreadable', unsure: true }, 'prompt.scriptUnsure' as const],
+        ['marked deny only', { text: 'print(1)', hidden_lines: 0, deny_only: true }, 'prompt.scriptDenyOnly' as const],
     ])('a yes to a script the PC could not send whole says why it counts for nothing: %s', async (name, script, line) => {
         const id = `c-script ${name}`;
         const reply = scriptedReplies([event({ type: 'permission_request', tool: 'execute_python_file', args: { file_path: '/Users/Shared/a.py', _script: script }, confirm_id: id, timeout_seconds: 600 })], [event({ type: 'done' })]);

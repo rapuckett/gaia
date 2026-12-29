@@ -25,12 +25,16 @@ from gaia.ui.utils import message_to_response
 
 
 class _FakeProxy:
+    def capabilities(self):
+        return {}
+
     def init(self):
         return 200, {}
 
 
 class _FakeHandle:
     api_version = "2.12"
+    program = "gaiacpp"
 
     def proxy(self):
         return _FakeProxy()

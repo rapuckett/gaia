@@ -15,7 +15,7 @@ from gaia.agents.base.tools import _TOOL_REGISTRY
 from gaia.security import PathValidator
 from gaia.ui.sse_handler import SSEOutputHandler
 
-chat_agent = pytest.importorskip("gaiapy.chat_agent")
+chat_agent = pytest.importorskip("gaia_reference.chat_agent")
 ChatAgent, ChatAgentConfig = chat_agent.ChatAgent, chat_agent.ChatAgentConfig
 
 

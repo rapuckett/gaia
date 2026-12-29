@@ -35,7 +35,14 @@ from typing import Any, Callable, Collection, ContextManager, Dict, Optional, Tu
 
 from fastapi import HTTPException
 
-from gaia.agents.base.history_compaction import compaction_enabled
+from gaia.agents.base.history_compaction import (
+    CompactionError,
+    SummaryRecord,
+    compaction_enabled,
+    pin_turns,
+    saved_resize_summary,
+    with_summary,
+)
 from gaia.agents.install_hints import LEGACY_FLAGSHIP_AGENT_IDS
 from gaia.credential_shapes import redact_url_userinfo
 from gaia.daemon.broker_client import BrokerUnavailableError, LeaseWaitCancelled
@@ -146,6 +153,7 @@ from .sse_handler import _clean_answer_json, clean_reply_text
 from .turn_insights import with_timed_speeds
 from .turn_summary import upload_display_names
 from .unread_images import (
+    AGENT_TOO_OLD_FOR_FILES,
     FIX_LOCAL,
     FIX_UPDATE,
     NOT_RUN,
@@ -288,13 +296,26 @@ def get_agent_registry():
 _SIDECAR_AGENT_TYPES = SIDECAR_AGENT_IDS
 
 
-def refuse_unstreamed_sidecar_chat(agent_type: str) -> None:
+def refuse_unstreamed_sidecar_chat(
+    agent_type: str | None, *, stored: str | None = None
+) -> None:
     """Refuse a ``stream=false`` turn for an agent served by its sidecar.
 
     #2109: the sidecar's ``/query`` loop is a streaming-only SSE contract, so
     there is no non-streaming shape to relay. Callers run this before saving
     anything, so a refused turn leaves no message behind.
     """
+    if not agent_type:
+        # Setup can install the session's agent after startup. Resolve it
+        # exactly as dispatch will, before saving a turn it can't serve.
+        if (
+            not stored
+            or _agent_registry is None
+            or profile_for(stored) is None
+            or _agent_type_unknown(stored, _agent_registry)
+        ):
+            return
+        agent_type = stored
     if not _should_relay_to_sidecar(agent_type, _agent_registry):
         return
     named = (profile_for(agent_type) or _NO_PROFILE).display_name
@@ -307,28 +328,33 @@ def refuse_unstreamed_sidecar_chat(agent_type: str) -> None:
     )
 
 
-def _native_flagship_chosen() -> bool:
-    """Whether the agent starts off the Python one: a terminal's pin, else the saved choice.
+def eval_provider_problem(agent_type: str) -> str | None:
+    """Explain a malformed eval provider or one the daemon cannot honor.
 
-    A harness this version can't run, or an unreadable pin, still relays, so the
-    daemon's spawn reports why instead of the Python agent quietly answering in
-    its place.
+    The eval provider is an in-process factory argument. Forwarding just a
+    model id would let the daemon answer on its configured server while the
+    UI attributed the answer to Claude.
     """
-    from gaia.daemon.sidecars import fetch
-    from gaia.daemon.sidecars.errors import SidecarError
-
     try:
-        program = fetch.pinned_flagship() or fetch.saved_flagship()
-    except SidecarError:
-        return True
-    return program != fetch.PYTHON_FLAGSHIP
+        provider = _eval_provider_kwargs()
+    except ValueError as exc:
+        # Startup also validates this setting. Embedded servers and changes
+        # after startup still need a useful client error before a turn starts.
+        return str(exc)
+    if not provider or not _should_relay_to_sidecar(agent_type, _agent_registry):
+        return None
+    return (
+        f"{_EVAL_PROVIDER_ENV}=claude is unavailable for the {agent_type} "
+        "agent over the daemon. Use gaiacpp --use-claude for direct Claude "
+        f"chat, or unset {_EVAL_PROVIDER_ENV} to use the configured server."
+    )
 
 
 def _should_relay_to_sidecar(agent_type: str, registry) -> bool:
     """Whether *agent_type* must be served by its daemon sidecar this turn.
 
-    The same agent id can run either way, and which one you have depends on
-    how it was installed, not on its name:
+    The flagship and its aliases always relay. Other agents depend on how
+    they were installed:
 
     * a Hub **binary** install ships no importable wheel, so the registry
       holds only the stand-in whose factory raises — it MUST relay;
@@ -345,13 +371,18 @@ def _should_relay_to_sidecar(agent_type: str, registry) -> bool:
     profile = profile_for(agent_type)
     if profile is None:
         return False
-    if agent_type == FLAGSHIP_AGENT_ID and _native_flagship_chosen():
+    if agent_type == FLAGSHIP_AGENT_ID:
         # A native harness is a program of its own: it only ever runs behind the daemon.
         return True
     if registry is None:
         return True
     reg = registry.get(agent_type)
     if reg is not None:
+        # A real registration under an old name still wins over an alias.
+        if profile.agent_id == FLAGSHIP_AGENT_ID and reg is registry.get(
+            FLAGSHIP_AGENT_ID
+        ):
+            return True
         # Read the field, never getattr-with-a-default: defaulting a
         # registration that somehow lacks it to "in-process" would silently
         # restore the very failure this routing exists to prevent.
@@ -1623,10 +1654,9 @@ async def _maybe_update_session_title(
         )
 
 
-# Eval-only provider opt-in (plan §5c): lets `gaia eval agent` drive a
-# Claude-backed agent on machines that must never start Lemonade. Explicit by
-# design — no value means exactly the current Lemonade behaviour, and a bad
-# value is a construction-time error, never a silent fallback.
+# Eval-only opt-in for in-process registry agents. Native GAIA takes its
+# provider from the daemon, so eval_provider_problem refuses this
+# override before a chat can contact the wrong server.
 _EVAL_PROVIDER_ENV = "GAIA_EVAL_AGENT_PROVIDER"
 _EVAL_CLAUDE_MODEL_ENV = "GAIA_EVAL_CLAUDE_MODEL"
 _VALID_EVAL_PROVIDERS = ("claude",)
@@ -1648,11 +1678,11 @@ def _eval_provider_kwargs() -> dict:
     if not provider:
         return {}
     if provider not in _VALID_EVAL_PROVIDERS:
+        # This diagnostic also reaches API clients. Do not echo an arbitrary
+        # value from the server's environment.
         raise ValueError(
-            f"{_EVAL_PROVIDER_ENV}={provider!r} is not a supported eval agent "
-            f"provider. Valid values: {', '.join(_VALID_EVAL_PROVIDERS)} (or unset "
-            "the variable for the default Lemonade backend). Refusing to guess a "
-            "backend."
+            f"Invalid {_EVAL_PROVIDER_ENV}. Set it to {', '.join(_VALID_EVAL_PROVIDERS)} "
+            "for a compatible agent, or unset it to use the configured server."
         )
     claude_model = os.environ.get(_EVAL_CLAUDE_MODEL_ENV, "").strip()
     if not claude_model:
@@ -2200,7 +2230,10 @@ def _get_cached_agent(
                 "Agent cache miss (model change) for session %s", session_id[:8]
             )
             return None
-        if _canonical_agent_type(entry.get("agent_type", "chat")) != canonical:
+        # _store_agent recorded the canonical id at construction. A registry
+        # refresh can turn that id into a native alias. Resolving the old id
+        # a second time would make the previous agent look like a hit.
+        if entry["agent_type"] != canonical:
             old_entry = _agent_cache.pop(session_id)
             _disconnect_cached_agent(old_entry)
             logger.debug(
@@ -3010,11 +3043,14 @@ _relayed_contexts: dict = {}
 _relayed_contexts_lock = threading.Lock()
 
 
-#: gaiacpp's ``final.context_error``: it never reports what fills its context.
-_NATIVE_CONTEXT_ERROR = (
-    "Not available yet: gaiacpp doesn't report what fills its context."
+#: Native turns report live context usage after each measured model call.
+#: A turn with no measurement carries this reason, or its older wording.
+_NATIVE_CONTEXT_ERROR = "No context usage measurement was available for this turn."
+_NO_CONTEXT_MEASUREMENT = (
+    _NATIVE_CONTEXT_ERROR,
+    "Not available yet: gaiacpp doesn't report what fills its context.",
 )
-#: gaiapy's failed-measurement framing; what follows it is the agent's detail.
+#: Older sidecars add this prefix before the measurement failure detail.
 _MEASUREMENT_FAILED_PREFIX = "GAIA couldn't measure this chat's context: "
 
 
@@ -3056,7 +3092,7 @@ def relayed_context_reason_code(profile, api_version, handler=None) -> Optional[
 
     An old agent is ``agent_too_old``. Otherwise the agent's own
     ``context_error`` is coded here, where GAIA meets it: ``not_reported``
-    when the agent never reports (gaiacpp), ``measurement_failed`` when its
+    when the turn has no measurement, ``measurement_failed`` when its
     measurement failed, so the UI translates the framing without needing a
     code in the sidecar contract.
     """
@@ -3065,7 +3101,7 @@ def relayed_context_reason_code(profile, api_version, handler=None) -> Optional[
     error = getattr(handler, "relay_context_error", None) if handler else None
     if not error:
         return None
-    return "not_reported" if error == _NATIVE_CONTEXT_ERROR else "measurement_failed"
+    return "not_reported" if error in _NO_CONTEXT_MEASUREMENT else "measurement_failed"
 
 
 def relayed_context_reason_detail(profile, api_version, handler=None) -> Optional[str]:
@@ -3073,7 +3109,7 @@ def relayed_context_reason_detail(profile, api_version, handler=None) -> Optiona
     if not context_supported(profile, api_version):
         return None
     error = getattr(handler, "relay_context_error", None) if handler else None
-    if not error or error == _NATIVE_CONTEXT_ERROR:
+    if not error or error in _NO_CONTEXT_MEASUREMENT:
         return None
     if error.startswith(_MEASUREMENT_FAILED_PREFIX):
         return error[len(_MEASUREMENT_FAILED_PREFIX) :] or None
@@ -3195,6 +3231,7 @@ def _relayed_turns(
     sse_handler,
     session_id: str | None,
     complete: bool = False,
+    saved: SummaryRecord | None = None,
 ) -> list:
     """The chat's recorded turns that fit *model_id*'s history budget, kept whole.
 
@@ -3204,10 +3241,12 @@ def _relayed_turns(
     """
     from gaia.agents.base.history import CutReporter, fit_turns, relayed_history_budget
 
+    # A resize may already have folded a prefix. Older agents need the
+    # summary pinned while the UI fits the remaining turns to the window.
+    visible = with_summary(turns[saved.boundary :], saved.text) if saved else turns
     if complete:
-        # The sidecar summarizes what no longer fits, so it gets every turn.
-        sse_handler.relay_hidden_turns = 0
-        return turns
+        sse_handler.relay_hidden_turns = len(turns) - len(visible)
+        return visible
     budget = relayed_history_budget(
         model_id, query, cloud=bool(model_id) and bool(_ui_cloud_provider(model_id))
     )
@@ -3226,7 +3265,11 @@ def _relayed_turns(
             }
         )
 
-    kept = fit_turns(turns, budget, on_cut, reporter)
+    kept = (
+        pin_turns(None, visible, budget, on_cut, reporter)
+        if saved
+        else fit_turns(visible, budget, on_cut, reporter)
+    )
     sse_handler.relay_hidden_turns = len(turns) - len(kept)
     return kept
 
@@ -3708,7 +3751,7 @@ MODEL_UNAVAILABLE = "model_unavailable"
 #: The model server's doing; the answer keeps what was written.
 REPLY_CUT = "reply_cut"
 
-#: Causes that switching to the other agent would not fix.
+#: Causes outside the agent, which should offer their own recovery.
 _NOT_THE_AGENTS_FAULT = frozenset(
     {MODEL_SERVER_DOWN, MODEL_UNAVAILABLE, REPLY_CUT, DISK_FULL}
 )
@@ -3737,6 +3780,7 @@ def relay_one_prompt(
     memory: str,
     max_steps: int | None,
     stats: dict | None = None,
+    history: list | None = None,
     allowed_paths: list | None = None,
     folders: list | None = None,
     withheld: list | None = None,
@@ -3745,7 +3789,7 @@ def relay_one_prompt(
     library_files: dict | None = None,
     unattended: bool = True,
 ) -> str | None:
-    """One prompt through *agent_type*'s installed binary, with no chat history.
+    """One prompt through *agent_type*'s installed binary, optionally carrying goal history.
 
     Returns the answer, or None when the run ended without one. An error the
     agent reported, or a failed run, raises :class:`RuntimeError` with its text.
@@ -3762,10 +3806,13 @@ def relay_one_prompt(
     picked in Settings; ``handler.unread_images`` has what that left out, failed
     runs included. False is for a prompt that opens no file.
     """
+    from gaia.agents.base.history import transcript_turns
+
     _dispatch_sidecar_query(
         handler,
         ChatRequest(session_id="", message=prompt, agent_type=agent_type),
-        history_pairs=[],
+        history_pairs=_build_history_pairs(history or []),
+        turns=transcript_turns(history) if history else None,
         model_id=model_id,
         agent_type=agent_type,
         allowed_paths=allowed_paths,
@@ -3806,9 +3853,8 @@ def _relayed_vision_reader(
     """How gaiacpp reads pictures this turn: ``(model, None)``, ``(None, why)``
     when nothing can, or ``(None, None)`` to leave it as launched.
 
-    gaiacpp has no model rules of its own, so the reader is picked here by the
-    Python agent's rule (:func:`vision_reader`). Nothing is sent to the Python
-    agent, which picks its own, or to a gaiacpp too old to take it.
+    The UI uses :func:`vision_reader` to select a reader for the native
+    flagship. Other agents and older binaries keep their launch settings.
     """
     from gaia.daemon.sidecars import fetch
     from gaia.llm.lemonade_client import LemonadeClient, vision_reader
@@ -3819,6 +3865,25 @@ def _relayed_vision_reader(
         return None, None
     model, why = vision_reader(model_id, LemonadeClient(verbose=False))
     return model, _agent_ui_wording(why) if why else None
+
+
+def _agents_own_model() -> str | None:
+    """The model gaiacpp runs a turn on that names none (``resolveGaiaModel``);
+    None when the settings can't say."""
+    from gaia.config import GaiaConfig, GaiaConfigError
+    from gaia.llm.hybrid import start_model
+    from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME
+
+    try:
+        config = GaiaConfig.load()
+        for saved in (config.default_model, config.last_model):
+            model = start_model(saved, config)
+            if model and not model.startswith("claude-"):
+                return model
+    except (GaiaConfigError, HybridConfigError) as exc:
+        logger.warning("Can't tell which model the agent starts with: %s", exc)
+        return None
+    return DEFAULT_MODEL_NAME
 
 
 class _CannotAskAboutImagesError(RuntimeError):
@@ -4094,6 +4159,61 @@ def _unattended_images(
     return images
 
 
+def _why_library_not_held(library_files: dict, reader: str | None) -> str | None:
+    """Why *reader* may read no images for an agent that can't hold a library
+    file's own rule; None when it runs on this PC or every file may go to it."""
+    from gaia.llm.library_files import kept_from
+
+    if reader and listed_as_local(reader):
+        return None
+    name = None
+    try:
+        name = provider_name(model_place(reader))
+        picked = bool(reader) and picked_in_settings(reader)
+        if kept_from(library_files, reader or "", picked=picked) == []:
+            return None
+    except _unknown_reader_errors() as exc:
+        logger.warning("Can't tell which library files may be read: %s", exc)
+    return f"{library_rule_unheld(name)} Update GAIA to read them again."
+
+
+def _library_held_back(
+    proxy,
+    profile,
+    api_version: str | None,
+    program: str | None,
+    model_id: str | None,
+    vision_model: str | None,
+    library_files: dict,
+) -> str | None:
+    """Why an agent that can't hold a library file's own rule reads no images in a
+    person's turn; None when it may read them all.
+
+    Raises:
+        _CannotAskAboutImagesError: the same agent can't be told to read none.
+    """
+    from gaia.daemon.sidecars import fetch
+
+    capabilities = proxy.capabilities()
+    if image_consent_supported(profile, api_version):
+        program = fetch.PYTHON_FLAGSHIP
+    elif capabilities:
+        program = fetch.NATIVE_FLAGSHIP  # the Python agent lists none
+    takes_reader = capabilities.get("vision_model") is True
+    try:
+        readers, _, off = _image_readers(program, takes_reader, model_id, vision_model)
+    except _unknown_reader_errors() as exc:
+        logger.warning("Can't tell who would read library files: %s", exc)
+        readers, off = [None], None
+    if off:
+        return None
+    whys = (_why_library_not_held(library_files, reader) for reader in readers)
+    why = next(filter(None, whys), None)
+    if why and not takes_reader:
+        raise _CannotAskAboutImagesError(AGENT_TOO_OLD_FOR_FILES)
+    return why
+
+
 def _why_not_read_by(reader: str | None) -> str | None:
     """Why an agent that can't ask may not read images with *reader*, which nobody
     agreed to; None when it runs on this PC."""
@@ -4124,7 +4244,7 @@ def _why_not_read_by(reader: str | None) -> str | None:
 def _relayed_thinking_level(proxy, agent_type: str, model_id: str | None) -> str | None:
     """The thinking level the user chose for *model_id*, for gaiacpp to send.
 
-    None for the Python agent, whose model client reads the same setting.
+    Other agents handle their own model settings.
 
     Raises:
         ThinkingChoiceError: a level is saved and this gaiacpp cannot take it,
@@ -4148,8 +4268,8 @@ def _relayed_ctx_size(proxy, agent_type: str, model_id: str | None) -> int | Non
     """The window gaiacpp should load *model_id* with this turn, as this PC sizes it.
 
     gaiacpp loads its own model, and without this reloads it at its launch
-    window after an idle unload or a crash. None for the Python agent, which
-    sizes its own loads, for a cloud model, and for a gaiacpp too old to take one.
+    window after an idle unload or a crash. Return None for other agents,
+    cloud models and older binaries without context window controls.
     """
     from gaia.daemon.sidecars import fetch
     from gaia.llm.lemonade_client import resolve_ctx_size
@@ -4246,6 +4366,7 @@ def _dispatch_sidecar_query(
     a sidecar connection error as a Lemonade error and show the wrong remedy.
     """
     from gaia.config import GaiaConfigError
+    from gaia.daemon.sidecars import fetch
     from gaia.daemon.sidecars.errors import SidecarError
     from gaia.llm.lemonade_client import LemonadeClientError
     from gaia.llm.model_fit import ModelFitError
@@ -4264,6 +4385,11 @@ def _dispatch_sidecar_query(
         )
     # A legacy id (``chat``) relays as the sidecar it resolves to.
     agent_type = profile.agent_id
+
+    # Background prompts also reach this dispatcher without /api/chat/send.
+    if problem := eval_provider_problem(agent_type):
+        sse_handler._emit({"type": "agent_error", "content": problem, "fatal": True})
+        return
 
     if _refuse_cloud_under_local_only(sse_handler, model_id):
         return
@@ -4421,7 +4547,14 @@ def _dispatch_sidecar_query(
     try:
         status_code, init_body = proxy.init()
     except SidecarError as exc:
-        sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
+        sse_handler._emit(
+            {
+                "type": "agent_error",
+                "content": plain_error(exc),
+                "fatal": True,
+                "failure": AGENT_FAILED,
+            }
+        )
         return
     except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
         # The agent stopped answering (crashed, hung or shutting down): not the model server.
@@ -4457,6 +4590,7 @@ def _dispatch_sidecar_query(
             {
                 "type": "agent_error",
                 "content": _missing_local_model_text(init_body),
+                "fatal": True,
                 "failure": MODEL_UNAVAILABLE,
             }
         )
@@ -4467,11 +4601,19 @@ def _dispatch_sidecar_query(
         if profile.readiness_is_blocking or not _probe_is_only_unreachable(init_body):
             msg = (
                 f"The {profile.display_name} agent isn't ready yet"
-                + (f": {hint}." if hint else ".")
-                + f" Finish setup from the {profile.display_name} agent card, "
-                "then retry."
+                + (f": {str(hint).rstrip('.')}." if hint else ".")
+                + f" {AGENT_UI_SETUP_HINT}"
             )
-            sse_handler._emit({"type": "agent_error", "content": msg})
+            # A readiness failure ends the turn. Persist its reason with
+            # the reply, so reopening the chat cannot leave a blank message.
+            sse_handler._emit(
+                {
+                    "type": "agent_error",
+                    "content": msg,
+                    "fatal": True,
+                    "failure": AGENT_FAILED,
+                }
+            )
             return
         # Advisory only: the probe is documented as unreliable (see
         # RelayProfile.readiness_is_blocking), so it is recorded and framed as
@@ -4516,7 +4658,27 @@ def _dispatch_sidecar_query(
     )
     context: list = []
     try:
-        if relayed_turns is None:
+        saved = (
+            saved_resize_summary(f"session:{session_id}", turns)
+            if turns and session_id and profile.agent_id == FLAGSHIP_AGENT_ID
+            else None
+        )
+        if relayed_turns is None and saved:
+            # Before API 2.25 the wire held only pairs. Match against the
+            # original tool transcript, then pin the fold on its text view.
+            if len(history_pairs) != len(turns):
+                raise CompactionError(
+                    "This agent cannot align the saved summary with the chat. Update the agent to replay recorded turns."
+                )
+            pairs = [
+                [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
+                for q, a in history_pairs
+            ]
+            fitted = _relayed_turns(
+                pairs, model_id, query, sse_handler, session_id, saved=saved
+            )
+            context = [message for pair in fitted for message in pair]
+        elif relayed_turns is None:
             context = _relayed_history(
                 history_pairs, model_id, query, sse_handler, session_id
             )
@@ -4528,7 +4690,16 @@ def _dispatch_sidecar_query(
                 sse_handler,
                 session_id,
                 complete=turns_complete,
+                saved=saved,
             )
+    except CompactionError as exc:
+        sse_handler._emit(
+            {
+                "type": "agent_error",
+                "content": f"Could not read this chat's saved summary: {plain_error(exc)}",
+            }
+        )
+        return
     except (LemonadeClientError, ModelFitError, GaiaConfigError) as exc:
         sse_handler._emit(
             {
@@ -4571,6 +4742,14 @@ def _dispatch_sidecar_query(
         vision_model, vision_unavailable = _relayed_vision_reader(
             proxy, agent_type, model_id
         )
+        if (
+            not model_id
+            and profile.agent_id == "gaia"
+            and not (vision_model or vision_unavailable)
+            and handle.program != fetch.PYTHON_FLAGSHIP
+        ):
+            # Its chat model may read the images, so name the one judged below.
+            model_id = _agents_own_model()
         image_consent = None
         unasked = None
         if unattended:
@@ -4660,9 +4839,55 @@ def _dispatch_sidecar_query(
 
     from gaia.ui.sidecar.profiles import workspace_supported
 
+    # A native peer advertises just this feature without claiming every
+    # intermediate version of the older sidecar's protocol.
     takes_workspace = bool(session_id) and workspace_supported(
         profile, handle.api_version
     )
+    if session_id and not takes_workspace and profile.agent_id == "gaia":
+        try:
+            takes_workspace = proxy.capabilities().get("workspace_folders") is True
+        except SidecarError as exc:
+            sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
+            return
+    takes_library = library_files_supported(profile, handle.api_version)
+    if library_files is not None and not takes_library:
+        try:
+            takes_library = proxy.capabilities().get("library_files") is True
+        except SidecarError as exc:
+            sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
+            return
+        if (
+            not takes_library
+            and (
+                library_files.get("files") or library_files.get("complete") is not True
+            )
+            and profile.agent_id == "gaia"
+            # From the phone, its own answer decides.
+            and not (unattended or away)
+            and not vision_unavailable
+        ):
+            try:
+                why = _library_held_back(
+                    proxy,
+                    profile,
+                    handle.api_version,
+                    handle.program,
+                    model_id,
+                    vision_model,
+                    library_files,
+                )
+            except SidecarError as exc:
+                sse_handler._emit({"type": "agent_error", "content": plain_error(exc)})
+                return
+            except _CannotAskAboutImagesError as exc:
+                # Fatal, so its text is the saved reply, with the way to Updates.
+                sse_handler._emit(
+                    {"type": "agent_error", "content": plain_error(exc), "fatal": True}
+                )
+                return
+            if why:
+                vision_model, vision_unavailable = None, why
     in_workspace = (
         bool(session_id)
         and session_permissions.for_session(session_id).mode
@@ -4764,11 +4989,7 @@ def _dispatch_sidecar_query(
             answers_confirmations=answers_confirmations,
             offers_always=offers_always,
             documents=relayed_documents,
-            library_files=(
-                library_files
-                if library_files_supported(profile, handle.api_version)
-                else None
-            ),
+            library_files=library_files if takes_library else None,
             allowed_paths=relayed_scope,
             working_directory=relayed_working_directory,
             memory=relayed_memory,
@@ -5656,7 +5877,7 @@ def prime_relayed_new_chat(db, model_id: str) -> Optional[dict]:
 
 
 def _turn_program(agent_type: str) -> Optional[str]:
-    """``gaiapy`` or ``gaiacpp`` for a flagship turn, else None.
+    """The native engine for a flagship turn, else None.
 
     A terminal's pin wins over the saved choice: the UI's ensure sends no
     program, so the daemon starts the agent on the pinned one.
@@ -5664,7 +5885,11 @@ def _turn_program(agent_type: str) -> Optional[str]:
     from gaia.daemon.sidecars import fetch
     from gaia.daemon.sidecars.errors import SidecarError
 
-    if agent_type != FLAGSHIP_AGENT_ID:
+    if agent_type != FLAGSHIP_AGENT_ID and not (
+        agent_type in LEGACY_FLAGSHIP_AGENT_IDS
+        and _agent_registry is not None
+        and _should_relay_to_sidecar(agent_type, _agent_registry)
+    ):
         return None
     try:
         program = fetch.pinned_flagship() or fetch.saved_flagship()
@@ -5673,7 +5898,9 @@ def _turn_program(agent_type: str) -> Optional[str]:
         logger.warning("chat: cannot tell which program the agent runs on: %s", e)
         return None
     return (
-        program if program in (fetch.PYTHON_FLAGSHIP, fetch.NATIVE_FLAGSHIP) else None
+        fetch.NATIVE_FLAGSHIP
+        if program in (fetch.PYTHON_FLAGSHIP, fetch.NATIVE_FLAGSHIP)
+        else None
     )
 
 
@@ -5682,9 +5909,8 @@ def _failed_turn_program(
 ) -> Optional[str]:
     """``gaiacpp`` when a failed turn ran on the native agent, else None.
 
-    The UI then says which agent the chat runs on and how to switch; it never
-    switches by itself. A model-server outage or a model that can't be used is
-    not the agent's fault, so it names no program.
+    The UI offers agent recovery for a native failure. A server outage or
+    an unavailable model has its own remedy, so it names no program.
     """
     from gaia.daemon.sidecars import fetch
 
@@ -6239,6 +6465,13 @@ def _preflight_load(
         ) from exc
 
 
+def _sidecar_model_loaded(client, model_id: str) -> bool:
+    """A warm-up and a turn both leave a resident model at its current window."""
+    status = client.get_status(include_catalog=False)
+    # pylint: disable=protected-access
+    return bool(status.running and client._find_loaded_entry(status, model_id))
+
+
 def _load_for_sidecar_turn(model_id: Optional[str], sse_handler, cancel_event) -> None:
     """Load a local model the sidecar turn needs, showing the load in the chat.
 
@@ -6248,12 +6481,15 @@ def _load_for_sidecar_turn(model_id: Optional[str], sse_handler, cancel_event) -
     from gaia.llm.lemonade_client import LemonadeClient
 
     # Hybrid picks its model per turn inside the sidecar.
-    if not model_id or _ui_cloud_provider(model_id) or is_hybrid_model(model_id):
+    if (
+        not model_id
+        or _eval_provider_kwargs()
+        or _ui_cloud_provider(model_id)
+        or is_hybrid_model(model_id)
+    ):
         return
     client = LemonadeClient(verbose=False)
-    status = client.get_status(include_catalog=False)
-    # pylint: disable=protected-access
-    if status.running and client._find_loaded_entry(status, model_id):
+    if _sidecar_model_loaded(client, model_id):
         return
     _maybe_load_expected_model(model_id, sse_handler, cancel_event)
 
@@ -6295,13 +6531,10 @@ async def _get_chat_response(
     turn_box: dict | None = None,
     away: bool = False,
 ) -> str:
-    """Get a non-streaming chat response from the ChatAgent.
+    """Get a non-streaming response from an in-process registry agent.
 
     *away* says the turn was started away from the PC: no image then goes to a
     model off it, since this path has no card to ask with.
-
-    Uses the full ChatAgent (with tools) instead of plain AgentSDK
-    so non-streaming mode also has agentic capabilities.
 
     Runs the synchronous agent in a thread pool executor
     to avoid blocking the async event loop.
@@ -6469,7 +6702,7 @@ async def _get_chat_response(
         elif _should_relay_to_sidecar(agent_type, _agent_registry):
             refuse_unstreamed_sidecar_chat(agent_type)
         else:
-            # Every in-process agent, chat included, is created via the registry.
+            # Every in-process agent is created via the registry.
             registry = _agent_registry
             if registry is None or registry.get(agent_type) is None:
                 # Registry unavailable or agent_type unknown — return a user-friendly
@@ -6950,7 +7183,7 @@ async def _stream_chat_impl(
 
         # Move ALL slow work into the background thread so the SSE generator
         # can yield the thinking event immediately.
-        result_holder = {
+        result_holder: Dict[str, Any] = {
             "answer": "",
             "error": None,
             "model_loads": [],
@@ -7119,9 +7352,8 @@ async def _stream_chat_impl(
                             session_id[:8],
                         )
                         t_construct = _time.monotonic()
-                        # Session-scoped kwargs: agents backed by ChatAgent
-                        # (the flagship) need these so session docs are
-                        # reachable and PathValidator accepts absolute paths.
+                        # In-process agents need the session's document paths
+                        # so PathValidator accepts their absolute paths.
                         #
                         # IMPORTANT: pass ``rag_file_paths=[]`` so ChatAgent
                         # doesn't silently auto-index in ``__init__`` — we do

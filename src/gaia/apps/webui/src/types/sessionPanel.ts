@@ -93,6 +93,8 @@ export interface ChatFileChange {
     message_ids: number[];
     /** Why the file on disk no longer matches what the chat left, or null. */
     changed_since: string | null;
+    /** The file from before the chat can come back instead of a version changed mid-turn. */
+    turn_start?: 'restore' | 'remove' | null;
 }
 
 export interface SessionChanges {
@@ -114,6 +116,7 @@ export interface UndoAllResult {
     /** How many files were already as they were before. */
     unchanged?: number;
     kept_folders: string[];
+    kept_copies?: string[];
     untracked: UntrackedWork[];
     incomplete: boolean;
 }

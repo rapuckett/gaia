@@ -493,6 +493,8 @@ fs::path gaiaLemonadeDir() {
 
 fs::path gaiaConfigFile() { return paths::configFile(); }
 
+json savedSettings() { return readJsonObject(gaiaConfigFile()); }
+
 bool historyCompactionEnabled() {
     if (const std::optional<bool> forced = history_summary::envOverride()) return *forced;
     const fs::path path = gaiaConfigFile();
@@ -505,6 +507,15 @@ bool historyCompactionEnabled() {
                                  "true`, or turn Summarize long chats on or off under Settings > Memory.");
     }
     return value->get<bool>();
+}
+
+// Match machine_embedding_model() in gaia.agents.registry, including saved NPU installations.
+std::string savedEmbeddingModel() {
+    const fs::path path = gaiaConfigFile();
+    const auto device = detail::lowerAscii(stringSetting(readJsonObject(path), "embedding_device", path));
+    if (device == "npu") return "embed-gemma-300m-FLM";
+    if (device.empty() || device == "auto" || device == "gpu") return "user.embeddinggemma-300m-GGUF";
+    throw std::runtime_error("Unknown embedding_device in " + path.u8string() + ". Choose gpu, npu or auto.");
 }
 
 std::string savedThinkingLevel(const std::string& modelId) {

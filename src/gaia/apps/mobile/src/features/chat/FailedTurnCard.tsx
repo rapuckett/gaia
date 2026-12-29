@@ -8,7 +8,7 @@ import { describeFailedTurn, failedTurnBodyKey, failedTurnDetails, type FailedTu
 import { useT } from '@/i18n/useT';
 import { openSettings } from '@/features/settings/openSettings';
 import { sectionPath } from '@/features/settings/sectionPath';
-import { isSectionId } from '@/features/settings/sections';
+import { isSectionId, SETTINGS_SECTIONS } from '@/features/settings/sections';
 import { Button, Disclosure, Ltr, Stack, Text } from '@/ui';
 import { Settings } from '@/ui/icons';
 
@@ -44,7 +44,8 @@ export function FailedLead({ turn, content, retryable }: { turn: FailedTurn; con
 /** One "Open Settings › {tab}" button per tab the fix lives on. */
 export function OpenSettingsButtons({ turn }: { turn: FailedTurn }) {
     const t = useT();
-    const sections = turn.sections.flatMap((s) => (isSectionId(s) ? [s] : []));
+    // The PC's text means the PC's page; the phone's own page of that name has no fix.
+    const sections = turn.sections.flatMap((s) => (isSectionId(s) && !SETTINGS_SECTIONS[s].local ? [s] : []));
     if (sections.length === 0) return null;
     return (
         <Stack gap="sm" align="start">

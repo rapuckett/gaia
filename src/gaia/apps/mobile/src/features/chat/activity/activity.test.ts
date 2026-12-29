@@ -37,6 +37,24 @@ describe('a turn with a tool call, a declined call and an error', () => {
     });
 });
 
+describe("a skill's own tool", () => {
+    it.each([
+        ['en', 'Running skill tool', 'Ran skill tool'],
+        ['de', 'Führt Skill-Tool aus', 'Skill-Tool ausgeführt'],
+        ['es-419', 'Ejecutando una herramienta de la skill', 'Ejecutó una herramienta de la skill'],
+        ['pt-BR', 'Executando ferramenta da skill', 'Executou ferramenta da skill'],
+        ['ar', 'تشغيل أداة مهارة', 'شغّل أداة مهارة'],
+    ] as const)('is named in %s, never by its id', (locale, running, done) => {
+        const say = translator(locale);
+        const events = [
+            event({ type: 'tool_start', tool: 'run_skill_tool' }),
+            event({ type: 'tool_result', success: true, summary: 'Done' }),
+        ];
+        expect(toolRowText(consolidateSteps(stepsFromEvents(events.slice(0, 1), say), true)[0]!, say)).toContain(running);
+        expect(toolRowText(consolidateSteps(stepsFromEvents(events, say), false)[0]!, say)).toContain(done);
+    });
+});
+
 describe('documents added, then searched', () => {
     it('folds to the words the desktop chat uses', () => {
         const events = [

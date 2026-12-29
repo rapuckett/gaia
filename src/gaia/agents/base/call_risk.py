@@ -61,13 +61,93 @@ EXACT_TEXT_ARG = "_exact_text"
 SCRIPT_ARG = "_script"
 
 
+#: Whether a script shown whole may be allowed once though Python may load other
+#: code beside it. The apps' ``scriptSwitch.core.ts`` and gaiacpp's
+#: ``kEnvironmentUnsureAllowsOnce`` hold the same value.
+ENVIRONMENT_SCRIPT_ALLOWS_ONCE = False
+
+_ENVIRONMENT_SCRIPT_KEYS = {"text", "hidden_lines", "unsure", "unsure_reason"}
+
+
 def script_cut(args: Any) -> bool:
-    """Whether the prompt shows only part of the script a call runs, or none of it."""
-    script = args.get(SCRIPT_ARG) if isinstance(args, dict) else None
-    if not isinstance(script, dict):
+    """Whether the prompt shows anything but the whole script a call runs.
+
+    Whole means text with ``hidden_lines`` exactly 0 and no mark: ``unreadable``,
+    ``unsure``, or ``deny_only`` (a front end that can't show it).
+    """
+    if not isinstance(args, dict) or SCRIPT_ARG not in args:
         return False
+    script = args[SCRIPT_ARG]
+    if not isinstance(script, dict):
+        return True
     hidden = script.get("hidden_lines")
-    return "unreadable" in script or (isinstance(hidden, int) and hidden > 0)
+    whole = (
+        isinstance(script.get("text"), str)
+        and isinstance(hidden, int)
+        and not isinstance(hidden, bool)  # True and False are ints too
+        and hidden == 0
+        and "unreadable" not in script
+    )
+    if (
+        ENVIRONMENT_SCRIPT_ALLOWS_ONCE
+        and script.get("unsure") is True
+        and script.get("unsure_reason") == "environment"
+    ):
+        return not (whole and set(script) == _ENVIRONMENT_SCRIPT_KEYS)
+    return not whole or any(
+        script.get(mark) is not None and script[mark] is not False
+        for mark in ("unsure", "deny_only")
+    )
+
+
+#: Why a script card takes no yes, in the words the apps show on it (``prompt.*`` in en.ts).
+SCRIPT_CANT_READ = (
+    "This script can't be read, so it can't be allowed. "
+    "Deny it and ask GAIA to check the file."
+)
+SCRIPT_UNSURE = (
+    "GAIA can't be sure which file this command runs, or what Python loads with "
+    "it, so you can't allow it here. You can run it yourself on your PC."
+)
+SCRIPT_UNCHECKED = (
+    "GAIA can't check everything this script would run, so you can't allow it "
+    "here. You can run it yourself on your PC."
+)
+COMMAND_UNCHECKED = (
+    "GAIA can't check everything this command would run, so you can't allow it "
+    "here. You can run it yourself on your PC."
+)
+SCRIPT_DENY_ONLY = "This script can't be allowed from here, so it can only be denied."
+
+
+def script_refusal(args: Any) -> Optional[str]:
+    """Why the script in *args* can't be allowed; None when only its length says no."""
+    if not isinstance(args, dict) or SCRIPT_ARG not in args:
+        return None
+    script = args[SCRIPT_ARG]
+    if not isinstance(script, dict):
+        return SCRIPT_CANT_READ
+
+    def marked(name: str) -> bool:
+        return script.get(name) is not None and script[name] is not False
+
+    unchecked = marked("unsure") and script.get("unsure_reason") == "environment"
+    if marked("unsure") and not unchecked:
+        return SCRIPT_UNSURE
+    hidden = script.get("hidden_lines")
+    if (
+        isinstance(script.get("text"), str)
+        and "unreadable" not in script
+        and isinstance(hidden, int)
+        and not isinstance(hidden, bool)
+        and hidden >= 0
+    ):
+        if hidden:
+            return None
+        if unchecked:
+            return SCRIPT_UNCHECKED
+        return SCRIPT_DENY_ONLY if marked("deny_only") else None
+    return COMMAND_UNCHECKED if unchecked else SCRIPT_CANT_READ
 
 
 SHELL_TOOLS = frozenset({"run_shell_command", "wait_for_condition"})

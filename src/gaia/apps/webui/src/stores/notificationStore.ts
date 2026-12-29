@@ -237,7 +237,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     const allow = decision !== 'deny';
     const cutNote = allow ? cutNoteKey(notification) : null;
     if (cutNote) throw new Error(getT()(cutNote));
-    const always = decision.startsWith('always') && (!requiresFreshConsent(notification.tool) || !!offeredScope(notification));
+    const always = decision.startsWith('always') && !!offeredScope(notification);
     const everywhere = always && decision.endsWith('_everywhere');
     const changes = always && decision.startsWith('always_changes');
     const electronApi = window.gaiaAPI;

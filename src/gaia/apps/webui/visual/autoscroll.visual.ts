@@ -157,6 +157,7 @@ for (const locale of ['en', 'ar']) {
         const grip = await list(page).evaluate((el) => {
             if (!(el instanceof HTMLElement)) throw new Error('the message list is not an HTML element');
             const box = el.getBoundingClientRect();
+            if (!(el instanceof HTMLElement)) throw new Error("Expected a message scroll container");
             const gutter = el.offsetWidth - el.clientWidth;
             const rtl = getComputedStyle(el).direction === 'rtl';
             // Arrow buttons are as long as the bar is wide; the thumb's length follows the visible share.

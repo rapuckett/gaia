@@ -7,6 +7,7 @@ import * as api from '../services/api';
 import { useTurnChanges } from '../hooks/useTurnChanges';
 import { pluralKey, type PluralKey, type Say } from '../i18n/registry';
 import { useT } from '../i18n/useT';
+import { keptCopiesNote } from '../utils/keptCopies';
 import { announceUndo } from '../utils/undoEvents';
 import { undoneText } from '../utils/undoneText';
 import { isUndoFixable, requestErrorText, undoRefusalRef } from '../utils/requestErrors';
@@ -14,6 +15,7 @@ import { groupUntracked, untrackedChip, untrackedWarning } from '../utils/untrac
 import { ChangesReview } from './ChangesReview';
 import { QuietNote } from './QuietNote';
 import { UndoConfirmDialog, UndoFileList } from './UndoConfirmDialog';
+import { UndoVersions } from './UndoVersions';
 import './TurnChanges.css';
 
 /** Raw text that may break after a path separator or at a space, and nowhere else (not at a hyphen). */
@@ -49,21 +51,22 @@ interface TurnChangesProps {
 export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
     const t = useT();
     const { turn, error: loadError, refresh } = useTurnChanges(sessionId, messageId);
-    // A turn that changed no files has no record.
+    // Older sessions may have no snapshot, even when a file was written.
     const unrecorded = !turn || (turn.files.length === 0 && !turn.incomplete);
     const [phase, setPhase] = useState<Phase>('idle');
     const [message, setMessage] = useState<UndoMessage | null>(null);
     const [conflicts, setConflicts] = useState<string[]>([]);
     const [reviewing, setReviewing] = useState(false);
+    const [originals, setOriginals] = useState<string[]>([]);
 
     const undo = useCallback(async (force: boolean) => {
         if (!turn) return;
         setPhase('working');
         setMessage(null);
         try {
-            const result = await api.undoTurn(sessionId, turn.turn_id, force);
+            const result = await api.undoTurn(sessionId, turn.turn_id, force, originals);
             setConflicts([]);
-            setMessage({ text: undoneText(result, t) });
+            setMessage({ text: undoneText(result, t) + t.compose((say) => keptCopiesNote(result.kept_copies, say)) });
             setPhase('done');
             announceUndo(sessionId);
             await refresh();
@@ -100,7 +103,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
             });
             setPhase('idle');
         }
-    }, [refresh, sessionId, t, turn]);
+    }, [originals, refresh, sessionId, t, turn]);
 
     if (loadError) {
         return (
@@ -113,6 +116,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
     if (!turn || unrecorded) return null;
 
     const count = turn.files.length;
+    const choices = turn.files.filter((file) => file.turn_start);
     const undone = Boolean(turn.restored_at);
     const groups = groupUntracked(turn.untracked, t);
 
@@ -133,7 +137,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                                 <button
                                     type="button"
                                     className="turn-changes-btn"
-                                    onClick={() => setPhase('confirm')}
+                                    onClick={() => { setOriginals([]); setPhase('confirm'); }}
                                     disabled={phase === 'working'}
                                     aria-haspopup="dialog"
                                 >
@@ -204,7 +208,11 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                     onConfirm={() => void undo(phase === 'conflict')}
                     onCancel={() => setPhase('idle')}
                     onReview={() => { setPhase('idle'); setReviewing(true); }}
-                />
+                >
+                    {choices.length > 0 && (
+                        <UndoVersions files={choices} text={t('turnChanges.versions')} originals={originals} onChange={setOriginals} />
+                    )}
+                </UndoConfirmDialog>
             )}
             {reviewing && (
                 <ChangesReview sessionId={sessionId} turn={turn} onClose={() => setReviewing(false)} />

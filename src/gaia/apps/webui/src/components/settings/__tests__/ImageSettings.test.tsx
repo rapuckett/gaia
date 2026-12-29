@@ -8,7 +8,6 @@ import { ApiError, downloadModel, getSetupPlan } from '../../../services/api';
 import { QWEN_READS, plan } from '../../setup/__tests__/fixtures';
 import * as api from '../../../services/imageApi';
 import * as chatApi from '../../../services/api';
-import { useActiveAgentStore } from '../../../stores/activeAgentStore';
 import { useChatStore } from '../../../stores/chatStore';
 import { useModelStore } from '../../../stores/modelStore';
 
@@ -45,7 +44,6 @@ const text = (el: Element) => (el.textContent ?? '').replace(/[⁦⁩]/g, '');
 
 beforeEach(() => {
     vi.clearAllMocks();
-    useActiveAgentStore.setState({ current: null });
     useChatStore.setState({ settingsSection: null });
     mockedApi.getImageSettings.mockResolvedValue(SETTINGS);
     mockedApi.updateImageSettings.mockImplementation(async (change) => ({ ...SETTINGS, ...change }));
@@ -140,7 +138,6 @@ describe('ImageSettings', () => {
 
     it('loads image settings and keeps the image reader on Fast and light (gaiacpp)', async () => {
         vi.mocked(getSetupPlan).mockResolvedValueOnce(plan([{ ...QWEN_READS, planned: true, downloaded: true }]));
-        useActiveAgentStore.setState({ current: 'gaiacpp' });
         render(<ImageSettings />);
         expect(await screen.findByLabelText('Model')).toBeTruthy();
         expect(await screen.findByLabelText('Reading images')).toBeInTheDocument();

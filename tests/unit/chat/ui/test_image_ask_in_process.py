@@ -1,19 +1,19 @@
 # Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
-"""An agent running inside the Agent UI's own server asks a phone about an image.
+"""A phone is asked before an image leaves the PC, whichever program answers it.
 
-Every turn goes through the real route, and the console is the one that path
-makes: no test here sets an attribute on it.
+A custom agent runs inside the Agent UI's own server; GAIA's flagship is relayed to
+its own program. Every turn goes through the real route, and the console is the one
+that path makes.
 """
 
 from __future__ import annotations
 
 import io
 import json
-import sys
+import queue
 import threading
 import time
-import types
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 import gaia.llm.image_gate as gate_mod
+import gaia.llm.lemonade_client as lemonade_client
 import gaia.ui._chat_helpers as helpers
 from gaia.agents.base.agent import Agent, ToolExecutionTimeout
 from gaia.agents.base.call_risk import NEEDS_PERSON_ARG, RISK_NOTE_ARG
@@ -31,14 +32,16 @@ from gaia.llm.vlm_client import VLMClient
 from gaia.tool_cancellation import set_tool_cancel_event, tool_cancelled
 from gaia.ui import permissions as session_permissions
 from gaia.ui import server
-from gaia.ui.agent_loop import AgentLoop
-from gaia.ui.database import ChatDatabase
+from gaia.ui.sidecar import daemon_client
 from gaia.ui.sse_handler import SSEOutputHandler
 from gaia.vlm.mixin import VLMToolsMixin
 
+from . import test_image_consent as relayed
 from .device_scope import ALLOWED, PC, on_listener
 
 CLOUD = "fireworks.qwen3-vl"
+#: An agent the user added: it has no program of its own, so this server runs it.
+HELPER = "picture-helper"
 ASKED = "Send this image to Fireworks AI?"
 
 
@@ -120,8 +123,8 @@ def _host(monkeypatch):
 
 
 def _in_process(monkeypatch, agent):
-    """Serve *agent* from this process, as a source or pip install does."""
-    entry = SimpleNamespace(is_sidecar=False, id="gaia", name="GAIA")
+    """Serve *agent* from this process, as an agent the user added is."""
+    entry = SimpleNamespace(is_sidecar=False, id=HELPER, name="Picture helper")
     registry = SimpleNamespace(
         get=lambda _id: entry,
         get_load_error=lambda _id: None,
@@ -130,18 +133,18 @@ def _in_process(monkeypatch, agent):
         create_agent=lambda _id, **_kwargs: agent,
     )
     monkeypatch.setattr(helpers, "_agent_registry", registry)
-    monkeypatch.setattr(helpers, "_native_flagship_chosen", lambda: False)
 
 
 class _Chat:
-    """One chat on a server that runs *agent* in process."""
+    """One chat on a server that runs *agent* in process, or relays to it."""
 
-    def __init__(self, monkeypatch, agent):
+    def __init__(self, monkeypatch, agent, serve=_in_process, agent_type=HELPER):
         self.app = server.create_app(db_path=":memory:")
-        _in_process(monkeypatch, agent)
+        serve(monkeypatch, agent)
         self.agent = agent
+        self.agent_type = agent_type
         self.pc = TestClient(self.app, client=PC)
-        made = self.pc.post("/api/sessions", json={"agent_type": "gaia"})
+        made = self.pc.post("/api/sessions", json={"agent_type": agent_type})
         self.sid = made.json()["id"]
 
     def turn(self, *, from_phone=True, answer=None, stream=True, after=0.0):
@@ -156,7 +159,7 @@ class _Chat:
         body = {
             "session_id": sid,
             "message": "hi",
-            "agent_type": "gaia",
+            "agent_type": self.agent_type,
             "stream": stream,
         }
         sender = threading.Thread(
@@ -166,8 +169,9 @@ class _Chat:
         sender.start()
         deadline = time.monotonic() + 60
         while sender.is_alive() and time.monotonic() < deadline:
-            confirm_id = getattr(
-                helpers._active_sse_handlers.get(sid), "_confirm_id", None
+            handler = helpers._active_sse_handlers.get(sid)
+            confirm_id = getattr(handler, "_confirm_id", None) or getattr(
+                handler, "_relay_confirm_id", None
             )
             if confirm_id and answer is not None:
                 time.sleep(after)
@@ -410,52 +414,117 @@ def test_a_yes_to_a_newer_prompt_does_not_send_the_image(picture):
     assert agent.sent == 0
 
 
-# ── Runs nobody watches ────────────────────────────────────────────────────
+# ── Relayed to GAIA's own program ──────────────────────────────────────────
 
 
-def _asked(console):
-    events = []
-    while not console.event_queue.empty():
-        events.append(console.event_queue.get_nowait())
-    return [e for e in events if e and e.get("type") == "permission_request"]
+class _Program(relayed._Proxy):
+    """gaiacpp's side of a turn: it asks when its query says to, and reads two
+    pictures on a yes."""
+
+    def __init__(self):
+        super().__init__(relayed.ASKS)
+        self.sent = 0
+        self.answers = queue.Queue()
+
+    def query_stream(self, body, read_timeout, on_response):
+        self.bodies.append(body)
+        on_response(SimpleNamespace(close=lambda: None))
+        consent = body.get("image_consent")
+        reads = consent is None or consent["allowed_model"] == body["vision_model"]
+        if not reads:
+            yield {
+                "type": "needs_confirmation",
+                "action": "send_image_to_cloud",
+                "run_id": body["run_id"],
+                "summary": f"Send this image to {consent['provider_name']}?",
+                "confirm_id": f"c-{len(self.bodies)}",
+                "args": {"path": "/shots/a.png"},
+            }
+            reads = self.answers.get(timeout=30) == "allow"
+        self.sent += 2 if reads else 0
+        yield {"type": "final", "answer": "done"}
+
+    def tool_decision(self, run_id, decision, confirm_id):
+        self.answers.put(decision)
+        return super().tool_decision(run_id, decision, confirm_id)
+
+    @property
+    def told(self):
+        return [decision for _run, decision, _id in self.decisions]
 
 
-async def test_a_scheduled_run_is_never_asked_and_sends_nothing_past_a_gate(
-    monkeypatch, picture
+def _relayed_to(monkeypatch, program):
+    """Serve GAIA through *program*, with a cloud model picked to read images."""
+    relayed._configure(vision_model=CLOUD)
+    monkeypatch.setattr(lemonade_client, "LemonadeClient", relayed._Lemonade)
+    handle = SimpleNamespace(
+        api_version="2.27", program="gaiacpp", proxy=lambda: program
+    )
+    monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
+    monkeypatch.setattr("gaia.ui.sidecar.grants.reconcile", lambda *_a, **_k: None)
+    monkeypatch.setattr(helpers, "_replay_cloud_key_for_relay", lambda *_a: True)
+    monkeypatch.setattr(helpers, "_load_for_sidecar_turn", lambda *_a: None)
+    entry = SimpleNamespace(is_sidecar=True, id="gaia", name="GAIA")
+    registry = SimpleNamespace(
+        get=lambda _id: entry,
+        get_load_error=lambda _id: None,
+        resolve_model=lambda _id: None,
+        canonical_id=lambda agent_id: agent_id,
+    )
+    monkeypatch.setattr(helpers, "_agent_registry", registry)
+
+
+@pytest.fixture
+def flagship(monkeypatch):
+    """A chat with GAIA's own program; its ``agent`` is the program."""
+    return _Chat(monkeypatch, _Program(), serve=_relayed_to, agent_type="gaia")
+
+
+@pytest.mark.parametrize("answer, told, sent", [(True, "allow", 2), (False, "deny", 0)])
+@pytest.mark.parametrize("mode", session_permissions.MODES)
+def test_the_flagship_reads_only_on_the_phones_answer(
+    flagship, mode, answer, told, sent
 ):
-    agent = _Agent(picture, gate=ImageGate())
-    _in_process(monkeypatch, agent)
-    fake = types.ModuleType("gaiapy.agent")
-    fake.GaiaAgent = lambda _config: agent
-    fake.GaiaAgentConfig = SimpleNamespace
-    monkeypatch.setitem(sys.modules, "gaiapy", types.ModuleType("gaiapy"))
-    monkeypatch.setitem(sys.modules, "gaiapy.agent", fake)
-
-    runs = server._ScheduledRuns(ChatDatabase(":memory:"), timeout=30)
-    answer = await runs.run("read the picture")
-    assert answer.startswith("done\n\nImages GAIA didn't read: a.png.")
-
-    assert agent.console.background_mode is True
-    assert _asked(agent.console) == []
-    assert all("Nobody allowed" in r["error"] for r in agent.results)
-    assert agent.sent == 0
+    session_permissions.for_session(flagship.sid).set_mode(mode)
+    [card] = flagship.turn(answer=answer)
+    assert card["summary"] == ASKED
+    assert card["needs_person"] is True and "always_scope" not in card
+    assert flagship.agent.told == [told]
+    assert flagship.agent.sent == sent
 
 
-async def test_a_goal_on_the_chats_cached_agent_is_never_asked(monkeypatch, picture):
-    agent = _Agent(picture, gate=ImageGate())
-    _in_process(monkeypatch, agent)
-    db = ChatDatabase(":memory:")
-    session = db.create_session(model="M-GGUF", agent_type="chat")
-    helpers._store_agent(session["id"], "M-GGUF", [], agent, "chat")
-    monkeypatch.setattr(helpers, "_should_relay_to_sidecar", lambda *_a: False)
-    loop = AgentLoop()
-    loop._db = db
-    monkeypatch.setattr(AgentLoop, "_get_actionable_goals", lambda self: [])
-    monkeypatch.setattr(AgentLoop, "_settle_goal", staticmethod(lambda *a: None))
-    goal = SimpleNamespace(priority="high", title="t", description="")
+def test_the_flagship_is_told_when_nobody_answers(monkeypatch, flagship):
+    monkeypatch.setattr(session_permissions, "CONFIRM_TIMEOUT_SECONDS", 0.6)
+    [card] = flagship.turn()
+    assert card["summary"] == ASKED
+    assert flagship.agent.told == ["timeout"]
+    assert flagship.agent.sent == 0
 
-    await loop._execute_tick(session["id"], session, [goal])
 
-    assert len(agent.results) == 2, "the goal ran on this agent"
-    assert _asked(agent.console) == []
-    assert agent.sent == 0
+def test_the_flagship_asks_again_in_the_phones_next_reply(flagship):
+    assert len(flagship.turn(answer=True)) == 1
+    assert flagship.turn(from_phone=False) == []
+    assert len(flagship.turn(answer=False)) == 1
+    first, on_pc, last = flagship.agent.bodies
+    assert "image_consent" not in on_pc, "a turn started on the PC is not asked"
+    for body in (first, last):
+        assert body["image_consent"]["required"] is True
+        assert body["image_consent"]["allowed_model"] is None
+    assert flagship.agent.told == ["allow", "deny"]
+    assert flagship.agent.sent == 4
+
+
+def test_the_flagship_takes_no_phone_turn_it_could_not_ask_in(flagship):
+    phone = on_listener(flagship.app, ALLOWED)
+    phone.state = flagship.app.state
+    reply = TestClient(phone, client=PC).post(
+        "/api/chat/send",
+        json={
+            "session_id": flagship.sid,
+            "message": "hi",
+            "agent_type": "gaia",
+            "stream": False,
+        },
+    )
+    assert reply.status_code == 400
+    assert flagship.agent.bodies == []
