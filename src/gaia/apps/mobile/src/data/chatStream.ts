@@ -26,10 +26,13 @@ import {
 import {
     applyEvent,
     beginTurn,
+    dropUnconfirmed,
     expirePendingPrompts,
     IDLE_TURN,
+    isUnconfirmed,
     openTurn,
     readTurn,
+    unconfirmPermission,
     writeTurn,
     type ChatStreamStatus,
     type ChatTurn,
@@ -69,6 +72,8 @@ interface Run {
     retryTimer?: ReturnType<typeof setTimeout>;
     /** Ends the turn here when GAIA never confirms a stop. */
     graceTimer?: ReturnType<typeof setTimeout>;
+    /** Takes a request the PC didn't ask again off the screen. */
+    replayTimer?: ReturnType<typeof setTimeout>;
     /** The id GAIA saved the reply under, from the turn's `done`. */
     replyId?: number;
     /** The stream closed and the turn only waits on its transcript, so leaving the screen must not drop it. */
@@ -178,6 +183,9 @@ const SAVED_AFTER_SEND_MS = 120_000;
 /** Re-reads for a saved reply missing from the transcript, after each of these waits. */
 const REPLY_REREAD_DELAYS_MS = [250, 500, 1000, 2000];
 
+/** How long after a re-attach's first event the PC has to ask again for a request kept on screen: it leaves out one that was answered, and doesn't say where its replay ends. */
+export const REPLAY_ASKS_MS = 1000;
+
 function isCurrent(sessionId: string, run: Run): boolean {
     return runs.get(sessionId) === run;
 }
@@ -191,6 +199,7 @@ function finishRun(sessionId: string): void {
     const run = runs.get(sessionId);
     clearTimeout(run?.graceTimer);
     clearTimeout(run?.retryTimer);
+    clearTimeout(run?.replayTimer);
     runs.delete(sessionId);
     // A queued send that ends before GAIA said whether it took it may not have gone out.
     if (!run) return;
@@ -520,8 +529,9 @@ function requestStop(deps: ChatStreamDeps, sessionId: string, run: Run): void {
 function reconnect(deps: ChatStreamDeps, sessionId: string, old: Run): void {
     const attempt = old.reconnects + 1;
     const run = newRun('attach', attempt, false, old);
+    clearTimeout(old.replayTimer);
     runs.set(sessionId, run);
-    writeTurn(sessionId, { ...readTurn(sessionId), reconnecting: attempt });
+    writeTurn(sessionId, { ...unconfirmPermission(readTurn(sessionId)), reconnecting: attempt });
     const start = () => {
         if (isCurrent(sessionId, run)) void follow(deps, sessionId, run, deps.client.attachToRun(sessionId, { signal: run.view.signal }));
     };
@@ -541,6 +551,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
                 settleQueued(sessionId, run, { taken: true });
                 stopAwaitingReply(sessionId);
                 update(sessionId, run, openTurn);
+                if (isUnconfirmed(readTurn(sessionId))) run.replayTimer = setTimeout(() => update(sessionId, run, dropUnconfirmed), REPLAY_ASKS_MS);
                 if (run.stopRequested) requestStop(deps, sessionId, run);
                 if (run.left && !subscribers.has(sessionId)) {
                     detachTurn(sessionId);
@@ -961,8 +972,10 @@ function resumeTurn(deps: ChatStreamDeps, sessionId: string): void {
     old.view.abort();
     clearTimeout(old.retryTimer);
     clearTimeout(old.graceTimer);
+    clearTimeout(old.replayTimer);
     const run: Run = { ...newRun('attach', 0, true, old), queued: old.queued };
     runs.set(sessionId, run);
+    update(sessionId, run, unconfirmPermission);
     // A stop already asked for goes out again with the replay; GAIA ignores a repeat.
     if (old.stopRequested) {
         run.stopRequested = true;

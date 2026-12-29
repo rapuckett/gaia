@@ -16,7 +16,7 @@ import { isPcRefusal } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useAlwaysEverywhere } from '@/state/alwaysEverywhere';
 import { deadlineFor, recordAnsweredPrompt, useAnsweredPrompts } from '@/state/permissionPrompts';
-import { markPromptResolved, permissionAnswered, updateTurn, useChatStreamStore } from '@/state/chatStreams';
+import { isUnconfirmed, markPromptResolved, permissionAnswered, readTurn, updateTurn, useChatStreamStore } from '@/state/chatStreams';
 
 import { drawablePrompt } from './PermissionPrompt';
 
@@ -42,6 +42,10 @@ const refusalLine = (error: unknown, unsure: boolean): MessageKey =>
 
 export interface PermissionPromptState {
     prompt: GaiaNotification;
+    /** The PC's request itself: another object each time it asks. */
+    request: object;
+    /** The phone is reconnecting and can't know whether the request still waits: only a deny is sent. */
+    unconfirmed: boolean;
     repeats: number;
     busy: boolean;
     error: string | null;
@@ -71,6 +75,7 @@ export function useApprovalWaiting(sessionId: string): boolean {
 export function usePermissionPrompt(sessionId: string): PermissionPromptState | null {
     const t = useT();
     const event = useChatStreamStore((state) => state.turns[sessionId]?.pendingPermission ?? null);
+    const unconfirmed = useChatStreamStore((state) => !!state.turns[sessionId] && isUnconfirmed(state.turns[sessionId]));
     const settled = useChatStreamStore((state) => (event?.confirm_id ? state.resolved[sessionId]?.[event.confirm_id] : undefined));
     const history = useAnsweredPrompts(sessionId);
     const confirm = useConfirmTool();
@@ -94,7 +99,7 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
         return built;
     }, [event, settled, sessionId, history, t, windowsPc, cutShort]);
 
-    if (!prompt) return null;
+    if (!prompt || !event) return null;
     // The PC refuses "every chat" for a prompt it can't name, so one without an id isn't offered it.
     const offerEverywhere = !everywhereRefused && !!prompt.confirmId;
     const everywhere = savedOn && offerEverywhere;
@@ -108,6 +113,13 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
     };
     const refusedBefore = failed && isRefused(confirm.error);
     const onAnswer = (choice: PermissionChoice, done?: (refusal: Refusal | null) => void) => {
+        // As the chat stands now, not as it was drawn.
+        const turn = readTurn(sessionId);
+        if (choice !== 'deny' && (turn.pendingPermission !== event || isUnconfirmed(turn))) {
+            const open = turn.pendingPermission !== null;
+            done?.({ line: open ? 'mobileApp.voice.notYet' : 'notifications.answerExpired', open });
+            return;
+        }
         const always = choice.startsWith('always');
         // The PC also refuses it for an answer that only covers this chat; the one for changes to files may still carry it.
         const forEvery = everywhere && (choice === 'always_changes' || (choice === 'always' && !isChatOnlyGrant(prompt)));
@@ -134,7 +146,9 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
 
     return {
         prompt,
-        repeats: repeatedAllowCount([...history], prompt),
+        request: event,
+        unconfirmed,
+        repeats:repeatedAllowCount([...history], prompt),
         busy: confirm.isPending,
         error: failed && !pcOnly ? describeHttpFailure(confirm.error, t).text : null,
         errorDetail: failed && !pcOnly && !wordless(confirm.error) ? (describeHttpFailure(confirm.error, t).detail ?? null) : null,

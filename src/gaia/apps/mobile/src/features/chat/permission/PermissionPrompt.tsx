@@ -123,6 +123,10 @@ export type ApprovalFit = 'measured' | 'guess' | 'short';
 
 export interface PermissionPromptProps {
     prompt: GaiaNotification;
+    /** What the PC asked with: another object is the same request asked again, read and waited for from the start. */
+    request?: object;
+    /** Whether the request still waits isn't known: no allow counts meanwhile, a deny does. */
+    unconfirmed?: boolean;
     /** Earlier allows of this same call; above zero, Always becomes the suggested answer. */
     repeats?: number;
     busy?: boolean;
@@ -1808,6 +1812,8 @@ export function PermissionPrompt(props: PermissionPromptProps) {
 
 function ApprovalCard({
     prompt,
+    request,
+    unconfirmed = false,
     repeats = 0,
     busy = false,
     error = null,
@@ -1872,9 +1878,13 @@ function ApprovalCard({
     // What can't be seen is neither read nor answered: Allow's wait starts over once nothing is over the card.
     const cardId = useId();
     const pageScope = useId();
-    const { covered, panel, times } = useCovered(cardId, fullScreen && !expired ? pageScope : null);
+    const { covered, panel, times: timesCovered } = useCovered(cardId, fullScreen && !expired ? pageScope : null);
+    const [asks, setAsks] = useState({ request, times: 0 });
+    if (asks.request !== request) setAsks({ request, times: asks.times + 1 });
+    // Both only grow, so any change of either is a new number.
+    const times = timesCovered + asks.times;
     const entered = useEntered();
-    const arm = useApprovalArm({ keyboard: true, hold: covered || loading || lead === 'measuring' || mustScroll || unreached, arriving: !entered });
+    const arm = useApprovalArm({ keyboard: true, hold: covered || unconfirmed || loading || lead === 'measuring' || mustScroll || unreached, arriving: !entered });
     // One that came and went at once restarts the wait too.
     const timesSeen = useRef(times);
     useLayoutEffect(() => {
@@ -2215,7 +2225,7 @@ function ApprovalCard({
     useLayoutEffect(() => {
         waitToRead();
         return () => stopReading.current();
-    }, [waitToRead, content]);
+    }, [waitToRead, content, times]);
     useLayoutEffect(() => {
         if (!allowableRef) return undefined;
         // A tap on the page reaches Allow only past the preview; a spoken yes needs it in view.
@@ -2287,7 +2297,7 @@ function ApprovalCard({
     const preview = (cap: number, onContent?: (h: number) => void) =>
         showMain ? (
             // New content under the same id starts at its top.
-            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} drawing={undrawn.lines} caption={boxCaption} cut={facts.cut} paused={covered || detailsUp} since={times} onContent={onContent} onNeeds={onNeeds} onOverflows={setBoxOverflows} onLeadView={onLeadView}>
+            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} drawing={undrawn.lines} caption={boxCaption} cut={facts.cut} paused={covered || unconfirmed || detailsUp} since={times} onContent={onContent} onNeeds={onNeeds} onOverflows={setBoxOverflows} onLeadView={onLeadView}>
                 <DrawingContext.Provider value={reportDrawing}>
                     <CallMain facts={facts} />
                 </DrawingContext.Provider>

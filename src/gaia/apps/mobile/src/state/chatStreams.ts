@@ -37,6 +37,8 @@ export interface ChatTurn {
     /** The agent's activity in order; back-to-back `thinking` pieces are joined into one event. */
     events: readonly StreamEvent[];
     pendingPermission: PermissionRequest | null;
+    /** The pending request while the phone reconnects and can't know whether it still waits; any other object here says nothing. */
+    unconfirmed?: PermissionRequest;
     pendingQuestion: QuestionRequest | null;
     // Outlives the turn on purpose: the card is informational and often arrives after the run.
     pendingConfirmation: ConfirmationRequest | null;
@@ -79,14 +81,37 @@ export function beginTurn(asked?: ChatTurn['asked']): ChatTurn {
     return { ...IDLE_TURN, status: 'connecting', ...(asked && { asked }) };
 }
 
-/** The turn's first event arrived. A reattached turn replays from its start, so this starts clean. */
+/** Whether the pending request is only kept on screen until the PC asks again: it may be denied, never allowed. */
+export function isUnconfirmed(turn: ChatTurn): boolean {
+    return !!turn.pendingPermission && turn.unconfirmed === turn.pendingPermission;
+}
+
+/** The connection to the turn is gone: its request may have been answered since. */
+export function unconfirmPermission(turn: ChatTurn): ChatTurn {
+    return turn.pendingPermission && !isUnconfirmed(turn) ? { ...turn, unconfirmed: turn.pendingPermission } : turn;
+}
+
+/** The PC didn't ask again: the request no longer waits. */
+export function dropUnconfirmed(turn: ChatTurn): ChatTurn {
+    return isUnconfirmed(turn) ? { ...turn, pendingPermission: null, unconfirmed: undefined } : turn;
+}
+
+/** The turn's first event arrived. A reattached turn replays from its start, so this starts clean, but for a request the replay may bring again. */
 export function openTurn(turn: ChatTurn): ChatTurn {
-    return { ...IDLE_TURN, status: turn.status === 'stopping' ? 'stopping' : 'streaming', ...(turn.asked && { asked: turn.asked }) };
+    // One without an id can't be told from another.
+    const kept = isUnconfirmed(turn) && turn.pendingPermission?.confirm_id ? { pendingPermission: turn.pendingPermission, unconfirmed: turn.unconfirmed } : null;
+    return { ...IDLE_TURN, status: turn.status === 'stopping' ? 'stopping' : 'streaming', ...(turn.asked && { asked: turn.asked }), ...kept };
 }
 
 function withoutPrompts(turn: ChatTurn): ChatTurn {
     if (!turn.pendingPermission && !turn.pendingQuestion) return turn;
     return { ...turn, pendingPermission: null, pendingQuestion: null };
+}
+
+/** The turn went on, so what it waited for is over. A replay goes through what came before the request, which says nothing about it. */
+function wentOn(turn: ChatTurn): ChatTurn {
+    if (!isUnconfirmed(turn)) return withoutPrompts(turn);
+    return turn.pendingQuestion ? { ...turn, pendingQuestion: null } : turn;
 }
 
 function appendEvent(events: readonly StreamEvent[], event: StreamEvent): readonly StreamEvent[] {
@@ -99,7 +124,7 @@ function appendEvent(events: readonly StreamEvent[], event: StreamEvent): readon
 }
 
 function applyAgentEvent(turn: ChatTurn, event: StreamEvent): ChatTurn {
-    let next = RESOLVES_PROMPTS.has(event.type) ? withoutPrompts(turn) : turn;
+    let next = RESOLVES_PROMPTS.has(event.type) ? wentOn(turn) : turn;
     if (event.type === 'permission_request') {
         next = { ...next, pendingPermission: event as PermissionRequest };
     }
@@ -136,12 +161,12 @@ export function applyEvent(turn: ChatTurn, event: StreamEvent): ChatTurn {
         case 'chunk': {
             if (!event.content) return turn;
             const separator = turn.toolSinceText && turn.liveText ? '\n\n' : '';
-            return { ...withoutPrompts(turn), liveText: turn.liveText + separator + event.content, toolSinceText: false };
+            return { ...wentOn(turn), liveText: turn.liveText + separator + event.content, toolSinceText: false };
         }
         case 'answer':
             // The whole answer, not a piece of it.
             if (!event.content) return turn;
-            return { ...withoutPrompts(turn), liveText: event.content, toolSinceText: false };
+            return { ...wentOn(turn), liveText: event.content, toolSinceText: false };
         case 'done': {
             // A `done` with no message id was made up by the client when the stream closed unreported.
             const stopState = event.cancelled === true ? 'stopped' : turn.status === 'stopping' && event.message_id == null ? 'unconfirmed' : undefined;
