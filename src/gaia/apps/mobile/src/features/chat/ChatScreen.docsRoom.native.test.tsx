@@ -209,8 +209,8 @@ describe('a chat’s documents at the largest text on a small phone', () => {
     });
 });
 
-const asked = { type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1', timeout_seconds: 600, args: { command: 'ls' }, always_scope: 'run_shell_command:ls' } as never;
-const cardArrives = () => act(async () => useChatStreamStore.setState({ turns: { [CHAT]: applyEvent({ ...IDLE_TURN, status: 'streaming' }, asked) }, resolved: {} }));
+const asked = { type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1', timeout_seconds: 600, args: { command: 'ls' }, always_scope: 'run_shell_command:ls' };
+const cardArrives = (id = 'c1') => act(async () => useChatStreamStore.setState({ turns: { [CHAT]: applyEvent({ ...IDLE_TURN, status: 'streaming' }, { ...asked, confirm_id: id } as never) }, resolved: {} }));
 const cardLeaves = () => act(async () => useChatStreamStore.setState({ turns: {}, resolved: {} }));
 const files = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `c${i}`, key: `c${i}`, name: `c${i}.pdf`, uri: '', isImage: false, isMedia: false, status: 'uploaded' as const, serverUrl: `/f/c${i}` }));
 const styleOf = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style);
@@ -263,7 +263,7 @@ describe('while an approval card waits', () => {
         const box = boxOf(currentOwner(), CHAT);
         changeAttached(box, () => files(2));
         windowIs(320, 568, 3.1);
-        await mount(['a', 'b'], false);
+        const client = await mount(['a', 'b'], false);
         await measure(400);
         await laidOut('screen-room', 400);
         await laidOut('composer-chip-c0', 50);
@@ -272,6 +272,7 @@ describe('while an approval card waits', () => {
         await laidOut('composer-text', 50);
         await laidOut('composer', 246);
         await laidOut('chat-body', 480);
+        const sent = jest.spyOn(client, 'confirmTool');
         const sizes = () => ({ title: !!screen.queryByTestId('chat-title'), docs: styleOf('docs-bar').maxHeight, files: screen.getByTestId('composer-chips').props.style });
         await waitFor(() => expect(StyleSheet.flatten(sizes().files).maxHeight).toBeGreaterThan(0));
         const drawn = () => Math.min(104, StyleSheet.flatten(sizes().files).maxHeight as number);
@@ -282,6 +283,7 @@ describe('while an approval card waits', () => {
         if (moves) await laidOut('chat-footer', 500);
         await fireEvent.press(screen.getByTestId('perm-allow', { includeHiddenElements: true }));
         expect(!!screen.queryByTestId('perm-arming-wait', { includeHiddenElements: true })).toBe(moves);
+        await waitFor(() => expect(sent).toHaveBeenCalledTimes(moves ? 0 : 1));
         dropAttached(box);
     });
 
@@ -297,6 +299,66 @@ describe('while an approval card waits', () => {
         await screen.findByTestId('chat-docs-error');
         await laidOut('chat-docs-error', 120);
         expect(mockCaps.at(-1)).toBe(before - 120);
+    });
+
+    const normalText = async () => {
+        windowIs(390, 844, 1);
+        await mount(['a', 'b'], false);
+        await laidOut('screen-room', 900);
+        await laidOut('docs-count', 20);
+        await laidOut('docs-pills', 92);
+        await laidOut('doc-pill-a', 44);
+        await laidOut('chat-body', 600);
+    };
+
+    it('documents capped with nothing stepped aside keep their cap and space', async () => {
+        await normalText();
+        const before = styleOf('docs-bar');
+        expect(before).toMatchObject({ maxHeight: expect.any(Number), marginBottom: 8 });
+        await cardArrives();
+        expect(styleOf('docs-bar')).toMatchObject({ maxHeight: before.maxHeight, marginBottom: before.marginBottom });
+    });
+
+    it('the space under the documents is taken out of the card’s room', async () => {
+        await normalText();
+        await cardArrives();
+        // The screen's room, less the documents, the space under them and the transcript's point.
+        expect(mockCaps.at(-1)).toBe(900 - (8 + 24 + 92) - 8 - 1);
+    });
+
+    it('a body a card squeezed is not what the next card is decided on', async () => {
+        windowIs(320, 568, 3.1);
+        await mount(['a', 'b'], false);
+        await measure(700);
+        await cardArrives();
+        await laidOut('chat-body', 100);
+        await cardLeaves();
+        // No layout: the body may be as tall as it was before the card, and then none comes.
+        await cardArrives('c2');
+        expect(screen.getByTestId('chat-title')).toBeTruthy();
+        expect(screen.getByTestId('docs-count')).toBeTruthy();
+    });
+
+    it.each([
+        ['added under the card', false],
+        ['there when the chat opened', true],
+    ])('files %s take no more than the box has, and the text only what is left', async (_, early) => {
+        const box = boxOf(currentOwner(), CHAT);
+        windowIs(390, 844, 1);
+        await mount([], false);
+        await cardArrives();
+        await laidOut('screen-room', 420);
+        await act(async () => changeAttached(box, () => files(early ? 5 : 10)));
+        const all = (early ? 5 : 10) * 54 - 4;
+        await laidOut('composer-chip-c0', 50);
+        await laidOut('composer-chips-list', all);
+        await laidOut('composer-chips-box', all);
+        await laidOut('composer-text', 50);
+        await laidOut('composer', all + 142);
+        // The box's 420 less its 92 of frame and buttons and 50 of text.
+        await waitFor(() => expect(styleOf('composer-chips').maxHeight).toBe(Math.min(all, 278)));
+        expect(styleOf('composer-input').maxHeight).toBe(Math.max(40, 420 - 92 - all));
+        dropAttached(box);
     });
 
     it('the title and documents that stepped aside stay as they were', async () => {

@@ -108,6 +108,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
         const key = ({ count: 'docsCount', pills: 'docsPills', pill: 'docsPill', next: 'docsNext' } as const)[part];
         setSpace((s) => (s[key] === height ? s : { ...s, [key]: height }));
     }, []);
+    const onDocsErrorHeight = useCallback((height: number) => setSpace((s) => (s.docsError === height ? s : { ...s, docsError: height })), []);
     const onChipsHeight = useCallback((height: number) => setSpace((s) => (s.chips === height ? s : { ...s, chips: height })), []);
     // Each measurement keeps the keyboard state it was taken in: one from before the keyboard moved is only a guess.
     const keyboardUp = useKeyboardUp();
@@ -170,7 +171,8 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
         : space.title > 0 && composerMin > 0 && space.room > 0 && space.room - space.roomGave - space.notices - space.undo - queueRoom < composerMin + (aside.composer ? theme.space.sm : 0);
     const titleAway = held ? aside.title : noteCrowded || docsFit.titleAway || composerCrowded;
     const chipsAway = held ? aside.chips : noteCrowded || docsFit.misses;
-    if (titleAway !== aside.title || chipsAway !== aside.chips || composerCrowded !== aside.composer || (['misses', 'titleAway', 'countAway', 'clipped'] as const).some((k) => docsFit[k] !== aside.docs[k])) {
+    // The whole fit is kept, its cap and space too: it is what a card holds.
+    if (titleAway !== aside.title || chipsAway !== aside.chips || composerCrowded !== aside.composer || (Object.keys(AMPLE_ROOM).concat('maxHeight') as (keyof typeof docsFit)[]).some((k) => docsFit[k] !== aside.docs[k])) {
         setAside({ title: titleAway, chips: chipsAway, composer: composerCrowded, docs: docsFit });
     }
     // At normal text the title shares the buttons' row, so only the demo's note takes it away.
@@ -178,7 +180,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     const titleForCard = held && keyboardUp && docsInBody && largeText;
     const titleAside = demo || (docsInBody && largeText) ? (titleForCard || aside.title) && (space.intro > 0 || space.title > 0) : undefined;
     // What the footer leaves with no card in it: the demo's note, the documents, the transcript and a card share it.
-    const free = space.room > 0 ? space.room - docs - (docsInBody ? space.docsError : 0) - space.above - space.below - space.undo - queueRoom : undefined;
+    const free = space.room > 0 ? space.room - docs - (listed ? docsFit.gap : 0) - (docsInBody ? space.docsError : 0) -space.above - space.below - space.undo - queueRoom : undefined;
     const approvalMax = free !== undefined ? Math.floor(free - space.intro) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
     const answer = useAnswerQuestion();
     const followUps = useFollowUpEvents(sessionId, stream.events);
@@ -529,6 +531,8 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
             <View
                 style={{ flex: 1, minHeight: 0 }}
                 onLayout={(e) => {
+                    // A card squeezes the body: kept from before it, so the next card isn't decided on that.
+                    if (permission) return;
                     const body = Math.round(e.nativeEvent.layout.height);
                     const bodyGave = (titleAside ? space.title : 0) + (aside.chips ? space.chips : 0);
                     setSpace((s) => (s.body === body && s.bodyGave === bodyGave ? s : { ...s, body, bodyGave }));
@@ -536,7 +540,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                 testID="chat-body"
             >
                 {docsInBody ? (
-                    <ChatDocs sessionId={sessionId} onManage={onManageDocuments} aside={docsFit.countAway} oneLine={docsFit.oneLine} maxHeight={docsFit.maxHeight} gapBelow={docsFit.gap} onHeight={onDocsHeight} onErrorHeight={(height) => spaceIs('docsError', height)} />
+                    <ChatDocs sessionId={sessionId} onManage={onManageDocuments} aside={docsFit.countAway} oneLine={docsFit.oneLine} maxHeight={docsFit.maxHeight} gapBelow={docsFit.gap} onHeight={onDocsHeight} onErrorHeight={onDocsErrorHeight} />
                 ) : null}
                 {/* In the body, not the header, so a tall note never pushes the message box off the screen. */}
                 <DemoIntro onHeight={(height) => spaceIs('intro', height)} />

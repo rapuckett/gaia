@@ -201,8 +201,9 @@ export function Composer({
     const [held, setHeld] = useState(0);
     if (cardWaiting ? held === 0 && fit.box > 0 : held !== 0) setHeld(cardWaiting ? fit.box : 0);
     const spare = room && fit.chrome ? Math.max(chipFloor, room - (fit.chrome - fit.box) - fit.text) : undefined;
-    const chipsMax = !capped ? undefined : !cardWaiting ? spare : Math.min(held || fit.box || chipFloor, cardWaiting === 'keyboard' ? chipFloor : Infinity);
-    const fieldMax = room && fit.chrome ? room - fit.chrome + (capped ? Math.max(0, fit.box - chipFloor) : 0) : undefined;
+    const chipsMax = !capped ? undefined : !cardWaiting ? spare : Math.min(held || fit.box || chipFloor, spare ?? Infinity, cardWaiting === 'keyboard' ? chipFloor : Infinity);
+    // With `open` the files don't give way to the text, so the text has only what is left beside them.
+    const fieldMax = room && fit.chrome ? room - fit.chrome + (capped && cardWaiting !== 'open' ? Math.max(0, fit.box - chipFloor) : 0) : undefined;
     const minHeight = capped && fit.chrome ? fit.chrome - fit.box + fit.text + Math.min(fit.box, chipFloor) : 0;
     useEffect(() => onMinHeight?.(minHeight), [minHeight, onMinHeight]);
     useEffect(() => {
