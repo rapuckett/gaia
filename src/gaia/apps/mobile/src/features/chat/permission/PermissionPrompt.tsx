@@ -106,7 +106,7 @@ import { afterDrawn } from './afterDrawn';
 import { countBlanks } from './blankRuns';
 import { markJoiners } from './joiners';
 import { heldLtr, heldWords, LtrText, ProseText } from './ltrText';
-import { Content, Placed } from './Measured';
+import { Content, ContentContext, Placed } from './Measured';
 import { BoxPartContext, boxPartStore, Lead, LeadBox, LeadText, LeftOut, PreviewBox, usePreviewSizes, type LeadView, type Toward } from './PreviewBox';
 import { useApprovalArm } from './useApprovalArm';
 import { useCovered } from './useCovered';
@@ -253,13 +253,14 @@ function LeftToRight({ children, testID }: { children: ReactNode; testID?: strin
     );
 }
 
-/** One line of shown text, inside a LeftToRight block. `gutter` marks its start in a column of its own, so where it wraps can't pass for a line of its own. */
-const ShownLine = memo(function ShownLine({ text, tone, prose, gutter }: CodeLine & { gutter: boolean }) {
+/** One line of shown text, inside a LeftToRight block. `gutter` marks its start in a column of its own, so where it wraps can't pass for a line of its own. `onHeight` is told how tall it is, with its `index`. */
+const ShownLine = memo(function ShownLine({ text, tone, prose, gutter, index, onHeight }: CodeLine & { gutter: boolean; index: number; onHeight?(index: number, height: number): void }) {
     const { space } = useTheme();
     const line = <LtrText text={text} prose={prose} role="caption" mono unjoined align="ltr" selectable tone={tone} maxScale={NOTE_MAX_SCALE} />;
-    if (!gutter) return line;
+    const onLayout = onHeight && ((e: LayoutChangeEvent) => onHeight(index, e.nativeEvent.layout.height));
+    if (!gutter) return onLayout ? <View onLayout={onLayout}>{line}</View> : line;
     return (
-        <View style={{ flexDirection: 'row', gap: space.xs }} testID="perm-code-line">
+        <View onLayout={onLayout} style={{ flexDirection: 'row', gap: space.xs }} testID="perm-code-line">
             <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={UNSELECTABLE} testID="perm-line-mark">
                 {/* Mirrored in right-to-left text, it would point away from the line it starts. */}
                 <Text role="caption" mono unjoined dir="ltr" tone="muted" maxScale={NOTE_MAX_SCALE}>
@@ -303,11 +304,21 @@ function useDrawing() {
     return { undrawn, report };
 }
 
-const CodePart = memo(function CodePart({ lines, from, to, gutter, index, onLaidOut }: { lines: CodeLine[]; from: number; to: number; gutter: boolean; index: number; onLaidOut(index: number): void }) {
+/** `onHeights` is told how tall each of the part's lines is, once all of them are known and at each change. */
+const CodePart = memo(function CodePart({ lines, from, to, gutter, index, onLaidOut, onHeights }: { lines: CodeLine[]; from: number; to: number; gutter: boolean; index: number; onLaidOut(index: number): void; onHeights?(index: number, heights: readonly number[]): void }) {
+    const known = useRef(new Map<number, number>());
+    const count = to - from;
+    const onHeight = useCallback(
+        (line: number, height: number) => {
+            known.current.set(line, height);
+            if (known.current.size >= count) onHeights?.(index, Array.from({ length: count }, (_, i) => known.current.get(i) ?? 0));
+        },
+        [count, index, onHeights],
+    );
     return (
         <View onLayout={() => onLaidOut(index)} testID="perm-code-chunk">
             {lines.slice(from, to).map((line, i) => (
-                <ShownLine key={i} text={line.text} tone={line.tone} prose={line.prose} gutter={gutter} />
+                <ShownLine key={i} text={line.text} tone={line.tone} prose={line.prose} gutter={gutter} index={i} onHeight={onHeights && onHeight} />
             ))}
         </View>
     );
@@ -327,11 +338,18 @@ function WrappedCode({ lines, gutter = false, testID }: { lines: CodeLine[]; gut
     const id = useId();
     useLayoutEffect(() => report?.(id, { lines: count, pending }), [report, id, count, pending]);
     useLayoutEffect(() => () => report?.(id, null), [report, id]);
+    const counted = useContext(ContentContext) !== null;
+    const [parts, setParts] = useState<Readonly<Record<number, readonly number[]>>>({});
+    const onHeights = useCallback((index: number, heights: readonly number[]) => setParts((was) => ({ ...was, [index]: heights })), []);
+    const heights = useMemo(() => {
+        const all = ends.map((to, i) => (parts[i]?.length === to - (ends[i - 1] ?? 0) ? parts[i] : null));
+        return all.every((part) => part !== null) ? all.flat() : undefined;
+    }, [ends, parts]);
     return (
-        <Content>
+        <Content heights={heights}>
             <LeftToRight testID={testID}>
                 {ends.slice(0, shown).map((to, i) => (
-                    <CodePart key={i} lines={lines} from={ends[i - 1] ?? 0} to={to} gutter={gutter} index={i} onLaidOut={onLaidOut} />
+                    <CodePart key={i} lines={lines} from={ends[i - 1] ?? 0} to={to} gutter={gutter} index={i} onLaidOut={onLaidOut} onHeights={counted ? onHeights : undefined} />
                 ))}
             </LeftToRight>
         </Content>
