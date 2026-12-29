@@ -21,7 +21,7 @@ export interface HardwareKeyboardNative {
     /** The first physical key press since launch or the last `forget`; it carries nothing about the key. */
     addListener(event: 'onUse', listener: () => void): EventSubscription;
     /** A keyboard connected or went; `attached` stays true while any is left. */
-    addListener(event: 'onChange', listener: (event: { attached: boolean }) => void): EventSubscription;
+    addListener(event: 'onKeyboardChange', listener: (event: { attached: boolean }) => void): EventSubscription;
     addListener(event: 'onKey', listener: (event: { key: HardwareKey }) => void): EventSubscription;
 }
 

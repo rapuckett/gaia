@@ -14,7 +14,7 @@ type SoftEvent = Parameters<Parameters<SoftKeyboardEvents['addListener']>[1]>[0]
 export function fakeHardwareKeyboard({ inUse = false }: { inUse?: boolean } = {}) {
     let pressed = inUse;
     let capturing = false;
-    const listeners = { onUse: new Set<() => void>(), onChange: new Set<(e: { attached: boolean }) => void>(), onKey: new Set<(e: { key: HardwareKey }) => void>() };
+    const listeners = { onUse: new Set<() => void>(), onKeyboardChange: new Set<(e: { attached: boolean }) => void>(), onKey: new Set<(e: { key: HardwareKey }) => void>() };
     const softListeners = { keyboardDidShow: new Set<(e: SoftEvent) => void>(), keyboardDidHide: new Set<(e: SoftEvent) => void>() };
     const subscribe = <T>(set: Set<T>, listener: T) => {
         set.add(listener);
@@ -43,14 +43,14 @@ export function fakeHardwareKeyboard({ inUse = false }: { inUse?: boolean } = {}
         const screenY = Dimensions.get('screen').height - onScreen;
         softListeners[event].forEach((l) => l({ endCoordinates: { screenY, height } }));
     };
-    const connection = (attached: boolean) => listeners.onChange.forEach((l) => l({ attached }));
+    const connection = (attached: boolean) => listeners.onKeyboardChange.forEach((l) => l({ attached }));
     return {
         /** A keyboard connects; on its own that isn't use. */
         attach: () => connection(true),
         /** The last keyboard goes. */
         detach: () => connection(false),
-        /** Another module's `onChange` arrives, as it can on iOS. */
-        othersChange: (event: object) => listeners.onChange.forEach((l) => l(event as { attached: boolean })),
+        /** Another module's event arrives, as one of the same name does on iOS. */
+        othersChange: (event: object) => listeners.onKeyboardChange.forEach((l) => l(event as { attached: boolean })),
         /** A physical key that isn't a navigation key, such as a letter. */
         type: keyDown,
         /** Presses a navigation key; false when nothing captured it, as the platform would then give it to the views. */

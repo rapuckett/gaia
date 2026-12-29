@@ -167,7 +167,7 @@ describe('followWindowControls', () => {
         ['covered frames', { frames: [DOTS] }],
         ['corner insets', { corners: { top: 32, left: 66, right: 9.5, below: 75 } }],
         ['the usual place', { expected: true }],
-    ])("keeps the room from %s when a hardware keyboard's own onChange arrives", async (_name, first) => {
+    ])("keeps the room from %s when a hardware keyboard's event arrives", async (_name, first) => {
         const { state, source } = fake(first);
         followWindowControls(source);
         await render(ui());

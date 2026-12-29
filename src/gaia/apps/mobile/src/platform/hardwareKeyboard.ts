@@ -62,8 +62,8 @@ function watch() {
             if (softUp) from.forget();
             else setInUse(true);
         }),
-        from.addListener('onChange', (e) => {
-            // Another module's onChange can arrive here too, without `attached`.
+        from.addListener('onKeyboardChange', (e) => {
+            // iOS sends an event to every module that declares its name, so one without `attached` isn't the keyboard's.
             if (e.attached === false) forget(from);
         }),
         soft.addListener('keyboardDidShow', (e) => {

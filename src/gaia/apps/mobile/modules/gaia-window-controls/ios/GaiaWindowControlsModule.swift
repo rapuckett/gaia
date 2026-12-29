@@ -14,7 +14,7 @@ public class GaiaWindowControlsModule: Module {
   public func definition() -> ModuleDefinition {
     Name("GaiaWindowControls")
 
-    Events("onChange")
+    Events("onWindowControlsChange")
 
     Function("report") { () -> [String: Any?] in
       self.lock.lock()
@@ -76,7 +76,7 @@ public class GaiaWindowControlsModule: Module {
     let changed = report != last
     last = report
     lock.unlock()
-    if changed { sendEvent("onChange", report.record) }
+    if changed { sendEvent("onWindowControlsChange", report.record) }
   }
 }
 
