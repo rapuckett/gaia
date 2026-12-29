@@ -353,7 +353,9 @@ describe('while an approval card waits', () => {
         await laidOut('chat-body', 100);
         await cardLeaves();
         // No layout: the body may be as tall as it was before the card, and then none comes.
+        await act(() => new Promise((done) => setTimeout(done, 40)));
         await cardArrives('c2');
+        await act(() => new Promise((done) => setTimeout(done, 200)));
         expect(screen.getByTestId('chat-title')).toBeTruthy();
         expect(screen.getByTestId('docs-count')).toBeTruthy();
     });
@@ -383,35 +385,79 @@ describe('while an approval card waits', () => {
         dropAttached(box);
     });
 
+    /** The composer's frame, the files' own heights and the draft's, as a device would report them. */
+    interface Sizes { frame: number; one: number; want: number }
+    const WHOLE: Sizes = { frame: 92, one: 50, want: 150 };
+
+    /** Lays out what the last caps allow, round after round, as the device would, and returns the heights it settles at. */
+    async function settle(n: number, { frame, one, want }: Sizes, from = { chips: 250, text: 150 }) {
+        const all = n ? n * one + (n - 1) * 4 : 0;
+        if (n) {
+            await laidOut('composer-chip-c0', one);
+            await laidOut('composer-chips-list', all);
+        }
+        const seen: { chips: number; text: number }[] = [];
+        let { chips, text } = from;
+        for (let round = 0; round < 8; round += 1) {
+            chips = n ? Math.min(all, chips) : 0;
+            if (n) await laidOut('composer-chips-box', chips);
+            await laidOut('composer-text', text);
+            await laidOut('composer', frame + chips + text);
+            await act(() => new Promise((done) => setTimeout(done, 50)));
+            chips = n ? Math.min(all, styleOf('composer-chips').maxHeight as number) : 0;
+            text = Math.min(want, (styleOf('composer-input').maxHeight as number | undefined) ?? want);
+            seen.push({ chips, text });
+        }
+        expect(seen.slice(3)).toEqual(Array(5).fill(seen[7]));
+        return seen[7]!;
+    }
+
     it.each([
-        ['no card', 432, 10],
-        ['a card, keyboard down', 432, 10],
-        ['a card, keyboard down', 420, 5],
-        ['a card, keyboard up', 432, 10],
-    ])('files and a draft of several lines settle with %s in %s points (%s files)', async (state, room, n) => {
+        ['no card', 432, 10, 1, WHOLE],
+        ['a card, keyboard down', 432, 10, 1, WHOLE],
+        ['a card, keyboard down', 420, 5, 1, WHOLE],
+        ['a card, keyboard up', 432, 10, 1, WHOLE],
+        // Heights in thirds of a point, at a text size whose line is 45.
+        ['a card, keyboard down', 314, 2, 1.29, { frame: 127, one: 206 / 3, want: 178 / 3 }, 3],
+    ])('files and a draft of several lines settle with %s in %s points (%s files)', async (state, room, n, scale, sizes, before = 0) => {
         const box = boxOf(currentOwner(), CHAT);
-        windowIs(390, 844, 1);
+        windowIs(390, 844, scale);
         await mount([], state === 'a card, keyboard up');
         if (state !== 'no card') await cardArrives();
         await laidOut('screen-room', room);
-        await act(async () => changeAttached(box, () => files(n)));
-        const all = n * 54 - 4;
-        await laidOut('composer-chip-c0', 50);
-        await laidOut('composer-chips-list', all);
-        // Each round lays out what the caps of the last one allow, as the device would.
-        const seen: string[] = [];
-        let chips = 250;
-        let text = 150;
-        for (let round = 0; round < 8; round += 1) {
-            await laidOut('composer-chips-box', chips);
-            await laidOut('composer-text', text);
-            await laidOut('composer', 92 + chips + text);
+        if (before) {
+            // More files there first, so the height the card holds is more than the ones left take.
+            await act(async () => changeAttached(box, () => files(before)));
+            const all = before * sizes.one + (before - 1) * 4;
+            await laidOut('composer-chip-c0', sizes.one);
+            await laidOut('composer-chips-list', all);
+            await laidOut('composer-chips-box', all);
+            await laidOut('composer-text', sizes.want);
+            await laidOut('composer', sizes.frame + all + sizes.want);
             await act(() => new Promise((done) => setTimeout(done, 50)));
-            chips = Math.min(all, styleOf('composer-chips').maxHeight as number);
-            text = Math.min(150, (styleOf('composer-input').maxHeight as number | undefined) ?? 150);
-            seen.push(`${chips}/${text}`);
         }
-        expect(seen.slice(3)).toEqual(Array(5).fill(seen[7]));
+        await act(async () => changeAttached(box, () => files(n)));
+        const { chips, text } = await settle(n, sizes, { chips: 250, text: sizes.want });
+        // Within the room, where the room holds the frame, a file and a line.
+        expect(sizes.frame + chips + text).toBeLessThanOrEqual(room + 1);
+        dropAttached(box);
+    });
+
+    it('settle again as the keyboard goes down under a card and the files are removed', async () => {
+        const box = boxOf(currentOwner(), CHAT);
+        windowIs(390, 844, 1);
+        await mount([], true);
+        await cardArrives();
+        await laidOut('screen-room', 432);
+        await act(async () => changeAttached(box, () => files(5)));
+        const up = await settle(5, WHOLE);
+        expect(up.chips).toBe(50 + SCROLL_FADE_WIDTH);
+        await keyboardIs(false);
+        const down = await settle(5, WHOLE, up);
+        expect(WHOLE.frame + down.chips + down.text).toBeLessThanOrEqual(432);
+        await act(async () => changeAttached(box, () => []));
+        const none = await settle(0, WHOLE, down);
+        expect(none.text).toBe(150);
         dropAttached(box);
     });
 

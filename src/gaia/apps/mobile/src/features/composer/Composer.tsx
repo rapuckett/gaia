@@ -186,7 +186,9 @@ export function Composer({
         sizes.current.frame = requestAnimationFrame(() => {
             const { all, text: typedHeight, box } = sizes.current;
             if (all <= 0 || typedHeight <= 0) return;
-            const next = { chrome: Math.ceil(all - typedHeight), text: Math.ceil(typedHeight), box: Math.floor(box) };
+            // The frame is rounded without the files, or it moves a point as they do and the sizes never settle.
+            const files = Math.floor(box + 0.01);
+            const next = { chrome: Math.ceil(all - typedHeight - box - 0.01) + files, text: Math.ceil(typedHeight), box: files };
             setFit((was) => (was.chrome === next.chrome && was.text === next.text && was.box === next.box ? was : next));
         });
     }, []);
