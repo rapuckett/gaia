@@ -2534,7 +2534,7 @@ TEST(BrowserPaneLoginHandoffTest, WaitForLoginDefaultReturnsImmediatelyAndPasses
 
     const auto startForcedWait = std::chrono::steady_clock::now();
     const gaia::json forcedWaitRes = reg.executeTool(
-        "browser_wait_for_login", {{"reason", "Sign in to Example"}});
+        "browser_wait_for_login", {{"reason", "Sign in to Example"}, {"wait", true}});
     const auto forcedWaitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                                   std::chrono::steady_clock::now() - startForcedWait).count();
 

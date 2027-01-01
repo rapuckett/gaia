@@ -230,7 +230,9 @@ TEST(GaiaVoiceTest, CapabilityQuestionsFollowSkillChangesAndLeaveOtherTurnsAlone
     GaiaAgent::Options o = optionsFor(w);
     o.skills = true;
     o.webTools = true;
-    GaiaAgent agent(cfgFor(mock), o);
+    AgentConfig cfg = cfgFor(mock);
+    cfg.modelId = "Qwen4-35B-A3B-GGUF";  // smaller models aren't offered email
+    GaiaAgent agent(cfg, o);
     agent.setAppSurface("agent_ui");
     const auto ask = [&](const std::string& request) {
         mock.pushResponse(answer("Here is a short answer."));
