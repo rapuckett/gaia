@@ -103,9 +103,9 @@ describeNative('what an answer sends to the PC', () => {
 describeNative('a request the PC asks again once the phone had given up on the connection', () => {
     const TEXT: StreamEvent = { type: 'chunk', content: 'Let me look.' };
     const asks = (id: string, path: string) => ({ type: 'permission_request', tool: 'write_file', confirm_id: id, timeout_seconds: 600, args: { file_path: path, content: 'Berth 4' } }) as unknown as StreamEvent;
-    const mark = (id: string) => useChatStreamStore.getState().resolved[CHAT]?.[id]?.state;
+    const mark = (id: string, chat = CHAT) => useChatStreamStore.getState().resolved[chat]?.[id]?.state;
     const pass = async (ms: number) => {
-        // In steps, so the screen draws in between: one long jump never returns.
+        // In steps: the fake clock can loop for good in one long jump, on a timer cleared meanwhile.
         for (let left = ms; left > 0; left -= 250) await act(async () => { await jest.advanceTimersByTimeAsync(Math.min(left, 250)); });
     };
 
@@ -186,6 +186,32 @@ describeNative('a request the PC asks again once the phone had given up on the c
         expect(state).toBeNull();
         expect(mark('c1')).toBe('answered');
         expect(sent()).toEqual([]);
+    });
+
+    const ended = (id: string) => ({ type: 'permission_resolved', confirm_id: id, approved: true }) as unknown as StreamEvent;
+
+    it('reopens in its own chat only', async () => {
+        const { back } = await lose();
+        markPromptResolved('s2', 'c1', { state: 'expired' });
+        await back(TEXT, asks('c1', '/srv/new.txt'));
+        expect(mark('c1')).toBeUndefined();
+        expect(mark('c1', 's2')).toBe('expired');
+    });
+
+    it('is given up on again once it ends elsewhere, in its own chat only', async () => {
+        const { back, sent } = await lose();
+        await back(TEXT, asks('c1', '/srv/new.txt'), ended('c1'));
+        expect(state).toBeNull();
+        expect(mark('c1')).toBe('expired');
+        expect(mark('c1', 's2')).toBeUndefined();
+        expect(sent()).toEqual([]);
+    });
+
+    it('stays answered when the PC then says it is over', async () => {
+        const { back } = await lose();
+        markPromptResolved(CHAT, 'c1', { state: 'answered' });
+        await back(TEXT, asks('c1', '/srv/new.txt'), ended('c1'));
+        expect(mark('c1')).toBe('answered');
     });
 
     it('closes by itself, with nothing sent, when its time is over', async () => {

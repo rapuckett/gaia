@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { GaiaClient } from '@/api/client.types';
+import type { GaiaClient, StreamEvent } from '@/api/client.types';
 import { answerQuestion } from '@/data/mutations';
 
 import {
@@ -53,6 +53,26 @@ describe('resolved prompts', () => {
         const { resolved } = useChatStreamStore.getState();
         expect(resolved.chat.plain).toEqual({ state: 'answered', answer: 'Option A' });
         expect(resolved.chat.secret).toEqual({ state: 'answered' });
+    });
+});
+
+describe('a resolved request', () => {
+    const ask = (id: string) => ({ type: 'permission_request', tool: 'run_shell_command', confirm_id: id }) as unknown as StreamEvent;
+    const over = (id?: string) => ({ type: 'permission_resolved', ...(id && { confirm_id: id }) }) as unknown as StreamEvent;
+
+    it('closes the one it names, and leaves another that waits', () => {
+        const both = applyEvent(applyEvent(beginTurn(), ask('c1')), ask('c2'));
+        expect(applyEvent(both, over('c1')).pendingPermission?.confirm_id).toBe('c2');
+        expect(applyEvent(both, over('c2')).pendingPermission).toBeNull();
+    });
+
+    it('leaves a question that waits', () => {
+        const asked = applyEvent(beginTurn(), { type: 'needs_input', request_id: 'q1', question: 'Which berth?' } as unknown as StreamEvent);
+        expect(applyEvent(asked, over('c1')).pendingQuestion?.request_id).toBe('q1');
+    });
+
+    it('closes whichever is open when it names none', () => {
+        expect(applyEvent(applyEvent(beginTurn(), ask('c1')), over()).pendingPermission).toBeNull();
     });
 });
 

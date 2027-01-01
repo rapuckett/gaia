@@ -11,7 +11,7 @@ import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 import { createHttpClient } from '@/api/http';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
-import { useChatStreamStore } from '@/state/chatStreams';
+import { markPromptResolved, useChatStreamStore } from '@/state/chatStreams';
 import { useNotificationStore } from '@/state/notifications';
 import { createRecordingFetch, jsonResponse, type RecordedCall } from '@/test-support/fakeFetch';
 import { ThemeProvider } from '@/ui';
@@ -60,7 +60,7 @@ afterEach(() => {
     jest.useRealTimers();
     onOpenChat.mockClear();
     useNotificationStore.setState({ items: [], filter: null });
-    useChatStreamStore.setState({ turns: {} } as never);
+    useChatStreamStore.setState({ turns: {}, resolved: {} });
 });
 
 const disabled = (id: string) => !!(screen.getByTestId(id).props.accessibilityState?.disabled ?? screen.getByTestId(id).props['aria-disabled']);
@@ -101,6 +101,21 @@ describeNative('NTF-04: an approval in the notification center', () => {
         await waitFor(() => expect(screen.queryByTestId('ntf-deny')).toBeNull());
         expect(screen.queryByTestId('ntf-open-chat')).toBeNull();
         expect(screen.getByText(t('notifications.denied'))).toBeTruthy();
+    });
+
+    it('never calls it expired while its own Deny is on the way, though the stream hears first that it is over', async () => {
+        let reply = (_: ReturnType<typeof jsonResponse>) => {};
+        await mount('permission-pending', true, () => new Promise((resolve) => { reply = resolve; }) as never);
+        await armed();
+        await fireEvent.press(screen.getByTestId('ntf-deny'));
+        await act(async () => {
+            useChatStreamStore.setState({ turns: {} });
+            markPromptResolved('s-chat', 'confirm-1', { state: 'expired' });
+        });
+        expect(screen.queryByText(t('prompt.expired'))).toBeNull();
+        await act(async () => reply(jsonResponse({ status: 'ok', approved: false, granted: null })));
+        await waitFor(() => expect(screen.getByText(t('notifications.denied'))).toBeTruthy());
+        expect(screen.queryByText(t('prompt.expired'))).toBeNull();
     });
 
     it('an ask from a chat this phone is not streaming still shows both, and answers with its ids', async () => {

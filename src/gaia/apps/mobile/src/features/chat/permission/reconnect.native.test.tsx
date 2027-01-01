@@ -10,12 +10,13 @@ import { AppState, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
+import { spokenApproval } from '@webui/voice/conversationRules.core';
 
 import type { GaiaClient, StreamEvent } from '@/api/client.types';
 import { GaiaStreamDroppedError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider, useChatStream } from '@/data';
-import { REPLAY_ASKS_MS } from '@/data/chatStream';
+import { REPLAY_ASKS_MS, REPLAY_LIMIT_MS } from '@/data/chatStream';
 import { isUnconfirmed, readTurn, useChatStreamStore } from '@/state/chatStreams';
 import { ThemeProvider } from '@/ui';
 
@@ -74,8 +75,12 @@ function Chat() {
         state = now;
         up.push(now !== null);
     });
-    return now ? <PermissionPrompt key={now.prompt.id} {...now} /> : null;
+    return now ? <PermissionPrompt key={now.prompt.id} {...now} allowableRef={allowable} {...room} /> : null;
 }
+/** What a spoken yes could allow now. */
+const allowable: { current: (() => string | null) | null } = { current: null };
+/** The height the card may take, where a test sets one. */
+let room: { maxHeight?: number; keepClear?: number } = {};
 
 /** Opens the chat with `c1` waiting. `next` is the connection each later try gets, in order. */
 async function open() {
@@ -123,6 +128,8 @@ beforeEach(() => {
 });
 afterEach(() => {
     state = null;
+    room = {};
+    (globalThis as { holdPreviewLayout?: boolean }).holdPreviewLayout = false;
     jest.restoreAllMocks();
     if (appState) Object.defineProperty(AppState, 'currentState', appState);
     else delete (AppState as unknown as Record<string, unknown>).currentState;
@@ -231,10 +238,39 @@ describeNative('a request waiting as the person comes back to the app', () => {
     it('goes away though the turn goes on sending', async () => {
         const { line } = await open();
         await leaveAndReturn();
-        for (let ms = 0; ms <= REPLAY_ASKS_MS; ms += 100) {
+        for (let ms = 0; ms <= REPLAY_LIMIT_MS; ms += 100) {
             await act(async () => line(1).send(TEXT));
             await pass(100);
         }
+        expect(state).toBeNull();
+    });
+
+    it('stays while the turn comes in slowly, in several parts', async () => {
+        const { line, sent } = await open();
+        await leaveAndReturn();
+        for (const part of [[TEXT], [STEP, TEXT], [TEXT], [STEP, TEXT], [STEP]]) {
+            await act(async () => line(1).send(...part));
+            await pass(REPLAY_ASKS_MS - 100);
+        }
+        await allow();
+        await act(async () => line(1).send(ask('c1')));
+        await pass(APPROVAL_ARM_MS - 50);
+        await allow();
+        expect(sent()).toEqual([]);
+        await pass(REPLAY_LIMIT_MS);
+        expect(state?.prompt.id).toBe('c1');
+        expect(up).not.toContain(false);
+    });
+
+    it.each<[string, StreamEvent]>([
+        ['how fast the model writes', { type: 'speed', tokens: 10, ms: 500 } as unknown as StreamEvent],
+        ['what a command prints', { type: 'status', phase: 'command_output', lines: ['a berth'] } as unknown as StreamEvent],
+    ])('goes away at once when the PC tells %s, which it never sends again', async (_, live) => {
+        const { line } = await open();
+        await leaveAndReturn();
+        await act(async () => line(1).send(TEXT, STEP));
+        expect(state?.prompt.id).toBe('c1');
+        await act(async () => line(1).send(live));
         expect(state).toBeNull();
     });
 
@@ -295,6 +331,106 @@ describeNative('a request waiting as the person comes back to the app', () => {
         expect(sent()).toEqual([['c1', true]]);
     });
 
+    it('stays though more arrives as the app is in the background', async () => {
+        const { line } = await open();
+        await leaveAndReturn();
+        await act(async () => line(1).send(TEXT));
+        await act(async () => setAppState('background'));
+        await act(async () => line(1).send(STEP));
+        await pass(2 * REPLAY_ASKS_MS);
+        expect(state?.prompt.id).toBe('c1');
+        await act(async () => setAppState('active'));
+        await act(async () => line(2).send(TEXT, STEP, ask('c1')));
+        await pass(2 * REPLAY_ASKS_MS);
+        expect(state?.prompt.id).toBe('c1');
+        expect(up).not.toContain(false);
+    });
+
+    it('is another thing to say yes to once asked again, though nothing in it changed', async () => {
+        const { line } = await open();
+        const before = allowable.current!();
+        expect(before).toMatch(/^c1\u0000/);
+        await armed();
+        expect(allowable.current!()).toBe(before);
+        await leaveAndReturn();
+        await armed();
+        expect(allowable.current!()).toBeNull();
+        await act(async () => line(1).send(TEXT, STEP, ask('c1')));
+        expect(allowable.current!()).toBeNull();
+        await pass(2 * APPROVAL_ARM_MS);
+        const after = allowable.current!();
+        expect(after).toMatch(/^c1\u0000/);
+        expect(after).not.toBe(before);
+    });
+
+    it("takes no screen reader's allow until the PC has asked again", async () => {
+        const { line, sent } = await open();
+        const activate = () => {
+            const { onAccessibilityTap, onAccessibilityAction } = screen.getByTestId('perm-allow').props;
+            return act(async () => (Platform.OS === 'ios' ? onAccessibilityTap() : onAccessibilityAction({ nativeEvent: { actionName: 'activate' } })));
+        };
+        await leaveAndReturn();
+        await armed();
+        await activate();
+        await act(async () => line(1).send(TEXT, STEP));
+        await pass(APPROVAL_ARM_MS - 50);
+        await activate();
+        await act(async () => line(1).send(ask('c1')));
+        await activate();
+        await settle();
+        expect(sent()).toEqual([]);
+        await armed();
+        await activate();
+        await settle();
+        expect(sent()).toEqual([['c1', true]]);
+    });
+
+    it('shows what the PC now asks under the same id, and waits for it to be read', async () => {
+        const { line, sent } = await open();
+        await leaveAndReturn();
+        await act(async () => line(1).send(TEXT, STEP, ask('c1', 'rm -r berth')));
+        expect(state?.prompt.toolArgs).toEqual({ command: 'rm -r berth' });
+        expect(screen.getByTestId('perm-preview-content')).toHaveTextContent(/rm -r berth/);
+        await pass(APPROVAL_ARM_MS - 50);
+        await allow();
+        expect(sent()).toEqual([]);
+        await pass(3 * APPROVAL_ARM_MS);
+        await allow();
+        await settle();
+        expect(sent()).toEqual([['c1', true]]);
+    });
+
+    it('has a command that starts below its box scrolled to and read again', async () => {
+        (globalThis as { holdPreviewLayout?: boolean }).holdPreviewLayout = true;
+        room = { maxHeight: 560, keepClear: 56 };
+        const { line, sent } = await open();
+        const at = (id: string, y: number, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y, width: 342, height } } });
+        await at('perm-lead-part', 300, 300);
+        await at('perm-preview-content', 0, 620);
+        await at('perm-preview-scroll', 0, 80);
+        await fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 342, 620);
+        const drag = async (y: number) => {
+            for (const event of ['scrollBeginDrag', 'scroll', 'scrollEndDrag', 'momentumScrollEnd']) await fireEvent(screen.getByTestId('perm-preview-scroll'), event, { nativeEvent: { contentOffset: { x: 0, y } } });
+            await pass(4 * APPROVAL_ARM_MS);
+        };
+        await pass(4 * APPROVAL_ARM_MS);
+        expect(allowable.current!()).toBeNull();
+        await drag(300);
+        await drag(0);
+        expect(allowable.current!()).not.toBeNull();
+        await leaveAndReturn();
+        await act(async () => line(1).send(TEXT, STEP, ask('c1')));
+        await pass(4 * APPROVAL_ARM_MS);
+        expect(allowable.current!()).toBeNull();
+        await allow();
+        await settle();
+        expect(sent()).toEqual([]);
+        await drag(300);
+        await allow();
+        await settle();
+        expect(sent()).toEqual([['c1', true]]);
+    });
+
     it('gives way to another request, which has its own wait', async () => {
         const { line, sent } = await open();
         await leaveAndReturn();
@@ -307,6 +443,21 @@ describeNative('a request waiting as the person comes back to the app', () => {
         await allow();
         await settle();
         expect(sent()).toEqual([['c2', true]]);
+    });
+
+    it('takes no yes begun on a card that went and was asked again under the same id', async () => {
+        const { line } = await open();
+        const begunOn = allowable.current?.() ?? null;
+        expect(begunOn).not.toBeNull();
+        await act(async () => line(0).send({ type: 'permission_resolved', confirm_id: 'c1' } as unknown as StreamEvent));
+        await settle();
+        expect(state).toBeNull();
+        await act(async () => line(0).send(ask('c1')));
+        await armed();
+        const now = allowable.current?.() ?? null;
+        expect(now).not.toBeNull();
+        expect(spokenApproval({ text: 'yes', afterSpeech: true, begunOn: now, now, askedId: 'c1' })).toBe('allow');
+        expect(spokenApproval({ text: 'yes', afterSpeech: true, begunOn, now, askedId: 'c1' })).toBe('refused');
     });
 });
 
