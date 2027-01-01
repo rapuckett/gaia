@@ -39,11 +39,17 @@ from __future__ import annotations
 import re
 import time
 import uuid
-from typing import Any, Callable, ContextManager, Dict, List, Optional
+from typing import Any, Callable, ContextManager, Dict, List, Optional, TypeGuard
 
-from gaia.agents.base.call_risk import RISK_NOTE_ARG, SCRIPT_ARG, script_cut
+from gaia.agents.base.call_risk import (
+    RISK_NOTE_ARG,
+    SCRIPT_ARG,
+    script_cut,
+    script_refusal,
+)
 from gaia.agents.base.live_output import COMMAND_OUTPUT_PHASE
 from gaia.agents.base.person_approval import visible_line
+from gaia.agents.base.script_preview import SCRIPT_TOOL
 from gaia.agents.base.tool_grants import (
     PATH_ACCESS_PROMPT_TOOL,
     PROJECT_TRUST_PROMPT_TOOL,
@@ -297,6 +303,11 @@ def _derive_summary(tool: str, data: Any, profile: RelayProfile = GAIA_PROFILE) 
         and isinstance(data.get("summary"), str)
         and data["summary"].strip()
     ):
+        if data.get("indexed"):
+            if data.get("search_mode") == "keyword":
+                return data["summary"] + " (word search only)"
+            if data.get("search_mode") == "hybrid":
+                return data["summary"] + " (word and semantic search)"
         return data["summary"]
     if isinstance(data, dict) and data:
         return _summarize_tool_result(data)
@@ -325,6 +336,9 @@ _FRESH_CONSENT_TOOLS = frozenset(
         "share_engineering_context",
         "append_engineering_context",
         "approve_engineering_code",
+        "start_gaia_fix",
+        "open_engineering_app",
+        "revoke_engineering_context",
         "capture_skill",
         PATH_ACCESS_PROMPT_TOOL,
         PROJECT_TRUST_PROMPT_TOOL,
@@ -465,6 +479,59 @@ def _with_connector_label(event: Dict[str, Any]) -> Dict[str, Any]:
     return {**event, "mcp_server_label": label} if label else event
 
 
+def _recording_fields(event: Dict[str, Any]) -> Dict[str, Any]:
+    """Only forward the recording card's fields, never the raw transcript."""
+
+    def is_int(value: object) -> TypeGuard[int]:
+        # JSON booleans are distinct from numbers, even though bool subclasses int.
+        return isinstance(value, int) and not isinstance(value, bool)
+
+    if event.get("phase") == "recording":
+        stage, state = event.get("stage"), event.get("state")
+        if (
+            not is_int(stage)
+            or stage not in range(6)
+            or not is_int(state)
+            or state not in range(3)
+        ):
+            raise TypeError("Expected a recording stage and its state")
+        result = {"stage": stage, "state": state}
+        for key in ("percent", "eta_seconds"):
+            if key in event:
+                value = event[key]
+                if not is_int(value) or value < 0 or (key == "percent" and value > 100):
+                    raise TypeError(f"Invalid recording {key}")
+                result[key] = value
+        return result
+    section, sections = event.get("section"), event.get("sections")
+    if not is_int(section) or not is_int(sections) or not 1 <= section <= sections:
+        raise TypeError("Invalid recording section number")
+    items = event.get("items")
+    if not isinstance(items, list):
+        raise TypeError("Expected a list of recording findings")
+    findings = []
+    for item in items:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("title"), str)
+            or not isinstance(item.get("start"), str)
+            or not isinstance(item.get("seconds"), (float, int))
+            or isinstance(item["seconds"], bool)
+        ):
+            raise TypeError("Expected a recording finding with a title and timestamp")
+        findings.append({key: item[key] for key in ("title", "start", "seconds")})
+    return {
+        "section": section,
+        "sections": sections,
+        "items": findings,
+        **{
+            key: event[key]
+            for key in ("start", "end", "summary")
+            if isinstance(event.get(key), str)
+        },
+    }
+
+
 def _dispatch_one(
     handler: Any,
     event: Dict[str, Any],
@@ -540,19 +607,39 @@ def _dispatch_one(
                     args[SITE_ARG] = str(context["site"])
                 if context.get("file_path"):
                     args["file_path"] = str(context["file_path"])
-                if isinstance(context.get("script"), dict):
-                    args[SCRIPT_ARG] = context["script"]
+                # With no script to show, the key is left out: null is malformed too.
+                if "script" in context:
+                    script = context["script"]
+                    args[SCRIPT_ARG] = (
+                        script
+                        if isinstance(script, dict)
+                        else {"unreadable": "unreadable"}
+                    )
                 # What GAIA checked, in place of the model's own spelling.
                 if isinstance(context.get("shown_args"), dict):
                     checked = dict(context["shown_args"])
                     reserved += _take_reserved(checked)
                     args.update(checked)
+            # A card for a script always shows it, so one that came without it says so.
+            if tool == SCRIPT_TOOL and SCRIPT_ARG not in args:
+                args[SCRIPT_ARG] = {"unreadable": "unreadable"}
+            script = args.get(SCRIPT_ARG)
+            # The apps read 0.0 as 0, so a count that isn't whole goes to them as no script.
+            if isinstance(script, dict) and isinstance(
+                script.get("hidden_lines"), float
+            ):
+                args[SCRIPT_ARG] = {"unreadable": "unreadable"}
             _, args = as_flagship_call(tool, args)
             # Part of the call isn't on the card, so it can be denied and nothing else.
             deny_only = (
                 bool(reserved) or bool(event.get("args_truncated")) or script_cut(args)
             )
-            offered = str(event.get("always_scope") or "")
+            # A script is shown again on every run, so no lasting answer covers one.
+            offered = (
+                ""
+                if isinstance(args.get(SCRIPT_ARG), dict)
+                else str(event.get("always_scope") or "")
+            )
             # Reading a folder's files for this chat is the one lasting answer to a folder card.
             fresh_consent = tool in _FRESH_CONSENT_TOOLS and not (
                 tool == PATH_ACCESS_PROMPT_TOOL and is_chat_only_scope(offered)
@@ -582,6 +669,7 @@ def _dispatch_one(
                 and not fresh_consent
                 and rerun_question is None
                 and not deny_only
+                and event.get("needs_person") is not True
                 else ""
             )
             # The wider answer beside "new files in <folder>" on the same card.
@@ -589,7 +677,7 @@ def _dispatch_one(
                 str(event.get("changes_scope") or "") if always_scope else ""
             )
             event_args = event.get("args")
-            opens = []
+            opens: List[Any] = []
             if tool == PATH_ACCESS_PROMPT_TOOL and isinstance(event_args, dict):
                 named = event_args.get("paths")
                 opens = named if isinstance(named, list) else [event_args.get("path")]
@@ -644,6 +732,11 @@ def _dispatch_one(
                 event.get("needs_person") is True
                 or rerun_question is not None
                 or tool == SEND_IMAGE_PROMPT_TOOL
+                # Python may load code nobody has seen, so Auto never answers for it.
+                or (
+                    isinstance(args.get(SCRIPT_ARG), dict)
+                    and args[SCRIPT_ARG].get("unsure")
+                )
             ):
                 request["needs_person"] = True
             if event.get("tool_label"):
@@ -658,7 +751,7 @@ def _dispatch_one(
                 request["args"] = args
             if deny_only:
                 request["args_truncated"] = True
-                handler.mark_relay_deny_only(confirm_id)
+                handler.mark_relay_deny_only(confirm_id, script_refusal(args))
             # Auto: answer what the check clears; say why on the prompt otherwise.
             auto_verdict = getattr(handler, "auto_verdict", None)
             if auto_verdict is not None and "needs_person" not in request:
@@ -734,10 +827,15 @@ def _dispatch_one(
                 str(skipped.get("action", "")),
                 raw_args if isinstance(raw_args, dict) else {},
             )
-            status["message"] = unasked_notice(
-                "full_access", tool, args if isinstance(args, dict) else {}
+            mode = (
+                "workspace_access"
+                if skipped.get("mode") == "workspace_access"
+                else "full_access"
             )
-            status["auto_approved"] = {"action": tool, "mode": "full_access"}
+            status["message"] = unasked_notice(
+                mode, tool, args if isinstance(args, dict) else {}
+            )
+            status["auto_approved"] = {"action": tool, "mode": mode}
         elif unasked:
             # The Python engine sends only the line; the UI marks the call's step from it.
             status["auto_approved"] = {"mode": unasked}
@@ -766,6 +864,8 @@ def _dispatch_one(
         ):
             # gaiacpp words its count its own way; both engines say it the same.
             status["message"] = reasoning_progress_message(words)
+        if event.get("phase") in ("recording", "recording_found"):
+            status.update(_recording_fields(event))
         if event.get("phase") == COMMAND_OUTPUT_PHASE:
             lines = event.get("lines")
             if not isinstance(lines, list) or not all(
@@ -1004,11 +1104,14 @@ def _dispatch_one(
                 out["failure"] = failure_text
             # Set when a reply broke off: the answer is what it had written, so
             # the log and the report take the technical reason, never the text.
-            detail = event.get("failure_detail")
-            detail = detail if isinstance(detail, str) and detail else None
-            if detail:
+            failure_detail = event.get("failure_detail")
+            if not isinstance(failure_detail, str) or not failure_detail:
+                failure_detail = None
+            if failure_detail:
                 logger.warning(
-                    "%s relay: reply cut off mid-answer: %s", profile.agent_id, detail
+                    "%s relay: reply cut off mid-answer: %s",
+                    profile.agent_id,
+                    failure_detail,
                 )
                 # Judged here: the partial answer's own words say nothing about it.
                 out["retryable"] = True
@@ -1016,7 +1119,7 @@ def _dispatch_one(
             out["content"] = _with_relayed_failure_record(
                 cleaned,
                 failure_text,
-                detail=detail,
+                detail=failure_detail,
                 model_id=model_id,
                 agent=profile.agent_id,
             )
@@ -1378,17 +1481,13 @@ def relay_query(
         from gaia.ui import session_environment
 
         approved_before = session_environment.begin_turn(session_id)
-    # can_answer_questions=True (#2595): this relay DOES render needs_input
-    # and POST the answer back via POST /api/chat/user-input ->
-    # SidecarProxy.respond_query. Omitting it defaults to the sidecar's
-    # safe False (see query_routes.QueryRequest.can_answer_questions), which
-    # makes ask() refuse every question with "use the Agent UI" -- even
-    # though the Agent UI is the caller asking.
+    # Only foreground chats can answer a needs_input card. A scheduled turn
+    # must not park the model waiting for somebody to open the chat.
     body: Dict[str, Any] = {
         "query": query,
         "run_id": rid,
         "context": context,
-        "can_answer_questions": True,
+        "can_answer_questions": getattr(handler, "background_mode", False) is not True,
     }
     if model_id:
         body["model"] = model_id

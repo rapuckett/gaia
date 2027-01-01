@@ -17,6 +17,7 @@
 #include <vector>
 
 #include <gaia/agent.h>
+#include <gaia/approval_text.h>
 #include <gaia/automation_store.h>
 #include <gaia/browser_pane.h>
 #include <gaia/document_index.h>
@@ -27,6 +28,7 @@
 #include <gaia/process.h>
 #include <gaia/shell_guard.h>
 #include <gaia/skill_library.h>
+#include <gaia/tool_access.h>
 #include <gaia/web_tools.h>
 #include <gaia/workspace.h>
 
@@ -37,11 +39,25 @@
 
 namespace gaia {
 
+namespace document_history { struct Replay; }
+
 class TurnMarker;
+class SkillSuggester;
+class ProjectContext;
+class ProjectIndex;
+class LibraryFiles;
 
 class GaiaAgent : public Agent {
 public:
     struct Options {
+        bool browser = true;
+        bool fileTools = true;
+        bool scratchpad = true;
+        // Host-selected databases. Tool arguments can never set these paths.
+        std::string filesystemIndexPath;
+        std::string scratchpadDbPath;
+        WebRequestLimits webLimits;
+        std::shared_ptr<WebRequestSchedule> webSchedule;
         bool webTools = true;  // web_search and web_fetch (refused while the internet is off)
         // How long the searches of one turn wait, together, for DuckDuckGo to answer again.
         std::chrono::milliseconds searchPatience = SearchPatience::kDefault;
@@ -71,6 +87,12 @@ public:
         bool uncheckedNeedsFullAccess = false;
         bool documents = true;       // index_document / query_documents
         bool documentsOff = false;   // the user switched document search off: calls and the prompt say so
+        size_t mcpToolLimit = 0;  // Zero leaves the configured tool set intact.
+        size_t chunkSize = 500;
+        std::optional<size_t> chunkOverlap;
+        size_t maxIndexedFiles = 0;
+        size_t maxTotalChunks = 0;
+        size_t maxChunks = 0;  // No additional ceiling on document retrieval.
         std::string embeddingModel;  // empty = keyword-only retrieval
         bool memory = true;          // remember / recall across sessions
         std::string memoryPath;      // empty = MemoryStore::defaultPath()
@@ -81,10 +103,16 @@ public:
         std::string visionModel;     // empty = the agent's own model
         int visionTimeoutSec = 900;  // one analyze_image call, as long as any model request
         std::string transcribeModel; // empty = no transcribe_audio
+        bool localTranscription = false;  // require a downloaded model on this PC
         std::string audioBaseUrl;    // empty = the agent's endpoint
         bool allFeatures = false;    // the user chose the features: leave nothing out for the model
+        bool audioGeneration = true; // Lemonade music and sound effects
+        bool enable3dTools = false;  // requires a local TRELLIS model and enabled image tools
         bool imageTools = true;      // generate_image / list_sd_models (reads GAIA config.json)
+        bool media = true;           // music, sound effects, speech and transcription (the media part)
+        bool mail = true;            // the mail tools, and the email and calendar skills' tools (the email part)
         std::string imageModel;      // empty = read image_model from config.json (default SDXL-Turbo)
+        bool desktop = false;        // interactive desktop tools require approval each time
         bool screenshots = false;    // take_screenshot (off unless asked: privacy)
         // The shell this agent's commands run in; unset = one per process.
         std::shared_ptr<ShellSession> shell;
@@ -103,6 +131,7 @@ public:
         // A JSON Schema the final answer must meet, as JSON text; empty = a free-text answer.
         std::string answerSchema;
         std::string sessionId;           // desktop chat session id for GAIA Browser pane
+        bool enableImageEditing = false;
     };
 
     /// Have a host ask the user before a tool is refused a path outside the
@@ -113,6 +142,9 @@ public:
     /// Consulted before that prompt for a new file in a folder the user already answered "always
     /// allow changing files in" for: `open` returns true to let it in with no second question.
     void setGrantedPathOpener(std::function<bool(const std::string& path)> open);
+
+    // Messaging may send the generated file off this machine. Ask once per output.
+    bool sendsAttachment(const std::string& tool) const;
 
     /// How a host that shows approval cards puts files to the user, so that one card can list every
     /// file a step puts in (or reads from) one folder and its answer can cover that folder for the chat.
@@ -134,6 +166,9 @@ public:
         std::string changes;   // the wider "always", changes to files in the folder, when `grant` is new files only
     };
     const FileCard& fileCard() const { return fileCard_; }
+    /// Whether `note` is exactly the outside-file note of the card now open, the one note its folder
+    /// grant is offered beside. Any other risk note means no lasting grant.
+    bool noteKeepsFolderGrant(const std::string& note) const;
     /// The user chose the card's wider "always"; call it on the turn's thread before returning ALWAYS_ALLOW.
     void coverChanges() {
         if (!fileCard_.changes.empty()) fileCard_.grant = fileCard_.changes;
@@ -150,6 +185,9 @@ public:
     /// `active` returns false while something wider answers this agent's approvals (full
     /// access, --dangerously-skip-permissions). Unset = off.
     void setPreApproval(std::function<bool()> active);
+
+    /// Hosts can switch Full Access between turns independently of tool pre-approval.
+    void setSkillFullAccess(std::function<bool()> active) { skillFullAccess_ = std::move(active); }
 
     /// Whether a pre-approved run may run this shell command: a gh read or write a loaded skill's
     /// grant lists, or one that would run without a card for a person too, so read-only, checkable,
@@ -210,7 +248,14 @@ public:
         std::string providerName;  // who runs the turn's reader, as the user knows it; "" = not known
         bool unattended = false;   // nobody can be asked: anything not allowed is a no
         std::vector<KeptImage> kept;
+        bool pickedAllowed = false;  // the image model picked in Settings is allowed too, looked up at every image
+        std::shared_ptr<const LibraryFiles> library;  // each library file's own rule, held beside the turn's
     };
+    /// Told of every image analyze_image left out: why (`images_unread`), its path and who would have
+    /// got it ("" when GAIA can't tell).
+    using ImageUnreadReport =
+        std::function<void(const std::string& why, const std::string& path, const std::string& provider)>;
+    void setImageUnreadReport(ImageUnreadReport report) { imageUnreadReport_ = std::move(report); }
     /// Set before every turn, which also forgets the last turn's answer. While required, analyze_image
     /// sends an image to a model not proven to run here (listedLocal) only after a yes.
     void setImageConsent(ImageConsent consent) {
@@ -237,6 +282,7 @@ public:
     }
     /// The folder setWorkingFolder() named, else the process's current one.
     std::string workingFolder() const;
+    std::string shellFolderNow() const;
 
     /// The app this agent answers in, set between turns: "agent_ui", "tui", or "" for neither.
     /// app_help searches that app's guide, and only the Agent UI gets controls in the chat.
@@ -246,6 +292,18 @@ public:
     /// What the approval card for a shell command must say besides the command: that GAIA can't
     /// check where it reads or writes, and why. "" when the command was checked.
     std::string shellApprovalNote(const std::string& command) const;
+    /// What the card for `command` shows of the Python file it runs, read from the shell's folder
+    /// (shellScriptPreview()); nullopt when it runs none.
+    std::optional<json> shellScriptPreview(const std::string& command) const;
+    /// Whether GAIA could change `path` without a card: inside a folder this chat uses, GAIA's own
+    /// home, the temp folder, or a folder a saved grant covers. An `environment` card naming such a
+    /// path is a `file` card, since what it doubts may be GAIA's own work.
+    bool agentMayChange(const std::string& path) const;
+    /// Whether `command` starts Python in the shell's folder and environment (shellCommandStartsPython()).
+    bool shellCommandStartsPython(const std::string& command) const;
+    /// Throws when the Python file the card for this call showed has changed since: what was
+    /// approved is not what would run. For the registry's run observer; consumes the record.
+    void refuseChangedScript(const ToolInfo& tool, const json& args) const;
 
     /// The approval line for an automation call, naming the automation an id points to; "" for any other tool.
     std::string automationConfirmSummary(const std::string& tool, const json& args) const;
@@ -263,7 +321,26 @@ public:
     /// What this turn's helpers did and used, for the run's JSON output.
     json helperStats() const;
 
+    /// Index user-named files or watch folders within the agent's existing read scope.
+    void indexForUser(const std::string& path, bool watch);
+
+    /// Explicit host actions, between turns. Listing paths does not give tools access to them.
+    void setDocumentLibrary(const std::vector<std::string>& files);
+    void reindexFile(const std::string& path);
+    void stopWatching();
+
     DocumentIndex* documents() { return docs_.get(); }
+    /// Refresh before filtering prior tool results for removed documents.
+    void prepareWatchedDocuments(std::vector<Message>* active = nullptr);
+    /// The UI can restore a transcript on every turn. Revoke cached pages too.
+    void prepareAttachedDocuments(std::vector<Message>& history, const std::set<std::string>& detached,
+                                  const std::set<std::string>& lost, const std::set<std::string>& refreshed,
+                                  document_history::Replay& replay);
+    bool standaloneBrowserTool(const std::string& name) const {
+        return clearBrowser_ && name.rfind("browser_", 0) == 0;
+    }
+    /// A standalone browser call no switch may answer: it acts on a page or uses a sign-in.
+    bool browserNeedsPerson(const std::string& name, const json& args) const;
     BrowserPaneSession* browserPane() const { return browserPane_.get(); }
     /// True in a saved chat whose GAIA desktop app announced a browser pane (its discovery file exists).
     bool browserPaneReachable() const;
@@ -345,6 +422,9 @@ public:
     /// The same, from `<GAIA home>/mcp_servers.json` and GAIA's activations ledger.
     std::string connectUserMcpServers();
 
+    /// Whether this session uses the small conversational tool set.
+    bool fastMode() const;
+
     /// True once either file connectUserMcpServers() read has changed since it read them.
     bool mcpSettingsChanged() const;
 
@@ -363,6 +443,7 @@ protected:
 
     /// Sends an answer back once when it says a file was saved that doesn't exist.
     std::optional<std::string> reviewFinalAnswer(const std::string& answer) override;
+    std::optional<std::string> reviewCorrection(const std::string& answer, size_t firstNewCall) override;
     std::optional<std::string> unresolvedClaims(const std::string& answer) override;
     std::optional<ClaimGap> unconfirmedClaims(const std::string& answer) override;
     std::optional<std::string> partialSuiteNote() override;
@@ -371,6 +452,7 @@ protected:
     std::string workSoFar() const override;
 
     /// Lists the working folder once, so every model call of the turn shows it as it began.
+    void prepareTurnHistory(std::vector<Message>& history) override;
     void onTurnStart() override;
     void onToolCallRecorded(const ToolCallRecord& call) override;
     /// The current time, sent with the turn's message so the system prompt holds only the date.
@@ -383,8 +465,21 @@ protected:
     bool looksInGaiaDocuments(const std::string& name, const json& args) const;
 
     UsageStats sideUsage() const override;
+    bool allowReasoningHistory() const override { return options_.memory && !memoryOff() && !memoryPrivate(); }
 
 public:
+    void clearSessionHistory() {
+        clearHistory();
+        if (docs_ && docs_->clearChatWatches()) rebuildSystemPrompt();
+        preparedWatches_ = false;
+        if (clearImages_) clearImages_();
+        if (clearScratchpad_) clearScratchpad_();
+        if (clearEngineering_) clearEngineering_();
+        if (clearBrowser_) clearBrowser_();
+        if (clearMail_) clearMail_();
+        if (clearSkillPackages_) clearSkillPackages_();
+    }
+
     /// Split a `/research` or `/research-report` turn into `{notes, topic}`,
     /// where `notes` are leading bracketed app notes (e.g. working folder).
     /// Returns nullopt for ordinary messages.
@@ -396,6 +491,15 @@ public:
     /// Installed skills available to `/<name>` and `/<plugin>:<name>` commands, sorted by name.
     /// Empty when skills are off (`--no-skills`).
     std::vector<std::pair<std::string, std::string>> availableSkillCommands() const;
+
+    /// Change the session prompt between turns, respecting role and tool restrictions.
+    void setSessionSkill(const std::string& name, bool enabled);
+
+    /// Retain explicit unloads when the sidecar rebuilds this session.
+    void inheritSkillUnloads(const GaiaAgent& previous);
+
+    /// Append the API client's instructions without replacing the agent's own prompt.
+    void setCallerSystemPrompt(const std::string& text);
 
     /// Split a `/gaia-browser` turn into `{notes, rest}` when `/gaia-browser` appears as a command word.
     static std::optional<std::pair<std::string, std::string>> splitBrowserCommand(const std::string& text);
@@ -461,9 +565,10 @@ public:
         std::string reason;  // why the record doesn't back it
         ClaimGap::Kind kind = ClaimGap::Kind::Unconfirmed;
     };
+    /// Only the private scratch folder owned by this session is excluded from project edits.
     static std::optional<TestClaimGap> unsupportedTestClaim(
         const std::string& answer, const std::vector<CallSeen>& calls,
-        const std::string& request = "");
+        const std::string& request = "", const std::string& scratchDir = "");
 
     /// Whether a turn had code in it, so a claim that tests pass needs a test run: a change to
     /// code, a test runner, code words in the request (or a fix or bug in the answer), or a
@@ -475,6 +580,8 @@ public:
     /// Whether any of calls may have changed a file: a write or edit, a shell command that
     /// writes, moves, deletes or installs, or a tool that isn't a lookup.
     static bool mayChangeFiles(const std::vector<CallSeen>& calls);
+    /// Possible writes by tools without dedicated undo hooks.
+    std::set<std::string> untrackedFileTools() const;
 
     /// The answer claims a shell command, script, or test ran, but no bash_execute call succeeded.
     static std::optional<std::string> unrunCommandNote(const std::string& request,
@@ -491,6 +598,10 @@ public:
     /// `total` in pricing.py", "Files changed: x.py"): no tool wrote or edited one this turn.
     /// nullopt when there is no such claim, or something could have made the change.
     static std::optional<std::string> unbackedChangeClaim(const std::string& request, const std::string& answer,
+                                                          const std::vector<CallSeen>& calls);
+
+    /// A merge reported as committed needs more evidence than a successful git add.
+    static std::optional<std::string> unbackedMergeClaim(const std::string& request, const std::string& answer,
                                                           const std::vector<CallSeen>& calls);
 
     /// The answer tells the user something was kept in memory ("I have remembered that…",
@@ -613,7 +724,7 @@ public:
                                                           const std::string& answer,
                                                           const std::function<bool(const std::string&)>& exists,
                                                           const std::vector<CallSeen>& calls,
-                                                          bool forUser);
+                                                          bool forUser, bool fileWriteAvailable = true);
 
     /// Whether a request asks for something live (weather, news, a price, a score), and if so
     /// whether a web lookup this turn succeeded, failed, or never ran.
@@ -674,6 +785,12 @@ public:
 private:
     /// The answer checks. With factsOnly, just what can be read off the disk (a saved file
     /// that isn't there, figures the saved file lacks), worded for the user.
+    /// Offer a reproduction step only when shell prompts are off. No authorization is granted here.
+    bool suggestTestRun() const;
+    bool editInvalidatesTestRun(const std::string& path) const;
+    bool canCheckGitHub() const;
+    /// A local Python test was read during a repair but the runner hasn't been tried.
+    bool needsReproduction(bool beforeEdit) const;
     std::optional<std::string> reviewAnswer(const std::string& answer, bool factsOnly);
     /// Acts on a remember or forget-everything request the model answered as done without the
     /// tool: runs it, and returns a note for the model when the answer must change.
@@ -684,11 +801,24 @@ private:
 
     /// The folders the answer checks look in: those in use, else the working folder.
     std::vector<std::filesystem::path> checkRoots() const;
+    /// With an empty answer, check whether tests passed after the last change.
+    static std::optional<TestClaimGap> testRunGap(const std::vector<CallSeen>& calls, const std::string& answer,
+                                                  const std::string& request, bool requireSuite,
+                                                  const std::string& scratchDir);
     /// unsupportedTestClaim() for this turn, without "no tests were run" on a turn with no code in it.
     std::optional<TestClaimGap> turnTestClaimGap(const std::string& answer, const std::vector<CallSeen>& calls) const;
 
+    struct TestReview {
+        std::optional<TestClaimGap> claim;
+        bool requireRun;
+        std::optional<TestClaimGap> gap;
+    };
+    TestReview testReview(const std::string& answer, const std::vector<CallSeen>& seen) const;
+    bool correctionWasDeclined();
+
     /// OS, working directory and date, appended to the system prompt.
     std::string systemContext() const;
+    std::string runInstructions() const;
     std::tm turnLocalTime() const;  // local time as the turn began, or now before the first turn
 
     /// The chat's switches, checked before a tool can ask for approval.
@@ -703,13 +833,15 @@ private:
     static std::string returnShellInside(const Workspace& ws, ShellSession& session);
     /// Off for this chat, or left out on this model.
     bool memoryOff() const;
+    /// The email part is off: switched off, or not offered on this model.
+    bool emailOff() const;
     /// True when a connected tool (an MCP mail server) reads or sends mail.
     bool hasMailTool() const;
-    /// Whether the browser pane's tools are on, as in a desktop chat.
-    bool hasBrowserPane() const;
+    bool featureAvailable(const std::string& name) const;
     bool savedPreferenceWantsShort() const;
     bool memoryPrivate() const { return options_.memoryPrivate && options_.memoryPrivate->load(); }
 
+    void enforceMcpToolLimit();
     Options options_;
     mutable std::mutex turnListingMu_;
     std::string turnFolderNote_;              // what the working folder holds, when the chat doesn't say so yet
@@ -753,7 +885,15 @@ private:
     std::string turnBrowserBrief_;               // active per-turn /gaia-browser instructions, cleared on turn end
     std::shared_ptr<BrowserPaneSession> browserPane_;
     std::unique_ptr<SkillLibrary> skills_;
+    std::unique_ptr<SkillSuggester> skillSuggester_;
+    std::unique_ptr<ProjectContext> projectContext_;
+    void syncSkillTools();
+    void syncProjectContext();
+    std::vector<SkillRoot> sessionSkillRoots() const;
+    std::string skillMatchNote_;
     mutable std::mutex shownCardsMu_;
+    mutable std::mutex shownScriptsMu_;
+    mutable std::map<std::string, ShownScript> shownScripts_;  // command -> the script its card showed
     mutable std::mutex toolMaterialMu_;
     std::vector<std::string> toolMaterial_;  // this session's latest tool results, whitespace folded
     mutable std::map<std::string, std::string> shownCards_;  // suggestion id -> the approval card last built for it
@@ -761,8 +901,18 @@ private:
     mutable std::set<std::string> learnedNotesSaid_;  // skipped learned changes already logged
     bool skillToolsRegistered_ = false;
     std::unique_ptr<LemonadeClient> embedClient_;
+    bool preparedWatches_ = false;
+    bool canWatchDocuments() const;
+    void requireIndexAccess() const;
+    std::string documentPath(const std::string& file) const;
+    void requireDocumentFile(const std::string& path) const;
+    void pruneDocumentHistory(const std::set<std::string>& lost, const std::set<std::string>& refreshed,
+                              std::vector<Message>* active = nullptr, const std::set<std::string>& detached = {},
+                              const DocumentIndex* attachedIndex = nullptr, document_history::Replay* replay = nullptr);
+    std::vector<std::string> libraryDocuments_;
     std::unique_ptr<DocumentIndex> docs_;
-    std::unique_ptr<DocumentIndex> code_;
+    std::unique_ptr<ProjectIndex> code_;
+    std::string trustedIndexRoot() const;
 
     void registerCodeTools(std::shared_ptr<const Workspace> ws);
     void registerLoopControlTools();
@@ -784,10 +934,14 @@ private:
     std::string imagesRefused_;          // why no image goes out for the rest of this turn
     /// analyze_image's result when the image at `path` may not go to cfg's model, or null when it may;
     /// may ask the user.
-    json imageConsentRefusal(const AgentConfig& cfg, const std::string& cloudProvider,
-                                    const std::string& path, const std::string& question);
-    /// `error` as analyze_image's result. In an unattended turn it also carries `why`, for the host's report.
-    json imageUnread(const std::string& error, const std::string& path, const char* why) const;
+    /// Whether this turn has any rule on which models may read images.
+    bool imagesHeld() const;
+    json imageConsentRefusal(const AgentConfig& cfg, const std::string& cloudProvider, const std::string& path,
+                             const std::string& sha256, const std::string& question);
+    /// `error` as analyze_image's result. In a turn held to a rule it also carries `why`, for the host's report.
+    json imageUnread(const std::string& error, const std::string& path, const std::string& why,
+                     const std::string& provider) const;
+    ImageUnreadReport imageUnreadReport_;
     std::atomic<bool> voiceTurn_{false};  // see setVoiceTurn
     // Why MCP servers the user set up have no tools, and the copy the user was last shown.
     std::string mcpNotice_;
@@ -810,6 +964,7 @@ private:
     json runBrowserBrowse(const json& args);
     std::shared_ptr<Workspace> workspace_;  // null with full access
     std::string scratchDir_;                // private 0700 scratch dir in temp, when active and allowed
+    std::function<void()> clearImages_;
     std::shared_ptr<SearchPatience> searchPatience_;  // refilled each turn
     std::shared_ptr<WebPageCache> webPages_ = std::make_shared<WebPageCache>();  // cleared each turn
     std::function<bool(const std::string& path)> askPathAccess_;
@@ -844,10 +999,17 @@ private:
     /// `confined`, but a call the user's answer covers runs `direct` on the place they answered about.
     ToolInfo withFileAnswers(ToolInfo confined, ToolCallback direct);
     std::function<bool()> goalRunCheck_;
+    std::function<void()> clearScratchpad_;
+    std::function<void()> clearEngineering_;
+    std::function<void()> clearBrowser_;
+    std::function<void()> clearMail_;
+    std::function<void()> clearSkillPackages_;
     std::function<bool()> unattendedCheck_;
     std::function<bool()> fullAccessCheck_;
     bool canAskForPaths() const;  // whether a tool call outside the folders asks the user, rather than being refused
     std::function<bool(const std::string&)> shellReadStaysInside_;  // unset with full access
+    std::function<bool()> skillFullAccess_;
+    bool skillFullAccess() const { return skillFullAccess_ ? skillFullAccess_() : options_.fullAccess; }
     std::function<bool()> preApproved_;  // GAIA_AUTO_APPROVE_TOOLS is answering approvals now
     bool preApprovalActive() const { return preApproved_ && preApproved_(); }
     std::vector<std::string> openedFolders_;  // opened by the user since the start; guarded by turnListingMu_

@@ -10,38 +10,12 @@ next-step after a failure, with a stray ``1`` on stdout. These drive the real
 """
 
 import sys
-import types
 
 import pytest
 
 from gaia import cli
 from gaia.llm.lemonade_client import LemonadeClientError
 from gaia.logger import AGENT_LOG_ENV, configure
-
-
-class _StubConfig:
-    def __init__(self, **kwargs):
-        self.__dict__.update(kwargs)
-
-
-def _stub_agent_class(outcome):
-    class _StubAgent:
-        def __init__(self, config):
-            self.config = config
-            self.current_session = object()
-
-        def _ensure_tool_loader_reset(self):
-            pass  # a session already exists
-
-        def process_query(self, query, trace=False):
-            if isinstance(outcome, BaseException):
-                raise outcome
-            return {"status": outcome}
-
-        def stop_watching(self):
-            pass
-
-    return _StubAgent
 
 
 @pytest.fixture
@@ -52,20 +26,20 @@ def console_logging(restore_gaia_logging):
 
 @pytest.fixture
 def stub_chat(monkeypatch, console_logging, tmp_path):
-    """Install a stub agent in the flagship wheel."""
+    """Stub only the native binary, preserving CLI argument parsing and exit handling."""
+    from gaia import harness_cli
+
     monkeypatch.setenv(AGENT_LOG_ENV, str(tmp_path / "agent.log"))
+    monkeypatch.setattr(harness_cli, "resolve_gaiacpp", lambda: tmp_path / "gaiacpp")
 
     def install(outcome):
-        agent_cls = _stub_agent_class(outcome)
-        for pkg, cls, cfg in (("gaiapy", "GaiaAgent", "GaiaAgentConfig"),):
-            agent_mod = types.ModuleType(f"{pkg}.agent")
-            setattr(agent_mod, cls, agent_cls)
-            setattr(agent_mod, cfg, _StubConfig)
-            monkeypatch.setitem(sys.modules, pkg, types.ModuleType(pkg))
-            monkeypatch.setitem(sys.modules, f"{pkg}.agent", agent_mod)
-        app_mod = types.ModuleType("gaiapy.interactive")
-        app_mod.interactive_mode = lambda agent: None
-        monkeypatch.setitem(sys.modules, "gaiapy.interactive", app_mod)
+        def run(argv):
+            assert argv[-4:] == ["-p", "--deny-gated", "--", "hi"]
+            if isinstance(outcome, BaseException):
+                raise outcome
+            return 0 if outcome == "success" else 1
+
+        monkeypatch.setattr(harness_cli, "run_program", run)
 
     return install
 
@@ -114,7 +88,9 @@ def test_chat_query_failure_exits_non_zero_without_stray_status(
 
 
 def test_chat_query_exception_exits_non_zero(stub_chat, monkeypatch, capsys):
-    stub_chat(RuntimeError("backend exploded"))
+    from gaia.harness_cli import HarnessLaunchError
+
+    stub_chat(HarnessLaunchError("backend exploded"))
 
     assert _chat(monkeypatch) == 1
     captured = capsys.readouterr()

@@ -149,7 +149,7 @@ describe('ChangesSection', () => {
         const confirm = screen.getByRole('group', { name: tEn('chg.confirmLabel') });
         expect(confirm).toHaveTextContent(tEn('chg.confirm.other', { files: tEn('chg.files.other', { n: 3 }) }));
         fireEvent.click(within(confirm).getByRole('button', { name: tEn('chg.undoAll') }));
-        await waitFor(() => expect(mocked.undoAllChanges).toHaveBeenCalledWith(SID, false));
+        await waitFor(() => expect(mocked.undoAllChanges).toHaveBeenCalledWith(SID, false, []));
         expect(await screen.findByRole('status')).toHaveTextContent(undoneText({ restored: ['a', 'b'], removed: ['c'], brought_back: [], kept_folders: [] }, tEn));
         expect(undone).toEqual([SID]);
         expect(mocked.listTurnChanges).toHaveBeenCalledWith(SID);
@@ -197,7 +197,27 @@ describe('ChangesSection', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('changed after this chat last changed them');
         expect(mocked.undoAllChanges).toHaveBeenCalledTimes(1);
         fireEvent.click(screen.getByRole('button', { name: tEn('chg.undoAnyway') }));
-        await waitFor(() => expect(mocked.undoAllChanges).toHaveBeenLastCalledWith(SID, true));
+        await waitFor(() => expect(mocked.undoAllChanges).toHaveBeenLastCalledWith(SID, true, []));
+    });
+
+    it('offers the original of a file that also changed mid-turn, and names the saved copy', async () => {
+        mocked.getSessionChanges.mockResolvedValue({
+            ...CHANGES,
+            files: CHANGES.files.map((f, i) => (i === 0 ? { ...f, turn_start: 'restore' as const } : f)),
+        });
+        mocked.undoAllChanges.mockResolvedValueOnce({
+            turn_ids: ['t1'], restored: ['app.py'], removed: [], kept_folders: [],
+            kept_copies: ['C:\\gaia\\t1\\kept\\app.py'], untracked: [], incomplete: false,
+        });
+        mocked.listTurnChanges.mockResolvedValue({ turns: [] });
+        renderSection();
+        fireEvent.click(await screen.findByRole('button', { name: tEn('chg.undoAll') }));
+        const box = screen.getByRole('checkbox', { name: /Restore the original file/ });
+        expect(box).not.toBeChecked();
+        fireEvent.click(box);
+        fireEvent.click(within(screen.getByRole('group', { name: tEn('chg.confirmLabel') })).getByRole('button', { name: tEn('chg.undoAll') }));
+        expect(await screen.findByRole('status')).toHaveTextContent('saved in C:\\gaia\\t1\\kept for as long as');
+        expect(mocked.undoAllChanges).toHaveBeenCalledWith(SID, false, [CHANGES.files[0].path]);
     });
 
     it("can't undo while a reply is running", async () => {

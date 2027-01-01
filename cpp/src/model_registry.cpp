@@ -290,7 +290,11 @@ const std::map<std::string, std::vector<std::string>>& partTools() {
         {"image_reading", {"analyze_image"}},
         {"web", {"web_search", "web_fetch", "open_url"}},
         {"skills", {"list_skills", "load_skill"}},
-        {"pictures", {"generate_image", "list_sd_models"}},
+        {"pictures", {"generate_image", "list_sd_models", "get_generation_history"}},
+        {"media", {"generate_music", "generate_sound_effect", "list_audio_generation_models", "transcribe_media",
+                   "transcribe_audio", "refine_transcript", "text_to_speech", "dictate_document"}},
+        {"email", {"list_connected_mailboxes", "check_mailbox_access", "list_inbox", "list_mail_folders",
+                   "search_email", "read_email", "get_thread", "list_waiting_on_you"}},
         {"helpers", {"delegate_task"}},
     };
     return kPartTools;
@@ -304,33 +308,37 @@ const std::vector<std::string>& compactWithheldTools() {
         // to be honoured, and forget + remember covers a correction.
         "update_memory",
         "env_inspect",                                    // the prompt names the shell and Python
+        "generate_music", "generate_sound_effect", "list_audio_generation_models",
     };
     return kWithheld;
 }
 
-const std::vector<std::string>& fullFeaturedOnlyTools() {
-    static const std::vector<std::string> kPythonOnly = {
-        "transcribe_media", "refine_transcript", "dictate_document", "text_to_speech",
-        "generate_music",   "generate_sound_effect", "browser_open", "list_inbox",
-        "search_email",     "read_email",
-    };
-    return kPythonOnly;
-}
+namespace {
+// Names used by distributed skills. Other requirements can be supplied by
+// skill packages or use older aliases, so absence alone cannot rule them out.
+const std::vector<std::pair<std::string, std::string>> features = {
+    {"transcribe_media", "transcribe recordings"}, {"refine_transcript", "refine transcripts"},
+    {"dictate_document", "turn documents into speech"}, {"text_to_speech", "save speech to a file"},
+    {"generate_music", "make music"}, {"generate_sound_effect", "make sound effects"},
+    {"browser_open", "open pages in the browser pane"}, {"list_inbox", "list inbox messages"},
+    {"search_email", "search email"}, {"read_email", "read email"},
+    {"search_skill_hub", "search the skill library"}, {"install_skill", "install skills"},
+};
+} // namespace
 
 std::string skillUnavailableReason(const std::string& skillName, const std::vector<std::string>& toolsRequired,
-                                   const std::string& modelId, bool imageModelSet) {
+                                   const std::string& modelId, bool imageModelSet, const ToolAvailable& available) {
     const auto has = [](const std::vector<std::string>& list, const std::string& name) {
         return std::find(list.begin(), list.end(), name) != list.end();
     };
     std::vector<std::string> missing;
-    for (const auto& tool : toolsRequired) {
-        if (has(fullFeaturedOnlyTools(), tool) && !has(missing, tool)) missing.push_back(tool);
+    for (const auto& feature : features) {
+        if (available && has(toolsRequired, feature.first) && !available(feature.first))
+            missing.push_back(feature.first);
     }
     if (!missing.empty()) {
         return "Skill '" + skillName + "' needs " + detail::join(missing, ", ") +
-               ", which only GAIA's Full-featured agent (gaiapy) has. Tell the user this; they can "
-               "switch from the agent menu under the message box in the app, or with /agent in the "
-               "terminal app. Don't do the task another way.";
+               ". These tools are unavailable in this session. Explain the limitation and stop.";
     }
     if (imageModelSet || modelOffersPart(modelId, "pictures")) return "";
     for (const auto& tool : toolsRequired) {
@@ -343,15 +351,17 @@ std::string skillUnavailableReason(const std::string& skillName, const std::vect
 }
 
 std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vector<std::string>& notOffered,
-                                      bool canTranscribe, bool hasMailTools, bool picturesOff, bool helpersOff,
-                                      bool hasBrowserPane) {
+                                      const ToolAvailable& available, bool picturesOff, bool helpersOff,
+                                      bool emailOff, bool mediaOff) {
     std::vector<std::string> missing;
-    if (!hasMailTools) missing.push_back("read or send email");
-    if (!canTranscribe) missing.push_back("transcribe audio or video");
-    for (const char* f : {"save speech to a file", "turn a document into speech", "make music or sound effects"}) {
-        missing.push_back(f);
+    for (const auto& [name, action] : features) {
+        if (!available(name) && !(name == "transcribe_media" && available("transcribe_audio")))
+            missing.push_back(action);
     }
-    if (!hasBrowserPane) missing.push_back("open pages in the browser pane");
+    std::string block;
+    if (!missing.empty()) {
+        block = " In this session the built-in tools cannot " + detail::join(missing, ", ") + ".";
+    }
     const auto spoken = [](const std::vector<std::string>& items) {
         std::string list;
         for (size_t i = 0; i < items.size(); ++i) {
@@ -359,12 +369,6 @@ std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vec
         }
         return list;
     };
-    std::string block = "\n\n## Not available here\nYou can't " + spoken(missing) +
-                        ": only GAIA's Full-featured agent (gaiapy) can, and the user switches to it from the "
-                        "agent menu under the message box in the app, or with /agent in the terminal app. "
-                        "You can't search for or install new skills from the skill library either: the user "
-                        "adds them in Settings > Abilities > Skills > Add skills.";
-    // email is absent: gaiacpp has none on any model, and says so above.
     static const std::vector<std::pair<std::string, std::string>> kPartLabels = {
         {"memory", "remembering things across chats"},
         {"document_search", "searching the document library"},
@@ -372,9 +376,12 @@ std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vec
         {"web", "looking things up on the web"},
         {"skills", "skills"},
         {"pictures", "creating pictures"},
+        {"email", "email and calendar"},
     };
     std::vector<std::string> limited;
     for (const auto& [part, label] : kPartLabels) {
+        // A connected mail server still reads mail when the built-in tools aren't offered.
+        if (part == "email" && available && available("read_email")) continue;
         if (std::find(notOffered.begin(), notOffered.end(), part) != notOffered.end()) limited.push_back(label);
     }
     if (!limited.empty()) {
@@ -390,6 +397,11 @@ std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vec
     if (picturesOff && !isLimited("pictures")) {
         block += " Creating pictures is turned off: the user turns it" + turnOn("pictures");
     }
+    if (emailOff && !isLimited("email")) block += " Email and calendar are turned off: the user turns them" + turnOn("email");
+    if (mediaOff && !isLimited("media")) {
+        block += " Making music, sound effects and speech, and transcribing recordings, are turned off: the user turns them" +
+                 turnOn("media");
+    }
     // Work asked of helpers can still be done, so this one is no reason to stop.
     std::string helpers;
     if (isLimited("helpers")) {
@@ -398,8 +410,11 @@ std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vec
         helpers = " Helper agents are turned off: the user turns them" + turnOn("helpers");
     }
     if (!helpers.empty()) helpers += " Asked to use them, do the work yourself and say in your answer that you had no helpers.";
-    return block + " Asked for one of these, say so in a sentence and stop: don't work around it with the shell, "
-                   "scripts or connector setup, and never make up a result." + helpers;
+    if (block.empty() && helpers.empty()) return "";
+    if (block.empty()) return "\n\n## Not available here\n" + helpers.substr(1);
+    return "\n\n## Not available here\n" + block.substr(1) +
+           " Asked for one of these, say so in a sentence and stop: don't work around it with the shell, "
+           "scripts or connector setup, and never make up a result." + helpers;
 }
 
 bool isToolCallingModel(const std::string& modelId) {

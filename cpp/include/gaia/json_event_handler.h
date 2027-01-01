@@ -58,9 +58,22 @@ struct JsonEventOptions {
     /// One more line a tool's card carries under its summary, "" for none: something the
     /// person should know before approving that the call's arguments don't show.
     std::function<std::string(const std::string& tool)> toolNote;
+    /// What a shell command's card shows of the Python file it runs (shellScriptPreview()), or
+    /// nullopt when it runs none. Its text goes under `full_summary`; a script cut, unreadable
+    /// or missing makes the card deny-only (`args_truncated`). With gaiacpp's GaiaAgent:
+    /// `[&agent](const std::string& c) { return agent.shellScriptPreview(c); }`.
+    std::function<std::optional<json>(const std::string& command)> scriptPreview;
     /// The grant key "always" covers on this card in place of the tool's own ("" offers none), or
     /// nullopt to leave it to the tool. "Always" is then returned as ALWAYS_ALLOW; saving it is the embedder's.
     std::function<std::optional<std::string>(const std::string& tool)> grantOffer;
+    /// Whether a card's risk note is the one note grantOffer's grant may still be offered beside.
+    /// A card with any other risk note, or with one and no hook, offers no "always" from any source.
+    /// With gaiacpp's GaiaAgent: `[&agent](const std::string& n) { return agent.noteKeepsFolderGrant(n); }`.
+    std::function<bool(const std::string& note)> noteKeepsGrant;
+    /// Whether a shell command starts Python (shellCommandStartsPython()). Such a card offers no
+    /// "always", whatever grantOffer returns, and "always" on it allows the one call. With
+    /// gaiacpp's GaiaAgent: `[&agent](const std::string& c) { return agent.shellCommandStartsPython(c); }`.
+    std::function<bool(const std::string& command)> shellStartsPython;
     /// The embedder's policy around every approval: return a result to settle the call with
     /// no card, or `ask()` to raise the card and wait. Runs on the asking thread, no lock held.
     /// The approval is open from before it runs, so a deny or timeout with no id sent once
@@ -73,6 +86,8 @@ struct JsonEventOptions {
     /// in an event is valid UTF-8 (bytes that are not become U+FFFD), so dump() never throws.
     /// What the sink throws reaches the caller of the handler's method.
     std::function<void(const json& event)> sink;
+    /// Carry the engine outcome on stdio finals for SDK clients.
+    bool includeRunStatus = false;
     /// Stdio only: also send the model's reasoning as it streams, as
     /// `{"type": "reasoning", "delta"}` events (reasoning_content, or text inside
     /// <think> tags). Off by default, so a reader of the stdio contract sees no new event.
@@ -164,6 +179,7 @@ public:
     void printToolComplete() override;
     void prettyPrintJson(const json& data, const std::string& title) override;
     void printToolProgress(const std::string& phase, const std::string& message) override;
+    void printStructuredProgress(const std::string& phase, const std::string& message, const json& fields) override;
     void printToolOutput(const std::vector<std::string>& lines) override;
     void printHistoryCut(const std::string& message, int turns, long tokens, bool lost) override;
     void printReasoningProgress(size_t words) override;

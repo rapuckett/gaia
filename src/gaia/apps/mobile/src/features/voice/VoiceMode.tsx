@@ -334,7 +334,7 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
             notAllowed: () => {
                 if (!permissionRef.current) return false;
                 const cut = cutNoteKey(permissionRef.current.prompt);
-                return cut === 'prompt.scriptCantRead' ? cut : cut ? 'mobileApp.voice.tooLong' : 'mobileApp.voice.notYet';
+                return cut && cut !== 'prompt.cutShort' ? cut : cut ? 'mobileApp.voice.tooLong' : 'mobileApp.voice.notYet';
             },
             screenReader: () => screenReader.current,
         };

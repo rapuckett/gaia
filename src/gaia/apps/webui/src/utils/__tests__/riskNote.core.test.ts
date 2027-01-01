@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { bracketParts, stripIsolates } from '../../i18n/registry';
 import { translator } from '../../i18n/useT';
-import { relayedNoteText, riskNoteText, splitSummaryNote } from '../riskNote.core';
+import { relayedNoteText, riskNoteText, shownReachText, splitSummaryNote } from '../riskNote.core';
 
 const en = translator('en');
 const ar = translator('ar');
@@ -44,6 +44,18 @@ describe('riskNoteText', () => {
             expect(said).toContain('https://intranet.example/plan');
             expect(said).toContain('api.microlink.io');
         }
+    });
+
+    it('says beside a shown script only where the command may reach, in every language', () => {
+        const offline = NOTE.replace(/\.$/, ", and GAIA can't tell whether it goes online.");
+        expect(shownReachText(NOTE, en)).toBe('This command can reach files outside the folders this chat may use.');
+        expect(shownReachText(offline, en)).toBe("This command can reach files outside the folders this chat may use, and GAIA can't tell whether it goes online.");
+        for (const locale of ['ar', 'de', 'es-419', 'pt-BR'] as const) {
+            const t = translator(locale);
+            expect(shownReachText(offline, t)).not.toBe(shownReachText(NOTE, t));
+            expect(shownReachText(offline, t)).not.toContain('python3');
+        }
+        expect(shownReachText('Changes files or repository state where it runs.', en)).toBe('');
     });
 
     it("shows any other agent's note as written", () => {

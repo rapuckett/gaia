@@ -55,8 +55,8 @@ export function followWindowControls(source: WindowControlsNative | null): void 
     // Listening comes first, so a report between the two isn't lost.
     subscriptions = source
         ? [
-              // Another module's onChange can arrive here too, so what it carries is never used.
-              source.addListener('onChange', readAgain),
+              // iOS sends an event to every module that declares its name, so what it carries is never used.
+              source.addListener('onWindowControlsChange', readAgain),
               AppState.addEventListener('change', (state) => {
                   if (state === 'active') readAgain();
               }),

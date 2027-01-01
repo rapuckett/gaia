@@ -22,6 +22,7 @@ export interface FailedTurn {
 /** Settings the server's remedies name by their label, and where each one lives in the app. */
 const NAMED_SETTINGS: Array<{ re: RegExp; section: SettingsSection; target: string }> = [
     { re: /Settings\s*(?:>|›|→)\s*Advanced\s*(?:>|›|→)\s*Custom model ID/i, section: 'advanced', target: '[data-settings-target="custom-model"]' },
+    { re: /Settings\s*(?:>|›|→)\s*General\s*(?:>|›|→)\s*Updates/i, section: 'general', target: '#updates-label' },
 ];
 
 // english: the backend's own prefix, matched against saved error text
@@ -86,15 +87,16 @@ export function describeFailedTurn(content: string): FailedTurn {
     return { kind, raw, sections, targets };
 }
 
-/** The backend's outage sentences (`relay.py`, `surface_hints.py`), each with its key; a test pins the English. */
+/** The backend's sentences (`relay.py`, `surface_hints.py`, `unread_images.py`), each with its key; a test pins the English. */
 export const SERVER_SENTENCES: ReadonlyArray<readonly [string, MessageKey]> = [
     ["The model server isn't answering, so GAIA can't reply yet. It normally starts again on its own, so send your message again in a moment. If it keeps happening, open Settings > Models > Setup and press Run setup again.", 'server.engineStartFailed'], // english: matched against the backend's text
     ["The model server isn't answering, so GAIA couldn't reply.", 'server.serverDown'], // english: matched against the backend's text
     ["Send your message again and GAIA will start its model server. If it keeps happening, close GAIA and open it again.", 'server.serverDownHint'], // english: matched against the backend's text
     ["GAIA doesn't run this model server, so it can't start it. Start it the way you usually do, then send your message again.", 'server.otherServerDownHint'], // english: matched against the backend's text
+    ["This message wasn't answered. It could have sent images from Documents to a model they weren't added for, and the GAIA agent on your PC is too old to leave them out. Update GAIA on your PC in Settings › General › Updates, then send your message again.", 'server.agentTooOldForFiles'], // english: matched against the backend's text
 ];
 
-/** *text* in the app's language when it is only the backend's outage sentences or names a full disk, else as written. */
+/** *text* in the app's language when it is only the backend's own sentences or names a full disk, else as written. */
 export function serverMessageText(t: Translate, text: string): string {
     if (diskFullRef(text)) return localizeDiskFull(t, text);
     const said: string[] = [];

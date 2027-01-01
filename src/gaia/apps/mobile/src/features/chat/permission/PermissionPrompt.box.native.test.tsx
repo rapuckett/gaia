@@ -415,7 +415,7 @@ describeNative('Allow waits until these have been in view', () => {
         ['how Windows reads a command', shell('d^el notes.txt'), 'perm-lead-reading'],
         ['what an encoded check of an automation runs', prompt({ tool: 'create_automation', toolArgs: { name: 'Tidy', every: '1h', check: `powershell -EncodedCommand ${utf16Base64('Remove-Item x')}` } }), 'perm-lead-decoded'],
         ["how Windows reads an automation's check", prompt({ tool: 'edit_automation', toolArgs: { ref: 'Tidy', check: 'd^el notes.txt' } }), 'perm-lead-reading'],
-        ['the path of a script', prompt({ tool: 'execute_python_file', toolArgs: { file_path: '/Users/Shared/a.py', _script: { text: 'print(1)' } } }), 'perm-lead-detail'],
+        ['the path of a script', prompt({ tool: 'execute_python_file', toolArgs: { file_path: '/Users/Shared/a.py', _script: { text: 'print(1)', hidden_lines: 0 } } }), 'perm-lead-detail'],
         ['the image a model reads', image, 'perm-lead-detail'],
         ['what GAIA asks about it', image, 'perm-lead-row'],
         ['who an unknown tool reaches', unknown, 'perm-lead-row'],
@@ -434,7 +434,7 @@ describeNative('Allow waits until these have been in view', () => {
     });
 
     it.each<[string, GaiaNotification]>([
-        ['a script with other arguments', prompt({ tool: 'execute_python_file', toolLabel: 'running script', toolArgs: { file_path: '/Users/Shared/a.py', args: '--all', _script: { text: 'print(1)' } } })],
+        ['a script with other arguments', prompt({ tool: 'execute_python_file', toolLabel: 'running script', toolArgs: { file_path: '/Users/Shared/a.py', args: '--all', _script: { text: 'print(1)', hidden_lines: 0 } } })],
         ['a file saved with other arguments', prompt({ tool: 'write_file', toolLabel: 'writing file', toolArgs: { file_path: '/Users/Shared/a.md', content: 'x', mode: 'fast' } })],
     ])('%s: what runs or is saved, not only where it starts', async (_, p) => {
         await render(app(card(p)));

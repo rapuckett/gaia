@@ -76,7 +76,11 @@ _PATH_FIELDS = frozenset(
 class UndoRequest(BaseModel):
     force: bool = Field(
         False,
-        description="Undo even files changed after the turn, losing those changes.",
+        description="Undo even files changed after the turn. Those versions are saved.",
+    )
+    original_paths: List[str] = Field(
+        default_factory=list,
+        description="For these recorded files only, restore the version from before the turn, or the chat, instead of the re-read one.",
     )
 
 
@@ -113,6 +117,7 @@ class TurnFileChange(WireModel):
     #: ``pending`` while the turn still runs.
     change: Literal["edited", "created", "deleted", "pending"]
     tool: Optional[str]
+    turn_start: Optional[Literal["restore", "remove"]] = None
 
 
 class TurnChanges(WireModel):
@@ -164,6 +169,8 @@ class UndoResult(WireModel):
     #: How many files were already as they were before, so nothing was written.
     unchanged: int = 0
     kept_folders: List[str]
+    #: Saved versions the undo did not put back.
+    kept_copies: List[str]
     untracked: List[UntrackedWork]
     incomplete: bool
 
@@ -179,6 +186,7 @@ class UndoAllResult(WireModel):
     #: How many files were already as they were before, so nothing was written.
     unchanged: int = 0
     kept_folders: List[str]
+    kept_copies: List[str]
     untracked: List[UntrackedWork]
     incomplete: bool
 
@@ -198,6 +206,7 @@ class ChatFileChange(WireModel):
     after_size: int
     message_ids: List[int]
     changed_since: Optional[str]
+    turn_start: Optional[Literal["restore", "remove"]] = None
 
 
 class ChangeTotals(WireModel):
@@ -541,7 +550,11 @@ async def undo_changes(
                 )
             try:
                 result = await asyncio.to_thread(
-                    file_snapshots.restore_turn, session_id, turn_id, body.force
+                    file_snapshots.restore_turn,
+                    session_id,
+                    turn_id,
+                    body.force,
+                    original_paths=body.original_paths,
                 )
             except file_snapshots.SnapshotError as e:
                 logger.warning("Undo of turn %s refused: %s", turn_id, e)
@@ -614,7 +627,10 @@ async def undo_session_changes(
                 )
             try:
                 result = await asyncio.to_thread(
-                    file_snapshots.restore_session, session_id, body.force
+                    file_snapshots.restore_session,
+                    session_id,
+                    body.force,
+                    original_paths=body.original_paths,
                 )
             except file_snapshots.SnapshotError as e:
                 logger.warning("Undo all in session %s refused: %s", session_id, e)

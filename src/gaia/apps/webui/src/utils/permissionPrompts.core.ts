@@ -9,6 +9,7 @@ import { tEn, type Translate } from '../i18n/translator';
 import { isGaiaNote } from './riskNote.core';
 import { unseenCode, unseenCommand, unseenStrict, visibleBlankRuns, visibleCode, visibleCommand, visibleStrict } from './calendarApproval.core';
 import { askedFiles, askedFilesText, askedPaths } from './permissionFiles.core';
+import { ENVIRONMENT_SCRIPT_ALLOWS_ONCE } from './scriptSwitch.core';
 
 /** These decisions apply to one displayed snapshot or code scope, never a tool name. */
 /** The prompt raised when a tool reaches outside the chat's files (security.py). */
@@ -155,6 +156,33 @@ export const PLAIN_TITLES: Record<string, MessageKey> = {
   browser_browse: 'prompt.title.browser_open',
   browser_snapshot: 'prompt.title.browser_snapshot',
   browser_wait_for_login: 'prompt.title.browser_wait_for_login',
+  share_engineering_context: 'prompt.title.share_engineering_context',
+  append_engineering_context: 'prompt.title.append_engineering_context',
+  approve_engineering_code: 'prompt.title.approve_engineering_code',
+  open_engineering_app: 'prompt.title.open_engineering_app',
+  revoke_engineering_context: 'prompt.title.revoke_engineering_context',
+  start_gaia_fix: 'prompt.title.start_gaia_fix',
+  bookmark: 'prompt.title.bookmark',
+  create_table: 'prompt.title.create_table',
+  insert_data: 'prompt.title.insert_data',
+  drop_table: 'prompt.title.drop_table',
+  run_skill_tool: 'prompt.title.run_skill_tool',
+  review_skill_suggestion: 'prompt.title.review_skill_suggestion',
+  dismiss_skill_suggestion: 'prompt.title.dismiss_skill_suggestion',
+  undo_skill_changes: 'prompt.title.undo_skill_changes',
+  edit_image: 'prompt.title.edit_image',
+  upscale_image: 'prompt.title.upscale_image',
+  generate_3d_model: 'prompt.title.generate_model_three_d',
+  generate_music: 'prompt.title.generate_music',
+  text_to_speech: 'prompt.title.text_to_speech',
+  dictate_document: 'prompt.title.dictate_document',
+  transcribe_media: 'prompt.title.transcribe_media',
+  refine_transcript: 'prompt.title.refine_transcript',
+  analyze_transcript: 'prompt.title.analyze_transcript',
+  export_transcript: 'prompt.title.export_transcript',
+  generate_sound_effect: 'prompt.title.generate_sound_effect',
+  add_watch_directory: 'prompt.title.add_watch_directory',
+  browser_login: 'prompt.title.browser_login',
 };
 
 /** A tool's own entry in a table, never one every object has (`constructor`). */
@@ -180,16 +208,44 @@ export const ROW_TARGET_CHARS = 512;
  * Nothing can show all of this request, so it may only be denied: the PC cut part of
  * it to send it, or the script it runs is past the shown cap or couldn't be read.
  */
-export function cutShort(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): boolean {
+export function cutShort(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs' | 'summary'>): boolean {
   if (n.argsTruncated === true) return true;
+  if (n.tool === SKILL_REVIEW_TOOL && !n.summary?.trim()) return true;
+  if (markedDenyOnly(n.toolArgs)) return true;
   const script = shownScript(n.tool, n.toolArgs ?? {});
-  return !!script && (script.hiddenLines > 0 || script.unreadable !== null);
+  return !!script && (script.hiddenLines > 0 || script.unreadable !== null || (!!script.unchecked && !uncheckedAllowedOnce(n.toolArgs?._script)));
 }
 
+/** A script shown whole beside which Python may load other code: this exact shape, while the switch is on. */
+function uncheckedAllowedOnce(script: unknown): boolean {
+  if (!ENVIRONMENT_SCRIPT_ALLOWS_ONCE) return false;
+  const { text, hidden_lines: hidden, unsure, unsure_reason: why, ...more } = script as Record<string, unknown>;
+  return typeof text === 'string' && hidden === 0 && unsure === true && why === 'environment' && !Object.keys(more).length;
+}
+
+/** What to say beside Allow on a script GAIA can show but not vouch for; null on any other request. */
+export function uncheckedNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs' | 'summary'>): MessageKey | null {
+  return !cutShort(n) && shownScript(n.tool, n.toolArgs ?? {})?.unchecked ? 'prompt.scriptUncheckedAllow' : null;
+}
+
+/** The PC says the script this request carries can't be allowed from here, whatever tool it is on. */
+function markedDenyOnly(args: Record<string, unknown> | undefined): boolean {
+  const script = args?._script;
+  return typeof script === 'object' && script !== null && isMarked((script as Record<string, unknown>).deny_only);
+}
+
+/** A mark of the PC's that only takes an answer away counts unless it is plainly off. */
+const isMarked = (mark: unknown): boolean => mark !== undefined && mark !== null && mark !== false;
+
 /** What a deny-only request says about itself: that its script can't be read, else that it is too long. */
-export function cutNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): MessageKey | null {
+export function cutNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs' | 'summary'>): MessageKey | null {
   if (!cutShort(n)) return null;
-  return shownScript(n.tool, n.toolArgs ?? {})?.unreadable ? 'prompt.scriptCantRead' : 'prompt.cutShort';
+  const script = shownScript(n.tool, n.toolArgs ?? {});
+  const reason = script?.unreadable;
+  if (reason) return reason === 'unsure' || reason === 'environment' ? SCRIPT_UNREADABLE[reason] : 'prompt.scriptCantRead';
+  if (script?.hiddenLines) return 'prompt.cutShort';
+  if (script?.unchecked) return 'prompt.scriptUnchecked';
+  return markedDenyOnly(n.toolArgs) ? 'prompt.scriptDenyOnly' : 'prompt.cutShort';
 }
 
 /**
@@ -580,8 +636,9 @@ export function isChatOnlyGrant(
   );
 }
 
-/** The lasting answer a card may offer: none where every call asks afresh, but reading a folder's files is one. */
-export function offeredScope(n: Pick<GaiaNotification, 'tool' | 'alwaysScope'>): string | undefined {
+/** The lasting answer a card may offer: none where every call asks afresh or a script is shown for this run, but reading a folder's files is one. */
+export function offeredScope(n: Pick<GaiaNotification, 'tool' | 'alwaysScope' | 'toolArgs'>): string | undefined {
+  if (shownScript(n.tool, n.toolArgs ?? {})) return undefined;
   if (!requiresFreshConsent(n.tool)) return n.alwaysScope;
   return n.tool === PATH_ACCESS_TOOL && chatOnlyScope(n.alwaysScope)?.kind === 'reading' ? n.alwaysScope : undefined;
 }
@@ -613,6 +670,10 @@ export function summarizeField(n: GaiaNotification): { key: string; text: string
   const none = { key: '', text: '' };
   if (mcpCall(n)) return none;
   const args = n.toolArgs ?? {};
+  // Native downloads bind approval to both the source and the new local file.
+  if (n.tool === 'download_file' && typeof args.url === 'string' && typeof args.path === 'string') {
+    return { key: 'path', text: args.url + ' → ' + args.path };
+  }
   const any = takesAnyArgs(n);
   const key = (any ? ANY_MAIN_ARGS : mainArgs(n.tool)).find((k) => textArg(args[k]));
   if (!key || (any && Object.keys(args).some((k) => k !== key && args[k] !== undefined && !SHOWN_APART.has(k)))) return none;
@@ -850,8 +911,8 @@ export function argLines(rows: ReadonlyArray<Pick<ArgRow, 'key' | 'text'>>): str
 /** Tools that run code GAIA hands over whole (`CODE_SUMMARY_TOOLS` in sse_translation.py). */
 export const CODE_TOOLS = new Set(['run_python', 'execute_python_file']);
 
-/** The tool whose prompt carries the file it runs (`SCRIPT_TOOL` in script_preview.py). */
-const SCRIPT_TOOL = 'execute_python_file';
+/** Tools whose prompt carries the file they run: `SCRIPT_TOOL` in script_preview.py, and gaiacpp's commands that run a Python file. */
+const SCRIPT_TOOLS = new Set(['execute_python_file', 'run_shell_command', 'bash_execute', 'wait_for_condition']);
 
 /** Why a script is not on its card (`unreadable` in script_preview.py), as message keys. */
 export const SCRIPT_UNREADABLE = {
@@ -859,6 +920,8 @@ export const SCRIPT_UNREADABLE = {
   not_text: 'prompt.scriptUnreadable.not_text',
   too_large: 'prompt.scriptUnreadable.too_large',
   unreadable: 'prompt.scriptUnreadable.unreadable',
+  unsure: 'prompt.scriptUnsure',
+  environment: 'prompt.commandUnchecked',
 } as const;
 
 /**
@@ -869,18 +932,30 @@ export function shownScript(tool: string | undefined, args: Record<string, unkno
   text: string | null;
   hiddenLines: number;
   unreadable: keyof typeof SCRIPT_UNREADABLE | null;
+  /** Python may load code beside the script that GAIA can't check. */
+  unchecked?: boolean;
 } | null {
   const script = args._script;
-  if (tool !== SCRIPT_TOOL || typeof script !== 'object' || script === null) return null;
-  const { text, hidden_lines: hidden, unreadable } = script as Record<string, unknown>;
-  if (typeof text === 'string') {
-    return { text, hiddenLines: typeof hidden === 'number' && hidden > 0 ? hidden : 0, unreadable: null };
+  if (!SCRIPT_TOOLS.has(tool ?? '') || script === undefined) return null;
+  // Anything but the shapes the PC sends is a script that can't be shown, so it is never allowed.
+  if (typeof script !== 'object' || script === null) return { text: null, hiddenLines: 0, unreadable: 'unreadable' };
+  const { text, hidden_lines: hidden, unreadable, unsure, unsure_reason: why } = script as Record<string, unknown>;
+  const unchecked = isMarked(unsure) && why === 'environment';
+  // The PC couldn't pin the command to one file, so there is nothing to read. Any other reason counts as this one.
+  if (isMarked(unsure) && !unchecked) return { text: null, hiddenLines: 0, unreadable: 'unsure' };
+  if (typeof text === 'string' && unreadable === undefined && Number.isInteger(hidden) && (hidden as number) >= 0) {
+    return { text, hiddenLines: hidden as number, unreadable: null, ...(unchecked ? { unchecked } : {}) };
   }
-  const reason = typeof unreadable === 'string' && unreadable in SCRIPT_UNREADABLE
+  if (unchecked) return { text: null, hiddenLines: 0, unreadable: 'environment', unchecked };
+  const reason = typeof unreadable === 'string' && Object.prototype.hasOwnProperty.call(SCRIPT_UNREADABLE, unreadable)
     ? unreadable as keyof typeof SCRIPT_UNREADABLE
     : 'unreadable';
   return { text: null, hiddenLines: 0, unreadable: reason };
 }
+
+/** Whether a card shows all of the script it asks about: none of it cut, missing or in doubt. */
+export const showsWholeScript = (script: ReturnType<typeof shownScript>): boolean =>
+  !!script?.text?.trim() && !script.hiddenLines && !script.unreadable;
 
 /**
  * A connector's tool call: the server it reaches and the tool's own name, as
@@ -960,6 +1035,8 @@ export const COMMAND_SUMMARY_TOOLS = new Set(['run_shell_command', 'wait_for_con
 
 /** Tools whose relayed summary is the exact text being approved (`EXACT_TEXT_ARG` in call_risk.py). The flagship runs them from its send-email skill, so they also arrive namespaced. */
 const EXACT_MAIL_TOOLS = ['send_now', 'send_draft', 'reply_to_message', 'forward_message', 'discard_draft', 'update_draft'];
+/** Its summary is the whole change to a skill: the text an Allow applies. */
+export const SKILL_REVIEW_TOOL = 'review_skill_suggestion';
 export const EXACT_SUMMARY_TOOLS = new Set([...EXACT_MAIL_TOOLS, ...EXACT_MAIL_TOOLS.map((tool) => `send-email/${tool}`)]);
 
 // The header lines `render_preview` in outgoing.py writes, longest label first so the regex picks it.

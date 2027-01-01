@@ -20,7 +20,7 @@ from unittest.mock import MagicMock, create_autospec, patch
 
 import numpy as np
 import pytest
-from gaiapy.chat_agent import ChatAgent, ChatAgentConfig
+from gaia_reference.chat_agent import ChatAgent, ChatAgentConfig
 
 from gaia.agents.tools.rag_tools import SUMMARY_MAX_TOKENS
 from gaia.llm.lemonade_client import DEFAULT_EMBEDDING_MODEL, LemonadeClient
@@ -570,8 +570,10 @@ def test_watcher_start_failure_is_removed_and_named(agent, workdir, monkeypatch)
         def start(self):
             raise AssertionError("observer should not start after schedule failed")
 
-    monkeypatch.setattr("gaiapy.chat_agent.check_watchdog_available", lambda: True)
-    monkeypatch.setattr("gaiapy.chat_agent.Observer", BrokenObserver)
+    monkeypatch.setattr(
+        "gaia_reference.chat_agent.check_watchdog_available", lambda: True
+    )
+    monkeypatch.setattr("gaia_reference.chat_agent.Observer", BrokenObserver)
     # The broken observer stands in only on the plain watchdog path.
     monkeypatch.delattr("gaia.utils.file_watcher.start_observer")
     agent.watch_directories = [str(workdir)]
@@ -595,7 +597,7 @@ def test_watcher_start_failure_is_removed_and_named(agent, workdir, monkeypatch)
         def join(self):
             pass
 
-    monkeypatch.setattr("gaiapy.chat_agent.Observer", WorkingObserver)
+    monkeypatch.setattr("gaia_reference.chat_agent.Observer", WorkingObserver)
     assert agent._watch_directory(str(workdir)) is True
     assert str(workdir) not in agent._watch_failures
     agent.stop_watching()
@@ -745,7 +747,7 @@ def test_system_info_reports_the_cpu_name_not_the_family_id(
     from gaia.agents.base.tools import _TOOL_REGISTRY
 
     monkeypatch.setattr(
-        "gaiapy.chat_agent.get_processor_name", lambda: "AMD Ryzen AI 9 HX 370"
+        "gaia_reference.chat_agent.get_processor_name", lambda: "AMD Ryzen AI 9 HX 370"
     )
     monkeypatch.setattr(platform, "processor", lambda: "AMD64 Family 25 Model 116")
     lemonade.get_system_info.return_value = {"devices": {}}
@@ -763,7 +765,7 @@ def test_system_info_with_no_cpu_name_falls_back_only_on_linux(
 ):
     from gaia.agents.base.tools import _TOOL_REGISTRY
 
-    monkeypatch.setattr("gaiapy.chat_agent.get_processor_name", lambda: "")
+    monkeypatch.setattr("gaia_reference.chat_agent.get_processor_name", lambda: "")
     monkeypatch.setattr(platform, "system", lambda: system)
     monkeypatch.setattr(platform, "processor", lambda: "aarch64")
     lemonade.get_system_info.return_value = {"devices": {}}

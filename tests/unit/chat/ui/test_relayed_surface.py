@@ -38,6 +38,9 @@ class _Proxy:
     def __init__(self):
         self.bodies = []
 
+    def capabilities(self):
+        return {}
+
     def init(self):
         return 200, {}
 
@@ -51,6 +54,7 @@ def _dispatch(monkeypatch, version):
 
     class _Handle:
         api_version = version
+        program = "gaiacpp"
 
         def proxy(self):
             return proxy

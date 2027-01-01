@@ -58,7 +58,7 @@ function Chat() {
         <>
             <Text>{`chat:${id}`}</Text>
             <Pressable accessibilityLabel="chat-link" onPress={() => openSettings('skills')} />
-            <OpenSettingsButtons turn={{ kind: 'unknown', raw: false, sections: ['about'], targets: {} }} />
+            <OpenSettingsButtons turn={{ kind: 'unknown', raw: false, sections: ['model'], targets: {} }} />
         </>
     );
 }
@@ -126,8 +126,8 @@ describeNative('Settings opened from a chat', () => {
 
     it('a failed-turn button to another section: Back, then the system back, returns to that chat', async () => {
         const view = await mount();
-        await press(view, 'Open Settings › About');
-        expect(view).toHavePathname('/settings/about');
+        await press(view, 'Open Settings › Model provider');
+        expect(view).toHavePathname('/settings/model');
         await press(view, 'Back');
         await act(async () => systemBack());
         await settle();

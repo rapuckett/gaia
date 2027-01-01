@@ -49,20 +49,23 @@ function boxPoints(box: Box): Array<[number, number]> {
     return [[(box.left + box.right) / 2, (box.top + box.bottom) / 2], [l, t], [r, t], [l, b], [r, b]];
 }
 
-/** What a card must own on screen: what it asks, its buttons, the lasting choice above them, and each box showing what runs, where it shows inside the card. */
+/** What a card must own on screen: what it asks, its buttons, a script card's warnings, the lasting choice above them, and each box showing what runs, where it shows inside the card. */
 function askedBoxes(card: Element): Box[] {
     const head = card.querySelector('.perm-card-head');
     let headBox: Box | undefined = head?.getBoundingClientRect();
     let actions: Box | undefined = (card.querySelector('.perm-card-actions') ?? card).getBoundingClientRect();
     let option: Box | undefined = card.querySelector('.perm-card-option')?.getBoundingClientRect();
+    const pinned = [...card.children].find((el) => el.classList.contains('perm-card-notice'));
+    let notice: Box | undefined = pinned?.getBoundingClientRect();
     // A card that scrolls as a whole has parts out of its own view: only what shows is sampled.
     if (card.hasAttribute('data-scrolls')) {
         const own = card.getBoundingClientRect();
         headBox = headBox && (clip(headBox, own) ?? undefined);
         actions = clip(actions, own) ?? undefined;
         option = option && (clip(option, own) ?? undefined);
+        notice = notice && (clip(notice, own) ?? undefined);
     }
-    const boxes: Box[] = [headBox, option, actions]
+    const boxes: Box[] = [headBox, notice, option, actions]
         .filter((box): box is Box => !!box && box.right - box.left > 0 && box.bottom - box.top > 0);
     for (const part of card.querySelectorAll('.perm-card-run, .perm-card-head .perm-card-pair')) {
         const shown = headBox ? clip(part.getBoundingClientRect(), headBox) : null;
@@ -79,8 +82,11 @@ const PASSING = '.toast:not(.toast-dismissible), .undo-toast, .mem-toast, .send-
 /** Sent on `window` when a message moved, or began or stopped waiting for its turn, with no other change to the page. */
 export const TOASTS_PLACED = 'gaia:toasts-placed';
 
-/** Why a card can't be seen: something that can be closed lies over it, or a message that goes by itself, or the window is too small. */
-export type CardHidden = 'covered' | 'passing' | 'small';
+/** Why a card can't be seen: something that can be closed lies over it, or the menu button, or a message that goes by itself, or the window is too small. */
+export type CardHidden = 'covered' | 'menu' | 'passing' | 'small';
+
+/** The button that opens the menu can't be closed: only more room moves the card out from under it. */
+const FIXED = '.sidebar-toggle';
 
 /** What presses go through that is drawn over what the card asks or its answers. */
 function drawnOver(card: Element): 'covered' | 'passing' | null {
@@ -127,6 +133,62 @@ export function answerInView(card: Element, button: Element): boolean {
     return (own.top >= top - 1 && own.bottom <= bottom + 1) || (scrolls && atEnd && shown > 0);
 }
 
+/** Moves a card's warnings into view where they scroll with it, part by part when they are taller than it. True once all of them were seen. */
+export function noticeRead(card: HTMLElement, reveal = false): boolean {
+    const notice = card.querySelector('.perm-card-notice');
+    const view = card.hasAttribute('data-scrolls') ? card : notice?.closest('.perm-card-head');
+    if (!notice || !view || card.hasAttribute('data-notice-read')) return true;
+    const box = view.getBoundingClientRect();
+    const title = view.querySelector('.perm-card-title');
+    const top = box.top + (title && !view.querySelector('[data-loose]') && !view.hasAttribute('data-loose') ? title.getBoundingClientRect().height : 0);
+    const atEnd = view.scrollHeight - view.clientHeight - view.scrollTop <= 1;
+    const hint = view === card && !atEnd ? card.querySelector('.perm-card-down')?.getBoundingClientRect().top : 0;
+    const bottom = Math.min(box.bottom, hint || box.bottom);
+    const own = notice.getBoundingClientRect();
+    const tall = own.height > bottom - top;
+    // How far down it was seen without a gap, for as long as it keeps its height.
+    const [height, before] = (card.getAttribute('data-notice-seen') ?? '').split(' ').map(Number);
+    let seen = tall && height === Math.round(own.height) ? before : 0;
+    if (top - own.top <= seen + 1) seen = Math.max(seen, bottom - own.top);
+    const read = tall ? seen >= own.height - 1 : own.top >= top - 1 && own.bottom <= bottom + 1;
+    if (read) {
+        card.setAttribute('data-notice-read', '');
+        return true;
+    }
+    card.setAttribute('data-notice-seen', `${Math.round(own.height)} ${Math.max(0, Math.floor(seen))}`);
+    if (reveal) {
+        const line = parseFloat(getComputedStyle(notice.firstElementChild ?? notice).lineHeight) || 1;
+        // The next part starts on a whole line, so none is read in halves.
+        const from = tall ? Math.floor(Math.max(0, seen) / line) * line : 0;
+        view.scrollTop += own.top + from - top;
+    }
+    return false;
+}
+
+/** Room over a cut line in which it fades out. */
+const CUT_FADE_PX = 3;
+
+/** How far a refusal pinned to the end of a scrolling card covers what is above it, so no line of text shows in part. The heading stays clear. */
+export function cutLineCover(card: Element, hint: Element): number {
+    if (!card.hasAttribute('data-scrolls')) return 0;
+    const edge = hint.getBoundingClientRect().top;
+    const title = card.querySelector('.perm-card-title');
+    const texts = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let from = edge;
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const own = node.parentElement!;
+        if (hint.contains(own) || title?.contains(own)) continue;
+        range.selectNodeContents(node);
+        for (const line of range.getClientRects()) {
+            if (line.width > 0 && line.top < edge - 1 && line.bottom > edge + 1) from = Math.min(from, line.top);
+        }
+    }
+    if (from === edge) return 0;
+    const heading = title?.getBoundingClientRect().bottom ?? 0;
+    return Math.max(0, Math.ceil(edge - Math.max(from - CUT_FADE_PX, heading)));
+}
+
 /** True when so little of the body shows that not even its heading and a line under it do. */
 function squeezed(card: Element): boolean {
     const body = card.querySelector('.perm-card-head');
@@ -153,6 +215,7 @@ export function approvalCardHidden(card: Element): CardHidden | null {
     const own = card.getBoundingClientRect();
     let passing = drawn === 'passing';
     let small = false;
+    let menu = false;
     for (const [x, y] of askedBoxes(card).flatMap(boxPoints)) {
         const top = document.elementFromPoint(x, y);
         const offScreen = x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight;
@@ -160,9 +223,10 @@ export function approvalCardHidden(card: Element): CardHidden | null {
         // Out of the window, or cut off by the card's own edge: no room for it, rather than something over it.
         if (offScreen || x < own.left || x > own.right || y < own.top || y > own.bottom) small = true;
         else if (top!.closest(PASSING)) passing = true;
+        else if (top!.closest(FIXED)) menu = true;
         else return 'covered';
     }
-    return passing ? 'passing' : small ? 'small' : null;
+    return menu ? 'menu' : passing ? 'passing' : small ? 'small' : null;
 }
 
 /** True when the card is hidden, squeezed, off screen, or something sits over it. */
@@ -183,7 +247,7 @@ export function enteringAnimations(card: Element | null): Animation[] {
  * something over it. Returns what stops the watch.
  */
 export function watchCovers(card: Element, uncovered: () => void): () => void {
-    let was: 'open' | 'leaving' | 'covered' | 'passing' | null = null;
+    let was: 'open' | 'leaving' | 'covered' | 'menu' | 'passing' | null = null;
     let frame = 0;
     let stopped = false;
     let waiting = false;
@@ -204,7 +268,7 @@ export function watchCovers(card: Element, uncovered: () => void): () => void {
                 if (!stopped) check();
             });
         }
-        return drawn ?? (was === 'covered' || was === 'passing' ? was : null);
+        return drawn ?? (was === 'covered' || was === 'menu' || was === 'passing' ? was : null);
     };
     const check = () => {
         const now = look();
@@ -278,5 +342,5 @@ export function spokenAllowCounts(promptId: string): boolean {
     const card = uncoveredApprovalCard(promptId);
     if (!card?.hasAttribute('data-armed')) return false;
     const allow = card.querySelector<HTMLButtonElement>('.perm-btn.is-primary');
-    return !!allow && !allow.disabled && allow.getAttribute('aria-disabled') !== 'true' && answerInView(card, allow);
+    return !!allow && !allow.disabled && allow.getAttribute('aria-disabled') !== 'true' && noticeRead(card) && answerInView(card, allow);
 }

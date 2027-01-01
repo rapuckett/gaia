@@ -7,7 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isForwardedNote, relayedNoteText, riskNoteText, splitSummaryNote } from '@webui/utils/riskNote.core';
+import { isForwardedNote, isReachNote, relayedNoteText, riskNoteText, saysAnyCode, shownReachText, splitSummaryNote } from '@webui/utils/riskNote.core';
 import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
 import { bracketParts, isolate, pluralKey, stripIsolates, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
@@ -58,6 +58,9 @@ import {
     shortScope,
     shownField,
     shownScript,
+    showsWholeScript,
+    uncheckedNoteKey,
+    SKILL_REVIEW_TOOL,
     splitCommandSummary,
     splitMailHeader,
     summarizeField,
@@ -855,11 +858,11 @@ function grantFolder(prompt: GaiaNotification, scope: string | undefined): strin
     return typeof folder === 'string' && folder ? folder : null;
 }
 
-type CallWarning = { key: string; testID?: string; text: string; pc?: boolean; path?: boolean };
+type CallWarning = { key: string; testID?: string; text: string; pc?: boolean; path?: boolean; info?: boolean };
 
 /** The lasting answer the card offers. A forwarded address asks every time, as on the PC, and a re-run of a declined call is allowed once or not at all. */
 const lastingScope = (prompt: GaiaNotification, forwarded: boolean): string | undefined =>
-    forwarded || prompt.rerunQuestion?.trim() ? undefined : offeredScope(prompt);
+    forwarded || prompt.tool === SKILL_REVIEW_TOOL || prompt.rerunQuestion?.trim() ? undefined : offeredScope(prompt);
 
 /** Arguments that run something, in the order the card lists them: before the rest, as on the PC. */
 const RUN_ARGS = ['command', 'cmd', 'argv', 'script', 'code'];
@@ -930,12 +933,14 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const chatOnlyAnswer = isChatOnlyGrant(prompt);
     const automationFacts = AUTOMATION_WRITE_TOOLS.has(tool) && hasAutomationFacts(tool, args);
     const names = toolNames(prompt);
-    const exactText =
-        typeof args._exact_text === 'string'
-            ? args._exact_text
-            : EXACT_SUMMARY_TOOLS.has(tool)
-              ? (prompt.summary ?? '')
-              : '';
+    const skillReview = tool === SKILL_REVIEW_TOOL;
+    const exactText = skillReview
+        ? (prompt.summary ?? '')
+        : typeof args._exact_text === 'string'
+          ? args._exact_text
+          : EXACT_SUMMARY_TOOLS.has(tool)
+            ? (prompt.summary ?? '')
+            : '';
     // Only a tool GAIA knows has a main argument; any other's are all listed by name.
     const allListed = takesAnyArgs(prompt) && !exactText;
     // A request that isn't all here can only be denied.
@@ -949,7 +954,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const forwarded = isForwardedNote(riskNote);
     const markedNote = shownNote(riskNote);
     const heldNote = heldWords(markedNote);
-    const riskShown = !riskNote ? '' : forwarded ? riskNoteText(riskNote, t, markName) : riskNoteText(heldNote, t, undefined, cut);
+    const riskShown = !riskNote ? '' : forwarded ? riskNoteText(riskNote, t, markName) : (showsWholeScript(shownScript(tool, args)) && shownReachText(riskNote, t)) || riskNoteText(heldNote, t, undefined, cut);
     const outsidePath = outsideFolderPath(riskNote);
     const imageNote = imageNoteText(imageReader(prompt), t, markName);
     // A web read runs in no folder, so its card names none. A tool GAIA doesn't know has its folder listed with what it is sent.
@@ -958,7 +963,9 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const script = shownScript(tool, args);
     const code = callCode(prompt) || (script?.text?.trim() ? script.text : '');
     // GAIA screens a script's text but can't see what it does when it runs.
-    const codeNote = (code || CODE_TOOLS.has(tool)) && !riskNote ? t('prompt.codeRisk') : '';
+    const uncheckedNote = uncheckedNoteKey(prompt);
+    const oneNote = cut || !!uncheckedNote;
+    const codeNote = !oneNote && (code || CODE_TOOLS.has(tool)) && !riskNote ? t('prompt.codeRisk') : '';
     // The script is on the card already; the raw arguments don't repeat it.
     const detailArgs = script ? Object.fromEntries(Object.entries(args).filter(([key]) => key !== '_script')) : args;
     const hasArgs = Object.keys(args).length > 0;
@@ -1000,7 +1007,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const imageQuestion = imageReader(prompt) && otherRows.length === 1 && typeof others?.question === 'string' && others.question.trim() ? others.question : '';
     // Blanks were counted before the lines are barred: a bar would hide a blank line from the count.
     const othersText = imageQuestion ? shownExact(imageQuestion) : argLines(otherRows);
-    const mail = exactText ? splitMailHeader(exactText) : null;
+    const mail = exactText && !skillReview ? splitMailHeader(exactText) : null;
     // The summary, when it is all there is to show.
     const summaryAlone = !(hasArgs && takesAnyArgs(prompt)) && !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts ? mcpSummaryArgs(prompt) : '';
     // A connector's relayed summary is its arguments in one line.
@@ -1033,8 +1040,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     // Notes the person must read before approving, in the order the body showed them.
     const warnings: CallWarning[] = [];
     if (cutNote) warnings.push({ key: 'cut', testID: 'perm-cut-short', text: t(cutNote) });
-    if (riskNote) {
-        warnings.push(imageNote ? { key: 'risk', testID: 'perm-risk-note', text: imageNote } : outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', ...(riskShown === heldNote ? { text: markedNote, pc: true } : { text: riskShown }) });
+    if (riskNote && !(oneNote && saysAnyCode(riskNote))) {
+        warnings.push(imageNote ? { key: 'risk', testID: 'perm-risk-note', text: imageNote } : outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', info: !!uncheckedNote && isReachNote(riskNote), ...(riskShown === heldNote ? { text: markedNote, pc: true } : { text: riskShown }) });
     }
     if (script?.hiddenLines) {
         warnings.push({
@@ -1043,12 +1050,14 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
             text: t.plural('prompt.scriptMoreLines', script.hiddenLines, { n: script.hiddenLines }),
         });
     }
-    if (script?.unreadable) {
+    // An unsure script's reason is the deny-only note itself; one copy is enough.
+    if (script?.unreadable && SCRIPT_UNREADABLE[script.unreadable] !== cutNote) {
         warnings.push({ key: 'script-unreadable', testID: 'perm-script-unreadable', text: t(SCRIPT_UNREADABLE[script.unreadable]) });
     }
+    if (uncheckedNote) warnings.push({ key: 'script-unchecked', testID: 'perm-script-unchecked', text: t(uncheckedNote) });
     if (codeNote) warnings.push({ key: 'code-risk', testID: 'perm-code-risk', text: codeNote });
     if (hidden) warnings.push({ key: 'hidden', testID: 'perm-hidden-note', text: t('prompt.hiddenChars') });
-    if (relayed?.note) {
+    if (relayed?.note && !(oneNote && saysAnyCode(relayed.note))) {
         const written = shownNote(relayed.note);
         const said = relayedNoteText(written, t);
         warnings.push(said === written ? { key: 'relayed', text: written, pc: true } : { key: 'relayed', text: said });
@@ -1059,7 +1068,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     }
 
     return {
-        tool, args, asked, paths, chatOnly, chatOnlyAnswer, detail, realPath, site, riskNote, forwarded, automationFacts, folder, script, code: allListed ? '' : code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText, otherRows, imageQuestion,
+        tool, args, asked, paths, chatOnly, chatOnlyAnswer, skillReview, detail, realPath, site, riskNote, forwarded, automationFacts, folder, script, code: allListed ? '' : code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText, otherRows, imageQuestion,
         shownDetail, detailIsPath, detailWhole, command, decoded, reading, mail, names, warnings, cut, summary: prompt.summary, summaryAlone, summaryListed, allListed, rerunQuestion: prompt.rerunQuestion,
     };
 }
@@ -1150,8 +1159,8 @@ function CallWarnings({ warnings, sheet, maxScale = NOTE_MAX_SCALE }: { warnings
     if (!warnings.length) return null;
     return (
         <Stack gap="xs" testID={sheet ? 'perm-sheet-warnings' : 'perm-warnings'}>
-            {warnings.map(({ key, testID, text, pc, path }) => {
-                const look = { role: 'caption', tone: 'warning', testID: testID && sheet ? `${testID}-sheet` : testID, accessibilityRole: key === 'risk' ? 'text' : undefined, maxScale } as const;
+            {warnings.map(({ key, testID, text, pc, path, info }) => {
+                const look = { role: 'caption', tone: info ? 'secondary' : 'warning', testID: testID && sheet ? `${testID}-sheet` : testID, accessibilityRole: key === 'risk' ? 'text' : undefined, maxScale } as const;
                 return pc ? (
                     <LeftToRight key={key}>
                         <LtrText {...look} text={text} align="ltr" />
@@ -1189,7 +1198,8 @@ type LeadPart = 'code' | 'mail' | 'exact' | 'relayed' | 'calendar' | 'automation
 
 /** Which part of `CallMain` is what runs, or is sent or saved: nothing allows the call until its first lines have been in view. */
 function leadPart(facts: CallFacts): LeadPart {
-    const { tool, args, asked, automationFacts, calendar, code, command, exactText, mail, names, othersText, paths, relayed, shownDetail, summaryAlone } = facts;
+    const { tool, args, asked, automationFacts, calendar, code, command, exactText, mail, names, othersText, paths, relayed, shownDetail, skillReview, summaryAlone } = facts;
+    if (skillReview && exactText) return 'exact';
     // Which argument is the code is the tool's to say, so one GAIA doesn't know leads with all of them.
     if (code && !(othersText && takesAnyArgs({ tool }))) return 'code';
     if (exactText) return mail ? 'mail' : 'exact';
@@ -1284,6 +1294,7 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
             </Text>
         </Stack>
     );
+    const exactLines = exactText ? <Exact text={shownExact(exactText)} boxed={sheet} testID="perm-exact-text" /> : null;
     const summaryLead = summaryText && names ? <Lead row whole>{summaryText}</Lead> : summaryText;
     return (
         <Placed>
@@ -1340,7 +1351,7 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
                         <Exact prose text={shownProse(mail.body)} boxed={sheet} testID="perm-exact-text" />
                     </Lead>
                 ) : (
-                    part('exact', exactText ? <Exact text={shownExact(exactText)} boxed={sheet} testID="perm-exact-text" /> : null)
+                    part('exact', facts.skillReview && exactLines ? <Lead row whole name="review">{exactLines}</Lead> : exactLines)
                 )}
                 {part('relayed', relayed ? <Exact text={shownCommand(relayed.command)} boxed={sheet} code /> : null)}
                 {relayed?.extras ? exactCaption(shownExact(relayed.extras, false)) : null}

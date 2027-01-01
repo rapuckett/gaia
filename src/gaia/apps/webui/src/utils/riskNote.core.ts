@@ -45,6 +45,25 @@ const UNCHECKED = /^GAIA can't check where this command reads or writes: (.+)\. 
 /** Its note on a web read that hands another address to a site (cpp `forwardingNote`). */
 const FORWARDED = /^This sends (\S+) to (\S+), another site\.$/;
 
+/** Its notes that say only that the call can run any code. */
+const ANY_CODE: readonly MessageKey[] = ['prompt.codeRisk', 'prompt.note.anyCode', 'prompt.note.uninspectable'];
+
+export function saysAnyCode(note: string): boolean {
+    const key = fixedNote(note.trim(), false);
+    return !!key && ANY_CODE.includes(key);
+}
+
+/** Whether a note says only where a command may reach: information beside a card's warnings. */
+export function isReachNote(note: string): boolean {
+    return UNCHECKED.test(note.trim());
+}
+
+/** That note on a card that shows the whole script: where the command may reach, without the reason. Empty for any other note. */
+export function shownReachText(note: string, t: Translate): string {
+    const match = UNCHECKED.exec(note.trim());
+    return match ? t(match[2] ? 'prompt.unchecked.shownOffline' : 'prompt.unchecked.shown') : '';
+}
+
 export function isForwardedNote(note: string): boolean {
     return FORWARDED.test(note.trim());
 }

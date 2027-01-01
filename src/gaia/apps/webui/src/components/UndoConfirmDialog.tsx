@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
@@ -45,10 +45,12 @@ interface UndoConfirmDialogProps {
     onConfirm: () => void;
     onCancel: () => void;
     onReview: () => void;
+    /** Extra choices shown under the file list, such as which version comes back. */
+    children?: ReactNode;
 }
 
 /** Asks before putting a turn's files back. Cancel has focus, so Enter and Esc both leave everything alone. */
-export function UndoConfirmDialog({ files, conflicts, onConfirm, onCancel, onReview }: UndoConfirmDialogProps) {
+export function UndoConfirmDialog({ files, conflicts, onConfirm, onCancel, onReview, children }: UndoConfirmDialogProps) {
     const t = useT();
     const dialogRef = useRef<HTMLDivElement>(null);
     const cancelRef = useRef<HTMLButtonElement>(null);
@@ -86,6 +88,7 @@ export function UndoConfirmDialog({ files, conflicts, onConfirm, onCancel, onRev
                             ))}
                         </>
                     )}
+                    {children}
                 </div>
                 <div className="undo-confirm-actions">
                     <button ref={cancelRef} type="button" className="btn-secondary" onClick={onCancel}>{t('mobileApp.changes.cancel')}</button>

@@ -11,6 +11,7 @@ writer, or to what the reader needs, fails one of the two.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -131,3 +132,58 @@ def test_a_later_change_refuses_the_whole_undo(recorded, work):
     with pytest.raises(file_snapshots.RestoreConflict, match="edited.txt"):
         file_snapshots.restore_turn(SESSION, TURN, root=recorded)
     assert _on_disk(work) == before
+
+
+def test_the_host_reads_exactly_the_copies_the_two_recorders_name():
+    """A kind of copy only one side knows would make its undo fail, or be a loose rule."""
+    root = Path(__file__).resolve().parents[2]
+    cpp = (root / "cpp" / "src" / "file_changes.cpp").read_text("utf-8")
+    calls = re.findall(r"(?<!std::string )\bblobName\(", cpp)
+    native = re.findall(r'\bblobName\([^\n]*?, "(\w+)"\)', cpp)
+    assert len(native) == len(calls), "a blobName() call without a literal kind"
+    python = re.findall(
+        r'f"\{[^"]*:04d\}\.(\w+)"', Path(file_snapshots.__file__).read_text("utf-8")
+    )
+    assert set(python) == {"before", "after"}
+    assert set(native) | set(python) == set(file_snapshots.BLOB_KINDS)
+
+
+def test_an_undo_reads_every_kind_of_copy_gaiacpp_saves(recorded, work):
+    turn = recorded / SESSION / TURN
+    blobs = turn / "blobs"
+    path = turn / "manifest.json"
+    manifest = json.loads(path.read_text("utf-8"))
+    edited, made, _gone = manifest["files"]
+
+    def saved(name: str, data: bytes) -> str:
+        (blobs / name).write_bytes(data)
+        return hashlib.sha256(data).hexdigest()
+
+    # Someone edited the file twice while the turn ran; gaiacpp read and rewrote it.
+    edited["turn_start"] = {
+        k: edited[k]
+        for k in ("existed", "before_blob", "before_sha256", "before_size", "mode")
+    } | {"created_dirs": []}
+    first, theirs = b"their first\n", b"theirs\n"
+    saved("0001.reviewed", first)
+    edited.update(
+        earlier_blobs=["0000.before", "0001.reviewed"],
+        before_blob="0002.reviewed",
+        before_sha256=saved("0002.reviewed", theirs),
+        before_size=len(theirs),
+        after_blob="0003.written",
+        after_sha256=saved("0003.written", AFTER["edited.txt"]),
+    )
+    made.update(
+        after_blob="0004.shell",
+        after_sha256=saved("0004.shell", AFTER["sub/made.txt"]),
+    )
+    path.write_text(json.dumps(manifest), "utf-8")
+    _write(work, AFTER)
+
+    diffs = file_snapshots.diff_turn(SESSION, TURN, recorded)
+    assert "-theirs" in diffs[0]["unified"] and "+after" in diffs[0]["unified"]
+    result = file_snapshots.restore_turn(SESSION, TURN, root=recorded)
+    assert _on_disk(work) == {**BEFORE, "edited.txt": theirs}
+    kept = {Path(p).read_bytes() for p in result["kept_copies"]}
+    assert {first, BEFORE["edited.txt"]} <= kept

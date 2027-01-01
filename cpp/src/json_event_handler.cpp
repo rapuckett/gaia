@@ -63,8 +63,11 @@ struct JsonEventOutputHandler::State {
     std::chrono::milliseconds timeout{};
     std::function<std::string(const std::string&)> shellNote;
     std::function<std::string(const std::string&)> toolNote;
+    std::function<std::optional<json>(const std::string&)> scriptPreview;
     std::function<ToolConfirmResult(const std::string&, const json&, const std::function<ToolConfirmResult()>&)> policy;
     std::function<std::optional<std::string>(const std::string&)> grantOffer;
+    std::function<bool(const std::string&)> shellStartsPython;
+    std::function<bool(const std::string&)> noteKeepsGrant;
     std::function<void(const json&)> sink;
 
     std::mutex outMutex;
@@ -149,18 +152,27 @@ struct JsonEventOutputHandler::State {
         const std::string scope = info && info->grantScope ? info->grantScope(args) : "";
         const bool chained = info && isShellTool(tool) && scope.rfind("cmd:", 0) != 0 &&
                              judgeShellCommand(argOf(args, "command"), "", {}, nullptr).compound;
-        // A note's grant could not cover what a later call carries, so "always" isn't offered.
+        // What Python loads can change between runs, so no command that starts it gets "always".
+        const bool startsPython =
+            isShellTool(tool) && shellStartsPython && shellStartsPython(argOf(args, "command"));
+        const std::string note = shellNote && isShellTool(tool) ? shellNote(argOf(args, "command")) : "";
+        // A grant can't cover what a later call carries, so a risk note means no "always" from any source,
+        // except the embedder's own grant beside the one note it was made for (a file outside the folders).
+        // The shell check's own warning and a fetch's forwarding warning count as one too.
+        const bool forwards = (tool == "web_fetch" || tool == "download_file") && !forwardingNote(argOf(args, "url")).empty();
+        const bool noteBars =
+            (!riskNote.empty() && !(noteKeepsGrant && noteKeepsGrant(riskNote))) || !note.empty() || forwards;
         const std::optional<std::string> offered = grantOffer ? grantOffer(tool) : std::nullopt;
-        const std::string key = offered                                   ? *offered
+        const std::string key = startsPython || noteBars                  ? ""
+                                : offered                                 ? *offered
                                 : info && !chained && riskNote.empty()    ? grantKeyOf(*info, args)
                                                                           : "";
-        const std::string note = shellNote && isShellTool(tool) ? shellNote(argOf(args, "command")) : "";
         const std::string extra = toolNote ? toolNote(tool) : "";
         const std::string notes = (extra.empty() ? "" : "\n\n" + visible(extra, Shown::Line)) +
                                   (riskNote.empty() ? "" : "\n\n" + visible(riskNote, Shown::Line));
         json event = {{"type", "needs_confirmation"},
                       {"run_id", ""},
-                      {"action", visible(tool, Shown::Name)},
+                      {"action", visible(cardCall(tool, args).tool, Shown::Name)},
                       {"summary", approvalSummary(tool, args, note) + notes},
                       {"confirm_id", id}};
         // The summary cuts long text; the terminal UI shows this copy and asks for it to be read to the end.
@@ -169,11 +181,24 @@ struct JsonEventOutputHandler::State {
         if (!uncut.empty()) {
             event["full_summary"] = uncut + (note.empty() ? "" : "\n\n" + visible(note, Shown::Line)) + notes;
         }
+        // The Python file a command runs goes on the card; part of one, or none, can only be denied.
+        const std::optional<json> script =
+            scriptPreview && isShellTool(tool) ? scriptPreview(argOf(args, "command")) : std::nullopt;
+        // Why a yes is refused: the request itself was too long, else what the script check found.
+        const std::string refusal = cut || !script ? "part of this request is too long to show"
+                                                   : scriptRefusalText(*script);
+        if (script) {
+            const std::string shown = event.contains("full_summary") ? event["full_summary"].get<std::string>()
+                                                                     : event["summary"].get<std::string>();
+            event["full_summary"] = shown + "\n\n" + scriptPreviewText(*script);
+            if (scriptPreviewCut(*script)) cut = true;
+        }
         // Too long to show even in full: the card can only be denied, as the Python agent's.
         if (cut) event["args_truncated"] = true;
         if (tool != kPathAccessPrompt) event["risk"] = toolRisk(tool);
         if (info) event.update(connectorCardFields(*info));
-        if (!key.empty()) event["always_scope"] = grantLabel(key);
+        // A script is shown again on every run, so no standing answer covers one.
+        if (!key.empty() && !cut && !script) event["always_scope"] = grantLabel(key);
 
         std::unique_lock<std::mutex> lock(m);
         event["run_id"] = runId;
@@ -214,13 +239,16 @@ struct JsonEventOutputHandler::State {
         if (cut && (decision == "allow" || decision == "always")) {
             lock.unlock();
             write({{"type", "status"},
-                   {"message", "Refused to allow " + visible(tool, Shown::Name) +
-                                   ": part of this request is too long to show, so it can't be allowed."}});
+                   {"message", "Refused to allow " + visible(tool, Shown::Name) + ": " +
+                                   (refusal.empty() ? "part of this request is too long to show" : refusal) +
+                                   ", so it can't be allowed."}});
             return ToolConfirmResult::DENY;
         }
         if (decision == "allow") return ToolConfirmResult::ALLOW_ONCE;
         // Without a grant key "always" was not offered: it allows this one call.
-        if (decision == "always") return key.empty() ? ToolConfirmResult::ALLOW_ONCE : ToolConfirmResult::ALWAYS_ALLOW;
+        if (decision == "always") {
+            return key.empty() || script ? ToolConfirmResult::ALLOW_ONCE : ToolConfirmResult::ALWAYS_ALLOW;
+        }
         // Only an answered "deny" is the user's no; timeouts, cancels and a gone reader are not.
         return decision == "deny" ? ToolConfirmResult::DENY : ToolConfirmResult::UNATTENDED;
     }
@@ -293,7 +321,10 @@ JsonEventOutputHandler::JsonEventOutputHandler(JsonEventOptions options)
     state_->timeout = options_.confirmTimeout;
     state_->shellNote = options_.shellNote;
     state_->toolNote = options_.toolNote;
+    state_->scriptPreview = options_.scriptPreview;
     state_->grantOffer = options_.grantOffer;
+    state_->shellStartsPython = options_.shellStartsPython;
+    state_->noteKeepsGrant = options_.noteKeepsGrant;
     state_->policy = options_.confirmPolicy;
     state_->sink = options_.sink;
 }
@@ -400,7 +431,9 @@ void JsonEventOutputHandler::emitRunResult(const json& result) {
     const std::string status = result.value("status", "success");
     if (status == "cancelled") {
         resetStream();  // text of a stopped answer not sent yet is dropped with it
-        emit({{"type", "final"}, {"answer", ""}});
+        json cancelled = {{"type", "final"}, {"answer", ""}};
+        if (options_.includeRunStatus) cancelled["status"] = status;
+        emit(cancelled);
         return;
     }
     flushTokens();
@@ -422,6 +455,12 @@ void JsonEventOutputHandler::emitRunResult(const json& result) {
         return;
     }
     json terminal = {{"type", "final"}, {"answer", answer}};
+    if (options_.includeRunStatus) {
+        terminal["status"] = status;
+        if (result.contains("stop_reason") && result["stop_reason"].is_string()) {
+            terminal["stop_reason"] = result["stop_reason"];
+        }
+    }
     json usage = json::object();
     if (result.value("steps_taken", 0) > 0) usage["steps"] = result["steps_taken"];
     if (result.contains("usage") && result["usage"].is_object()) {
@@ -607,6 +646,24 @@ void JsonEventOutputHandler::prettyPrintJson(const json& data,
             json shown = data;
             const std::string dumped = dumps(data);
             if (dumped.size() > kMaxEventData) shown = {{"truncated", true}, {"text", clip(dumped, kMaxEventData)}};
+            // Only the same data-only skill cards as the Agent UI's render map.
+            // Never let an arbitrary package nominate a media file to open.
+            if (currentTool_ == "run_skill_tool" && shown.is_object() && shown.value("status", "") == "success") {
+                const auto name = shown.value("skill_tool", "");
+                const bool calculator = name == "calculators/show_tip_calculator" ||
+                                        name == "calculators/show_loan_calculator";
+                const bool guide = name == "guides/show_recipe" || name == "guides/show_workout" ||
+                                   name == "guides/show_how_to" || name == "guides/show_checklist" ||
+                                   name == "guides/show_itinerary";
+                const auto& result = shown["result"];
+                if ((calculator || guide) && result.is_object() && result.contains("ok") && result["ok"] == true &&
+                    result.contains("data") && result["data"].is_object() && result["data"].contains("kind") &&
+                    result["data"]["kind"] == (calculator ? "calculator" : "guide")) {
+                    emit({{"type", "tool_result"}, {"tool", currentTool_}, {"data", result["data"]},
+                          {"render", result["data"]["kind"]}, {"preview", toolResultPreview(currentTool_, data)}});
+                    return;
+                }
+            }
             emit({{"type", "tool_result"}, {"tool", currentTool_}, {"data", shown},
                   {"preview", toolResultPreview(currentTool_, data)}});
         }
@@ -667,6 +724,14 @@ void JsonEventOutputHandler::printToolProgress(const std::string& phase, const s
         return;
     }
     emit({{"type", "status"}, {"message", message}, {"phase", phase}});
+}
+
+void JsonEventOutputHandler::printStructuredProgress(const std::string& phase, const std::string& message,
+                                                     const json& fields) {
+    if (!stdio()) return printToolProgress(phase, message);
+    json event = fields;
+    event.update(json{{"type", "status"}, {"message", message}, {"phase", phase}});
+    emit(event);
 }
 
 void JsonEventOutputHandler::printToolOutput(const std::vector<std::string>& lines) {

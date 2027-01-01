@@ -2,38 +2,22 @@
 # SPDX-License-Identifier: MIT
 """Transport-agnostic half of a messaging bridge to the flagship agent.
 
-A messaging adapter (Slack today, Signal next) needs the same five things, none
-of which are platform-specific: a long-lived ``gaia-agent`` child, one turn at a
-time through it, an approval that can be answered *while* a turn is running, a
-throttle so streamed tokens do not exceed a platform's edit rate, and a terminal
-event for every turn even when the child dies. They live here so a second
-adapter is a renderer and a socket, not a second bridge.
-
-The wire is ``gaiapy.stdio``'s: newline-delimited JSON, one query per stdin
-line, canonical ``status`` / ``tool_call`` / ``tool_result`` /
-``needs_confirmation`` / ``token`` / ``final`` / ``error`` events back, and a
-``gaia_control`` line carrying an approval decision. The constants below are a
-cross-process contract with that module, kept as literals rather than imported
-because core must not depend on a hub wheel; ``tests/unit/messaging/
-test_bridge_contract.py`` pins them against the real definitions.
-
-Security posture: this module exposes no way to turn permission bypass on.
-``gaiapy.stdio`` accepts a ``bypass`` control verb, and a remote surface must
-never be able to send it — an allowlisted user is trusted to ask for a tool, not
-to silently disarm the gate for every later one. Bypass stays a local decision,
-and ``tests/unit/messaging/test_bridge.py`` pins its absence.
+Slack and Discord drive a verified gaiacpp child over JSON lines. The
+bridge serializes turns, routes approvals, and recovers from a dead child.
+Explicit custom commands must speak the same wire. Remote users cannot
+enable permission bypass through this bridge.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import queue
 import subprocess
 import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Deque, Dict, List, Optional, Sequence, Set
 
 from gaia.logger import get_logger
@@ -50,6 +34,9 @@ WRITE_TOOLS = frozenset(
         "write_markdown_file",
         "write_python_file",
         "edit_python_file",
+        # gaiacpp's names for them.
+        "file_write",
+        "file_edit",
     }
 )
 
@@ -58,8 +45,81 @@ def written_file_path(tool: str, args: Any) -> Optional[str]:
     """The path a file-writing tool call names ("" when it names none); None for any other call."""
     if tool not in WRITE_TOOLS or not isinstance(args, dict):
         return None
-    raw = args.get("file_path") or args.get("path")
+    # Approval to export an entire indexed document is for a local copy.
+    if tool == "file_write" and "from_document" in args:
+        return ""
+    # Prefer the field the invoked tool uses if the call contains both spellings.
+    raw = (
+        args.get("path")
+        if tool in ("file_write", "file_edit")
+        else args.get("file_path") or args.get("path")
+    )
     return raw if isinstance(raw, str) else ""
+
+
+def attachment_path(
+    tool: str, pending: str, event: Dict[str, Any], *, legacy_discord: bool = False
+) -> str:
+    """Pair a result with its call. Never take a document or script path as generated audio."""
+    data = event.get("data")
+    if not tool or event.get("tool", tool) != tool or tool_failed(data, tool):
+        return ""
+    if not isinstance(data, dict) or data.get("truncated") or data.get("error"):
+        return ""
+    if tool in WRITE_TOOLS:
+        return "" if data.get("local_only") else pending
+    if data.get("status") != "success" or data.get("copy_not_saved"):
+        return ""
+    if event.get("chat_attachment") is True and event.get("tool") == tool:
+        if tool == "take_screenshot":
+            raw = data.get("path")
+        elif tool == "generate_image":
+            raw = data.get("image_path")
+        elif tool in (
+            "generate_music",
+            "generate_sound_effect",
+            "text_to_speech",
+            "dictate_document",
+        ):
+            raw = data.get("saved_to") or data.get("audio_path")
+        else:
+            return ""
+    elif legacy_discord and "tool" not in event:
+        # Older Discord events omitted the tool name on results.
+        key = {
+            "take_screenshot": "file_path",
+            "generate_image": "image_path",
+            "generate_music": "audio_path",
+            "generate_sound_effect": "audio_path",
+        }.get(tool)
+        raw = data.get(key) if key else None
+    else:
+        return ""
+    return raw if isinstance(raw, str) else ""
+
+
+def tool_failed(data: Any, tool: str = "") -> bool:
+    """Whether a tool result reports a failure, in either agent's shape.
+
+    gaiacpp's file tools report one as ``{"error": ...}`` alone; read as a
+    success, a refused edit would send the untouched file to the chat.
+    """
+    if tool in ("file_write", "file_edit"):
+        # Only upload on an explicit success. A truncated result may hide a refusal.
+        return (
+            not isinstance(data, dict)
+            or data.get("success") is not True
+            or bool(data.get("error"))
+        )
+    if not isinstance(data, dict):
+        return False
+    if data.get("success") is False or data.get("status") in (
+        "error",
+        "denied",
+        "failed",
+    ):
+        return True
+    return bool(data.get("error")) and data.get("success") is not True
 
 
 #: The agent's stage list: 2 to 5 stages it ticks off as it works. A progress
@@ -91,19 +151,19 @@ def stage_line(args: Any) -> Optional[str]:
 
 
 #: Tells the agent which front-end it serves; without it the agent answers as
-#: the terminal app. Contract with ``gaiapy.stdio.SURFACE_ENV``.
+#: the terminal app. Contract with gaiacpp's ``--stdio`` (``stdio_server.cpp``).
 SURFACE_ENV = "GAIA_AGENT_SURFACE"
 
 #: A chat app on the user's phone: neither the desktop app nor the terminal app.
 MESSAGING_SURFACE = "messaging"
 
 #: Discriminator marking a stdin line as control rather than a query.
-#: Contract with ``gaiapy.stdio.CONTROL_KEY``.
+#: Contract with gaiacpp's ``--stdio`` (``kControlKey`` in ``stdio_server.cpp``).
 CONTROL_KEY = "gaia_control"
 
 #: Wrapper for a query whose text contains newlines — stdin is read a line at a
 #: time, so an unwrapped multi-line question becomes several unrelated turns.
-#: Contract with ``gaiapy.stdio.QUERY_KEY``.
+#: Contract with gaiacpp's ``--stdio`` (``kQueryKey`` in ``stdio_server.cpp``).
 QUERY_KEY = "gaia_query"
 
 #: Beside ``QUERY_KEY`` when nobody can be asked during the query, and in the
@@ -123,10 +183,10 @@ RULE_NOT_CHECKED = "GAIA couldn't check which images it may send, so this did no
 CONTROL_TOOL_DECISION = "tool_decision"
 
 #: Control verb stopping the running turn while keeping the agent, its history
-#: and its grants. Contract with ``gaiapy.stdio.CONTROL_CANCEL``.
+#: and its grants. Contract with gaiacpp's ``--stdio`` (``stdio_server.cpp``).
 CONTROL_CANCEL = "cancel"
-#: Starts a fresh conversation. Contract with
-#: ``gaiapy.stdio.CONTROL_CLEAR_HISTORY``.
+#: Starts a fresh conversation. Contract with gaiacpp's ``--stdio``
+#: (``stdio_server.cpp``).
 CONTROL_CLEAR_HISTORY = "clear_history"
 
 DECISION_ALLOW = "allow"
@@ -143,10 +203,6 @@ TERMINAL_EVENTS = frozenset({"final", "error"})
 #: The event that pauses a turn until a decision arrives.
 NEEDS_CONFIRMATION = "needs_confirmation"
 
-#: Console script installed by the ``gaia-agent-gaia`` wheel
-#: (``[project.scripts] gaia-agent = "gaiapy.entry:main"``).
-DEFAULT_AGENT_BINARY = "gaia-agent"
-
 #: How many times one channel restarts a wedged agent within
 #: ``RESTART_WINDOW_SECONDS`` before it gives up.
 MAX_AGENT_RESTARTS = 3
@@ -155,6 +211,11 @@ RESTART_WINDOW_SECONDS = 24 * 3600.0
 #: Added to the next answer of anyone whose conversation a restart wiped.
 RESTART_NOTICE = (
     "(The agent was restarted after it stopped responding, so it no longer "
+    "remembers your earlier messages.)"
+)
+#: The same after a restart that changed whether the agent reads images.
+IMAGES_RESTART_NOTICE = (
+    "(The agent was restarted because of your image settings, so it no longer "
     "remembers your earlier messages.)"
 )
 
@@ -177,26 +238,100 @@ _IDLE_POLL_SECONDS = 0.5
 
 
 def resolve_agent_argv() -> List[str]:
-    """The flagship agent to drive: the Hub-installed binary, else PATH.
-
-    An app install puts the agent under ``~/.gaia/agents/gaia/`` and never on
-    PATH, so PATH alone would leave every app user with a bridge that cannot
-    answer. A tampered install raises rather than falling through to PATH.
-    """
-    import shutil
-
-    from gaia.daemon.sidecars.errors import PlatformError
-    from gaia.daemon.sidecars.fetch import hub_installed_binary
+    """Verify the native engine on every launch, including after a restart."""
+    from gaia.config import GaiaConfigError
+    from gaia.daemon.sidecars import fetch, native_launch
+    from gaia.daemon.sidecars.errors import SidecarError
+    from gaia.harnesses import HarnessUnavailableError
 
     try:
-        installed = hub_installed_binary("gaia")
-    except PlatformError as e:
-        log.info("No Hub agent binary for this platform (%s); using PATH", e)
-        installed = None
-    if installed is not None:
-        return [str(installed)]
-    found = shutil.which(DEFAULT_AGENT_BINARY)
-    return [found] if found else [DEFAULT_AGENT_BINARY]
+        program = fetch.pinned_flagship() or fetch.chosen_flagship()
+        if program != fetch.NATIVE_FLAGSHIP:
+            raise AgentChannelError(f"Messaging requires gaiacpp, not {program}.")
+        binary = fetch.verified_native_flagship()
+        if binary is None:
+            looked = ", ".join(str(p) for p in fetch.native_flagship_candidates())
+            raise AgentChannelError(
+                f"gaiacpp is missing (looked in: {looked}). Download it in "
+                "Settings or point GAIA_GAIACPP_PATH at your build."
+            )
+        flags, left_on = native_launch.settings_flags(binary)
+    except (SidecarError, HarnessUnavailableError, GaiaConfigError, ValueError) as e:
+        raise AgentChannelError(f"The GAIA agent could not be started: {e}") from e
+    if left_on:
+        raise AgentChannelError(
+            f"Update gaiacpp before starting messaging. This version cannot "
+            f"turn off {', '.join(left_on)}."
+        )
+    return [str(binary), "--stdio", *flags]
+
+
+#: Starts gaiacpp without an image reader.
+NO_VISION_FLAG = "--no-vision"
+
+
+def _agent_stamp() -> Any:
+    """What tells the installed gaiacpp from another one; None when there is none."""
+    from gaia.daemon.sidecars import fetch
+
+    try:
+        binary = fetch.native_flagship()
+        stat = binary.stat() if binary is not None else None
+    except OSError as e:
+        log.warning("Could not look at the installed agent: %s", e)
+        return None
+    return (str(binary), stat.st_mtime_ns, stat.st_size) if stat else None
+
+
+def _starts_without_images() -> bool:
+    """Whether the installed gaiacpp takes ``--no-vision``."""
+    from gaia.daemon.sidecars import fetch
+    from gaia.daemon.sidecars.errors import SidecarError
+
+    try:
+        binary = fetch.native_flagship()
+        return binary is not None and NO_VISION_FLAG in fetch.native_flagship_flags(
+            binary
+        )
+    except SidecarError as e:
+        log.warning("Could not ask the agent which options it takes: %s", e)
+        return False
+
+
+def _gaiacpp_env() -> Dict[str, str]:
+    """Use the same external model server credentials as the daemon."""
+    from gaia.daemon.sidecars import native_launch
+    from gaia.llm.lemonade_choice import LemonadeChoiceError
+
+    try:
+        # Messaging has no desktop approvals. Only pass the workspace data,
+        # local decoder and workspace isolation helpers to this surface.
+        helpers = native_launch.helper_env()
+        return {
+            **{
+                k: helpers[k]
+                for k in (
+                    "GAIA_DATA_PYTHON",
+                    "GAIA_MEDIA_PYTHON",
+                    "GAIA_WORKSPACE_PYTHON",
+                )
+                if k in helpers
+            },
+            **native_launch.external_key_env(),
+        }
+    except LemonadeChoiceError as e:
+        raise AgentChannelError(f"The GAIA agent could not be started: {e}") from e
+
+
+def _start_model_server() -> None:
+    """Start GAIA's model server: gaiacpp connects to it but, unlike the Python agent, never starts it."""
+    from gaia.print_mode import PrintModeError, _start_server
+
+    try:
+        _start_server(None, None, preload=False)
+    except PrintModeError as e:
+        # The server may come up later; until then gaiacpp answers each message with why.
+        log.error("The model server is not ready for the messaging agent: %s", e)
 
 
 def _format_duration(seconds: float) -> str:
@@ -418,9 +553,9 @@ def _prune_old_transcripts() -> None:
 
 
 class AgentChannel:
-    """One long-lived ``gaia-agent`` child, driven one turn at a time.
+    """One long-lived agent child, driven one turn at a time.
 
-    The child is a single ``GaiaAgent`` that processes one query at a time, so
+    The child is a single agent that processes one query at a time, so
     turns are serialized here rather than raced: a message that arrives mid-turn
     is queued, and the adapter is told so it can say as much.
 
@@ -457,6 +592,8 @@ class AgentChannel:
         max_restarts: int = MAX_AGENT_RESTARTS,
         restart_window: float = RESTART_WINDOW_SECONDS,
         restart_hint: str = DEFAULT_RESTART_HINT,
+        model: Optional[str] = None,
+        inbox: Optional[Path] = None,
     ) -> None:
         if idle_limit is None:
             idle_limit = float(stream_timeout_from_env())
@@ -476,7 +613,15 @@ class AgentChannel:
         self._cancel_grace = cancel_grace
         self._clock = clock
         self._poll_seconds = poll_seconds
-        self._argv = list(argv) if argv else [DEFAULT_AGENT_BINARY]
+        # A bare launcher alias must never send us to an unverified PATH copy.
+        self._argv = list(argv) if argv else None
+        if self._argv and self._argv[0] in ("gaia-agent", "gaiapy", "gaiacpp"):
+            self._native_args = self._argv[1:]
+            self._argv = None
+        else:
+            self._native_args = []
+        self._model = model
+        self._inbox = inbox
         self._env = env
         self._on_event = on_event
         self._on_busy = on_busy
@@ -507,41 +652,80 @@ class AgentChannel:
         #: Senders the current child has answered, and those whose conversation
         #: a restart wiped and who have not been told yet.
         self._senders: Set[str] = set()
-        self._reset_unannounced: Set[str] = set()
+        self._reset_unannounced: Dict[str, str] = {}
         #: Senders who heard that the agent is too old for the library's rules.
         self._told_to_update: Set[str] = set()
+        #: The channel starts its agent without an image reader, and the file
+        #: that agent was started from.
+        self._images_off = False
+        self._images_off_stamp: Any = None
+        #: The saved settings turn image reading off for the current child.
+        self._images_off_in_settings = False
 
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
 
     def _default_spawn(self) -> Any:
-        if self._argv == [DEFAULT_AGENT_BINARY]:
-            self._argv = resolve_agent_argv()
+        from gaia.env import child_env
+
+        env = child_env() if self._env is None else dict(self._env)
+        for key in (
+            "GAIA_SLACK_BOT_TOKEN",
+            "GAIA_SLACK_APP_TOKEN",
+            "GAIA_DISCORD_BOT_TOKEN",
+        ):
+            env.pop(key, None)
+        if self._argv is not None:
+            argv = list(self._argv)
+        else:
+            argv = resolve_agent_argv() + self._native_args
+            self._images_off_in_settings = NO_VISION_FLAG in argv
+            if self._images_off and not self._images_off_in_settings:
+                argv.append(NO_VISION_FLAG)
+            if self._inbox is not None:
+                try:
+                    self._inbox.mkdir(parents=True, exist_ok=True)
+                except OSError as e:
+                    raise AgentChannelError(
+                        f"Cannot open the messaging inbox: {e}"
+                    ) from e
+                argv += ["--allow-dir", str(self._inbox)]
+            for key in (
+                "GAIA_AUTO_APPROVE_TOOLS",
+                "GAIA_HISTORY_FILE",
+                "GAIA_SESSION_KIND",
+                "GAIA_BROWSER_PYTHON",
+                "GAIA_SKILL_PYTHON",
+                "GAIA_MAIL_PYTHON",
+                "GAIA_ENGINEERING_PYTHON",
+            ):
+                env.pop(key, None)
+            env.update(_gaiacpp_env())
+            _start_model_server()
+        if self._model:
+            argv += ["--model", self._model]
         try:
             return subprocess.Popen(  # noqa: S603 - argv is ours, never user text
-                self._argv,
+                argv,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
-                env={
-                    **(os.environ if self._env is None else self._env),
-                    SURFACE_ENV: MESSAGING_SURFACE,
-                },
+                env={**env, SURFACE_ENV: MESSAGING_SURFACE},
                 text=True,
                 bufsize=1,
                 encoding="utf-8",
             )
         except FileNotFoundError as e:
             raise AgentChannelError(
-                f"The agent binary '{self._argv[0]}' is not on PATH, so no "
+                f"The agent binary '{argv[0]}' is not on PATH, so no "
                 f"message can be answered. Open the GAIA app and let setup "
                 f"finish; it installs the agent. "
                 f"Docs: https://amd-gaia.ai/docs/guides/install"
             ) from e
         except OSError as e:
             raise AgentChannelError(
-                f"Could not start the agent binary '{self._argv[0]}': {e}. "
+                f"Could not start the agent binary '{argv[0]}': {e}. "
                 f"Check that it is executable, then retry."
             ) from e
 
@@ -559,7 +743,7 @@ class AgentChannel:
             target=self._write_loop, name="gaia-bridge-writer", daemon=True
         )
         self._writer.start()
-        log.info("Agent channel started: %s", " ".join(self._argv))
+        log.info("Agent channel started")
 
     def close(self) -> None:
         """Stop serving turns and terminate the child."""
@@ -771,7 +955,7 @@ class AgentChannel:
             # the first while insisting it had seen everything.
             query: Dict[str, Any] = {QUERY_KEY: turn.text}
             try:
-                refusal = self._add_image_rule(state, query)
+                refusal = self._add_image_rule(state, query, new_sender)
             except Exception:  # noqa: BLE001 - the writer has to outlive any turn
                 log.exception("Could not find the rule for images in a turn")
                 return RULE_NOT_CHECKED
@@ -799,19 +983,33 @@ class AgentChannel:
             resent = True
 
     def _add_image_rule(
-        self, state: _TurnState, query: Dict[str, Any]
+        self, state: _TurnState, query: Dict[str, Any], new_sender: bool
     ) -> Optional[str]:
         """Add to *query* what holds images back; returns why it can't run, or None.
 
-        An agent that doesn't take the fields ignores them. A turn GAIA started
-        then may not run, so its agent's model ping is waited for: it says whether
-        this one does. A person's message is asked either way.
+        An agent that doesn't take the fields ignores them; its model ping says
+        whether this one does. A turn GAIA started then may not run. A person's
+        message goes to that agent started without an image reader, while a
+        library file has a stricter rule than the reader it has.
         """
         from gaia.messaging import unattended
 
         if not state.turn.unattended:
-            query.update(unattended.library_field())
+            field = unattended.library_field()
+            query.update(field)
+            return self._hold_images(state, field[LIBRARY_FILES_KEY], new_sender)
+        problem = self._await_greeting(state)
+        greeting = self._greeting
+        if problem is not None or not greeting.arrived.is_set():
+            return problem
+        if greeting.takes_unattended:
+            query.update(unattended.query_fields())
             return None
+        return unattended.why_not_run(greeting.model, self._argv or self._native_args)
+
+    def _await_greeting(self, state: _TurnState) -> Optional[str]:
+        """Wait for the child's model ping. Returns why none came in time; None
+        when it did, or when the turn is over or stopped."""
         greeting = self._greeting
         while not greeting.arrived.wait(self._poll_seconds):
             if state.saw_terminal or state.turn.stopped or self._closing.is_set():
@@ -822,10 +1020,82 @@ class AgentChannel:
                     f"{_format_duration(self._idle_limit)}, so this did not run."
                 )
         state.last_progress = self._clock()
-        if greeting.takes_unattended:
-            query.update(unattended.query_fields())
+        return None
+
+    def _hold_images(
+        self, state: _TurnState, library: Any, new_sender: bool
+    ) -> Optional[str]:
+        """Give a person's message no reader that could break a library file's rule.
+
+        An agent too old for the rules is restarted without an image reader, and
+        with one again once the agent, the library or the reader has changed.
+        Returns why the message may not be sent, or None.
+        """
+        from gaia.messaging import unattended
+
+        whole = isinstance(library, dict) and library.get("complete") is True
+        if whole and not library.get("files") and not self._images_off:
             return None
-        return unattended.why_not_run(greeting.model, self._argv)
+        if self._images_off and self._images_off_stamp != _agent_stamp():
+            # Another agent is installed now: it says itself what it takes.
+            problem = self._restart_for_images(state, False, new_sender)
+            if problem is not None:
+                return problem
+        problem = self._await_greeting(state)
+        greeting = self._greeting
+        if problem is not None or not greeting.arrived.is_set():
+            return problem
+        held = False
+        if not greeting.takes_unattended and not self._images_off_in_settings:
+            try:
+                held = bool(
+                    unattended.why_update(
+                        greeting.model, self._argv or self._native_args
+                    )
+                )
+            except Exception:  # noqa: BLE001 - what can't be told counts against it
+                log.exception("Could not check who reads images for the agent")
+                held = True
+        if held == self._images_off:
+            return None
+        if held and (self._argv is not None or not _starts_without_images()):
+            return unattended.IMAGES_NOT_HELD
+        return self._restart_for_images(state, held, new_sender)
+
+    def _restart_for_images(
+        self, state: _TurnState, images_off: bool, new_sender: bool
+    ) -> Optional[str]:
+        """Restart the child with or without an image reader, between two turns.
+
+        Returns why the message may not be sent, or None once the new child runs.
+        """
+        from gaia.messaging import unattended
+
+        with self._active_lock:
+            # No turn is lost with this child: the message hasn't been sent yet.
+            self._active = None
+            self._retiring = self._proc
+        self._images_off = images_off
+        self._images_off_stamp = _agent_stamp() if images_off else None
+        self._told_to_update.clear()
+        problem = self._replace_child(
+            told=state.turn.sender if new_sender else None, planned=True
+        )
+        while problem is None and not self._greeting.arrived.wait(self._poll_seconds):
+            if state.turn.stopped or self._closing.is_set():
+                break
+            with self._active_lock:
+                exited = self._exited is self._proc
+            if exited or self._clock() - state.last_progress >= self._idle_limit:
+                problem = "The agent did not start."
+        if problem is not None:
+            log.error("Could not restart the agent for its image rule: %s", problem)
+            return unattended.IMAGES_NOT_HELD if images_off else problem
+        state.last_progress = self._clock()
+        with self._active_lock:
+            self._active = state
+            self._senders.add(state.turn.sender)
+        return None
 
     def _await_turn(self, state: _TurnState) -> None:
         """Wait for ``state``'s terminal event, stopping it if it goes idle."""
@@ -924,16 +1194,19 @@ class AgentChannel:
             self._retiring = self._proc
         return self._replace_child()
 
-    def _replace_child(self, told: Optional[str] = None) -> Optional[str]:
+    def _replace_child(
+        self, told: Optional[str] = None, planned: bool = False
+    ) -> Optional[str]:
         """Shut down ``_retiring`` and start another, within the restart budget.
 
         Everyone it had talked to except ``told`` hears of the restart on their
-        next answer. Returns why no new child is running, or None.
+        next answer. A ``planned`` one, of a child that works, costs no budget.
+        Returns why no new child is running, or None.
         """
         self._stop_child(self._retiring)
         if self._closing.is_set():
             return SHUTTING_DOWN
-        if not self._restart_budget_left():
+        if not planned and not self._restart_budget_left():
             self._dead = (
                 f"The agent stopped responding {len(self._restart_times) + 1} "
                 "times and was shut down, so this message was not answered. "
@@ -958,13 +1231,19 @@ class AgentChannel:
                 orphan, fresh = fresh, None  # closed while it started
             else:
                 self._proc = fresh
-                self._restart_times.append(self._clock())
-                self._reset_unannounced |= self._senders - {told}
+                if not planned:
+                    self._restart_times.append(self._clock())
+                notice = IMAGES_RESTART_NOTICE if planned else RESTART_NOTICE
+                for sender in self._senders - {told}:
+                    self._reset_unannounced[sender] = notice
                 self._senders = set()
         if fresh is None:
             self._stop_child(orphan)
             return SHUTTING_DOWN
         self._start_reader(fresh)
+        if planned:
+            log.info("Restarted the agent child for its image rule")
+            return None
         log.error(
             "Restarted the agent child (%d in the last %.0fs); its conversation "
             "starts over",
@@ -1089,18 +1368,16 @@ class AgentChannel:
                 event.get("type") == "final"
                 and state.turn.sender in self._reset_unannounced
             ):
-                self._reset_unannounced.discard(state.turn.sender)
+                notice = self._reset_unannounced.pop(state.turn.sender)
                 event = dict(event)
-                event["answer"] = (
-                    f"{RESTART_NOTICE}\n\n{event.get('answer') or ''}".rstrip()
-                )
+                event["answer"] = f"{notice}\n\n{event.get('answer') or ''}".rstrip()
         if etype == NEEDS_CONFIRMATION:
             confirm_id = event.get("confirm_id")
             if confirm_id:
                 state.pending_confirm_ids.append(str(confirm_id))
 
         if event.get("type") == "final":
-            self._note_old_agent(state.turn, greeting)
+            self._note_old_agent(state.turn)
         try:
             self._on_event(event, state.turn)
         except Exception:
@@ -1125,22 +1402,15 @@ class AgentChannel:
         except AgentChannelError as e:
             log.warning("Could not send the stop to the agent again: %s", e)
 
-    def _note_old_agent(self, turn: Turn, greeting: _Greeting) -> None:
-        """Say once per sender that the agent can't follow the library's rules."""
+    def _note_old_agent(self, turn: Turn) -> None:
+        """Say once per sender that the agent runs without an image reader."""
         from gaia.messaging import unattended
 
-        if greeting.takes_unattended or turn.unattended or turn.stopped:
+        if not self._images_off or turn.unattended or turn.stopped:
             return
-        if turn.sender in self._told_to_update:
-            return
-        try:
-            note = unattended.why_update(greeting.model, self._argv)
-        except Exception:  # noqa: BLE001 - the answer is still shown
-            log.exception("Could not check whether the agent is too old")
-            return
-        if note:
+        if turn.sender not in self._told_to_update:
             self._told_to_update.add(turn.sender)
-            turn.note = note
+            turn.note = unattended.UPDATE_AGENT
 
     def _claim_terminal(self, state: _TurnState) -> bool:
         """Take the right to end ``state`` for the user. False if already ended."""

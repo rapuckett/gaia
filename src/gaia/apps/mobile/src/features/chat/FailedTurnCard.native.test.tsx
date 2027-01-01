@@ -59,6 +59,14 @@ describe('failed reply names its cause', () => {
         expect(screen.getByText(t('logs.serverLog'))).toBeTruthy();
     });
 
+    it("the PC's Updates page has no button here, and asking again stays", async () => {
+        const text = t('server.agentTooOldForFiles');
+        await mount(text);
+        expect(screen.queryByTestId('open-settings-general')).toBeNull();
+        expect(screen.getByTestId('try-again')).toBeTruthy();
+        expect(text).toContain('on your PC');
+    });
+
     it('unknown keeps "Something went wrong", with the plain body and the raw text under Details', async () => {
         await mount('Failed to start the query run: Error: upstream reset');
         expect(screen.getByText(t('msg.error'))).toBeTruthy();

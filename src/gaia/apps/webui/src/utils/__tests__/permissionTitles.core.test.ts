@@ -23,7 +23,7 @@ function pythonSet(source: string, start: string): string[] {
   return [...body.matchAll(/"([a-z_/-]+)"/g)].map((m) => m[1]);
 }
 
-const gaiapyGated = pythonSet(read('hub/agents/gaia/python/gaiapy/agent.py'), 'CONFIRMATION_REQUIRED_TOOLS: ClassVar[frozenset] = frozenset(');
+const gaiapyGated = pythonSet(read('hub/agents/gaia/python/gaia_reference/agent.py'), 'CONFIRMATION_REQUIRED_TOOLS: ClassVar[frozenset] = frozenset(');
 const baseGated = pythonSet(read('src/gaia/agents/base/agent.py'), 'TOOLS_REQUIRING_CONFIRMATION = {');
 const cppGated: string[] = JSON.parse(read('tests/fixtures/gaiacpp_tools.json')).gated;
 const gated = [...new Set([...baseGated, ...gaiapyGated, ...cppGated])].sort();

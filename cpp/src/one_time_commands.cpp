@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "gaia/git_tools.h"
 #include "gaia/security.h"
 #include "shell_words.h"
 #include "text_util.h"
@@ -106,25 +107,10 @@ bool ghOnce(const Words& args) {
 
 // Whether git runs the value of this setting, or reads more settings from the file it names.
 bool settingRunsProgram(const std::string& key) {
-    static const Names whole = {"core.hookspath", "core.sshcommand", "core.pager", "core.editor", "core.askpass",
-                                "core.fsmonitor", "core.gitproxy", "core.alternaterefscommand", "sequence.editor",
-                                "diff.external", "interactive.difffilter", "init.templatedir", "include.path",
-                                "gpg.ssh.defaultkeycommand", "uploadpack.packobjectshook", "sendemail.smtpserver"};
-    static const Names sections = {"alias", "pager"};
-    static const std::set<std::pair<std::string, std::string>> named = {
-        {"credential", "helper"},  {"diff", "command"},      {"diff", "textconv"},     {"difftool", "cmd"},
-        {"difftool", "path"},      {"mergetool", "cmd"},     {"mergetool", "path"},    {"merge", "driver"},
-        {"filter", "clean"},       {"filter", "smudge"},     {"filter", "process"},    {"gpg", "program"},
-        {"browser", "cmd"},        {"browser", "path"},      {"man", "cmd"},           {"man", "path"},
-        {"guitool", "cmd"},        {"trailer", "command"},   {"trailer", "cmd"},       {"remote", "uploadpack"},
-        {"remote", "receivepack"}, {"submodule", "update"},  {"tar", "command"},       {"hook", "command"},
-        {"includeif", "path"},     {"sendemail", "tocmd"},   {"sendemail", "cccmd"},   {"sendemail", "headercmd"},
-        {"sendemail", "sendmailcmd"}};
+    if (gitConfigKeyRunsProgram(key)) return true;
     const std::string name = detail::lowerAscii(key);
-    const size_t first = name.find('.');
-    if (first == std::string::npos) return false;
-    const std::string section = name.substr(0, first);
-    return whole.count(name) || sections.count(section) || named.count({section, name.substr(name.rfind('.') + 1)});
+    return name == "include.path" || (name.rfind("includeif.", 0) == 0 && name.size() > 5 &&
+                                      name.compare(name.size() - 5, 5, ".path") == 0);
 }
 
 bool gitConfigOnce(const Words& args) {
