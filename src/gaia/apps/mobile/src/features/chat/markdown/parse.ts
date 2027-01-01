@@ -32,6 +32,49 @@ export function parseAnswer(text: string, streaming: boolean, math = true, file 
     return tree;
 }
 
+/** A link or footnote definition changes text far above it, and a bare CR ends a line the cut below doesn't see. */
+const NEEDS_WHOLE = /\]:|\r/;
+
+/** Where the last blocks that later text could still change begin: how many blocks come before, and their length in *source*. */
+function closedBlocks(source: string, blocks: readonly RootContent[]): { count: number; end: number } | null {
+    for (let count = blocks.length - 1; count > 0; count--) {
+        const before = blocks[count - 1]!;
+        const from = blocks[count]!.position?.start.offset;
+        const beforeEnd = before.position?.end.offset;
+        if (from === undefined || beforeEnd === undefined) return null;
+        const end = source.lastIndexOf('\n', from - 1) + 1;
+        // A first line still being written can turn into more of the block above it: "#" into "#tag", "2" into "2.".
+        const lineWritten = source.includes('\n', end);
+        const apart = before.type !== 'list' && /\n[ \t]*\n/.test(source.slice(beforeEnd, end));
+        if (lineWritten || apart) return { count, end };
+    }
+    return null;
+}
+
+/** `parseAnswer` for one answer as it streams in: blocks that later text can't change are parsed once and stay the same objects. */
+export function createStreamParser(): (text: string) => Root {
+    let closed = '';
+    let blocks: RootContent[] = [];
+    return (text) => {
+        const written = normalizeMathDelimiters(cleanToolCallContent(text, true));
+        const source = untangle(written);
+        if (source !== written || NEEDS_WHOLE.test(source)) return parseAnswer(text, true);
+        if (!source.startsWith(closed)) {
+            closed = '';
+            blocks = [];
+        }
+        const rest = source.slice(closed.length);
+        const tree = answerProcessor.runSync(answerProcessor.parse(rest), { value: rest }) as Root;
+        const children = [...blocks, ...tree.children];
+        const cut = closedBlocks(rest, tree.children);
+        if (cut) {
+            closed += rest.slice(0, cut.end);
+            blocks = children.slice(0, blocks.length + cut.count);
+        }
+        return { ...tree, children };
+    };
+}
+
 function formattingInline(nodes: PhrasingContent[]): PhrasingContent[] {
     return nodes.flatMap((node): PhrasingContent[] => {
         switch (node.type) {

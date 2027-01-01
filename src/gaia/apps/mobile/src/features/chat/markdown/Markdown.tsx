@@ -20,7 +20,7 @@ import { CodeBlock } from './CodeBlock';
 import { Caret, plainText, renderInline, spokenParts, type InlineContext, type SpokenLink } from './inline';
 import { BlockFormula, lineHeightForFormulas, MATH_SCALE, splitOwnLineFormulas, type MathContext } from './math/MathFormula';
 import { hasMath, mathRenderer } from './math/mathRenderer';
-import { parseAnswer, parseFormatting } from './parse';
+import { createStreamParser, parseAnswer, parseFormatting } from './parse';
 import { useThrottledText } from './useStreamingText';
 
 const STREAM_PARSE_MS = 80;
@@ -279,7 +279,12 @@ const MarkdownText = memo(function MarkdownText({ shown, variant = 'answer', str
     const sessionId = useFileScope();
     const openCitation = useOpenCitation(sessionId);
     const uiDir = useDirection();
-    const tree = useMemo(() => (formatting ? parseFormatting(shown) : parseAnswer(shown, streaming, true, file)), [shown, streaming, formatting, file]);
+    const [parseStream] = useState(createStreamParser);
+    const tree = useMemo(() => {
+        if (formatting) return parseFormatting(shown);
+        // The ended answer is parsed whole.
+        return streaming && !file ? parseStream(shown) : parseAnswer(shown, streaming, true, file);
+    }, [shown, streaming, formatting, file, parseStream]);
     const index = useMemo(() => buildCitationIndex(formatting ? NO_DOCS : documents), [documents, formatting]);
     const needsMath = useMemo(() => hasMath(tree), [tree]);
     const renderer = mathRenderer(needsMath);
