@@ -34,6 +34,12 @@ ToolInfo shellOutsideRepositories() {
     return BashTools::bashExecute(session);
 }
 
+// A line bash_execute gives no "always" to (code a runner starts, a file it writes to run) asks each time.
+bool offersNoGrant(const std::string& command) {
+    const ToolInfo tool = shellOutsideRepositories();
+    return tool.grantScope({{"command", command}}).empty();
+}
+
 std::vector<std::string> commands(const char* list) {
     std::ifstream in(std::string(GAIA_REPO_FIXTURES_DIR) + "/one_time_commands.json");
     return json::parse(in).at(list).get<std::vector<std::string>>();
@@ -173,8 +179,8 @@ TEST(OneTimeCommandTest, SettingAKeyTheRepositoryCheckCatchesIsOnceOnly) {
 
 // ---- "always" for a program that runs code ----
 
-TEST(CodeGrantTest, ASecondDifferentScriptRunsWithNoCard) {
-    // The model never writes the same script twice, so each second line differs, and most change something.
+TEST(CodeGrantTest, EveryDifferentScriptAsks) {
+    // The model never writes the same script twice, and running Python never gets "always".
     const std::vector<std::vector<std::string>> cases = {
         {"python -c \"import importlib.util; print('OK' if importlib.util.find_spec('openpyxl') else 'MISSING')\"",
          "python -c \"open('a.txt', 'w').write('b')\"", "python3 make_report.py --out report.xlsx"},
@@ -190,7 +196,7 @@ TEST(CodeGrantTest, ASecondDifferentScriptRunsWithNoCard) {
     for (const auto& lines : cases) {
         Shell shell(ToolConfirmResult::ALWAYS_ALLOW);
         for (const auto& line : lines) shell.run(line);
-        EXPECT_EQ(shell.asked, 1) << lines[0];
+        EXPECT_EQ(shell.asked, static_cast<int>(lines.size())) << lines[0];
         EXPECT_EQ(shell.ran, static_cast<int>(lines.size())) << lines[0];
     }
 }
@@ -204,7 +210,8 @@ TEST(CodeGrantTest, AGrantCoversNothingButWhatItNames) {
         shell.run(line);
         return std::make_pair(shell.asked, shell.ran);
     };
-    ASSERT_EQ(askedAndRan("python x.py && mkdir y"), std::make_pair(0, 1)) << "both programs are allowed";
+    ASSERT_EQ(askedAndRan("mkdir y"), std::make_pair(0, 1)) << "mkdir is allowed";
+    ASSERT_EQ(askedAndRan("python x.py && mkdir y"), std::make_pair(1, 0)) << "a saved grant for Python code covers no script";
 
     for (const char* line : {
              // Another command on the line.
@@ -233,18 +240,15 @@ TEST(CodeGrantTest, AGrantCoversNothingButWhatItNames) {
     }
 }
 
-TEST(CodeGrantTest, AModulesGrantIsForThatModule) {
+TEST(CodeGrantTest, AModuleRunAsksEveryTime) {
     Shell shell(ToolConfirmResult::ALWAYS_ALLOW);
     shell.run("python -m pytest tests/test_a.py");
     shell.run("python3 -m pytest -q 'tests/test b.py'");
-    EXPECT_EQ(shell.asked, 1);
+    EXPECT_EQ(shell.asked, 2) << "python -m runs code, so it gets no always";
     shell.run("python -m pip install x");
-    shell.run("python -m pip install y");
-    EXPECT_EQ(shell.asked, 2) << "pip install is allowed on its own";
-    shell.run("python -m pip uninstall y");
-    EXPECT_EQ(shell.asked, 3);
     shell.run("python x.py");
-    EXPECT_EQ(shell.asked, 4) << "a module's grant is not one for any code";
+    EXPECT_EQ(shell.asked, 4);
+    EXPECT_TRUE(shell.grants->allAllowed().empty());
 }
 
 TEST(CodeGrantTest, ALineReadWithoutCertaintyAsksEveryTime) {
@@ -290,13 +294,14 @@ TEST(CodeGrantTest, OrdinaryHereDocsAndLongLinesKeepTheirAlways) {
              "python << \"EOF\"\nprint(1)\nEOF", "python <<- EOF\n\tprint(1)\n\tEOF", "python - <<'PY_1' 2>&1\nprint(1)\nPY_1",
              "python << 'END OF FILE'\nprint(1)\nEND OF FILE", "python << END-1.0\nprint(1)\nEND-1.0",
              "python << 'EOF'\nprint(1, \\\n2)  # $X\nEOF", "python << EOF\nprint('C:\\\\a')\nEOF",
-             "python x.py \\\n  --out a.txt", "python x.py && \\\npython y.py", "python -c \"print(1, \\\n2)\"",
+             "python x.py \\\n  --out a.txt", "python x.py && \\\npython y.py",
              "python - 'a\nb' << EOF\nprint(1)\nEOF", "python x.py $'a\\tb'", "python x.py '$[1]'",
              "python << 'EOF'\nprint('$[1]')\nEOF", "cat << 'EOF' | python\nprint(1)\nEOF",
          }) {
         EXPECT_FALSE(judgeShellCommand(line, "", {}, nullptr).uncertain) << line;
         EXPECT_EQ(shellGrantScope(line), "chat:python") << line;
     }
+    EXPECT_EQ(shellGrantScope("python -c \"print(1, \\\n2)\""), "") << "python -c is asked for every time";
     // A file written from a here-doc is still allowed as written.
     const std::string saved = "cat > a.txt << 'EOF'\none \\\ntwo $X\nEOF";
     EXPECT_EQ(shellGrantScope(saved), "exact:" + saved);
@@ -329,12 +334,14 @@ TEST(RunnerGrantTest, AQuotedArgumentIsCoveredOnlyAsWritten) {
     };
     for (const auto& [first, other] : cases) {
         EXPECT_EQ(shellGrantScope(first), "exact:" + first);
+        // A runner that starts code asks every time, even for the same line.
+        const int again = offersNoGrant(first) ? 1 : 0;
         Shell shell(ToolConfirmResult::ALWAYS_ALLOW);
         shell.run(first);
         shell.run(first);
-        EXPECT_EQ(shell.asked, 1) << "the same command asked again: " << first;
+        EXPECT_EQ(shell.asked, 1 + again) << "the same command asked again: " << first;
         shell.run(other);
-        EXPECT_EQ(shell.asked, 2) << "ran on another argument's grant: " << other;
+        EXPECT_EQ(shell.asked, 2 + again) << "ran on another argument's grant: " << other;
         EXPECT_EQ(shell.ran, 3) << first;
     }
 
@@ -396,11 +403,12 @@ TEST(RunnerGrantTest, TextOnItsInputIsCoveredOnlyAsWritten) {
                                 "cmd:cp", "cmd:git apply", "cmd:git log", "cmd:git diff", "cmd:pytest", "chat:python -m json.tool"}) {
             shell.grants->addAlwaysAllowed("bash_execute:" + std::string(key));
         }
+        const int again = offersNoGrant(first) ? 1 : 0;
         shell.run(first);
         shell.run(first);
-        EXPECT_EQ(shell.asked, 1) << first;
+        EXPECT_EQ(shell.asked, 1 + again) << first;
         shell.run(other);
-        EXPECT_EQ(shell.asked, 2) << "ran on another text's grant: " << other;
+        EXPECT_EQ(shell.asked, 2 + again) << "ran on another text's grant: " << other;
     }
 
     // Plain words piped in, text only read or taken as a message, and text nothing reads change nothing.
@@ -500,11 +508,12 @@ TEST(CodeGrantTest, ALineAllowedBeforeItHadANameStaysAllowed) {
     Shell shell(ToolConfirmResult::DENY);
     shell.grants->addAlwaysAllowed("bash_execute:exact:python build.py");
     shell.grants->addAlwaysAllowed("bash_execute:exact:git commit -m \"first try\"");
-    shell.run("python build.py");
     shell.run(" git commit -m \"first try\" ");
     EXPECT_EQ(shell.asked, 0);
+    // A Python run asks every time on this fork, a grant kept earlier or not.
+    shell.run("python build.py");
     shell.run("python other.py");
-    EXPECT_EQ(shell.asked, 1);
+    EXPECT_EQ(shell.asked, 2);
 }
 
 TEST(CodeGrantTest, ItIsNeverWrittenToDisk) {
@@ -521,4 +530,41 @@ TEST(CodeGrantTest, ItIsNeverWrittenToDisk) {
     EXPECT_FALSE(again.covers("bash_execute:chat:python"));
     EXPECT_TRUE(again.covers("bash_execute:cmd:mkdir"));
     std::filesystem::remove_all(dir);
+}
+
+// ---- No "always" for code, on this fork ----
+
+// The next script is different code, so a yes to one can't vouch for it: gaiacpp offers no lasting answer
+// for an interpreter or a package runner, whatever scope the shared rules would give it.
+TEST(CodeGrantTest, AnInterpreterOrRunnerIsNeverOfferedAlways) {
+    const ToolInfo tool = shellOutsideRepositories();
+    for (const char* line : {"python x.py", "python3 -c 'print(1)'", "python -m http.server", "python -m pytest -q",
+                             "node build.js", "node -e 'console.log(1)'", "perl x.pl", "ruby x.rb", "php x.php",
+                             "Rscript x.R", "uv run x.py", "uv run pytest", "npx vitest", "npm exec foo",
+                             "make test | python parse.py", "cat a.json | python -m json.tool", "node $F",
+                             "/usr/bin/node build.js"}) {
+        EXPECT_FALSE(offersAlways(tool, {{"command", line}})) << line;
+        EXPECT_TRUE(tool.grantScope({{"command", line}}).empty()) << line;
+    }
+    for (const char* line : {"npm test", "make test", "git diff --stat", "mkdir out && cp a out", "pytest -q"}) {
+        EXPECT_TRUE(offersAlways(tool, {{"command", line}})) << line;
+    }
+}
+
+TEST(CodeGrantTest, AnEarlierCodeGrantCoversNoScript) {
+    Shell shell(ToolConfirmResult::DENY);
+    for (const char* key : {"bash_execute:chat:python", "bash_execute:chat:node", "bash_execute:cmd:uv run",
+                            "bash_execute:exact:node build.js", "bash_execute:exact:python build.py"}) {
+        shell.grants->addAlwaysAllowed(key);
+    }
+    for (const char* line : {"python y.py", "node build.js", "uv run x.py", "python build.py"}) shell.run(line);
+    EXPECT_EQ(shell.asked, 4);
+    EXPECT_EQ(shell.ran, 0);
+}
+
+TEST(CodeGrantTest, ACmdExeVariableOrCaretIsCoveredOnlyAsWritten) {
+    for (const char* line : {"git commit -m %USERPROFILE%", "npm test -- !X!", "make ^test"}) {
+        EXPECT_EQ(shellCommandScope(line, /*posixShell=*/false), std::string("exact:") + line) << line;
+    }
+    EXPECT_EQ(shellCommandScope("npm test", /*posixShell=*/false), "cmd:npm test");
 }

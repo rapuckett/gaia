@@ -31,6 +31,8 @@ bool shellParts(const std::string& command, bool posixShell, std::vector<ShellPa
         parts = judged.commands;
         return !judged.unlisted && !parts.empty();
     }
+    // cmd.exe expands %VAR% and !VAR! and drops ^ before the program sees its words.
+    if (command.find_first_of("%^!") != std::string::npos) return false;
     std::vector<std::vector<std::string>> segments;
     if (!splitShellCommand(dropQuietRedirects(command, false), false, segments)) return false;
     for (const auto& words : segments) {
@@ -109,6 +111,43 @@ std::string shellGrantScope(const std::string& command, bool posixShell) {
     if (scope.rfind("exact:", 0) == 0 || !shellParts(command, posixShell, parts)) parts.assign(1, {{}, command});
     const bool once = std::any_of(parts.begin(), parts.end(), [&](const auto& p) { return approvedOneTimeOnly(p.text, posixShell); });
     return once ? "" : scope;
+}
+
+bool grantRunsGivenCode(const std::string& command, const std::string& scope) {
+    if (scope.rfind("chat:", 0) == 0) return true;
+    // Programs that run whatever code or package they are named, beside the languages.
+    static const std::set<std::string> runners = {"uv run",   "uv tool",  "npm exec", "npx",      "pnpm exec",
+                                                  "pnpm dlx", "yarn dlx", "yarn exec", "uvx",     "bun",
+                                                  "deno",     "bunx"};
+    if (scope.rfind("cmd:", 0) == 0) {
+        std::string rest = scope.substr(4);
+        for (size_t at = 0; at <= rest.size();) {
+            const size_t end = (std::min)(rest.find(", ", at), rest.size());
+            const std::string family = rest.substr(at, end - at);
+            if (family.rfind("python -m", 0) == 0 || runners.count(family)) return true;
+            at = end + 2;
+        }
+        return false;
+    }
+    // Approved as written: a word naming an interpreter anywhere errs toward asking each time.
+    static const std::set<std::string> languages = {"python", "py",  "node", "perl", "ruby", "php", "rscript",
+                                                    "uv",     "uvx", "npx",  "bun",  "bunx", "deno"};
+    std::string word;
+    const auto check = [&]() {
+        std::string name = detail::lowerAscii(word.substr(word.find_last_of("/\\") + 1));
+        if (name.size() > 4 && name.compare(name.size() - 4, 4, ".exe") == 0) name.resize(name.size() - 4);
+        name.resize(name.find_last_not_of("0123456789.") + 1);
+        word.clear();
+        return languages.count(name) > 0;
+    };
+    for (const char c : command) {
+        if (std::string(" \t\r\n;|&()\"'`=").find(c) != std::string::npos) {
+            if (!word.empty() && check()) return true;
+        } else {
+            word += c;
+        }
+    }
+    return !word.empty() && check();
 }
 
 namespace {

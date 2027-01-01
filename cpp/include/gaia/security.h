@@ -55,6 +55,11 @@ GAIA_API std::string shellCommandScope(const std::string& command, bool posixShe
 /// (approvedOneTimeOnly()) or that GAIA can't read with certainty (ShellJudgement::uncertain).
 GAIA_API std::string shellGrantScope(const std::string& command, bool posixShell = true);
 
+/// Whether `scope` (from shellGrantScope() for `command`) would let one yes run code that can change
+/// before the next run: an interpreter ("chat:" scopes, node, perl, ruby, php, Rscript, `python -m`) or a
+/// package runner (`uv run`, npx). Callers offer no "always" for such a command.
+GAIA_API bool grantRunsGivenCode(const std::string& command, const std::string& scope);
+
 /// Whether a yes to `command` covers that one run only (`gh auth token`, `git push`), so no "always".
 GAIA_API bool approvedOneTimeOnly(const std::string& command, bool posixShell = true);
 

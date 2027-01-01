@@ -200,7 +200,8 @@ ToolInfo BashTools::bashExecute(std::shared_ptr<ShellSession> session) {
             (pointsGitElsewhere(command) || gitRepoSettingsNameAProgram(paths::fromShellPath(shell.cwd())))) {
             return std::string();
         }
-        return shellGrantScope(command, posix);
+        const std::string scope = shellGrantScope(command, posix);
+        return grantRunsGivenCode(command, scope) ? std::string() : scope;
     };
     info.needsConfirm = [session](const json& args) {
         const ShellSession& shell = session ? *session : defaultSession();

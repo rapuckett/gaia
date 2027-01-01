@@ -3006,29 +3006,19 @@ TEST_F(GaiacppSidecar, AlwaysOnAChainCoversLinesOfThoseProgramsOnly) {
     EXPECT_TRUE(fs::exists(work_ / "alone"));
 }
 
-// The model writes a new script each time; one "always" answers for all of them in that chat, until it is revoked.
-TEST_F(GaiacppSidecar, AlwaysOnPythonCodeCoversTheNextDifferentScript) {
-    for (const char* command : {"python3 -c \"import importlib.util; print(importlib.util.find_spec('openpyxl'))\"",
-                                "python3 << 'EOF'\nopen('made.txt', 'w').write('1')\nEOF", "python3 other.py",
-                                "python3 -c \"open('later.txt', 'w')\""}) {
+// Running Python never gets "always" in a chat: a second, different script asks again.
+TEST_F(GaiacppSidecar, PythonCodeIsNeverGrantedAlways) {
+    for (const char* command : {"python3 << 'EOF'\nopen('made.txt', 'w').write('1')\nEOF", "python3 -c \"open('later.txt', 'w')\""}) {
         mock().pushResponse(toolReply("bash_execute", {{"command", command}}));
         mock().pushResponse(answerReply("ok"));
     }
     ASSERT_NO_FATAL_FAILURE(startSidecar());
     const json allowed = json::array({work_.string()});
-    const std::string key = "bash_execute:chat:python";
 
     auto card = runTurn(*this, port_, "run-py1", "chat-py", allowed, "always");
     ASSERT_TRUE(card);
-    EXPECT_EQ((*card)["always_scope"], key) << card->dump();
-    EXPECT_FALSE(runTurn(*this, port_, "run-py2", "chat-py", allowed, "")) << "a second, different script asked again";
-    EXPECT_TRUE(fs::exists(work_ / "made.txt"));
-
-    ASSERT_TRUE(runTurn(*this, port_, "run-py3", "chat-py-other", allowed, "deny")) << "another chat inherited it";
-    auto revoke = send("DELETE", "/v1/gaia/sessions/chat-py/grants?key=" + key, bearer());
-    ASSERT_TRUE(revoke);
-    ASSERT_EQ(revoke->status, 200) << revoke->body;
-    ASSERT_TRUE(runTurn(*this, port_, "run-py4", "chat-py", allowed, "deny")) << "a revoked grant asks again";
+    EXPECT_FALSE(card->contains("always_scope")) << card->dump();
+    ASSERT_TRUE(runTurn(*this, port_, "run-py2", "chat-py", allowed, "deny")) << "a second, different script ran with no card";
     EXPECT_FALSE(fs::exists(work_ / "later.txt"));
 }
 
@@ -3233,7 +3223,7 @@ TEST_F(GaiacppSidecar, APythonCommandWithNoScriptOffersNoLastingAnswer) {
         mock().pushResponse(toolReply("bash_execute", {{"command", code}}));
         mock().pushResponse(answerReply("ok"));
     }
-    mock().pushResponse(toolReply("bash_execute", {{"command", "python3 -m http.server 8765"}}));
+    mock().pushResponse(toolReply("bash_execute", {{"command", "python3 -m pip --version"}}));
     mock().pushResponse(answerReply("Not run."));
     ASSERT_NO_FATAL_FAILURE(startSidecar());
     const json allowed = json::array({work_.string()});
