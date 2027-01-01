@@ -36,6 +36,7 @@ let speech: FakeSpeech;
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const t = translator('en');
 const POLLED_MS = 31_000;
+const DRAFT_KEY = 'gaia:draft:new-chat:pc-a';
 /** Long enough for an answer to be drawn, and well inside the time a new mode takes to count. */
 const DRAWN_MS = 100;
 const LABELS = { ask: 'perm.askLower', auto: 'perm.autoLower', workspace: 'perm.workspaceLower', full_access: 'perm.fullLower' } as const;
@@ -493,6 +494,37 @@ describeNative('the mode a new chat starts in', () => {
             expect(made.order).toEqual(['create', 'mode:ask', 'send:First:ask']);
         });
 
+        it('whose chat was still being made, in its own mode beside messages the other page put in line', async () => {
+            const { pc } = await start({ setting: 'ask' });
+            pc.making = new Promise(() => undefined);
+            await type('First');
+            await act(async () => {
+                useNewChatSwitches.setState({ mode: 'full_access' });
+                useComposerQueueStore.setState({ byChat: { [NEW_CHAT]: [{ id: 1, text: 'Theirs', state: 'queued' }] } });
+            });
+            await advance(1_000);
+            expect(chip()).toBe(says('full_access'));
+            expect(JSON.parse((await AsyncStorage.getItem(DRAFT_KEY)) ?? 'null')).toEqual({ text: 'First', mode: 'ask' });
+        });
+
+        it.each([
+            ['auto', 'ask', 'ask'],
+            ['ask', 'full_access', 'ask'],
+            ['full_access', 'auto', 'auto'],
+            ['workspace', 'auto', 'ask'],
+        ] as const)('in %s that meets a text returned in %s, in %s', async (draft, returned, mode) => {
+            await AsyncStorage.setItem(DRAFT_KEY, JSON.stringify({ text: 'First', mode: draft }));
+            writeUnsent('pc-a', { undecided: {}, held: {}, box: 'Second', boxMode: returned });
+            const saves = jest.mocked(AsyncStorage.setItem).mock.calls;
+            const before = saves.length;
+            await start({ setting: 'full_access' });
+            const saved = saves.slice(before).filter(([key, value]) => key === DRAFT_KEY && value.includes('Second')).map(([, value]) => JSON.parse(value).mode);
+            expect(box()).toContain('First');
+            expect(box()).toContain('Second');
+            expect(chip()).toBe(says(mode));
+            expect(new Set(saved)).toEqual(new Set([mode]));
+        });
+
         it.each([
             ['in the mode picked for it', 'ask', 'ask'],
             ["in the PC's mode when none was picked", null, 'auto'],
@@ -510,7 +542,7 @@ describeNative('the mode a new chat starts in', () => {
             ['bare text that reads as JSON', '{"text":"x"}', '{"text":"x"}', 'auto'],
             ['a mode this app does not know', JSON.stringify({ text: 'First', mode: 'yolo' }), 'First', 'ask'],
         ] as const)('from %s', async (_name, saved, text, mode) => {
-            await AsyncStorage.setItem('gaia:draft:new-chat:pc-a', saved);
+            await AsyncStorage.setItem(DRAFT_KEY, saved);
             await start({ setting: 'auto' });
             expect(box()).toBe(text);
             expect(chip()).toBe(says(mode));
@@ -694,6 +726,26 @@ describeNative('the mode a new chat starts in', () => {
         expect(order).toEqual(['create', 'mode:ask', 'internet:false', 'send:First:ask']);
         // Its own pick was never used.
         expect(shownOn('start')).toBe(says('full_access'));
+    });
+
+    it('is the one picked while a later message waited behind it, also once that message is removed on the other page', async () => {
+        const { pc, order } = await start({ setting: 'full_access' });
+        const making = gate();
+        pc.making = making.wait;
+        await type('First');
+        await type('Second');
+        await pick('ask');
+        await go('both');
+        const on = (id: string) => within(screen.getByTestId(id));
+        await fireEvent.press(on('new').getByLabelText(t('queue.removeAria', { text: 'Second' })));
+        await advance(100);
+        const shown = () => on('start').getByTestId('permission-chip', opts).props.accessibilityLabel;
+        expect(shown()).toBe(says('ask'));
+        await act(async () => making.open());
+        await advance(2_000);
+        expect(order).toEqual(['create', 'mode:ask', 'send:First:ask']);
+        // The next chat follows the setting.
+        expect(shown()).toBe(says('full_access'));
     });
 
     describe('is never the last PC\'s', () => {

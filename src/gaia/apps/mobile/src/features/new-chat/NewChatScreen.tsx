@@ -17,7 +17,7 @@ import { ModelNotices } from '@/features/model/ModelNotices';
 import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { draftWithEdited, NEW_CHAT, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
 import { carryCursorTo } from '@/features/composer/keepKeyboard';
-import { parseSavedMode } from '@/features/composer/newChatChoices';
+import { parseSavedMode, stricterMode } from '@/features/composer/newChatChoices';
 import { takeReturnedMode, useNewChatLine } from '@/features/composer/newChatLine';
 import { useNextChatDocs } from '@/features/documents';
 import { useKeyboardUp } from '@/features/chat/header/useKeyboardUp';
@@ -142,7 +142,7 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
     // The chat doesn't exist yet: these are applied as it is made.
     const queue = useComposerQueue(null);
     const inLine = queue.held.length > 0;
-    const { switches, ownMode, change, press, setCountingDown, setOpening, settleMode, claim, takeBack, isOurs, begin, made, sent } = usePageSwitches(inLine, { internet: !initialInternetOff, ...(initialMode && { mode: initialMode }) });
+    const { switches, ownMode, change, press, setCountingDown, setOpening, settleMode, meetMode, claim, takeBack, isOurs, begin, made, sent } = usePageSwitches(inLine, { internet: !initialInternetOff, ...(initialMode && { mode: initialMode }) });
     const { private: isPrivate, internet, mode } = switches;
     const setPrivate = (on: boolean) => change({ private: on });
     const setInternet = (on: boolean) => change({ internet: on });
@@ -395,9 +395,10 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
     // A message whose chat is still being made is in no other place yet, so quitting now must bring it back.
     const draftText = state.unplaced === null ? state.text : draftWithEdited(state.unplaced, state.text);
     // Text only typed follows the PC's setting unless a mode was picked for it; a message already sent goes with the mode it was sent in.
-    const draftMode = state.unplaced === null ? ownMode : mode;
+    const sentFromBox = state.unplaced !== null;
+    const draftMode = useCallback(() => (sentFromBox && isOurs() ? mode : ownMode), [sentFromBox, isOurs, mode, ownMode]);
     useEffect(() => {
-        if (keepDraft && draftRead) writeNewChatDraft(pcId, draftText, draftMode);
+        if (keepDraft && draftRead) writeNewChatDraft(pcId, draftText, draftMode());
     }, [keepDraft, draftRead, pcId, draftText, draftMode]);
     // Texts that can't wait in line any more come back to the box.
     const { draft: returned, setDraft: setReturned } = queue;
@@ -406,11 +407,14 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
         if (!keepDraft || !draftRead || !returned || !useComposerQueueStore.getState().drafts[NEW_CHAT]) return;
         // Saved here before it is dropped there, so quitting in between loses nothing.
         const writtenIn = takeReturnedMode();
-        writeNewChatDraft(pcId, draftWithEdited(returned, draftText), draftMode ?? writtenIn);
+        const boxMode = draftMode();
+        const meets = draftText !== '' && boxMode !== null && writtenIn !== null;
+        writeNewChatDraft(pcId, draftWithEdited(returned, draftText), meets ? stricterMode(boxMode, writtenIn) : (boxMode ?? writtenIn));
         setText((current) => draftWithEdited(returned, current));
-        if (writtenIn) settleMode(writtenIn);
+        if (meets) meetMode(writtenIn);
+        else if (writtenIn) settleMode(writtenIn);
         setReturned('');
-    }, [keepDraft, draftRead, returned, pcId, draftText, draftMode, setText, setReturned, settleMode]);
+    }, [keepDraft, draftRead, returned, pcId, draftText, draftMode, setText, setReturned, settleMode, meetMode]);
 
     useEffect(() => {
         if (!state.open) return undefined;

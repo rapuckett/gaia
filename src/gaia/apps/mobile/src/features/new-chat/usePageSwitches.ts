@@ -58,17 +58,22 @@ export function usePageSwitches(inLine: boolean, initial: Partial<NewChatSwitche
     const making = useRef(false);
     // The page's own switches, put aside while it has those of the line it joined.
     const before = useRef<OwnSwitches | null>(null);
-    // The joined line can be emptied, on the other page, before its chat is made: the chat still gets what it was started with.
+    // The chat's line can be emptied, on the other page, before the chat is made: the chat keeps the line's last switches.
     useEffect(() => {
         let last = useNewChatSwitches.getState();
+        let waiting = lineInUse();
         const follow = () => {
-            if (lineInUse()) {
+            const waited = waiting;
+            waiting = lineInUse();
+            if (waiting) {
                 last = useNewChatSwitches.getState();
                 return;
             }
-            if (!making.current || !joined.current || pcOf(useConnectionStore.getState().connection) !== pc) return;
+            if (!waited || !making.current || !(joined.current || claimed.current) || pcOf(useConnectionStore.getState().connection) !== pc) return;
+            // In a line of this page's own, they are the page's.
+            if (joined.current) before.current = latest.current;
             joined.current = false;
-            before.current = latest.current;
+            claimed.current = false;
             latest.current = last;
             setOwn(last);
         };
@@ -94,6 +99,12 @@ export function usePageSwitches(inLine: boolean, initial: Partial<NewChatSwitche
         if (latest.current.mode !== null) return;
         latest.current = { ...latest.current, mode };
         setOwn((now) => (now.mode === null ? { ...now, mode } : now));
+    }, []);
+    /** A text written in this mode joins the one in the box: the stricter of their modes holds for both. */
+    const meetMode = useCallback((mode: PermissionMode) => {
+        const meet = (now: OwnSwitches) => ({ ...now, mode: now.mode === null ? mode : stricterMode(now.mode, mode) });
+        latest.current = meet(latest.current);
+        setOwn(meet);
     }, []);
     /**
      * Send was pressed on the page as last drawn: the message keeps the mode the chip had shown by then, whatever the PC's
@@ -163,6 +174,7 @@ export function usePageSwitches(inLine: boolean, initial: Partial<NewChatSwitche
         setCountingDown,
         setOpening,
         settleMode,
+        meetMode,
         claim,
         takeBack,
         isOurs,
