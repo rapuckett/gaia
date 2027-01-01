@@ -673,8 +673,7 @@ def _images_skipped(metadata: Dict[str, Any]) -> bool:
 
 def _any_image_unread(metadata: Dict[str, Any]) -> bool:
     return bool(
-        metadata.get("unread_image_pages")
-        or metadata.get("failed_image_page_numbers")
+        metadata.get("unread_image_pages") or metadata.get("failed_image_page_numbers")
     )
 
 
@@ -1591,12 +1590,18 @@ class RAGSDK:
         model answers now. Pages the model failed on count only while the gate
         asks for them again. Older caches never recorded it and are left alone.
         """
-        retry = bool(metadata.get("failed_image_page_numbers")) and any(
-            gate.retry_failed for gate in gates_in_force()
-        )
-        if not retry and not self._waiting_for_images(metadata):
+        if not self._retrying_failed_pages(metadata) and not self._waiting_for_images(
+            metadata
+        ):
             return False
         return self._vision_model_answers()
+
+    @staticmethod
+    def _retrying_failed_pages(metadata: Dict[str, Any]) -> bool:
+        """Whether the gate asks again for the pages the model failed on."""
+        return bool(metadata.get("failed_image_page_numbers")) and any(
+            gate.retry_failed for gate in gates_in_force()
+        )
 
     def _vision_model_answers(self) -> bool:
         """Whether images can be read now: they are wanted and the model is up."""
@@ -5669,7 +5674,7 @@ These positions indicate where to split the text."""
                 stats["num_chunks"] = len(self.file_to_chunk_indices.get(file_path, []))
                 stats["total_indexed_files"] = len(self.indexed_files)
                 stats["total_chunks"] = len(self.chunks)
-                self._note_unread_pages(stats, self.file_metadata.get(file_path, {}))
+                self._report_unread_images(stats, self.file_metadata.get(file_path, {}))
                 return stats
 
             # Pre-flight: check capacity before investing in indexing
@@ -5742,7 +5747,11 @@ These positions indicate where to split the text."""
                     "pdf_page_repair"
                 ) and self._images_readable_now(cached_metadata):
                     if file_type == ".pdf":
-                        with _reading_after(cached_metadata):
+                        # A partial-read retry sends every page: an outage shows.
+                        whole = not self._retrying_failed_pages(
+                            cached_metadata
+                        ) and self._waiting_for_images(cached_metadata)
+                        with _reading_after({} if whole else cached_metadata):
                             reread = self._retry_pdf_images(
                                 file_path, cache_path, cached_data
                             )
@@ -5821,7 +5830,7 @@ These positions indicate where to split the text."""
                         )
                         stats["total_indexed_files"] = len(self.indexed_files)
                         stats["total_chunks"] = len(self.chunks)
-                        self._note_unread_pages(stats, cached_metadata)
+                        self._report_unread_images(stats, cached_metadata)
                         return stats
                     # Re-check capacity under the lock because another writer
                     # may have indexed or evicted documents while we were

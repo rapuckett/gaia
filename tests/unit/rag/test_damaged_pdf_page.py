@@ -427,6 +427,7 @@ def _index(tmp_path, pdf, sdk=None, *, read_images=None, vision_up=True):
         sdk._encode_texts = lambda texts, **kw: np.ones((len(texts), 8), "float32")
         sdk._get_hmac_key = lambda: b"test-index-key" * 3
     vlm = MagicMock()
+    vlm.vlm_model = "vision-model"
     vlm.check_availability.return_value = vision_up
     vlm.extract_from_page_images.side_effect = read_images
     with (
