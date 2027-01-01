@@ -220,8 +220,10 @@ export default function Permissions() {
                 ) : gate.phase !== 'ready' ? (
                     <LoadGateView gate={gate} skeleton={<ListSkeleton rows={2} />} />
                 ) : rows.length === 0 ? (
-                    // Said only when it is true: an answer kept for every chat is allowed without asking too.
-                    saved.length === 0 ? <Text role="caption" tone="muted">{t('settings.permissions.none')}</Text> : null
+                    // Said only when it is true: new chats start in Ask, and no answer is kept for every chat.
+                    <Presence show={defaultMode === 'ask' && saved.length === 0}>
+                        <Text role="caption" tone="muted">{t('settings.permissions.none')}</Text>
+                    </Presence>
                 ) : (
                     <Disclosure
                         title={t('settings.permissions.chats')}

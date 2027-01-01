@@ -100,6 +100,31 @@ describeNative('Permissions pane', () => {
         queryClient.clear();
     });
 
+    it.each([
+        ['ask', true],
+        ['auto', false],
+        ['full_access', false],
+    ] as const)('with %s as the start mode and nothing allowed, says every chat asks: %s', async (mode, said) => {
+        const client = createFakeClient({ sessions: [], defaultPermissionMode: mode });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(<Permissions />, {
+            wrapper: ({ children }: { children: ReactNode }) => (
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                            <ThemeProvider>
+                                <SheetHost>{children}</SheetHost>
+                            </ThemeProvider>
+                        </SafeAreaProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            ),
+        });
+        await screen.findByText(/Chats already open keep their mode\.$/);
+        expect(screen.queryByText(/^Every chat asks before acting/) !== null).toBe(said);
+        queryClient.clear();
+    });
+
     it('asks before Full access without promising it for chats started on a phone', async () => {
         const client = createFakeClient({ defaultPermissionMode: 'ask' });
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
