@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 import type { AgentCapabilities, AgentTool } from '@/api/client.types';
-import { useCapabilities } from '@/data';
+import { useCapabilities, useHasAgentChoice } from '@/data';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT, type Translate } from '@/i18n/useT';
-import { Notice, Row, Stack, Text } from '@/ui';
+import { Notice, Presence, Row, Stack, Text } from '@/ui';
 import { isolate } from '@webui/i18n/registry';
 import type { MessageKey } from '@webui/i18n/registry';
 
@@ -58,13 +58,16 @@ const PROGRAM_NAMES: Record<NonNullable<AgentCapabilities['program']>, MessageKe
     gaiacpp: 'setup.agent.gaiacpp',
 };
 
-/** "Runs on gaiacpp" or "gaiapy": the program the agent is on. */
+/** "Runs on gaiacpp" or "gaiapy": the program the agent is on, where the PC has both. */
 function ProgramLine({ program }: { program: NonNullable<AgentCapabilities['program']> }) {
     const t = useT();
+    const twoAgents = useHasAgentChoice();
     return (
-        <Row gap="sm" align="center" wrap>
-            <Text role="caption" tone="secondary">{t('tools.program', { name: t(PROGRAM_NAMES[program]), id: isolate(program, 'ltr') })}</Text>
-        </Row>
+        <Presence show={twoAgents} kind="height">
+            <Row gap="sm" align="center" wrap>
+                <Text role="caption" tone="secondary">{t('tools.program', { name: t(PROGRAM_NAMES[program]), id: isolate(program, 'ltr') })}</Text>
+            </Row>
+        </Presence>
     );
 }
 

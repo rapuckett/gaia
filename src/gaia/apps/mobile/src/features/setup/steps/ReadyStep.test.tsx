@@ -8,10 +8,10 @@ import type { ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import type { StartCard } from '@webui/types';
+import type { Settings, StartCard } from '@webui/types';
 
 import type { SetupPlan, SetupRunStatus } from '@/api/client.types';
-import { createFakeClient } from '@/api/fake';
+import { createFakeClient, ONE_AGENT, TWO_AGENTS, type FakeClientData } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { ThemeProvider } from '@/ui';
 
@@ -22,8 +22,9 @@ jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { replace: j
 
 const run: SetupRunStatus = { state: 'ready', chat_model: 'Gemma-4-E4B-it-GGUF' };
 
-async function mount(finish: () => void, plan?: SetupPlan, extraCards: StartCard[] = []) {
+async function mount(finish: () => void, plan?: SetupPlan, extraCards: StartCard[] = [], pc: FakeClientData = {}) {
     const client = createFakeClient({
+        ...pc,
         activeModel: { provider: 'local', model: 'old', display_name: 'old', label: null, remote: false, is_default: true, downloaded: true },
         start: {
             cards: [{ skill: 'summarize', title: 'Summarize', note: 'Any text', prompt: 'Summarize this', needs_input: true }, ...extraCards],
@@ -82,6 +83,15 @@ describe('ReadyStep', () => {
             await mount(jest.fn(), { catalog: [entry(reads_mail)], vision_model: null } as unknown as SetupPlan, [mail]);
             await screen.findByText('Summarize');
             expect(!!screen.queryByText('Triage my inbox')).toBe(shown);
+        });
+
+        it.each([
+            ['stays on a PC with one agent', ONE_AGENT, true],
+            ['goes on an older PC running Fast and light', { ...TWO_AGENTS, current: 'gaiacpp' as const }, false],
+        ])('%s', async (_name, agentPrograms, shown) => {
+            await mount(jest.fn(), { catalog: [entry(true)], vision_model: null } as unknown as SetupPlan, [mail], { settings: { flagship_agent: 'gaiacpp' } as Settings, agentPrograms });
+            await screen.findByText('Summarize');
+            await waitFor(() => expect(!!screen.queryByText('Triage my inbox')).toBe(shown));
         });
     });
 });

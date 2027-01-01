@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
 import type { ContextChoice, ContextFit, BrowseResponse, DocumentListResponse, Schedule, SystemStatus, ChatPerformance, ContextUsage, LocalModelStatus, Message, OutputItem, ProviderModel, Session, SessionChanges, SessionEnvironment, SessionGit } from '@/api/client.types';
-import { createFakeClient } from '@/api/fake';
+import { createFakeClient, TWO_AGENTS } from '@/api/fake';
 import { GaiaApiError } from '@/api/errors';
 import { GaiaClientProvider } from '@/data';
 import { ChatChangesReview } from '@/features/chat/changes/ChatChangesReview';
@@ -474,6 +474,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             contextFit: ctx ? ctxFit(state !== 'ctxSizeWarnNoSummaries') : undefined,
             compacted: { ctx_size: 65536, history_budget: 55000, turns_folded: 8, tokens_before: 56000, tokens_after: 29000, summary_tokens: 1200, fits: true },
             chatPerformance: state === 'ctxNoTurn' ? { ...PERFORMANCE, latest_message_id: null, turns: [] } : ctx ? PERFORMANCE : undefined,
+            agentPrograms: state.startsWith('runsOn') ? TWO_AGENTS : undefined,
             capabilities:
                 state === 'loaded' || state === 'runsOnCpp' || state === 'runsOnPy'
                     ? {

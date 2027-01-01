@@ -161,7 +161,33 @@ function reportProgress(total: number, onUploadProgress?: (sent: number, total: 
     onUploadProgress(total, total);
 }
 
-const FULL_FEATURED_STORE: MemoryStore = { agent: 'gaiapy', supports: { goals: true } };
+const AGENT_STORE: MemoryStore = { agent: 'gaiacpp', supports: { goals: true } };
+
+const NO_DOWNLOAD: AgentDownload = { state: 'idle', bytes_done: 0, bytes_total: null, error: null };
+const CPP_HERE: AgentPrograms['programs'][number] = {
+    id: 'gaiacpp', installed: true, size_bytes: null, can_download: false, update_available: false, unavailable_reason: null, unavailable_code: null,
+    version: '0.28.2', release_version: '0.28.2', from_checkout: false,
+};
+
+/** What a PC with one agent answers, as it does when it runs well. */
+export const ONE_AGENT: AgentPrograms = { current: 'gaiacpp', running: null, programs: [CPP_HERE], download: NO_DOWNLOAD };
+
+/** What an older PC answers (src/gaia/ui/routers/agent_programs.py at 0.28.1): both agents, gaiapy first, here with Fast and light in use. */
+export const TWO_AGENTS: AgentPrograms = {
+    ...ONE_AGENT,
+    programs: [
+        {
+            id: 'gaiapy', installed: true, size_bytes: null, can_download: false, update_available: false, unavailable_reason: null, unavailable_code: null,
+            version: null, release_version: null, from_checkout: false,
+        },
+        CPP_HERE,
+    ],
+};
+
+/** `listing` with its gaiacpp changed. */
+export const withAgent = (listing: AgentPrograms, cpp: Partial<AgentPrograms['programs'][number]>): AgentPrograms => ({
+    ...listing, programs: listing.programs.map((p) => (p.id === 'gaiacpp' ? { ...p, ...cpp } : p)),
+});
 // The PC's words for a pc_or_device route a device it didn't allow calls (ui/security.py).
 const SAVED_PC_ONLY = "Do this on the PC running GAIA or on a paired device the PC allowed. It isn't allowed over mobile access or from another computer.";
 // The PC's refusals for Workspace (ui/routers/chat.py): a chat with no folders, and as the default for new chats.
@@ -432,7 +458,7 @@ export interface FakeClientData {
     goalStoreDamaged?: boolean;
     /** Thrown by resetGoalStore. */
     goalStoreResetError?: Error;
-    /** What getAgentPrograms answers; an Error is thrown. A save of the agent program changes `current`, and a finished download installs gaiacpp. */
+    /** What getAgentPrograms answers (ONE_AGENT when unset); an Error is thrown. A save of the agent program changes `current`, and a finished download installs gaiacpp. */
     agentPrograms?: AgentPrograms | Error;
     /** What startAgentDownload answers (a download from nothing when unset); an Error is thrown. */
     agentDownloadStart?: AgentDownload | Error;
@@ -682,9 +708,10 @@ export const FULL_HARNESS: HarnessView = {
     },
     applies_to: {
         memory: ['gaiapy', 'gaiacpp'], document_search: ['gaiapy', 'gaiacpp'], image_reading: ['gaiapy', 'gaiacpp'], web: ['gaiapy', 'gaiacpp'],
-        skills: ['gaiapy', 'gaiacpp'], pictures: ['gaiapy', 'gaiacpp'], media: ['gaiapy'], email: ['gaiapy'], helpers: ['gaiacpp'], full_model_server: ['gaiapy', 'gaiacpp'],
+        skills: ['gaiapy', 'gaiacpp'], pictures: ['gaiapy', 'gaiacpp'], media: ['gaiapy', 'gaiacpp'], email: ['gaiapy', 'gaiacpp'], helpers: ['gaiacpp'],
+        full_model_server: ['gaiapy', 'gaiacpp'],
     },
-    harness: 'gaiapy', saved_mb: 0, mode_saved_mb: { light: 2930, balanced: 1090, full: 0 }, busy: false, notice: false,
+    harness: 'gaiacpp', saved_mb: 0, mode_saved_mb: { light: 2930, balanced: 1090, full: 0 }, busy: false, notice: false,
 };
 
 /** The PC in `mode`, chosen automatically for its 16 GB, with that mode's parts. */
@@ -783,9 +810,8 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     let agentDownloadAt = 0;
     const flagshipAgentSets: FlagshipAgent[] = [];
     const agentListing = (): AgentPrograms => {
-        if (!data.agentPrograms) throw new GaiaApiError(503, 'This fake client was given no agent programs.');
         if (data.agentPrograms instanceof Error) throw data.agentPrograms;
-        return data.agentPrograms;
+        return data.agentPrograms ?? ONE_AGENT;
     };
     // A finished download puts gaiacpp on the PC, as the next listing shows.
     const agentDownloadSeen = (job: AgentDownload): AgentDownload => {
@@ -1842,7 +1868,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
                 flagshipAgentSets.push(patch.flagship_agent);
                 if (data.flagshipAgentError) throw data.flagshipAgentError;
                 const id = patch.flagship_agent;
-                if (data.agentPrograms && !(data.agentPrograms instanceof Error)) data.agentPrograms = { ...data.agentPrograms, current: id };
+                if (data.agentPrograms && !(data.agentPrograms instanceof Error)) data.agentPrograms = { ...data.agentPrograms, current: id, running: null };
                 data.settings = { ...(data.settings as Settings), flagship_agent: id };
                 return data.settings;
             }
@@ -1992,7 +2018,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         },
         async getMemoryStore() {
             if (data.memoryStoreError) throw data.memoryStoreError;
-            return data.memoryStore ?? FULL_FEATURED_STORE;
+            return data.memoryStore ?? AGENT_STORE;
         },
         async updateMemorySettings(settings) {
             if (!data.memorySettings) throw new GaiaApiError(503, 'This fake client was given no memory settings.');

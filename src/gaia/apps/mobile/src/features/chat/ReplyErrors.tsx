@@ -10,13 +10,13 @@ import { isErrorContent, namesAgentLog } from '@webui/utils/answerErrors.core';
 import { splitReplyCut } from '@webui/utils/replyCut.core';
 
 import type { Message } from '@/api/client.types';
-import { useSession } from '@/data';
+import { useHasAgentChoice, useSession } from '@/data';
 import { SaveReportAction } from '@/features/logs/SaveReportAction';
 import { openPolicyReceipts } from '@/features/notifications/openPolicyReceipts';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
 import { openLink } from '@/platform/openLink';
-import { Button, Icon, Notice, Row, Stack, Text, FirstLine } from '@/ui';
+import { Button, Icon, Notice, Presence, Row, Stack, Text, FirstLine } from '@/ui';
 import { Archive, Info, RotateCcw, ScrollText } from '@/ui/icons';
 
 import { savedActivity } from './activity/savedActivity';
@@ -89,6 +89,9 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
     const t = useT();
     const { retry, busy, readOnly } = useMessageActionsContext();
     const [retryFailure, setRetryFailure] = useState<{ text: string; detail?: string } | null>(null);
+    const [cardStandsIn, setCardStandsIn] = useState(false);
+    const ranNative = !fixShownBelow && agentsFault(message) && ranOnNative(message, latest, busy);
+    const native = useHasAgentChoice(ranNative) && ranNative;
     const isError = message.failed === true || isErrorContent(message.content);
     const picked = useSession(message.session_id).data?.inference_remote;
     // The turn's own model, not the one picked since; older turns fall back to the pick.
@@ -104,18 +107,17 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
         retry?.(message.id).catch((err: unknown) => setRetryFailure(describeHttpFailure(err, t)));
     };
     const ownsRetry = ownsTryAgain(message, { fixShownBelow, latest, busy, readOnly });
-    const native = !fixShownBelow && agentsFault(message) && ranOnNative(message, latest, busy);
     return (
         <Stack gap="sm">
             {isError && !fixShownBelow ? <ErrorBanner title={titleKey ? t(titleKey) : undefined} /> : null}
             {body}
             {turn?.raw ? <FailedLead turn={turn} content={message.content} retryable={failedRetryable(message)} /> : null}
             {retryFailure ? <Notice tone="danger" message={retryFailure.text} detail={retryFailure.detail} testID="failed-retry-error" /> : null}
-            {ownsRetry ? (
+            <Presence show={ownsRetry && !cardStandsIn} kind="height">
                 <Row gap="sm" wrap stack>
                     <Button size="sm" icon={RotateCcw} label={t('msg.tryAgain')} onPress={tryAgain} testID="try-again" />
                 </Row>
-            ) : null}
+            </Presence>
             {turn ? <OpenSettingsButtons turn={turn} /> : null}
             {agentLog ? (
                 <Row gap="sm" wrap stack>
@@ -129,7 +131,7 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
             ) : null}
             <PcOnlyFailureLines showLog={false} showReport={showReport} />
             {offersAgentRecovery(message, ownsRetry) ? (
-                <ChatAgentRecovery onTryAgain={tryAgain} otherwise={native ? <NativeAgentFailedNotice /> : null} />
+                <ChatAgentRecovery onTryAgain={tryAgain} onStandIn={setCardStandsIn} otherwise={native ? <NativeAgentFailedNotice /> : null} />
             ) : native ? <NativeAgentFailedNotice /> : null}
         </Stack>
     );

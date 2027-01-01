@@ -28,6 +28,7 @@ describe('agent refusals by code', () => {
 
     it('maps an update or download refusal to its key', () => {
         expect(downloadRefusal(refused('gaiacpp_update_chat_busy'))).toBe('setup.agent.refused.updateChatBusy');
+        expect(downloadRefusal(refused('gaiacpp_update_chat_busy'), false)).toBe('mobileApp.agent.refused.updateChatBusy');
         expect(downloadRefusal(refused('something_else'))).toBeUndefined();
     });
 });

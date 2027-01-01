@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { AgentPrograms, FlagshipAgent } from '@/api/client.types';
-import { agentProgramKeys, requireClient, useAgentDownload, useAgentPrograms, useGaiaClient, useSetFlagshipAgent } from '@/data';
+import { agentProgramKeys, requireClient, useAgentDownload, useAgentLineup, useAgentPrograms, useGaiaClient, useSetFlagshipAgent } from '@/data';
 
 import { useAgentPick } from './agentPick';
 
@@ -57,6 +57,11 @@ export function useAgentFirst() {
     // A download already running (the app restarted mid-download) is followed rather than started again.
     const listing = useAgentPrograms().data;
     const followed = useRef(false);
+    const lineup = useAgentLineup();
+    const oneAgent = useRef(false);
+    useEffect(() => {
+        oneAgent.current = lineup === 'one';
+    });
     useEffect(() => {
         if (!listing || followed.current) return;
         followed.current = true;
@@ -66,6 +71,12 @@ export function useAgentFirst() {
     const begin = useCallback(async (run: Run) => {
         const p = pickRef.current;
         if (!p) {
+            run();
+            return;
+        }
+        // Picked before the PC's update left it one agent: nothing to get or save.
+        if (oneAgent.current) {
+            setPick(null);
             run();
             return;
         }
@@ -89,7 +100,7 @@ export function useAgentFirst() {
         }
         if (now.download.state === 'downloading') follow(now.download);
         else void start();
-    }, [client, queryClient, runAfter, follow, start]);
+    }, [client, queryClient, runAfter, setPick, follow, start]);
 
     const carryOn = useCallback(() => {
         const run = heldRef.current;

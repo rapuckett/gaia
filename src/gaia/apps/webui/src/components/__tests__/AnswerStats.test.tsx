@@ -148,7 +148,7 @@ describe('AnswerStats in Arabic', () => {
     it('translates an interrupted turn on this PC', () => {
         const local = { ...stats, time_to_first_token: 0, place: 'on this PC' };
         expect(read(answerSummary(16_000, local, 'interrupted', ar)))
-            .toBe('انقطعت بعد 16 s على هذا الحاسوب (Interrupted after 16 s on this PC)');
+            .toBe('انقطعت بعد 16 s على هذا الكمبيوتر (Interrupted after 16 s on this PC)');
     });
 
     it('translates where an unfinished turn ran, on two chips', () => {

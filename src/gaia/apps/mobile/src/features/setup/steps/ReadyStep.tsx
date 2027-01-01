@@ -9,7 +9,7 @@ import { router } from 'expo-router';
 import { ArrowUpRight } from 'lucide-react-native';
 import { useState } from 'react';
 
-import { useGpuMemory, useSelectModel, useSettings, useStartScreen } from '@/data';
+import { useGpuMemory, useIsFastAgent, useSelectModel, useStartScreen } from '@/data';
 import { shortModelName } from '@/features/new-chat/warmUp';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { Button, Card, Icon, Notice, Row, Stack, Text, Presence } from '@/ui';
@@ -49,14 +49,13 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
     const locale = useLocaleCode();
     const select = useSelectModel();
     const gpu = useGpuMemory().data;
-    const agent = useSettings().data?.flagship_agent;
-    
+    const fast = useIsFastAgent();
     const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
     const view = readyView(ctx.run, ctx.plan);
     const names = new Map((ctx.plan?.catalog ?? []).map((e) => [e.id, e.name]));
     const startCards = useStartScreen().data?.cards;
-    // Mail tools need the Python agent and a model whose catalog entry reads mail.
-    const noMail = agent === 'gaiacpp' || (!view.cloud && ctx.plan?.catalog?.find((e) => e.id === view.answering)?.reads_mail === false);
+    // Mail tools need a model whose catalog entry reads mail; on an older PC, Fast and light has none.
+    const noMail = fast || (!view.cloud && ctx.plan?.catalog?.find((e) => e.id === view.answering)?.reads_mail === false);
     const cards = starterCards(startCards, ctx.again, noMail);
     const model = view.answering ? (view.cloud ? shortModelName(view.answering) : names.get(view.answering) ?? shortModelName(view.answering)) : null;
 
@@ -103,7 +102,7 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
             {!view.cloud ? (
                 <Stack gap="md">
                     {summaryRows(ctx.plan, view.answering, gpu).map((row) => {
-                        const { label, value, warn, name } = summaryText(row, t, locale, agent === 'gaiacpp');
+                        const { label, value, warn, name } = summaryText(row, t, locale, fast);
                         return (
                             <Stack key={row.kind} gap="xs">
                                 <Text role="label" tone="secondary">{label}</Text>

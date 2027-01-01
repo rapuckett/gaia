@@ -148,7 +148,7 @@ export class DemoMemory {
                 this.settings = { ...this.settings, ...change };
                 return { ...this.settings };
             },
-            getMemoryStore: async () => ({ agent: 'gaiapy', supports: { goals: false } }),
+            getMemoryStore: async () => ({ agent: 'gaiacpp', supports: { goals: false } }),
         } satisfies Partial<GaiaClient>;
     }
 }
