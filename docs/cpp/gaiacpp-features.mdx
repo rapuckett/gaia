@@ -46,8 +46,8 @@ gaiacpp is the agent behind the GAIA desktop app, the terminal app and `gaiacpp 
 | Use a browser | Opens pages, clicks and types | In a pane beside the chat | In a separate browser, with setup | Fresh browser, no saved sign-in, with setup | All |
 | Browser pane extras | Works across tabs, scrolls, uploads files and waits while you sign in | Yes | No | No | All |
 | Saved browser sign-ins | Reuses a sign-in you made yourself, in the separate browser | In chats without the pane, with setup | With setup | No | All |
-| Read mail | Reads and searches a connected Gmail or Outlook mailbox | Yes | Yes | Yes | All |
-| Send mail and manage a calendar | Drafts, replies, sends and books through the `send-email` and `calendar` skills | Yes | Yes | No | All |
+| Read mail | Reads and searches a connected Gmail or Outlook mailbox. [Smaller models](#which-models-get-what) need a setting | Yes | Yes | Yes | Larger only |
+| Send mail and manage a calendar | Drafts, replies, sends and books through the `send-email` and `calendar` skills. [Smaller models](#which-models-get-what) need a setting | Yes | Yes | No | Larger only |
 | Library documentation | Looks up a library's docs through the Context7 connector | Yes | Yes | With the connector | All |
 | **Memory and skills** | | | | | |
 | Memory | Remembers facts you tell it, across chats, and forgets them when asked | Yes | Yes | Yes | All |
@@ -109,11 +109,11 @@ Smaller models get mixed up when they see too many tools, so gaiacpp holds back 
 | **Larger** | Qwen4 35B and other large local models, and cloud models |
 | **Smaller** | Gemma 4 E4B and E2B, Qwen3.5 4B and 2B, and a few other small models GAIA has tested, on the GPU or the NPU |
 
-- **A small model GAIA hasn't tested** gets everything. Pass `--feature-tier compact` to `gaiacpp` to hold features back.
+- **A small model GAIA hasn't tested** gets everything. Pass the `--no-*` flags to `gaiacpp` to hold features back.
 - **Image creation on a smaller model:** set `imageModel` in the [settings file](/cpp/gaiacpp-reference#settings-file) for the terminal app, or pass `--image-model` to `gaiacpp`. In the desktop app, choose a larger chat model.
 - **Helpers on a smaller model:** set `GAIA_MAX_HELPERS` to a number above 0 before starting GAIA, or pass `--max-helpers` to `gaiacpp`.
-- **Everything on a smaller model:** pass `--feature-tier full` to `gaiacpp`. In the desktop app, use [**Tools for small models**](/guides/agent-ui/settings) with developer mode on. Expect more mistakes.
-- Smaller models can use the other features in the table, but make more mistakes on long or many-step jobs. Mail, calendar and data tables work best with a larger one.
+- **Everything on a smaller model:** pass `--all-features` to `gaiacpp`. In the desktop app, turn the part on in [**Features**](/guides/features). Expect more mistakes.
+- Smaller models can use the other features in the table, but make more mistakes on long or many-step jobs. Data tables work best with a larger one.
 
 ## What is on to start with
 
@@ -121,12 +121,12 @@ In the desktop and terminal apps, GAIA picks one of three settings from the PC's
 
 | Setting | Picked for | Switched off |
 |---|---|---|
-| **Light** | 16 GB or less, or up to 32 GB with Qwen3.5 2B | Memory, documents, reading images, skills, pictures and sound, helpers |
-| **Balanced** | Up to 32 GB | Pictures and sound, helpers |
+| **Light** | 16 GB or less, or up to 32 GB with Qwen3.5 2B | Memory, documents, reading images, skills, pictures and sound, mail, helpers |
+| **Balanced** | Up to 32 GB, and small models GAIA lists on any PC | Pictures and sound, mail, helpers |
 | **Full** | More than 32 GB | Nothing |
 
 - With skills off, GAIA can't send mail, manage a calendar or use the Office file skills.
-- With a cloud model, GAIA never picks less than **Balanced**.
+- With a cloud model, or Qwen4 and the other large models GAIA lists, GAIA picks **Full** on any PC. [How Automatic chooses](/guides/features#how-automatic-chooses) has the whole table.
 
 ## What some features need
 

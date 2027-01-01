@@ -12,6 +12,7 @@ TYPES = REPO_ROOT / "cpp" / "src" / "types.cpp"
 PAGE = REPO_ROOT / "docs" / "cpp" / "gaiacpp-reference.mdx"
 FEATURES = REPO_ROOT / "docs" / "cpp" / "gaiacpp-features.mdx"
 REGISTRY = REPO_ROOT / "cpp" / "src" / "model_registry.cpp"
+LIMITS = REPO_ROOT / "cpp" / "src" / "model_limits.inc"
 
 
 def _section(path: Path, start: str, end: str) -> str:
@@ -68,7 +69,7 @@ def test_image_generation_availability_and_approvals():
         policy, when = matches[0]
         assert policy.startswith("Ask" if name in gated else "Free"), name
         if name == "generate_image":
-            assert re.search(r"\bfull[ -]tier\b", when, re.I), when
+            assert "small model" in when and "`--all-features`" in when, when
 
 
 def _tools() -> set:
@@ -104,6 +105,20 @@ def test_every_tool_belongs_to_a_feature():
     assert not set(behind) - set(features), "feature names differ between the tables"
 
 
+def _parts_no_small_model_gets() -> set:
+    small = r'^\{"[^"]+", true, \{(.*)\}\},$'
+    rows = re.findall(small, LIMITS.read_text("utf-8"), re.M)
+    assert rows, "model_limits.inc no longer lists small models this way"
+    return set.intersection(*(set(re.findall(r'"(\w+)"', row)) for row in rows))
+
+
+def _part_tools(parts: set) -> set:
+    table = _section(REGISTRY, "& partTools() {", "\n}\n")
+    found = dict(re.findall(r'\{"(\w+)", \{([^}]*)\}\}', table))
+    assert parts <= set(found), "partTools() no longer lists parts this way"
+    return {t for part in parts for t in re.findall(r'"(\w+)"', found[part])}
+
+
 def test_larger_only_matches_the_code():
     withheld = set(
         re.findall(
@@ -111,9 +126,14 @@ def test_larger_only_matches_the_code():
         )
     )
     assert len(withheld) > 10
-    # Withheld from smaller models outside that list, or limited to one cloud model.
-    withheld.add("delegate_task")
-    elsewhere = {"Learn from corrections", "Developer mode"}
+    # The parts model_limits.inc leaves off every small model.
+    withheld |= _part_tools(_parts_no_small_model_gets())
+    # Limited to one cloud model, or off through the email part's skills.
+    elsewhere = {
+        "Learn from corrections",
+        "Developer mode",
+        "Send mail and manage a calendar",
+    }
     models, behind = _features()
     for feature, tools in behind.items():
         names = set(re.findall(r"`(\w+)`", tools))
@@ -133,17 +153,28 @@ def test_starting_settings_match_the_code():
         "media": "ictures and sound",
         "helpers": "helpers",
         "web": "web",
+        "email": "mail",
     }
     modes = json.loads(
         (REPO_ROOT / "src" / "gaia" / "harness_modes.json").read_text(encoding="utf-8")
     )
     table = _section(FEATURES, "## What is on to start with", "- With skills off")
     rows = {row[0].strip("*").lower(): row for row in _rows(table)}
-    auto = modes["auto"]
-    assert f"{auto['light_max_ram_gb']} GB or less" in rows["light"][1]
-    assert f"up to {auto['light_models_max_ram_gb']} GB" in rows["light"][1]
-    assert f"Up to {auto['balanced_max_ram_gb']} GB" in rows["balanced"][1]
-    assert f"More than {auto['balanced_max_ram_gb']} GB" in rows["full"][1]
+    auto = modes["auto"]["rows"]
+    # The rows for a model GAIA doesn't list, and the Qwen3.5 2B one.
+    any_model = {
+        r["size"]: r.get("max_ram_gb") for r in auto if set(r) <= {"max_ram_gb", "size"}
+    }
+    two_b = next(
+        r
+        for r in auto
+        if "Qwen3.5-2B-GGUF" in r.get("models", ()) and "max_ram_gb" in r
+    )
+    assert two_b["size"] == "light"
+    assert f"{any_model['light']} GB or less" in rows["light"][1]
+    assert f"up to {two_b['max_ram_gb']} GB" in rows["light"][1]
+    assert f"Up to {any_model['balanced']} GB" in rows["balanced"][1]
+    assert f"More than {any_model['balanced']} GB" in rows["full"][1]
     for mode, row in rows.items():
         for part, word in words.items():
             assert (word in row[2]) != modes["modes"][mode][part], (mode, part)
