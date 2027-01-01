@@ -40,6 +40,7 @@
 #include <gaia/file_tools.h>
 #include <gaia/history_summary.h>
 #include <gaia/media_tools.h>
+#include <gaia/model_registry.h>
 #include <gaia/process.h>
 #include <gaia/security.h>
 #include <gaia/web_tools.h>
@@ -5193,14 +5194,20 @@ TEST(GaiaAgentTest, ASmallModelStartsWithAShortPromptAndAFewTools) {
         EXPECT_LE(body["tools"].size(), 19u);
         std::set<std::string> names;
         for (const auto& t : body["tools"]) names.insert(t["function"]["name"]);
-        for (const char* name : {"file_read", "file_write", "bash_execute", "web_search", "search_tools", "call_tool", "load_skill"}) {
+        for (const char* name : {"file_read", "file_write", "bash_execute", "web_search", "search_tools", "call_tool"}) {
             EXPECT_EQ(names.count(name), 1u) << name << " is part of the core";
         }
+        // harness_modes.json may leave skills or memory out on this model; the prompt then says so.
+        const auto& off = partsNotOffered(model);
+        const auto offered = [&off](const char* part) { return std::find(off.begin(), off.end(), part) == off.end(); };
+        const std::string system = body["messages"][0]["content"];
+        EXPECT_EQ(names.count("load_skill"), offered("skills") ? 1u : 0u) << "load_skill is part of the core";
         // Sent forget without remember, a 2B model answered "please remember that" with forget.
         for (const char* name : {"remember", "recall", "forget", "forget_everything"}) {
-            EXPECT_EQ(names.count(name), 1u) << name << " travels with the other memory tools";
+            EXPECT_EQ(names.count(name), offered("memory") ? 1u : 0u) << name << " travels with the other memory tools";
         }
-        const std::string system = body["messages"][0]["content"];
+        if (!offered("memory")) EXPECT_NE(system.find("remembering things across chats"), std::string::npos);
+        if (!offered("skills")) EXPECT_NE(system.find("Not on this model (say so if asked): "), std::string::npos);
         // A small model calls the tool by name without seeing its schema.
         // The example must work for a repeat and leave out the one-time text.
         EXPECT_EQ(names.count("create_automation"), 0u);
@@ -10895,6 +10902,7 @@ TEST(GaiaAgentTest, TheInboxIsSentOnlyWithAGaiaReadGrant) {
         bench::MockLlmServer mock;
         mock.pushResponse(answer("Hi."));
         auto cfg = cfgFor(mock);
+        cfg.modelId = "Qwen4-35B-A3B-GGUF";  // smaller models aren't offered email
         cfg.nativeToolCalls = NativeToolCalls::Always;
         GaiaAgent agent(cfg, optionsFor(w));
         agent.processQuery("Hello.");
@@ -11565,8 +11573,7 @@ TEST(GaiaAgentTest, ASmallModelIsToldWhichPartsItIsntOfferedAndGetsThemBackOnALa
     ASSERT_TRUE(agent.toolRegistry().hasTool("search_email"));
     EXPECT_FALSE(agent.toolRegistry().isEnabled("search_email"));
     EXPECT_FALSE(has(onGemma.tools, "delegate_task"));
-    EXPECT_NE(onGemma.prompt.find("Gemma-4-E4B-it-GGUF, isn't offered creating pictures or email and calendar: "
-                                "that needs a larger model"),
+    EXPECT_NE(onGemma.prompt.find("Not on this model (say so if asked): creating pictures or email and calendar"),
               std::string::npos)
         << onGemma.prompt;
     EXPECT_EQ(onGemma.prompt.find("## Image generation"), std::string::npos);
@@ -11579,6 +11586,7 @@ TEST(GaiaAgentTest, ASmallModelIsToldWhichPartsItIsntOfferedAndGetsThemBackOnALa
     EXPECT_TRUE(agent.toolRegistry().isEnabled("search_email"));
     EXPECT_TRUE(has(large.tools, "delegate_task"));
     EXPECT_EQ(large.prompt.find("isn't offered"), std::string::npos);
+    EXPECT_EQ(large.prompt.find("Not on this model"), std::string::npos);
 
     c.modelId = "Qwen3.5-2B-GGUF";
     agent.setConfig(c);

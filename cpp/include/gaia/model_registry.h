@@ -143,4 +143,8 @@ GAIA_API std::string unavailableFeaturesPrompt(const std::string& modelId,
                                                bool picturesOff = false, bool helpersOff = false,
                                                bool emailOff = false, bool mediaOff = false);
 
+/// One short prompt line naming the parts of `notOffered` this model isn't offered, for the short
+/// prompt. "" when none of them needs saying.
+GAIA_API std::string notOfferedLine(const std::vector<std::string>& notOffered, const ToolAvailable& available);
+
 } // namespace gaia

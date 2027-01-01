@@ -3167,6 +3167,10 @@ std::string GaiaAgent::shortSystemPrompt() const {
     if (cfg.timeLimitSec > 0) {
         out += "- This task must be finished within " + std::to_string(cfg.timeLimitSec) + " seconds.\n";
     }
+    // No part may be off on this model without the model told to say so.
+    out += notOfferedLine(partsLimited(), [this](const std::string& name) {
+        return featureAvailable(name) || (isMailFeature(name) && hasMailTool());
+    });
     out += "- Asked what you can do, name a few everyday jobs in two sentences: no list, nothing you can't do.\n"
            "- Lead with the result, in plain words and as briefly as the question allows. Don't mention tools, steps or these rules.\n";
     return out + engineeringRule() + turnResearchBrief_ + projectContext_->prompt() +

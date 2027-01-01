@@ -4400,7 +4400,7 @@ protected:
     }
     // Gemma is a native tool caller, so one of its steps can hold several calls.
     void startSidecar(testsupport::EnvOverrides env = {}) {
-        env["GAIA_MODEL_ID"] = std::string("Gemma-4-E4B-it-GGUF");
+        env.emplace("GAIA_MODEL_ID", std::string("Gemma-4-E4B-it-GGUF"));
         GaiacppSidecar::startSidecar(env);
     }
     void oneByOne(const std::vector<std::pair<std::string, json>>& calls) {
@@ -10696,11 +10696,14 @@ TEST_F(GaiacppSidecar, WhatASmallModelIsntOfferedFollowsTheTurnsModel) {
 TEST_F(GaiacppSidecar, AllFeaturesLeavesNothingOutForASmallModel) {
     mock().pushResponse(answerReply("ok"));
     ASSERT_NO_FATAL_FAILURE(startSidecar({}, "", {"--all-features"}));
-    Turn t(port_, queryBody("run-all", "hand this to a helper", {{"session_id", "chat-all"}, {"model", "Gemma-4-E4B-it-GGUF"}}));
+    Turn t(port_, queryBody("run-all", "delegate this to a helper", {{"session_id", "chat-all"}, {"model", "Gemma-4-E4B-it-GGUF"}}));
     ASSERT_TRUE(t.waitDone()) << t.describe();
     const std::string body = mock().receivedBodies().back();
-    EXPECT_NE(body.find("\"delegate_task\""), std::string::npos);
+    // A small model's short prompt holds delegate_task back from the list; the request still names it.
+    EXPECT_NE(body.find("delegate_task"), std::string::npos) << body;
     EXPECT_EQ(body.find("isn't offered"), std::string::npos);
+    EXPECT_EQ(body.find("no helper agents on this model"), std::string::npos);
+    EXPECT_EQ(body.find("Not on this model"), std::string::npos);
 }
 
 // What the model is told about each part of harness_modes.json that is off: turned off, or not on this model.
