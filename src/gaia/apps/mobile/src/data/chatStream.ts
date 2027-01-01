@@ -29,6 +29,7 @@ import {
     dropUnconfirmed,
     expirePendingPrompts,
     IDLE_TURN,
+    markPromptResolved,
     openTurn,
     permissionAsked,
     readTurn,
@@ -639,6 +640,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
             if (run.tapSeen > run.tapSkip) run.tap?.(event);
             // After the turn holds this ask, so the one given up on never shows again.
             if (event.type === 'permission_request' && event.confirm_id) permissionAsked(sessionId, event.confirm_id);
+            if (event.type === 'permission_resolved' && event.confirm_id) markPromptResolved(sessionId, event.confirm_id, { state: 'expired' });
         }
     } catch (err) {
         if (!isCurrent(sessionId, run)) return;
