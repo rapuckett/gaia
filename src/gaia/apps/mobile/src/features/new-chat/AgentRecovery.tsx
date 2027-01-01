@@ -178,8 +178,8 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
         ? { text: t.compose((say) => say('newChat.agent.switchFailed', { error: say('newChat.agent.pythonMissing', { name: say('setup.agent.gaiacpp') }) })) }
         : switchError ? failureLine('newChat.agent.switchFailed', switchError, t) : null;
 
-    // A missing agent, or one from another release, has a fix here; one that is there and fails its check is a failure.
-    const tone = problem.code === 'gaiacpp_missing' || program?.update_available === true ? 'warning' : 'danger';
+    // An agent that fails its check is damaged or altered, even when an update is also on offer.
+    const tone = problem.code === 'gaiacpp_missing' ? 'warning' : 'danger';
     return (
         <RecoveryBox tone={tone} nested={nested} pulse={pulseStyle}>
             <Stack gap="sm">

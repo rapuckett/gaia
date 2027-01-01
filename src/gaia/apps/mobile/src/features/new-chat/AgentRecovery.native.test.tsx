@@ -193,7 +193,7 @@ describeNative('AgentRecovery', () => {
     it.each([
         ['missing', MISSING, CPP, 'agent-recovery-download', 'warning'],
         ['missing with no download for it', MISSING, { ...CPP, can_download: false, unavailable_code: 'unreachable' }, 'agent-recovery-try-again', 'warning'],
-        ['from another release', INVALID, { ...CPP, installed: true, update_available: true }, 'agent-recovery-download', 'warning'],
+        ['failing its check, with an update on offer', INVALID, { ...CPP, installed: true, update_available: true }, 'agent-recovery-download', 'danger'],
         ['there but not starting', INVALID, { ...CPP, installed: true, update_available: false }, 'agent-recovery-download', 'danger'],
     ] as const)('an agent %s has the right color, in its own box and inside another', async (_name, problem, cpp, button, tone) => {
         for (const nested of [false, true]) {
