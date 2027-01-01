@@ -5,8 +5,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
-import type { AgentProblem, AgentPrograms, Message, StartScreen } from '@/api/client.types';
-import { createFakeClient, type FakeClientData } from '@/api/fake';
+import type { AgentProblem, Message, StartScreen } from '@/api/client.types';
+import { PC_ONLY_REFUSAL } from '@/api/constants';
+import { GaiaApiError } from '@/api/errors';
+import { createFakeClient, ONE_AGENT, TWO_AGENTS, withAgent, type FakeClientData } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { ThemeProvider } from '@/ui';
 
@@ -19,14 +21,7 @@ jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const MISSING: AgentProblem = { code: 'gaiacpp_missing', detail: 'gaiacpp is chosen as the agent but it is not installed on this PC.' };
 const START: StartScreen = { cards: [], working_folder: { path: '/Users/Shared', name: 'Shared', gaia_folder: false, choosable: false } };
-const LISTING: AgentPrograms = {
-    current: 'gaiacpp',
-    programs: [
-        { id: 'gaiapy', installed: true, size_bytes: null, can_download: false, unavailable_reason: null },
-        { id: 'gaiacpp', installed: false, size_bytes: 9_400_000, can_download: true, unavailable_reason: null },
-    ],
-    download: { state: 'idle', bytes_done: 0, bytes_total: null, error: null },
-};
+const LISTING = withAgent(TWO_AGENTS, { installed: false, size_bytes: 9_400_000, can_download: true });
 const failed = (over: Partial<Message> = {}): Message => ({
     id: 7, session_id: 's', role: 'assistant', content: 'Error: the agent did not start', created_at: '2026-11-24T10:00:00Z', rag_sources: null, failed: true, ...over,
 });
@@ -75,6 +70,47 @@ describeNative('the agent recovery under a failed reply', () => {
         await fireEvent.press(await screen.findByTestId('agent-recovery-use-python'));
         await waitFor(() => expect(retry).toHaveBeenCalledWith(7));
         expect(client.flagshipAgentSets).toEqual(['gaiapy']);
+    });
+
+    it('on a PC with one agent offers Download again in place of the reply\'s own Try again, and no other agent', async () => {
+        await show(failed(), { start: { ...START, agent_problem: MISSING }, agentPrograms: withAgent(ONE_AGENT, { installed: false, can_download: true }) });
+        expect(await screen.findByTestId('agent-recovery-download')).toBeTruthy();
+        await waitFor(() => expect(screen.queryByTestId('try-again')).toBeNull());
+        expect(screen.queryByTestId('agent-recovery-use-python')).toBeNull();
+        expect(screen.queryByTestId('agent-recovery-try-again')).toBeNull();
+    });
+
+    it('on a PC with one agent that cannot be downloaded offers one Try again, which asks the failed reply again', async () => {
+        const { retry, client } = await show(failed(), {
+            start: { ...START, agent_problem: MISSING },
+            agentPrograms: withAgent(ONE_AGENT, { installed: false, unavailable_code: 'unreachable', unavailable_reason: 'Offline.' }),
+        });
+        const again = await screen.findByTestId('agent-recovery-try-again');
+        await waitFor(() => expect(screen.queryByTestId('try-again')).toBeNull());
+        await fireEvent.press(again);
+        await waitFor(() => expect(retry).toHaveBeenCalledWith(7));
+        expect(client.flagshipAgentSets).toEqual([]);
+    });
+
+    it.each([
+        ['failed', new GaiaApiError(500, 'unreadable')],
+        ['refused', new GaiaApiError(403, PC_ONLY_REFUSAL)],
+    ])('with the listing %s keeps the reply\'s own Try again', async (_name, agentPrograms) => {
+        await show(failed(), { start: { ...START, agent_problem: MISSING }, agentPrograms });
+        await screen.findByTestId('agent-recovery');
+        expect(screen.getByTestId('try-again')).toBeTruthy();
+        expect(screen.queryByTestId('agent-recovery-use-python')).toBeNull();
+    });
+
+    it('a reply the agent itself stopped on offers Full-featured on an older PC only', async () => {
+        const stopped = failed({ failure: 'agent_failed', agentProgram: 'gaiacpp' });
+        await show(stopped, { agentPrograms: TWO_AGENTS });
+        expect(await screen.findByTestId('native-failed-use-python')).toBeTruthy();
+        await screen.unmount();
+        await show(stopped, { agentPrograms: ONE_AGENT });
+        await new Promise((r) => setTimeout(r, 50));
+        expect(screen.queryByTestId('native-failed-use-python')).toBeNull();
+        expect(screen.getByTestId('try-again')).toBeTruthy();
     });
 
     it('comes after every button of the failed reply', async () => {

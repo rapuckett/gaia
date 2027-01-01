@@ -70,9 +70,9 @@ export interface TestView {
     modelAtFault: boolean;
     /** Models whose file didn't load, when this PC's server is GAIA's to delete from. */
     broken: string[];
-    /** The model passed its own tests and the chat failed on gaiacpp: the way on is the other agent. */
+    /** The model passed its own tests and the chat failed on gaiacpp: test again, or on an older PC use the other agent. */
     nativeFailed: boolean;
-    /** gaiacpp is missing or damaged: download it again or use Full-featured. */
+    /** gaiacpp is missing or damaged: download it again, or on an older PC use Full-featured. */
     recovery: AgentProblem | null;
     /** The model server refused GAIA's key for a model setup needs: its admin key is asked for. */
     refused: boolean;

@@ -11,18 +11,17 @@ import {
 import { formatBytes } from '@webui/components/setup/format';
 import { isolate } from '@webui/i18n/registry';
 
-import type { AgentProgram, FlagshipAgent } from '@/api/client.types';
-import { useAgentDownload, useAgentPrograms, useAgentProgramsRefused, useSetFlagshipAgent } from '@/data';
+import type { AgentProgram, AgentPrograms, FlagshipAgent } from '@/api/client.types';
+import { useAgentDownload, useAgentLineup, useAgentPrograms, useSetFlagshipAgent } from '@/data';
 import { AgentDownloadRow } from '@/features/setup/steps/AgentDownloadRow';
-import { useReadError } from '@/features/states/WaitsForPc';
-import { useWaitsForPc } from '@/state/pcReach';
 import { useT } from '@/i18n/useT';
 import type { MessageKey } from '@webui/i18n/registry';
 import { Badge, Button, Card, Disclosure, Pressable, Row, Spinner, Stack, Surface, Text, LockBox, LockReason, useLockable, type Locked, Presence } from '@/ui';
 import { Download } from '@/ui/icons';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
-import { agentName, blockedLine, busyChats, downloadNote, failureLine, programName, type AgentLine } from './agentText';
+import { agentName, blockedLine, busyChats, downloadNote, failureLine, programName, updateNote, type AgentLine } from './agentText';
+import { OneAgentCard } from './OneAgentCard';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 /** What changes for the person on Fast and light, each checked against the agent. */
@@ -122,20 +121,27 @@ function Line({ line, tone = 'secondary' }: { line: AgentLine; tone?: 'secondary
     );
 }
 
-/** Which program runs the GAIA agent on the PC: the Python one or the native C++ one. */
-export function AgentChoice({ inSettings = false, disabled = false, pending = null, onPending, headingRef }: AgentChoiceProps) {
+/**
+ * Which program runs the GAIA agent, on an older PC that lists both. A PC with one agent has nothing to choose: Settings
+ * then shows only its download or update, when it needs one. Nothing shows until the listing has answered.
+ */
+export function AgentChoice(props: AgentChoiceProps) {
+    const listing = useAgentPrograms().data;
+    const lineup = useAgentLineup();
+    if (!listing || lineup === 'unknown') return null;
+    if (lineup === 'two') return <TwoAgents {...props} listing={listing} />;
+    return props.inSettings ? <OneAgentCard listing={listing} /> : null;
+}
+
+function TwoAgents({ inSettings = false, disabled = false, pending = null, onPending, headingRef, listing }: AgentChoiceProps & { listing: AgentPrograms }) {
     const pc = useNeedsPc();
     const t = useT();
-    const refused = useAgentProgramsRefused();
     const programs = useAgentPrograms();
     const save = useSetFlagshipAgent();
     const [open, setOpen] = useState(useContext(SeedAgentCompare));
     const [saveFailure, setSaveFailure] = useState<unknown>(null);
     const [savePcOnly, setSavePcOnly] = useState(false);
     const router = useRouter();
-    const listing = programs.data;
-    const readError = useReadError(programs.error);
-    const away = useWaitsForPc();
 
     const switchTo = (id: FlagshipAgent) => {
         setSaveFailure(null);
@@ -161,7 +167,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
     // A download already running (from the PC, or setup) is followed, not started again.
     const followed = useRef(false);
     useEffect(() => {
-        if (!inSettings || !listing || followed.current) return;
+        if (!inSettings || followed.current) return;
         followed.current = true;
         follow(listing.download);
     }, [inSettings, listing, follow]);
@@ -175,7 +181,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
             ) : (
                 <Text role="ui" weight="semibold" accessibilityRole="header">{t('setup.agent.title')}</Text>
             )}
-            {save.isPending || (!listing && programs.isFetching) ? <Spinner size="sm" /> : null}
+            {save.isPending ? <Spinner size="sm" /> : null}
         </Row>
     );
     const frame = (children: ReactNode) => (
@@ -186,11 +192,6 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
     );
     const card = (children: ReactNode) => (inSettings ? <Card padding="md">{frame(children)}</Card> : frame(children));
 
-    if (refused || isPcRefusal(readError)) return card(<PcOnlyNotice testID="agent-choice-pc-only" />);
-    if (readError) return card(<Line line={failureLine('setup.agent.loadFailed', readError, t)} tone="danger" />);
-    // The model card beside this one already says the PC is away.
-    if (!listing) return <Presence show={!away} kind="height">{card(null)}</Presence>;
-
     // A Download the PC refused for this phone puts the row back as it was, with "Change this on the PC".
     const downloadPcOnly = isPcRefusal(download.failure);
     const job = downloadPcOnly ? null : download.job;
@@ -199,11 +200,8 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
     const selected = pending ?? listing.current;
     const cpp = program('gaiacpp');
     const note = downloadNote(cpp, inSettings, t);
-    const outdated = !!cpp && cpp.installed && cpp.update_available === true && cpp.can_download;
-    const outdatedNote = !outdated ? null
-        : cpp.version && cpp.release_version
-          ? t('setup.agent.outdated', { name: agentName('gaiacpp'), found: isolate(cpp.version, 'ltr'), expected: isolate(cpp.release_version, 'ltr') })
-          : t('setup.agent.outdatedNoVersion', { name: agentName('gaiacpp') });
+    const outdatedNote = updateNote(cpp, t);
+    const outdated = outdatedNote !== null;
     const blocked = cpp && agentOff(cpp) ? blockedLine(cpp, t) : null;
     // Where this release has no gaiacpp to offer, the default is gaiapy, so that one is recommended.
     const recommended: FlagshipAgent = agentOff(cpp) ? 'gaiapy' : 'gaiacpp';

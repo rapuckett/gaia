@@ -49,7 +49,7 @@ describeNative('the lighter-mode notice', () => {
         const client = createFakeClient({ harness: harnessIn('light', { notice: true }) });
         await mount(client);
         expect(await screen.findByText(/^GAIA is running in .?Light.? on your PC to save memory\.$/)).toBeTruthy();
-        expect(screen.getByText(/^Turned off: .?Memory, Document search, Image reading, Skills, Pictures, Music and speech, Email and calendar.?\.$/)).toBeTruthy();
+        expect(screen.getByText(/^Turned off: .?Memory, Document search, Image reading, Skills, Pictures, Music and speech, Email and calendar, Helper agents.?\.$/)).toBeTruthy();
         fireEvent.press(screen.getByTestId('harness-notice-keep'));
         await waitFor(() => expect(screen.queryByTestId('harness-notice')).toBeNull());
         expect(client.harnessCalls).toEqual(['notice']);

@@ -4,7 +4,7 @@
 import { useRouter } from 'expo-router';
 
 import { GaiaApiError } from '@/api/errors';
-import { useHarness, useIsFastAgent, useMemorySettings, useUpdateMemorySettings } from '@/data';
+import { useAgentLineup, useHarness, useIsFastAgent, useMemorySettings, useUpdateMemorySettings } from '@/data';
 import { useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Card, Notice, SmallButton, Stack, Switch, Text, Presence } from '@/ui';
@@ -24,6 +24,8 @@ export default function Memory() {
     const settings = useMemorySettings();
     const update = useUpdateMemorySettings();
     const fast = useIsFastAgent();
+    // The one agent searches chat memory by words; on an older PC only Fast and light does, and its notice says more.
+    const oneAgent = useAgentLineup(false) === 'one';
     const readError = useReadError(settings.error);
     const error = update.error ?? readError;
     const refused = error instanceof GaiaApiError && error.status === 403;
@@ -46,7 +48,12 @@ export default function Memory() {
                     />
                 </Presence>
             ) : null}
-            {fast ? <FastAgentNotice message="settings.memory.fastAgentNotice" from="memory" testID="memory-fast-agent" /> : null}
+            <Presence show={fast} kind="height">
+                <FastAgentNotice message="settings.memory.fastAgentNotice" from="memory" testID="memory-fast-agent" />
+            </Presence>
+            <Presence show={oneAgent} kind="height">
+                <Notice tone="info" role="status" message={t('settings.memory.searchNotice')} testID="memory-search-notice" />
+            </Presence>
             <SettingsAnchor name="remember">
                 <Card>
                     <Stack gap="md">
@@ -71,20 +78,20 @@ export default function Memory() {
                     </Stack>
                 </Card>
             </SettingsAnchor>
-            {fast ? null : (
+            <Presence show={!fast} kind="height">
                 <SettingsAnchor name="summarize">
                     <Card>
                         <MemorySummary />
                     </Card>
                 </SettingsAnchor>
-            )}
-            {fast ? null : (
+            </Presence>
+            <Presence show={!fast} kind="height">
                 <SettingsAnchor name="embedder">
                     <Card>
                         <MemoryEmbedder />
                     </Card>
                 </SettingsAnchor>
-            )}
+            </Presence>
         </Stack>
     );
 }

@@ -8,7 +8,8 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { RunModeCapability, RunModesView, Settings } from '@/api/client.types';
-import { createFakeClient } from '@/api/fake';
+import { GaiaApiError } from '@/api/errors';
+import { createFakeClient, ONE_AGENT, TWO_AGENTS, type FakeClientData } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
@@ -30,8 +31,9 @@ const MODES: RunModesView = {
 };
 const withImages = (images: RunModeCapability): RunModesView => ({ ...MODES, modes: [{ ...MODES.modes[0]!, capabilities: [cap('documents', null), cap('speech_to_text', null), images] }] });
 
-async function mount(agent: 'gaiapy' | 'gaiacpp', images: RunModeCapability = cap('images', 'images')) {
+async function mount(agent: 'gaiapy' | 'gaiacpp', images: RunModeCapability = cap('images', 'images'), agentPrograms: FakeClientData['agentPrograms'] = { ...TWO_AGENTS, current: agent }) {
     const client = createFakeClient({
+        agentPrograms,
         runModes: withImages(images),
         settings: { flagship_agent: agent } as Settings,
         providers: { providers: [{ id: 'local', name: 'Local', remote: false, privacy_notice: '', configured: true, blocked: false }], lemonade_error: null },
@@ -57,6 +59,17 @@ describeNative('Settings › Run mode on Fast and light', () => {
         await screen.findByText(t('runMode.documents.keywordOnly'));
         expect(screen.getAllByText(t('runMode.unavailable.fast_agent'))).toHaveLength(2);
         expect(within(screen.getByTestId('run-mode-cap-local-images')).queryByText(t('runMode.settings.change'))).toBeNull();
+    });
+
+    it.each([
+        ['lists one agent', ONE_AGENT],
+        ['fails to list its agents', new GaiaApiError(500, 'unreadable')],
+    ])('shows no limits while the PC %s', async (_name, agentPrograms) => {
+        await mount('gaiacpp', undefined, agentPrograms);
+        expect(await screen.findByText(/images model/)).toBeTruthy();
+        expect(screen.queryByText(t('runMode.documents.keywordOnly'))).toBeNull();
+        expect(screen.queryByText(t('runMode.unavailable.fast_agent'))).toBeNull();
+        expect(within(screen.getByTestId('run-mode-cap-local-images')).getByText(t('runMode.settings.change'))).toBeTruthy();
     });
 
     it('keeps the model lines and the image Change link on the full agent', async () => {

@@ -8,17 +8,16 @@ import { View } from 'react-native';
 
 import { ref } from '@webui/i18n/registry';
 import { AGENT_OPTIONS } from '@webui/components/setup/agentPrograms';
-import { isFastAgent } from '@webui/utils/agentRecovery.core';
 
 import type { FlagshipAgent } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
-import { privacyKeys, useHarness, useSetFlagshipAgent, useSettings } from '@/data';
+import { privacyKeys, useHarness, useIsFastAgent, useSetFlagshipAgent } from '@/data';
 import { openSettings } from '@/features/settings/openSettings';
 import { isPcRefusal } from '@/features/settings/PcOnlyNotice';
 import { openChat } from '@/features/nav/navigation';
 import { failureLine, programName } from '@/features/settings/panes/model/agentText';
 import { useT, type Translate } from '@/i18n/useT';
-import { Button, Chip, Divider, ListRow, Notice, Sheet, Spinner, Stack } from '@/ui';
+import { Button, Chip, Divider, ListRow, Notice, Presence, Sheet, Spinner, Stack } from '@/ui';
 import { Feather } from '@/ui/icons';
 
 import { ControlChip } from './ControlChip';
@@ -144,19 +143,17 @@ export function AgentMenu({ open, onClose, current }: { open: boolean; onClose: 
     );
 }
 
-/** Says so while the Fast and light agent answers, with a menu to switch back; the default agent shows nothing. `line` is the new chat's labelled form at the end of the folder line; the default is the open chat's icon-only-when-tight chip. */
+/** On a PC that lists both agents, says so while Fast and light answers, with a menu to switch back; otherwise shows nothing. `line` is the new chat's labelled form at the end of the folder line; the default is the open chat's icon-only-when-tight chip. */
 export function AgentChip({ line = false }: { line?: boolean }) {
     const t = useT();
-    const settings = useSettings();
+    const fast = useIsFastAgent();
     const [open, setOpen] = useState(false);
-    const agent = settings.data?.flagship_agent;
-    const mode = useHarness(isFastAgent(agent)).data?.mode;
-    if (!isFastAgent(agent)) return null;
+    const mode = useHarness(fast).data?.mode;
     const title = [t('composer.agentFastTitle'), mode ? t('agentMenu.features', { mode: ref(`features.mode.${mode}.name`) }) : ''].filter(Boolean).map((part, i, all) => (i < all.length - 1 && !/[.!?]$/.test(part) ? `${part}.` : part)).join(' ');
-    const menu = <AgentMenu open={open} onClose={() => setOpen(false)} current={agent as FlagshipAgent} />;
+    const menu = <AgentMenu open={open} onClose={() => setOpen(false)} current="gaiacpp" />;
     if (line) {
         return (
-            <>
+            <Presence show={fast}>
                 <Chip
                     label={t.bare('setup.agent.gaiacpp')}
                     accessibilityLabel={t('setup.agent.gaiacpp')}
@@ -166,11 +163,11 @@ export function AgentChip({ line = false }: { line?: boolean }) {
                     testID="agent-line"
                 />
                 {menu}
-            </>
+            </Presence>
         );
     }
     return (
-        <>
+        <Presence show={fast}>
             <ControlChip
                 label={t.bare('setup.agent.gaiacpp')}
                 accessibilityLabel={t('setup.agent.gaiacpp')}
@@ -183,6 +180,6 @@ export function AgentChip({ line = false }: { line?: boolean }) {
                 testID="agent-chip"
             />
             {menu}
-        </>
+        </Presence>
     );
 }

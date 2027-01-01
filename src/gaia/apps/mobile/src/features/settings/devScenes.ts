@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createFakeClient, FULL_HARNESS, harnessIn, type FakeClientData } from '@/api/fake';
+import { createFakeClient, FULL_HARNESS, harnessIn, ONE_AGENT, TWO_AGENTS, withAgent, type FakeClientData } from '@/api/fake';
 import type { SetupPlan, SystemStatus } from '@webui/types';
 import { tEn } from '@webui/i18n/translator';
 
@@ -12,7 +12,7 @@ import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import type { DevicePromptKind, DevicePromptNote, DevicePromptState } from '@/features/devices/devicePrompts';
 import type { OwnServerSeed } from '@/features/settings/panes/advanced/LemonadeTarget';
 import type { ContextCap } from '@webui/types/contextCap';
-import { AGENT_PROGRAMS, COMMON, GPU, RUN } from '@/features/setup/devScenes';
+import { COMMON, GPU, OLD_PC_AGENTS, RUN } from '@/features/setup/devScenes';
 
 import type { SpeechSettingsSeed } from '@/features/voice/speechSettingsScene';
 
@@ -259,7 +259,7 @@ const runModes = (cloudActive: boolean, localChat: string = CHAT_MODEL, cloudCus
 });
 const MODE_LOCAL = [model(CHAT_MODEL, { display_name: 'Gemma 4 E4B (Multimodal)', downloaded: true }), WANT, { ...WANT_SMALL, downloaded: true }];
 const modeScene = (data: FakeClientData, extra: Partial<SettingsScene> = {}): SettingsScene => ({
-    section: 'mode', gpuMemory: GPU, data: { ...cloud(FIREWORKS_MODELS), providerModels: { ...cloud(FIREWORKS_MODELS).providerModels, local: { provider: 'local', models: MODE_LOCAL } }, runModes: runModes(false), ...data }, ...extra,
+    section: 'mode', gpuMemory: GPU, data: { ...cloud(FIREWORKS_MODELS), providerModels: { ...cloud(FIREWORKS_MODELS).providerModels, local: { provider: 'local', models: MODE_LOCAL } }, runModes: runModes(false), settings: SETTINGS, ...data }, ...extra,
 });
 // SET-MODE-01: Fast and light, where documents search by words and speech and images are off.
 const fastModes = (): RunModesView => {
@@ -341,8 +341,9 @@ const autos = (list: AutomationList | Error, scene: Partial<SettingsScene> = {})
 
 const AGENT_DOWNLOADING: AgentDownload = { state: 'downloading', bytes_done: 4_200_000, bytes_total: 9_400_000, error: null };
 const agentListing = (current: string, cpp: Partial<AgentProgram>): AgentPrograms => ({
-    ...AGENT_PROGRAMS, current, programs: AGENT_PROGRAMS.programs.map((p) => (p.id === 'gaiacpp' ? { ...p, ...cpp } : p)),
+    ...withAgent(OLD_PC_AGENTS, cpp), current,
 });
+const ONE_MISSING = withAgent(ONE_AGENT, { installed: false, size_bytes: 9_400_000, can_download: true });
 
 const msg = (status: DiscordStatus | Error, scene: Partial<SettingsScene> = {}): SettingsScene => ({ section: 'messaging', gpuMemory: GPU, data: { discordStatus: status }, ...scene });
 
@@ -371,7 +372,7 @@ const YOURS_INFO: Partial<ModelServerInfo> = { owner: 'user', base_url: 'http://
 const YOURS: Partial<LemonadeTarget> = { mode: 'external', base_url: 'http://192.168.1.20:13305', saved_base_url: 'http://192.168.1.20:13305' };
 const SETTINGS: Settings = {
     custom_model: null, model_status: null, dynamic_tools: false, dynamic_tools_locked: false,
-    agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiapy', gaiacpp_available: false,
+    agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiacpp', gaiacpp_available: true,
     developer_mode: false, developer_mode_locked: false, developer_mode_blocked_by: '', developer_mode_chat_model: null,
     developer_mode_recommended_model: 'deepseek-v4p1-flash', developer_settings_error: '',
     developer_coder: 'gaia', developer_coder_model: '', developer_coder_models: [], developer_coder_claude_code_installed: false,
@@ -380,8 +381,8 @@ const SETTINGS: Settings = {
 const advanced = (settings: Partial<Settings>, mcp?: MCPServerStatus[]): SettingsScene => ({
     section: 'advanced', gpuMemory: GPU, data: { settings: { ...SETTINGS, ...settings }, ...(mcp ? { mcpServers: mcp } : {}) },
 });
-const developer = (settings: Partial<Settings>, mcp?: MCPServerStatus[]): SettingsScene => ({
-    section: 'developer', gpuMemory: GPU, data: { settings: { ...SETTINGS, ...settings }, ...(mcp ? { mcpServers: mcp } : {}) },
+const developer = (settings: Partial<Settings>, mcp?: MCPServerStatus[], agentPrograms: AgentPrograms = ONE_AGENT): SettingsScene => ({
+    section: 'developer', gpuMemory: GPU, data: { settings: { ...SETTINGS, ...settings }, agentPrograms, ...(mcp ? { mcpServers: mcp } : {}) },
 });
 const MCP_OK: MCPServerStatus[] = [
     { name: 'filesystem', connected: true, tool_count: 1, error: null },
@@ -783,7 +784,9 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'adv-custom-invalid': { ...advanced({ custom_model: `user.${'long-model-name-'.repeat(20)}GGUF` }), target: 'custom-model' },
     'adv-custom-pc-only': { section: 'advanced', gpuMemory: GPU, data: { settings: SETTINGS }, override: { getSettings: refused } },
     // MEM-61: Fast and light can't use the embedder; the pane says so and links to Agent & model.
-    'mem-fast-agent': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } } }),
+    // A PC with one agent: chat summaries and the search model, and what each search matches. An older PC on Fast and light leaves both out.
+    'mem-one-agent': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: SETTINGS, agentPrograms: ONE_AGENT } }),
+    'mem-fast-agent': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: SETTINGS, agentPrograms: TWO_AGENTS } }),
     // SET-ADV-21, 22 moved to Developer (SET-DEV-01): Dynamic tools (writable) and MCP servers (open when one failed).
     'dev-dynamic-on': developer({ dynamic_tools: true }),
     'dev-dynamic-locked': developer({ dynamic_tools: true, dynamic_tools_locked: true }),
@@ -794,7 +797,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'dev-running': developer({ developer_mode: true, developer_coder_models: ['Qwen3.6-35B-A3B-GGUF'], developer_coder_model: 'Qwen3.6-35B-A3B-GGUF', developer_coder_claude_code_installed: true }),
     'dev-blocked-model': developer({ developer_mode: true, developer_mode_blocked_by: 'model', developer_mode_chat_model: 'Gemma-4-E4B-it-GGUF' }),
     'dev-blocked-no-model': developer({ developer_mode: true, developer_mode_blocked_by: 'model' }),
-    'dev-blocked-harness': developer({ developer_mode: true, developer_mode_blocked_by: 'harness' }),
+    'dev-blocked-harness': developer({ developer_mode: true, developer_mode_blocked_by: 'harness' }, undefined, TWO_AGENTS),
     'dev-locked': developer({ developer_mode: true, developer_mode_locked: true }),
     'dev-claude-gone': developer({ developer_mode: true, developer_coder: 'claude-code' }),
 
@@ -858,29 +861,32 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'voice-phone-no-voice': { section: 'voice', gpuMemory: GPU, data: voiceData(), speech: 'no-voice', target: 'voice' },
     // SET-MODEL-08: Fireworks blocked by Local only, shown on its own tab.
     'model-local-only-blocked': { section: 'model', provider: 'fireworks', gpuMemory: GPU, data: { providers: blockedProviders } },
-    // SET-MODEL-39: the Agent choice. gaiacpp in use; one downloading (followed from the PC); its download failed
-    // (Details, Retry, Python stays); gaiacpp the PC can't reach the download server for; a saved agent this version
-    // can't run (nothing selected); the PC refusing this phone the listing; and the listing unreadable.
+    // A PC with one agent: its card shows only when the program is missing, from another release, or downloading.
+    'model-one-agent': { section: 'model', gpuMemory: GPU, data: { ...local([HAVE]) } },
+    'model-one-agent-missing': { section: 'model', gpuMemory: GPU, data: { ...local([HAVE]), agentPrograms: ONE_MISSING } },
+    'model-one-agent-outdated': { section: 'model', gpuMemory: GPU, data: { agentPrograms: withAgent(ONE_AGENT, { can_download: true, update_available: true, version: '0.28.1' }) } },
+    'model-one-agent-downloading': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...ONE_MISSING, download: AGENT_DOWNLOADING }, agentDownloads: [AGENT_DOWNLOADING] } },
+    // SET-MODEL-39: an older PC's Agent choice. gaiacpp in use; one downloading (followed from the PC); its download failed
+    // (Details, Retry, Python stays); gaiacpp the PC can't reach the download server for; and a saved agent this version
+    // can't run (nothing selected).
     'model-agent-gaiacpp': { section: 'model', gpuMemory: GPU, data: { ...local([HAVE]), agentPrograms: agentListing('gaiacpp', { installed: true, can_download: false }) } },
-    'model-agent-downloading': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...AGENT_PROGRAMS, download: AGENT_DOWNLOADING }, agentDownloads: [AGENT_DOWNLOADING] } },
+    'model-agent-downloading': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...OLD_PC_AGENTS, download: AGENT_DOWNLOADING }, agentDownloads: [AGENT_DOWNLOADING] } },
     'model-agent-download-failed': {
         section: 'model', gpuMemory: GPU,
-        data: { agentPrograms: { ...AGENT_PROGRAMS, download: AGENT_DOWNLOADING }, agentDownloads: [{ ...AGENT_DOWNLOADING, state: 'failed', error: 'gaiacpp-0.4.1-macos-arm64.tar.gz: checksum does not match the release manifest' }] },
+        data: { agentPrograms: { ...OLD_PC_AGENTS, download: AGENT_DOWNLOADING }, agentDownloads: [{ ...AGENT_DOWNLOADING, state: 'failed', error: 'gaiacpp-0.4.1-macos-arm64.tar.gz: checksum does not match the release manifest' }] },
     },
     'model-agent-interrupted': {
         section: 'model', gpuMemory: GPU,
-        data: { agentPrograms: { ...AGENT_PROGRAMS, download: AGENT_DOWNLOADING }, agentDownloads: [{ state: 'idle', bytes_done: 0, bytes_total: null, error: null }] },
+        data: { agentPrograms: { ...OLD_PC_AGENTS, download: AGENT_DOWNLOADING }, agentDownloads: [{ state: 'idle', bytes_done: 0, bytes_total: null, error: null }] },
     },
     'model-agent-outdated': { section: 'model', gpuMemory: GPU, agentCompareOpen: true, data: { agentPrograms: agentListing('gaiapy', { installed: true, can_download: true, update_available: true, version: '0.4.0', release_version: '0.4.1' }) } },
     // SET-SETUP-01: the chat model in use failed to restore, so Setup does not say Ready.
     'setup-chat-unusable': { section: 'setup', gpuMemory: GPU, data: { activeModel: { provider: 'fireworks', model: 'fireworks.deepseek-v4p1-flash', display_name: 'DeepSeek V4.1 Flash', label: 'DeepSeek V4.1 Flash', remote: true, is_default: true, restore: { status: 'failed', message: "Couldn't restore your last model, deepseek-v4p1-flash: it has no working key. Pick a model to continue.", model: 'deepseek-v4p1-flash', reason: 'it has no working key', reason_code: 'no_key', model_id: 'fireworks.deepseek-v4p1-flash' } } } },
-    'model-agent-compare': { section: 'model', gpuMemory: GPU, agentCompareOpen: true },
+    'model-agent-compare': { section: 'model', gpuMemory: GPU, agentCompareOpen: true, data: { agentPrograms: OLD_PC_AGENTS } },
     'model-agent-blocked': { section: 'model', gpuMemory: GPU, data: { agentPrograms: agentListing('gaiapy', { can_download: false, size_bytes: null, unavailable_reason: "GAIA couldn't reach the download server.", unavailable_code: 'unreachable' }) } },
     // MS-AGENT-01: saved gaiapy, but a terminal session started gaiacpp; the note says so (route /dev/settings, scene model-agent-running-other).
     'model-agent-running-other': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...agentListing('gaiapy', { installed: true, can_download: false }), running: 'gaiacpp' } } },
-    'model-agent-unknown': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...AGENT_PROGRAMS, current: 'gaiacode' } } },
-    'model-agent-pc-only': { section: 'model', gpuMemory: GPU, data: { agentPrograms: new GaiaApiError(403, PC_ONLY_REFUSAL) } },
-    'model-agent-load-failed': { section: 'model', gpuMemory: GPU, data: { agentPrograms: new GaiaNetworkError('http://pc.local:4200/api/agent-programs', new Error('Network request failed')) } },
+    'model-agent-unknown': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...OLD_PC_AGENTS, current: 'gaiacode' } } },
     // SET-MODEL-09: the providers call fails; the notice has Check again.
     'model-providers-offline': { section: 'model', gpuMemory: GPU, override: { listProviderSummaries: () => Promise.reject(new GaiaNetworkError('http://pc.local:4200/api/providers', new Error('Network request failed'))) } },
     // SET-NAV-04: Model opened from Privacy on the Cloud key row: "Back to Privacy" shows under the header and the target flashes.
@@ -1018,7 +1024,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'mode-local': modeScene({}),
     // A reply is being written: the notice says modes change when it finishes, and the switch buttons are off.
     'mode-reply-running': modeScene({}, { override: { getActiveRuns: async () => ({ session_ids: ['dev'], queued: [], awaiting_user: {} }) } }),
-    'mode-fast-agent': modeScene({ runModes: fastModes(), settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } }),
+    'mode-fast-agent': modeScene({ runModes: fastModes(), agentPrograms: TWO_AGENTS }),
     'mode-cloud-in-use': modeScene({ runModes: runModes(true, CHAT_MODEL, true), activeModel: { provider: 'fireworks', model: 'fireworks.kimi-k2', display_name: 'Kimi K2', label: null, remote: true, is_default: false, downloaded: true } }),
     'mode-lost': modeScene({ activeModel: LOST_ACTIVE, runModes: { ...runModes(false), active: null, modes: runModes(false).modes.map((m) => ({ ...m, active: false })) } }),
     'model-lost': { section: 'model', gpuMemory: GPU, data: { providers: providers(false), ...local([HAVE]), activeModel: LOST_ACTIVE } },

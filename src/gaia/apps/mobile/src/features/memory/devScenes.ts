@@ -271,7 +271,7 @@ export const sceneIsPaired = (scene: MemoryScene): boolean => scene === 'profile
 export const sceneDefaultTab = (scene: MemoryScene): 'advanced' | undefined =>
     scene === 'loading' || scene === 'failed' || scene === 'actionFails' || scene === 'cleanupRefused' || scene === 'statsEmpty' || scene === 'statsNulls' || scene === 'statsManyTools' || scene === 'discoveryOff' ? 'advanced' : undefined;
 
-/** Fast and light as the agent: the same memory, without goals. */
+/** An older PC on Fast and light: the same memory, without goals. */
 const NATIVE_STORE: MemoryStore = { agent: 'gaiacpp', supports: { goals: false } };
 
 /** A fake PC for the dev gallery route, one per state the screen has to show. */
