@@ -10,7 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AgentDownload, AgentProgram, AgentPrograms } from '@/api/client.types';
 import { AGENT_DOWNLOAD_POLL_MS, PC_ONLY_REFUSAL } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
-import { createFakeClient, type FakeClientData } from '@/api/fake';
+import { createFakeClient, ONE_AGENT, withAgent, type FakeClientData } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
@@ -143,6 +143,51 @@ describeNative('AgentChoice in Settings', () => {
         });
         await fireEvent.press(await screen.findByTestId('agent-choice-gaiacpp'));
         expect(await screen.findByText(/GAIA is answering in a terminal window, and switching agents now would cut that answer off/)).toBeTruthy();
+    });
+
+    it.each([
+        ['one agent that runs', ONE_AGENT],
+        ['a list that failed', new GaiaApiError(500, 'unreadable')],
+        ['a list refused to this phone', new GaiaApiError(403, PC_ONLY_REFUSAL)],
+    ])('shows nothing with %s', async (_name, agentPrograms) => {
+        await mount({ agentPrograms });
+        await new Promise((r) => setTimeout(r, 50));
+        expect(screen.queryAllByText(/./)).toEqual([]);
+        expect(screen.queryAllByRole('button')).toEqual([]);
+    });
+
+    it('with the one agent missing offers its download, follows it and then goes away', async () => {
+        jest.useFakeTimers();
+        const client = await mount({ agentPrograms: withAgent(ONE_AGENT, { installed: false, can_download: true }), agentDownloads: [running(50), running(100, 'done')] });
+        expect(await screen.findByText(t('newChat.agent.missing'))).toBeTruthy();
+        expect(screen.queryByRole('radio')).toBeNull();
+        await fireEvent.press(screen.getByTestId('one-agent-download'));
+        expect(client.agentDownloadStarts).toBe(1);
+        await tick();
+        expect(screen.getByTestId('agent-download-row')).toBeTruthy();
+        await tick();
+        await tick();
+        expect(screen.queryByTestId('one-agent')).toBeNull();
+        expect(client.flagshipAgentSets).toEqual([]);
+    });
+
+    it('with the one agent from another GAIA release offers the update', async () => {
+        await mount({ agentPrograms: withAgent(ONE_AGENT, { can_download: true, update_available: true, version: '0.28.1' }) });
+        expect(await screen.findByTestId('one-agent-download')).toHaveTextContent(t('setup.agent.update'));
+        expect(screen.queryByText(t('newChat.agent.missing'))).toBeNull();
+    });
+
+    it('with the one agent missing and no download for it says why', async () => {
+        await mount({ agentPrograms: withAgent(ONE_AGENT, { installed: false, unavailable_code: 'unreachable', unavailable_reason: 'Offline.' }) });
+        expect(await screen.findByText(/GAIA couldn't get its details from the download server/)).toBeTruthy();
+        expect(screen.queryByTestId('one-agent-download')).toBeNull();
+    });
+
+    it('a refused download of the one agent says it is done on the PC and keeps the button', async () => {
+        await mount({ agentPrograms: withAgent(ONE_AGENT, { installed: false, can_download: true }), agentDownloadStart: new GaiaApiError(403, PC_ONLY_REFUSAL) });
+        await fireEvent.press(await screen.findByTestId('one-agent-download'));
+        expect(await screen.findByTestId('one-agent-pc-only')).toBeTruthy();
+        expect(screen.getByTestId('one-agent-download')).toBeTruthy();
     });
 
     it('a row reads the plain name before the id, in its text and for a screen reader', async () => {

@@ -8,7 +8,7 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { HarnessView } from '@/api/client.types';
-import { harnessIn } from '@/api/fake';
+import { harnessIn, ONE_AGENT, TWO_AGENTS } from '@/api/fake';
 import { createHttpClient } from '@/api/http';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
@@ -23,8 +23,8 @@ jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const t = translator('en');
 
-async function mount(view: HarnessView, put: () => ReturnType<typeof jsonResponse> = () => jsonResponse(view)) {
-    const { fetch, calls } = createRecordingFetch((call) => (call.method === 'PUT' ? put() : jsonResponse(view)));
+async function mount(view: HarnessView, put: () => ReturnType<typeof jsonResponse> = () => jsonResponse(view), agents = ONE_AGENT) {
+    const { fetch, calls } = createRecordingFetch((call) => (call.method === 'PUT' ? put() : jsonResponse(call.url.includes('/api/agent-programs') ? agents : view)));
     const client = createHttpClient({ baseUrl: 'http://192.168.1.20:4200', token: null, fetch });
     const wrapper = ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
@@ -87,29 +87,38 @@ describeNative('Settings › Features', () => {
         const note = () => screen.queryByText(new RegExp(`${t('features.part.document_search.frees')}.*GB`));
 
         it('says turning it off frees the search model on Full\u2011featured with Memory off', async () => {
-            await mount(harnessIn('light', { harness: 'gaiapy' }));
+            await mount(harnessIn('light', { harness: 'gaiapy' }), undefined, TWO_AGENTS);
             open();
             expect(await screen.findByText(new RegExp(`${t('features.part.document_search.frees')}.*GB`))).toBeTruthy();
             expect(screen.getByText(new RegExp(t('features.part.document_search.what').slice(0, 20)))).toBeTruthy();
         });
 
         it('says nothing about freeing it on Full\u2011featured while Memory is on', async () => {
-            await mount(harnessIn('full', { harness: 'gaiapy' }));
+            await mount(harnessIn('full', { harness: 'gaiapy' }), undefined, TWO_AGENTS);
             open();
             await screen.findByTestId('features-part-document_search');
             expect(note()).toBeNull();
         });
 
         it('searches by words and frees nothing on Fast and light, with Memory off or on', async () => {
-            await mount(harnessIn('light', { harness: 'gaiacpp' }));
+            await mount(harnessIn('light', { harness: 'gaiacpp' }), undefined, TWO_AGENTS);
             open();
             expect(await screen.findByText(new RegExp(t('features.part.document_search.whatWords').slice(0, 30)))).toBeTruthy();
             expect(note()).toBeNull();
             await screen.unmount();
-            await mount(harnessIn('full', { harness: 'gaiacpp' }));
+            await mount(harnessIn('full', { harness: 'gaiacpp' }), undefined, TWO_AGENTS);
             open();
             await screen.findByTestId('features-part-document_search');
             expect(note()).toBeNull();
+        });
+
+        it.each(['light', 'full'] as const)('searches by meaning on a PC with one agent, and frees the search model in %s', async (mode) => {
+            await mount(harnessIn(mode));
+            open();
+            expect(await screen.findByText(new RegExp(`${t('features.part.document_search.frees')}.*GB`))).toBeTruthy();
+            const firstSentence = (key: 'what' | 'whatWords') => new RegExp(t(`features.part.document_search.${key}`).split('.')[0]!);
+            expect(screen.getByText(firstSentence('what'))).toBeTruthy();
+            expect(screen.queryByText(firstSentence('whatWords'))).toBeNull();
         });
     });
 

@@ -8,12 +8,12 @@ import { isolate } from '@webui/i18n/registry';
 import { shortModelName } from '@webui/utils/modelList.core';
 import type { Settings } from '@webui/types';
 
-import { useMcpStatus, useSettings, useUpdateSettings } from '@/data';
+import { useHasAgentChoice, useMcpStatus, useSettings, useUpdateSettings } from '@/data';
 import { DiagnosticsCard } from '@/features/diagnostics/DiagnosticsCard';
 import { OfflineEngineCard, OfflineEvalRow, offlineEngineAvailable } from '@/features/offline';
 import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { describeError, useT } from '@/i18n/useT';
-import { Badge, Card, Ltr, Notice, Row, Stack, Switch, Text, SmallButton, Sheet, Presence } from '@/ui';
+import { Badge, Card, Ltr, Notice, Row, Stack, Switch, Text, SmallButton, Sheet, Presence, Swap } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
@@ -76,6 +76,7 @@ function ModeCard({ settings }: { settings: Settings }) {
     const [aboutOpen, setAboutOpen] = useState(false);
     const on = settings.developer_mode;
     const blockedBy = settings.developer_mode_blocked_by;
+    const twoAgents = useHasAgentChoice(blockedBy === 'harness');
     const chatModel = settings.developer_mode_chat_model;
     return (
         <Card padding="lg" testID="developer-mode">
@@ -112,12 +113,14 @@ function ModeCard({ settings }: { settings: Settings }) {
                 ) : null}
                 {on && blockedBy === 'harness' ? (
                     <Presence show kind="height">
-                        <Notice
-                            tone="warning"
-                            message={t('settings.developer.blockedHarness')}
-                            action={{ label: t('settings.developer.chooseAgent'), onPress: () => openSettings('model', undefined, 'developer') }}
-                            testID="developer-blocked-harness"
-                        />
+                        <Swap keyed={twoAgents}>
+                            <Notice
+                                tone="warning"
+                                message={t(twoAgents ? 'mobileApp.settings.developer.needsFull' : 'settings.developer.blockedHarness')}
+                                action={twoAgents ? { label: t('settings.developer.chooseAgent'), onPress: () => openSettings('model', undefined, 'developer') } : undefined}
+                                testID="developer-blocked-harness"
+                            />
+                        </Swap>
                     </Presence>
                 ) : null}
                 {settings.developer_settings_error ? <Text role="caption" tone="danger"><Ltr>{settings.developer_settings_error}</Ltr></Text> : null}

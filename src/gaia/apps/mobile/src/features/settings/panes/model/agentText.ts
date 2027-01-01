@@ -16,8 +16,9 @@ export interface AgentLine {
     tone?: 'secondary';
 }
 
-/** An agent's name as the person knows it: "Fast and light", "Full-featured"; any other id as is. */
-export function agentName(id: string): Param {
+/** An agent's name as the person knows it: "Fast and light", "Full-featured"; any other id as is. Where the PC has no second agent (`choice` false) it is just "GAIA agent". */
+export function agentName(id: string, choice = true): Param {
+    if (!choice) return ref('mobileApp.agent.name');
     if (id === 'gaiacpp') return ref('setup.agent.gaiacpp');
     if (id === 'gaiapy') return ref('setup.agent.gaiapy');
     return id;
@@ -104,6 +105,14 @@ export function blockedLine(cpp: AgentProgram, t: Translate): AgentLine {
     const code = cpp.unavailable_code;
     if (code) return { text: t.compose((say) => say('setup.agent.cantDownload', { reason: say(AGENT_WHY[code]) })) };
     return { text: t('setup.agent.notInstalledMore'), detail: cpp.unavailable_reason ?? undefined };
+}
+
+/** What Update does for a gaiacpp from another GAIA release; null when it is this release's, or can't be had. */
+export function updateNote(cpp: AgentProgram | undefined, name: Param, t: Translate): string | null {
+    if (!cpp?.installed || cpp.update_available !== true || !cpp.can_download) return null;
+    return cpp.version && cpp.release_version
+        ? t('setup.agent.outdated', { name, found: isolate(cpp.version, 'ltr'), expected: isolate(cpp.release_version, 'ltr') })
+        : t('setup.agent.outdatedNoVersion', { name });
 }
 
 /** What a gaiacpp that isn't here but can be downloaded does, in Settings (its Download button) or setup (the Download step). */

@@ -8,7 +8,7 @@ import { overridesFor, partReasons } from '@webui/utils/harnessParts.core';
 
 import type { HarnessModeId, HarnessPartId, HarnessUpdate, HarnessView } from '@/api/client.types';
 import { GaiaNetworkError } from '@/api/errors';
-import { harnessRefusal, useHarness, useUpdateHarness } from '@/data';
+import { harnessRefusal, useHarness, useHasAgentChoice, useUpdateHarness } from '@/data';
 import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { describeHttpFailure, serverText, useT, type Translate } from '@/i18n/useT';
 import { Card, ChoiceList, Disclosure, Notice, Row, SmallButton, Spinner, Stack, Switch, Text, Presence } from '@/ui';
@@ -82,6 +82,8 @@ export default function Features() {
     const pc = useNeedsPc();
     const t = useT();
     const harness = useHarness();
+    const twoAgents = useHasAgentChoice();
+    const fast = twoAgents && harness.data?.harness === 'gaiacpp';
     const update = useUpdateHarness();
     const [saveError, setSaveError] = useState<{ at: 'modes' | 'parts'; error: Error } | null>(null);
     // Opens by itself when parts are customized, until the person toggles it.
@@ -128,8 +130,8 @@ export default function Features() {
     const modeName = ref(view.auto ? 'features.mode.auto.name' : `features.mode.${view.mode}.name`);
     const agentName = ref(view.harness === 'gaiacpp' ? 'setup.agent.gaiacpp' : 'setup.agent.gaiapy');
     const noTextBuild = !view.image_reading_available;
-    // On Full-featured, Memory keeps the search model loaded while it is on; Fast and light searches by words and needs none.
-    const docsOffFrees = view.harness !== 'gaiacpp' && !view.parts.memory;
+    // On an older PC, Full-featured's Memory keeps the search model loaded while it is on; Fast and light searches by words and needs none.
+    const docsOffFrees = !fast && (view.harness === 'gaiacpp' || !view.parts.memory);
 
     const modeLine = (mode: HarnessModeId) => {
         const lines: string[] = [];
@@ -145,12 +147,12 @@ export default function Features() {
     const partNote = (part: HarnessPartId): string => {
         const applies = view.applies_to[part]?.includes(view.harness) ?? false;
         const reasons = partReasons(view, part);
-        const lines = [part === 'image_reading' && noTextBuild ? t('features.part.image_reading.whatNoTextBuild') : part === 'document_search' && view.harness === 'gaiacpp' ? t('features.part.document_search.whatWords') : t(`features.part.${part}.what`)];
+        const lines = [part === 'image_reading' && noTextBuild ? t('features.part.image_reading.whatNoTextBuild') : part === 'document_search' && fast ? t('features.part.document_search.whatWords') : t(`features.part.${part}.what`)];
         if (applies && part === 'memory' && view.harness === 'gaiapy') {
             lines.push(`${t.compose((say) => say('features.part.searchModel', { other: say('features.part.document_search.name') }))} ${savedGb(view.embedder_mb)}`);
         }
         if (applies && part === 'document_search' && docsOffFrees) lines.push(joinLines([t('features.part.document_search.frees'), savedGb(view.embedder_mb)], ' '));
-        if (!applies) lines.push(t('features.notForAgent', { agent: agentName }));
+        if (!applies && twoAgents) lines.push(t('features.notForAgent', { agent: agentName }));
         else if (reasons.length) lines.push(joinLines(reasons.map((r) => t(r.key, r.params)), ' '));
         if (part === 'image_reading' && noTextBuild) {
             lines.push(view.chat_model ? t('features.part.image_reading.noTextBuild', { model: view.chat_model }) : t('features.part.image_reading.noTextBuildAny'));
