@@ -66,7 +66,7 @@ TURN_ID_PATTERN = r"^\d{14}-[0-9a-f]{8}$"
 
 #: What ends a saved copy's name: the first two from both recorders, the rest from
 #: gaiacpp's (``blobName`` in ``cpp/src/file_changes.cpp``).
-BLOB_KINDS = ("before", "after", "written", "reviewed", "shell")
+BLOB_KINDS = ("before", "after", "written", "reviewed", "shell", "created")
 
 #: The names the recorders give saved copies, in the turn's ``blobs`` folder.
 _BLOB_NAME = re.compile(rf"[0-9]{{4,6}}\.(?:{'|'.join(BLOB_KINDS)})")
