@@ -78,6 +78,8 @@ interface Run {
     textTimer?: ReturnType<typeof setTimeout>;
     /** Takes a request or question the PC didn't ask again off the screen. */
     replayTimer?: ReturnType<typeof setTimeout>;
+    /** When that happens at the latest. */
+    replayEnds?: number;
     /** The id GAIA saved the reply under, from the turn's `done`. */
     replyId?: number;
     /** The stream closed and the turn only waits on its transcript, so leaving the screen must not drop it. */
@@ -190,8 +192,10 @@ const REPLY_REREAD_DELAYS_MS = [250, 500, 1000, 2000];
 /** Reply and reasoning text is written to the store at most this often: a fast model sends 60 to 100 pieces a second. */
 export const TEXT_WRITE_MS = 50;
 
-/** How long after a re-attach's first event the PC has to ask again for what was kept on screen: it leaves out a request that was answered, and doesn't say where its replay ends. */
+/** A pause this long ends the replay after a re-attach. What was kept on screen goes if the PC hasn't asked for it again by then: the PC leaves out a request that was answered. */
 export const REPLAY_ASKS_MS = 1000;
+/** The longest a replay may take, from its first event: a turn that goes on sending makes no pause. */
+export const REPLAY_LIMIT_MS = 10_000;
 
 function isCurrent(sessionId: string, run: Run): boolean {
     return runs.get(sessionId) === run;
@@ -584,6 +588,23 @@ function reconnect(deps: ChatStreamDeps, sessionId: string, old: Run): void {
     else start();
 }
 
+/** An event of a re-attached turn: takes what the PC didn't ask for again off the screen once its replay is over. */
+function awaitReplay(sessionId: string, run: Run, event: StreamEvent): void {
+    if (!readTurn(sessionId).unconfirmed) return;
+    const drop = () => update(sessionId, run, dropUnconfirmed);
+    // The PC never replays these (`_LIVE_ONLY_TYPES` and a command's output in run_manager.py), so the replay came before.
+    if (event.type === 'speed' || event.phase === 'command_output') {
+        clearTimeout(run.replayTimer);
+        drop();
+        return;
+    }
+    run.replayEnds ??= Date.now() + REPLAY_LIMIT_MS;
+    // Too late for another whole pause: the one being waited for is the last.
+    if (run.replayTimer !== undefined && Date.now() + REPLAY_ASKS_MS > run.replayEnds) return;
+    clearTimeout(run.replayTimer);
+    run.replayTimer = setTimeout(drop, REPLAY_ASKS_MS);
+}
+
 async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream: AsyncIterable<StreamEvent>) {
     try {
         for await (const event of stream) {
@@ -595,7 +616,6 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
                 settleQueued(sessionId, run, { taken: true });
                 stopAwaitingReply(sessionId);
                 update(sessionId, run, openTurn);
-                if (readTurn(sessionId).unconfirmed) run.replayTimer = setTimeout(() => update(sessionId, run, dropUnconfirmed), REPLAY_ASKS_MS);
                 if (run.stopRequested) requestStop(deps, sessionId, run);
                 if (run.left && !subscribers.has(sessionId)) {
                     detachTurn(sessionId);
@@ -613,6 +633,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
             if (event.type === 'done' && event.not_saved) run.notSaved = { queryClient: deps.queryClient, done: event };
             if (plainText) takeText(sessionId, run, event);
             else update(sessionId, run, (turn) => applyEvent(turn, event));
+            awaitReplay(sessionId, run, event);
             // A re-attach replays the turn from its start; the tap saw those events already.
             run.tapSeen += 1;
             if (run.tapSeen > run.tapSkip) run.tap?.(event);

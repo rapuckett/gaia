@@ -15,7 +15,7 @@ import type { GaiaClient, StreamEvent } from '@/api/client.types';
 import { GaiaStreamDroppedError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider, useChatStream } from '@/data';
-import { REPLAY_ASKS_MS } from '@/data/chatStream';
+import { REPLAY_ASKS_MS, REPLAY_LIMIT_MS } from '@/data/chatStream';
 import { isUnconfirmed, readTurn, useChatStreamStore } from '@/state/chatStreams';
 import { ThemeProvider } from '@/ui';
 
@@ -231,10 +231,39 @@ describeNative('a request waiting as the person comes back to the app', () => {
     it('goes away though the turn goes on sending', async () => {
         const { line } = await open();
         await leaveAndReturn();
-        for (let ms = 0; ms <= REPLAY_ASKS_MS; ms += 100) {
+        for (let ms = 0; ms <= REPLAY_LIMIT_MS; ms += 100) {
             await act(async () => line(1).send(TEXT));
             await pass(100);
         }
+        expect(state).toBeNull();
+    });
+
+    it('stays while the turn comes in slowly, in several parts', async () => {
+        const { line, sent } = await open();
+        await leaveAndReturn();
+        for (const part of [[TEXT], [STEP, TEXT], [TEXT], [STEP, TEXT], [STEP]]) {
+            await act(async () => line(1).send(...part));
+            await pass(REPLAY_ASKS_MS - 100);
+        }
+        await allow();
+        await act(async () => line(1).send(ask('c1')));
+        await pass(APPROVAL_ARM_MS - 50);
+        await allow();
+        expect(sent()).toEqual([]);
+        await pass(REPLAY_LIMIT_MS);
+        expect(state?.prompt.id).toBe('c1');
+        expect(up).not.toContain(false);
+    });
+
+    it.each<[string, StreamEvent]>([
+        ['how fast the model writes', { type: 'speed', tokens: 10, ms: 500 } as unknown as StreamEvent],
+        ['what a command prints', { type: 'status', phase: 'command_output', lines: ['a berth'] } as unknown as StreamEvent],
+    ])('goes away at once when the PC tells %s, which it never sends again', async (_, live) => {
+        const { line } = await open();
+        await leaveAndReturn();
+        await act(async () => line(1).send(TEXT, STEP));
+        expect(state?.prompt.id).toBe('c1');
+        await act(async () => line(1).send(live));
         expect(state).toBeNull();
     });
 
