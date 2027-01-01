@@ -16571,7 +16571,7 @@ test("on a phone the header's buttons keep clear of the window's edge whatever w
     const header = page.locator('.task-header');
     await expect(header.locator('.task-header-private')).toHaveCount(1);
     await nextFrames(page);
-    // With the label in words the row is this much wider than the content box allows, less the label's button.
+    // The header's content width, and the row's width without the Private button.
     const room = await header.evaluate((el) => {
         const style = getComputedStyle(el);
         const content = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
