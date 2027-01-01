@@ -1550,7 +1550,7 @@ def test_system_download_checks_the_model_drive_before_starting(
     app.include_router(system.router)
     body = {"model_name": model, "force": force, "load_after": True}
     url = "/api/system/download-model"
-    with TestClient(app) as web:
+    with TestClient(app, client=("127.0.0.1", 50000)) as web:
         response = web.post(url, json=body, headers=UI)
         if warn:
             assert response.status_code == 409

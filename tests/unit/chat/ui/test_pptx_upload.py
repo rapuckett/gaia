@@ -22,7 +22,7 @@ def client(tmp_path, monkeypatch):
     from gaia.ui.server import create_app
 
     monkeypatch.setenv("GAIA_HOME", str(tmp_path / "gaia-home"))
-    with TestClient(create_app(db_path=":memory:")) as c:
+    with TestClient(create_app(db_path=":memory:"), client=("127.0.0.1", 50000)) as c:
         yield c
 
 

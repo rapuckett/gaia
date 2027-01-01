@@ -269,7 +269,7 @@ def test_memory_wipe_is_gated_audited_and_listed(paired, monkeypatch):
     wiped = []
 
     class _Store:
-        def clear_all(self):
+        def clear_all(self, *, expected_count=None):
             wiped.append(1)
             return {"knowledge": 1, "tool_history": 0, "conversations": 0}
 
@@ -500,7 +500,7 @@ def test_memory_wipe_scrub_failure_hides_the_file_path_from_a_device(
     raw = "Memory at /Users/someone/.gaia/memory.db was erased, but locked"
 
     class _Store:
-        def clear_all(self):
+        def clear_all(self, *, expected_count=None):
             raise MemoryScrubError(raw)
 
     monkeypatch.setattr(memory_router, "_get_store", _Store)
@@ -593,19 +593,23 @@ def _upload_failing_to_index(client, monkeypatch, raw):
 
 
 def test_upload_index_failure_shows_the_pc_the_error_and_a_device_the_stand_in(
-    paired, monkeypatch
+    paired, monkeypatch, settled_document
 ):
     _, _, clients, _, _ = paired
     raw = "embedding model failed at /Users/someone/models: status 404"
 
-    on_pc = _upload_failing_to_index(clients["pc"], monkeypatch, raw)
-    assert on_pc.status_code == 500
-    assert raw in on_pc.json()["detail"]
+    on_pc = settled_document(
+        clients["pc"], _upload_failing_to_index(clients["pc"], monkeypatch, raw)
+    )
+    assert on_pc["indexing_status"] == "failed"
+    assert raw in on_pc["last_error"]
 
-    on_phone = _upload_failing_to_index(clients["phone"], monkeypatch, raw)
-    assert on_phone.status_code == 500
-    assert on_phone.json()["detail"] == INDEX_FAILURE_AWAY
-    assert "status 404" not in on_phone.text
+    upload = _upload_failing_to_index(clients["phone"], monkeypatch, raw)
+    on_phone = settled_document(clients["phone"], upload)
+    assert on_phone["indexing_status"] == "failed"
+    assert on_phone["last_error"] == INDEX_FAILURE_AWAY
+    assert "status 404" not in upload.text
+    assert "status 404" not in clients["phone"].get("/api/documents").text
 
 
 def test_chat_index_warning_gives_a_device_the_stand_in_not_the_raw_error():
@@ -889,7 +893,7 @@ def test_pc_wide_model_settings_are_closed_to_the_tunnel_and_listed(
 ):
     from fastapi import HTTPException
 
-    from gaia.llm import context_choice, model_fit, thinking_choice
+    from gaia.llm import chat_sampling, context_choice, model_fit
     from gaia.ui.routers import providers
 
     app, _, clients, phone, _ = paired
@@ -900,8 +904,11 @@ def test_pc_wide_model_settings_are_closed_to_the_tunnel_and_listed(
     monkeypatch.setattr(model_fit, "capacity_from_system_info", lambda _info: None)
     monkeypatch.setattr(providers, "_trained_window", lambda _m: None)
     monkeypatch.setattr(context_choice, "save_context_size", lambda *_a, **_k: None)
-    monkeypatch.setattr(thinking_choice, "save_thinking_level", lambda *_a: None)
-    monkeypatch.setattr(providers, "_thinking_view", lambda m: {"model": m})
+    monkeypatch.setattr(chat_sampling, "save_chat_choice", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        providers, "_thinking_options", lambda _m: (["low", "medium", "high"], True)
+    )
+    monkeypatch.setattr(providers, "_thinking_view", lambda m, *_a: {"model": m})
 
     def no_view(_m):
         raise HTTPException(status_code=503, detail="Lemonade isn't answering")

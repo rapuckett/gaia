@@ -31,7 +31,8 @@ def home(tmp_path, monkeypatch):
 
 @pytest.fixture
 def client(home):
-    return TestClient(create_app(db_path=":memory:"))
+    # On the PC: undo of files outside the chat's folders is refused away from it.
+    return TestClient(create_app(db_path=":memory:"), client=("127.0.0.1", 50000))
 
 
 @pytest.fixture
@@ -215,7 +216,7 @@ def test_a_chart_a_command_saved_by_name_alone_is_listed_and_undo_leaves_it(
 def test_a_file_seen_during_a_command_does_not_become_a_chat_document(
     client, session_id, tmp_path, monkeypatch
 ):
-    monkeypatch.setattr("gaia.ui.artifacts.document_roots", lambda: [tmp_path])
+    monkeypatch.setattr("gaia.ui.chat_folders.document_roots", lambda: [tmp_path])
     report = tmp_path / "report.md"
     other = tmp_path / "another-app.md"
     with fs.recording_turn(session_id) as rec:
@@ -252,7 +253,7 @@ def test_recorded_tool_output_takes_precedence_over_a_folder_observation(
 def test_native_file_write_leftovers_stay_out_of_outputs_and_documents(
     client, session_id, tmp_path, edited, monkeypatch
 ):
-    monkeypatch.setattr("gaia.ui.artifacts.document_roots", lambda: [tmp_path])
+    monkeypatch.setattr("gaia.ui.chat_folders.document_roots", lambda: [tmp_path])
     db = client.app.state.db
     url = f"/api/sessions/{session_id}"
     report, draft = tmp_path / "report.md", tmp_path / "draft.md"
@@ -328,8 +329,9 @@ def test_undone_turn_shows_its_files_as_undone(client, session_id, tmp_path):
     item = client.get(f"/api/sessions/{session_id}/outputs").json()["items"][0]
     assert (item["change"], item["state"]) == ("created", "present")
 
-    pc = TestClient(client.app, client=("127.0.0.1", 50000))
-    undo = pc.post(f"/api/sessions/{session_id}/changes/{rec.turn_id}/undo", json={})
+    undo = client.post(
+        f"/api/sessions/{session_id}/changes/{rec.turn_id}/undo", json={}
+    )
     assert undo.status_code == 200, undo.text
     item = client.get(f"/api/sessions/{session_id}/outputs").json()["items"][0]
     assert item["state"] == "undone"
@@ -340,7 +342,7 @@ def test_undone_turn_shows_its_files_as_undone(client, session_id, tmp_path):
 def test_observing_a_path_does_not_replace_its_live_edit_history(
     client, session_id, tmp_path, monkeypatch, action
 ):
-    monkeypatch.setattr("gaia.ui.artifacts.document_roots", lambda: [tmp_path])
+    monkeypatch.setattr("gaia.ui.chat_folders.document_roots", lambda: [tmp_path])
     db = client.app.state.db
     path = tmp_path / "notes.md"
     url = f"/api/sessions/{session_id}"

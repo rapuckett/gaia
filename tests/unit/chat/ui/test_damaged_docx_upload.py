@@ -44,7 +44,7 @@ def test_word_upload_indexes_readable_body_and_marks_bad_notes(
     monkeypatch.setattr(rag_sdk.RAGSDK, "_load_embedder", lambda self: None)
     monkeypatch.setattr(rag_sdk.RAGSDK, "_encode_texts", encode)
     monkeypatch.setattr(rag_sdk.RAGSDK, "_get_hmac_key", lambda self: b"test-key" * 4)
-    client = TestClient(create_app(db_path=":memory:"))
+    client = TestClient(create_app(db_path=":memory:"), client=("127.0.0.1", 50000))
     path = tmp_path / "memo.docx"
     _note_document(path, damage)
     response = client.post(

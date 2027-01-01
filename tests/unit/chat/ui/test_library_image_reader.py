@@ -308,10 +308,7 @@ def test_an_empty_reader_is_refused_not_ignored(client, sent, tmp_path):
     assert sent.images == []
 
 
-def test_a_large_file_read_in_the_background_keeps_its_reader(
-    client, sent, tmp_path, monkeypatch
-):
-    monkeypatch.setattr("gaia.ui.routers.documents.LARGE_FILE_THRESHOLD", 10)
+def test_a_file_read_in_the_background_keeps_its_reader(client, sent, tmp_path):
     row = add_from_library(client, pdf(tmp_path / "big.pdf"), image_reader="amd")
     assert client.db.get_document(row["id"])["image_reader"] == "amd"
     for _ in range(600):

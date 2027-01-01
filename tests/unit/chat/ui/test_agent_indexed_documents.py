@@ -566,7 +566,7 @@ def test_only_unlisted_sources_are_reported_to_the_retained_agent(tmp_path, home
     sid = db.create_session()["id"]
     rows, notices = asyncio.run(_add_indexed_documents_to_library(db, sid, handler))
     assert {doc["filename"] for doc in rows} == {"notes.md", "plant_manual.md"}
-    assert any("README" in note for note in notices)
+    assert any(note["params"]["name"] == "README" for note in notices)
     handler.report_unlisted_documents.assert_called_once_with([str(rejected)])
 
 
@@ -590,7 +590,7 @@ def test_unlisted_feedback_timeout_keeps_the_notice_and_reply(home, db):
     assert rows == []
     assert session.get.call_args.kwargs["timeout"] == 3.0
     session.post.assert_not_called()
-    assert "README" in notices[0]
+    assert notices[0]["params"]["name"] == "README"
     assert "index them again" in notices[-1]
     done = _done_event(1, "I read it.", False, library_notices=notices)
     assert done["content"] == "I read it."
