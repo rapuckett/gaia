@@ -863,7 +863,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'model-local-only-blocked': { section: 'model', provider: 'fireworks', gpuMemory: GPU, data: { providers: blockedProviders } },
     // A PC with one agent: its card shows only when the program is missing, from another release, or downloading.
     'model-one-agent': { section: 'model', gpuMemory: GPU, data: { ...local([HAVE]) } },
-    'model-one-agent-missing': { section: 'model', gpuMemory: GPU, data: { agentPrograms: ONE_MISSING } },
+    'model-one-agent-missing': { section: 'model', gpuMemory: GPU, data: { ...local([HAVE]), agentPrograms: ONE_MISSING } },
     'model-one-agent-outdated': { section: 'model', gpuMemory: GPU, data: { agentPrograms: withAgent(ONE_AGENT, { can_download: true, update_available: true, version: '0.28.1' }) } },
     'model-one-agent-downloading': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...ONE_MISSING, download: AGENT_DOWNLOADING }, agentDownloads: [AGENT_DOWNLOADING] } },
     // SET-MODEL-39: an older PC's Agent choice. gaiacpp in use; one downloading (followed from the PC); its download failed

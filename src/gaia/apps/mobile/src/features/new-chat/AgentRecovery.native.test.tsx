@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform, ScrollView } from 'react-native';
+import { Platform, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { AgentProblem, AgentProgram, AgentPrograms, StartScreen, SystemStatus } from '@/api/client.types';
@@ -14,7 +14,7 @@ import { createFakeClient, ONE_AGENT, withAgent, type FakeClientData } from '@/a
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
-import { UIProvider } from '@/ui';
+import { UIProvider, useTheme, type Theme } from '@/ui';
 
 import { focusNode } from '@/features/setup/setupScroll';
 
@@ -188,6 +188,42 @@ describeNative('AgentRecovery', () => {
         await waitFor(() => expect(listed.mock.calls.length + 1).toBe(reads));
         expect(screen.queryByTestId('agent-recovery-use-python')).toBeNull();
         expect(client.flagshipAgentSets).toEqual([]);
+    });
+
+    it.each([
+        ['missing', MISSING, CPP, 'agent-recovery-download', 'warning'],
+        ['missing with no download for it', MISSING, { ...CPP, can_download: false, unavailable_code: 'unreachable' }, 'agent-recovery-try-again', 'warning'],
+        ['from another release', INVALID, { ...CPP, installed: true, update_available: true }, 'agent-recovery-download', 'warning'],
+        ['there but not starting', INVALID, { ...CPP, installed: true, update_available: false }, 'agent-recovery-download', 'danger'],
+    ] as const)('an agent %s has the right color, in its own box and inside another', async (_name, problem, cpp, button, tone) => {
+        for (const nested of [false, true]) {
+            let colors!: Theme['colors'];
+            const Probe = () => {
+                colors = useTheme().colors;
+                return null;
+            };
+            const { wrap } = wrapper({ agentPrograms: withAgent(ONE_AGENT, cpp as Partial<AgentProgram>) });
+            const { unmount } = await render(<><Probe /><AgentRecovery problem={problem} answeredAt={0} onRetry={() => undefined} nested={nested} /></>, { wrapper: wrap });
+            await screen.findByTestId(button);
+            const title = screen.getByText(t(problem === MISSING ? 'newChat.agent.missing' : 'newChat.agent.invalid'));
+            expect(StyleSheet.flatten(title.props.style).color).toBe(tone === 'warning' ? colors.accentYellow : colors.danger);
+            if (nested) expect(screen.queryByTestId('agent-recovery-tint')).toBeNull();
+            else expect(StyleSheet.flatten(screen.getByTestId('agent-recovery-tint').props.style).backgroundColor).toBe(tone === 'warning' ? colors.accentYellowDim : colors.dangerDim);
+            await unmount();
+        }
+    });
+
+    it('with one agent names it with its article, on the button and in a refusal', async () => {
+        await mount({
+            agentPrograms: withAgent(ONE_AGENT, CPP),
+            agentDownloadStart: new GaiaApiError(409, 'installed', undefined, undefined, { reason: 'gaiacpp_already_installed' }),
+        });
+        const button = await screen.findByTestId('agent-recovery-download');
+        expect(button).toHaveTextContent('Download the GAIA agent again');
+        expect(button.props.accessibilityLabel).toBe('Download the GAIA agent again');
+        await fireEvent.press(button);
+        expect(await screen.findByText(/^\W*The GAIA agent\W* is already installed on your PC\.$/)).toBeTruthy();
+        expect(screen.getByText(/^\W*The GAIA agent\W* didn't download\.$/)).toBeTruthy();
     });
 
     it('with one agent installed at the PC meanwhile, a refused download still leaves Try again beside Retry', async () => {

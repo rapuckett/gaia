@@ -16,9 +16,12 @@ export interface AgentLine {
     tone?: 'secondary';
 }
 
-/** An agent's name as the person knows it: "Fast and light", "Full-featured"; any other id as is. Where the PC has no second agent (`choice` false) it is just "GAIA agent". */
-export function agentName(id: string, choice = true): Param {
-    if (!choice) return ref('mobileApp.agent.name');
+/**
+ * An agent's name as the person knows it: "Fast and light", "Full-featured"; any other id as is. Where the PC has no second agent
+ * (`choice` false) it is "the GAIA agent", with its article for the start of a sentence or as the subject within one.
+ */
+export function agentName(id: string, choice = true, place: 'start' | 'within' = 'start'): Param {
+    if (!choice) return ref(place === 'start' ? 'mobileApp.agent.nameStart' : 'mobileApp.agent.nameWithin');
     if (id === 'gaiacpp') return ref('setup.agent.gaiacpp');
     if (id === 'gaiapy') return ref('setup.agent.gaiapy');
     return id;
@@ -35,6 +38,13 @@ const REFUSALS: Record<string, MessageKey> = {
     gaiacpp_update_chat_busy: 'setup.agent.refused.updateChatBusy',
     gaiacpp_update_setup_busy: 'setup.agent.refused.updateSetupBusy',
     gaiacpp_already_installed: 'setup.agent.refused.alreadyInstalled',
+};
+
+// "updating {name}" takes another case in German, so the one agent has whole sentences.
+const ONE_AGENT_REFUSALS: Record<string, MessageKey> = {
+    ...REFUSALS,
+    gaiacpp_update_chat_busy: 'mobileApp.agent.refused.updateChatBusy',
+    gaiacpp_update_setup_busy: 'mobileApp.agent.refused.updateSetupBusy',
 };
 
 /** The code the PC gave a refusal, from its error body. */
@@ -61,9 +71,9 @@ export function busyChats(err: unknown): BusyChat[] {
 }
 
 /** The catalog key for a refused download or update, when the PC gave a code for it. */
-export function downloadRefusal(err: unknown): MessageKey | undefined {
+export function downloadRefusal(err: unknown, choice = true): MessageKey | undefined {
     const code = reasonCode(err);
-    return code ? REFUSALS[code] : undefined;
+    return code ? (choice ? REFUSALS : ONE_AGENT_REFUSALS)[code] : undefined;
 }
 
 /** Our own words for a failure, for an `{error}` slot; the PC's text never goes inside the sentence. */
@@ -107,12 +117,13 @@ export function blockedLine(cpp: AgentProgram, t: Translate): AgentLine {
     return { text: t('setup.agent.notInstalledMore'), detail: cpp.unavailable_reason ?? undefined };
 }
 
-/** What Update does for a gaiacpp from another GAIA release; null when it is this release's, or can't be had. */
-export function updateNote(cpp: AgentProgram | undefined, name: Param, t: Translate): string | null {
+/** What Update does for a gaiacpp from another GAIA release; null when it is this release's, or can't be had. `choice` is false where the PC has no second agent. */
+export function updateNote(cpp: AgentProgram | undefined, t: Translate, choice = true): string | null {
     if (!cpp?.installed || cpp.update_available !== true || !cpp.can_download) return null;
+    const name = choice ? { name: agentName('gaiacpp') } : {};
     return cpp.version && cpp.release_version
-        ? t('setup.agent.outdated', { name, found: isolate(cpp.version, 'ltr'), expected: isolate(cpp.release_version, 'ltr') })
-        : t('setup.agent.outdatedNoVersion', { name });
+        ? t(choice ? 'setup.agent.outdated' : 'mobileApp.agent.outdated', { ...name, found: isolate(cpp.version, 'ltr'), expected: isolate(cpp.release_version, 'ltr') })
+        : t(choice ? 'setup.agent.outdatedNoVersion' : 'mobileApp.agent.outdatedNoVersion', name);
 }
 
 /** What a gaiacpp that isn't here but can be downloaded does, in Settings (its Download button) or setup (the Download step). */

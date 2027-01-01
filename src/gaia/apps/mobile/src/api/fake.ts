@@ -1868,7 +1868,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
                 flagshipAgentSets.push(patch.flagship_agent);
                 if (data.flagshipAgentError) throw data.flagshipAgentError;
                 const id = patch.flagship_agent;
-                if (data.agentPrograms && !(data.agentPrograms instanceof Error)) data.agentPrograms = { ...data.agentPrograms, current: id };
+                if (data.agentPrograms && !(data.agentPrograms instanceof Error)) data.agentPrograms = { ...data.agentPrograms, current: id, running: null };
                 data.settings = { ...(data.settings as Settings), flagship_agent: id };
                 return data.settings;
             }

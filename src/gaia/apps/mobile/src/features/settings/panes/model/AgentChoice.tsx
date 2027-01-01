@@ -200,7 +200,7 @@ function TwoAgents({ inSettings = false, disabled = false, pending = null, onPen
     const selected = pending ?? listing.current;
     const cpp = program('gaiacpp');
     const note = downloadNote(cpp, inSettings, t);
-    const outdatedNote = updateNote(cpp, agentName('gaiacpp'), t);
+    const outdatedNote = updateNote(cpp, t);
     const outdated = outdatedNote !== null;
     const blocked = cpp && agentOff(cpp) ? blockedLine(cpp, t) : null;
     // Where this release has no gaiacpp to offer, the default is gaiapy, so that one is recommended.

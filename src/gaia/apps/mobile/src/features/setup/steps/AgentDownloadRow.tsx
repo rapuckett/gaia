@@ -43,7 +43,7 @@ export function AgentDownloadRow({ job, name: id, onRetry, failedNote, interrupt
     const sizes = total > 0
         ? t.compose((say, code) => say('setup.progress.of', { done: ltrIn(code, formatBytes(job.bytes_done)), total: ltrIn(code, formatBytes(total)) }))
         : formatBytes(job.bytes_done);
-    const refusal = failure ? downloadRefusal(failure) : undefined;
+    const refusal = failure ? downloadRefusal(failure, choice || !known) : undefined;
     const details = job.error ?? (failure && !refusal ? technicalDetail(failure) : null);
     const mark = job.state === 'done' ? <Icon icon={Check} size="sm" tone="success" />
         : failed ? <Icon icon={CircleAlert} size="sm" tone="danger" />

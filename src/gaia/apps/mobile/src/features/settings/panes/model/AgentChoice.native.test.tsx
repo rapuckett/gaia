@@ -161,6 +161,9 @@ describeNative('AgentChoice in Settings', () => {
         const client = await mount({ agentPrograms: withAgent(ONE_AGENT, { installed: false, can_download: true }), agentDownloads: [running(50), running(100, 'done')] });
         expect(await screen.findByText(t('newChat.agent.missing'))).toBeTruthy();
         expect(screen.queryByRole('radio')).toBeNull();
+        expect(screen.getByTestId('one-agent-alert-tint')).toBeTruthy();
+        expect(screen.getByTestId('one-agent-download')).toHaveTextContent('Download the GAIA agent');
+        expect((screen.getByTestId('one-agent-download').props as { accessibilityLabel: string }).accessibilityLabel).toBe('Download the GAIA agent');
         await fireEvent.press(screen.getByTestId('one-agent-download'));
         expect(client.agentDownloadStarts).toBe(1);
         await tick();
@@ -175,6 +178,9 @@ describeNative('AgentChoice in Settings', () => {
         await mount({ agentPrograms: withAgent(ONE_AGENT, { can_download: true, update_available: true, version: '0.28.1' }) });
         expect(await screen.findByTestId('one-agent-download')).toHaveTextContent(t('setup.agent.update'));
         expect(screen.queryByText(t('newChat.agent.missing'))).toBeNull();
+        expect(screen.queryByTestId('one-agent-alert')).toBeNull();
+        expect((screen.getByTestId('one-agent-download').props as { accessibilityLabel: string }).accessibilityLabel).toBe('Update the GAIA agent');
+        expect(screen.getByText(/^Your PC's GAIA agent is version \W*0\.28\.1/)).toBeTruthy();
     });
 
     it('with the one agent missing and no download for it says why', async () => {
