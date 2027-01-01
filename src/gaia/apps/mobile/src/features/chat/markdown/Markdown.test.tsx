@@ -26,6 +26,34 @@ const answer = [
 ].join('\n\n');
 
 describe('Markdown', () => {
+    it('shows an answer that streamed in exactly as one that was there from the start', async () => {
+        const draw = (text: string, streaming: boolean) => (
+            <ThemeProvider>
+                <Markdown text={text} streaming={streaming} />
+            </ThemeProvider>
+        );
+        // The definition at the end turns the reference at the start into a link.
+        const whole = `See [docs].\n\n- a\n- b\n\n  more\n\n${answer}\n\nFour\n===\n\n[docs]: https://example.com`;
+        await render(draw(whole, false));
+        // As text: two drawings never share their handlers.
+        const expected = JSON.stringify(screen.toJSON(), null, 1);
+        await screen.unmount();
+
+        jest.useFakeTimers();
+        try {
+            await render(draw('', true));
+            for (let end = 0; end < whole.length; end += 23) {
+                await screen.rerender(draw(whole.slice(0, end), true));
+                await act(async () => jest.advanceTimersByTime(100));
+            }
+            expect(screen.getByText('apples')).toBeTruthy();
+            await screen.rerender(draw(whole, false));
+            expect(JSON.stringify(screen.toJSON(), null, 1)).toBe(expected);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it('renders headings, a collapsed code block, a table, safe links and Windows paths as text', async () => {
         const t = translator('en');
         const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
