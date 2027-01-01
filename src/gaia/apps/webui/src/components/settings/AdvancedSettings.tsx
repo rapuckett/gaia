@@ -120,7 +120,7 @@ export function AdvancedSettings() {
 
     // null: an unreadable config hides the model; the banner shows config_error.
     const modelName = status ? status.default_model_name : DEFAULT_MODEL_NAME;
-    const { isLoadingModel, isDownloadingModel, downloadError, loadModel, downloadModel } = useModelActions(modelName ?? undefined);
+    const { isLoadingModel, isDownloadingModel, downloadError, downloadPrompt, loadModel, downloadModel } = useModelActions(modelName ?? undefined);
 
 
     // A cloud model runs off this PC: no device, download, load or context to manage.
@@ -137,6 +137,7 @@ export function AdvancedSettings() {
 
     return (
         <div className="settings-pane">
+            {downloadPrompt}
             <h2 className="settings-pane-title">{t('settings.section.advanced')}</h2>
             <section className="settings-card" aria-label={t('settings.advanced.status')}>
                 {loading ? (

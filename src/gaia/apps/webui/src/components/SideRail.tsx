@@ -1,13 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-/**
- * "This answer" (#5222), the session panel's first section: the pages and
- * document passages the latest turn used, the files it wrote, and where its
- * data went — the model's location, the sites contacted, and the cost. Built
- * from the backend's `turn_summary`, so a cloud turn names its provider and a
- * local one says so.
- */
+/** The latest answer's sources, model, sites contacted and cost. */
 
 import { SplitName } from './SplitName';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -17,7 +11,6 @@ import {
 } from 'lucide-react';
 import * as api from '../services/api';
 import { displayModelName, useModelNames } from '../stores/modelStore';
-import { log } from '../utils/logger';
 import { safeUrlTransform } from '../utils/markdown';
 import type { Message, TurnSummary } from '../types';
 import { pluralKey, type Say } from '../i18n/registry';
@@ -71,21 +64,14 @@ function costText(summary: TurnSummary, t: Translate = tEn, stopped = false): st
     return null;
 }
 
-function errorText(err: unknown): string {
-    if (err instanceof api.ApiError) return err.detail || err.message;
-    return err instanceof Error ? err.message : String(err);
-}
-
 interface ThisAnswerProps {
     messages: Message[];
     /** A turn is running, so the latest answer is not the one being written. */
     busy?: boolean;
-    /** The chat, so files in a folder it was granted outside home still open. */
-    sessionId?: string;
 }
 
-/** The latest answer's sources, files and where its data went: the session panel's first section. */
-export function ThisAnswer({ messages, busy = false, sessionId }: ThisAnswerProps) {
+/** The latest answer's sources and where its data went. */
+export function ThisAnswer({ messages, busy = false }: ThisAnswerProps) {
     const t = useT();
     const state = railState(messages, busy);
     if (!state) return null;
@@ -111,11 +97,10 @@ export function ThisAnswer({ messages, busy = false, sessionId }: ThisAnswerProp
             ) : (
                 <>
                     <SourcesSection summary={summary} />
-                    <FilesSection summary={summary} sessionId={sessionId} />
                     <ThisTurnSection
                         summary={summary}
                         stopped={state.kind === 'turn' && !!state.turn.stopState}
-                        alone={(summary.pages ?? []).length === 0 && (summary.documents ?? []).length === 0 && (summary.files ?? []).length === 0}
+                        alone={(summary.pages ?? []).length === 0 && (summary.documents ?? []).length === 0}
                     />
                 </>
             ))}
@@ -315,7 +300,11 @@ function ThisTurnSection({ summary, stopped, alone }: { summary: TurnSummary; st
                                 <><Cloud size={12} aria-hidden="true" />{t('rail.cloudModel', { name: model.provider_name })}</>
                             )}
                         </span>
-                        {model.name && <span className="side-rail-meta" title={model.name} dir="ltr">{displayModelName(model.name)}</span>}
+                        {model.name && (
+                            <span className="side-rail-meta" title={model.name} dir="ltr">
+                                {model.name.includes('/') ? model.name : displayModelName(model.name)}
+                            </span>
+                        )}
                     </dd>
                 </>
             )}

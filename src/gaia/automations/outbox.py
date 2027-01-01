@@ -78,6 +78,8 @@ class Delivery:
     claimed_by: str = ""
     #: The images its turn left out; *text* ends with the same in words.
     unread_images: Optional[Dict[str, Any]] = None
+    #: Where the window of a summary's turn starts; 0 for anything else.
+    since: float = 0.0
 
 
 def path() -> Path:
@@ -378,6 +380,20 @@ class _ItemSink:
         self._discord = discord
         # Now: a failed reminder is given a new time before its failure is posted.
         self._due_at = item.next_at or item.last_run_at or time.time()
+        self._since = 0.0
+
+    def covering(self, since: float) -> float:
+        """*since*, or the earlier start of the waiting summary this one replaces."""
+        waiting = [
+            d.since
+            for d in pending()
+            if d.automation_id == self._item.id
+            and d.kind == KIND_TURN
+            and not d.claimed_by
+            and d.since
+        ]
+        self._since = min([since, *waiting])
+        return self._since
 
     def _delivery(self, kind: str, to: str, text: str, **extra) -> Delivery:
         return Delivery(
@@ -429,6 +445,7 @@ class _ItemSink:
                 heading=heading,
                 quiet=quiet,
                 alert=answer_filter is not None,
+                since=self._since,
             )
         )
 

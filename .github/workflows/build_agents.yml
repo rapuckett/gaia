@@ -116,6 +116,7 @@ on:
       - 'src/gaia/scratchpad/service.py'
       - 'src/gaia/skills/drift.py'
       - 'tests/fixtures/__init__.py'
+      - 'tests/fixtures/daemons.py'
       - 'tests/fixtures/toy_mcp_server.py'
       - 'tests/fixtures/wheel_builder.py'
       - 'tests/integration/test_gaia_p_other_model_server.py'
@@ -309,7 +310,7 @@ jobs:
           fi
 
       - name: Build (Release)
-        run: cmake --build cpp/build --config Release --parallel
+        run: cmake --build cpp/build --config Release --parallel 4
 
       - name: Verify the Mac executable architecture before running it
         if: runner.os == 'macOS'
@@ -370,6 +371,7 @@ jobs:
           set -euo pipefail
           bin="$(find cpp/build -type f \( -name gaiacpp -o -name gaiacpp.exe \) | head -n1)"
           python cpp/tests/chaos/chaos_gaiacpp.py --binary "${bin}" --runs 100 --jobs 4
+          python cpp/tests/chaos/corner_gaiacpp.py --binary "${bin}"
 
       # gaiacpp under Rosetta starts Python in Intel mode, where arm64 packages don't load.
       # An Intel-only Python keeps the interpreter and its packages on one architecture.

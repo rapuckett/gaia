@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 
@@ -12,34 +13,22 @@
 
 using namespace gaia;
 
-namespace {
-
-// The result with each section's text given as its size, as the fixture holds it.
-json sized(json result) {
-    for (auto& section : result["sections"]) {
-        section["text_bytes"] = section["text"].get<std::string>().size();
-        section.erase("text");
-    }
-    return result;
-}
-
-json cases() {
-    std::ifstream in(std::filesystem::path(GAIA_REPO_FIXTURES_DIR) / "app_help_cases.json");
-    if (!in) return json();
-    return json::parse(in)["cases"];
-}
-
-}  // namespace
-
 TEST(AppHelpTest, AnswersEveryCaseAsThePythonToolDoes) {
-    const json all = cases();
-    ASSERT_TRUE(all.is_array() && !all.empty()) << "tests/fixtures/app_help_cases.json";
+    // Written from this checkout's guides just before the test, so they can't be out of date.
+    const char* path = std::getenv("GAIA_APP_HELP_CASES");
+    if (!path) {
+        GTEST_SKIP() << "Run python util/build_app_help.py --cases <file>, then set GAIA_APP_HELP_CASES to that file.";
+    }
+    std::ifstream in(std::filesystem::path(path), std::ios::binary);
+    ASSERT_TRUE(in) << "GAIA_APP_HELP_CASES names no readable file: " << path;
+    const json all = json::parse(in)["cases"];
+    ASSERT_TRUE(all.is_array() && !all.empty()) << path;
     for (const auto& c : all) {
-        const json got = sized(appHelp(c["topic"], c["surface"].get<std::string>()));
+        // Matching byte counts can hide different instructions.
+        const json got = appHelp(c["topic"], c["surface"].get<std::string>());
         EXPECT_EQ(got, c["result"]) << c["surface"] << " / " << c["topic"] << "\ngaiacpp:\n"
                                     << got.dump(2) << "\nPython:\n"
-                                    << c["result"].dump(2)
-                                    << "\nIf the guides changed, run: python util/build_app_help.py";
+                                    << c["result"].dump(2);
     }
 }
 
@@ -113,7 +102,11 @@ TEST(AppHelpTest, TheGaiaAgentOffersItWithoutAskingAndTellsTheModelToUseIt) {
     GaiaAgent agent(c, o);
     ASSERT_TRUE(agent.tools().hasTool("app_help"));
     EXPECT_EQ(agent.tools().findTool("app_help")->policy, ToolPolicy::ALLOW);
-    EXPECT_NE(agent.systemPrompt().find("call app_help first"), std::string::npos);
+    mock.pushResponse(R"({"choices":[{"message":{"content":"Hi."}}]})");
+    agent.processQuery("Hello");  // the tool list is fitted to the model when a turn starts
+    EXPECT_NE(agent.systemPrompt().find("app_help {\"topic\"}"), std::string::npos) << "the short prompt";
+    c.promptSize = "full";
+    EXPECT_NE(GaiaAgent(c, o).systemPrompt().find("call app_help first"), std::string::npos);
 
     json neither = agent.toolRegistry().executeTool("app_help", json{{"topic", "turn on dark mode"}});
     EXPECT_EQ(neither["status"], "success");

@@ -24,8 +24,10 @@ Features:
 - Dashboard aggregate queries
 """
 
+import hashlib
 import json
 import logging
+import math
 import os
 import re
 import sqlite3
@@ -416,6 +418,79 @@ def _stem(word: str) -> Optional[str]:
     return None
 
 
+#: Punctuation and symbols between words outside a-z; gaiacpp's
+#: ``wordCodePoint`` holds the same ranges.
+_SCRIPT_BREAK = (
+    "\\x00-/:-@\\[-`{-\u00bf\u00d7\u00f7\u05be\u060c\u060d\u061b-\u061f\u066a-\u066d"
+    "\u06d4\u0964\u0965\u2000-\u2bff\u3000-\u3004\u3008-\u3030\u30fb\ue000-\uf8ff"
+    "\ufe00-\ufe6f\uff00-\uff0f\ufff0-\uffff\U0001f000-\U0001faff"
+)
+#: Scripts written without spaces between words.
+_UNSPACED = (
+    "\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3005-\u3007\u3040-\u30fa\u30fc-\u30ff"
+    "\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff\U00020000-\U0003ffff"
+)
+_SCRIPT_RUN_RE = re.compile(f"([{_UNSPACED}]+)|([^{_SCRIPT_BREAK}{_UNSPACED}]+)")
+#: Separate accents, Arabic vowel marks, joiners and soft hyphens.
+_INNER_MARKS_RE = re.compile(
+    "[\u00ad\u0300-\u036f\u0640\u064b-\u065f\u0670\u200b-\u200d\u2060\ufeff]"
+)
+
+
+# Match the letter variants in gaiacpp's searchFold and gaia.rag.normalize
+# without loading the document SDK when reading a memory.
+_SCRIPT_LETTERS = str.maketrans(
+    {"\u0671": "\u0627", "\u06a9": "\u0643", "\u06aa": "\u0643", "\u06cc": "\u064a"}
+)
+
+
+def _script_stems(text: str) -> set:
+    """The stems ``content_stems`` leaves out: words with a letter outside a-z.
+
+    Kept with a forgotten sensitive memory so gaiacpp can tell the old turns
+    that state it in any language. Its ``scriptStems`` is the same rule.
+    """
+    if text.isascii():
+        return set()
+    # Composed before the marks go, so a separately typed accent stays on its letter.
+    text = unicodedata.normalize("NFKC", text).translate(_SCRIPT_LETTERS)
+    folded = _INNER_MARKS_RE.sub("", text).casefold()
+    folded = "".join(str(int(c)) if c.isdecimal() else c for c in folded)
+    stems = content_stems(folded)
+    for pairs, word in _SCRIPT_RUN_RE.findall(folded):
+        if pairs:
+            stems |= {pairs[i : i + 2] for i in range(max(1, len(pairs) - 1))}
+        elif len(word) >= 3 and not word.isascii():
+            stems.add(word[:4])
+    return stems
+
+
+def _all_stems(text: str) -> set:
+    """Stems of *text* in every script, to compare with what was forgotten."""
+    return content_stems(text) | _script_stems(text)
+
+
+# Only fold the Latin range handled by gaiacpp's withoutAccents. Decomposing
+# an entire string would also separate letters of other scripts, such as Hangul.
+_LATIN_BASE = {
+    cp: _INNER_MARKS_RE.sub("", unicodedata.normalize("NFD", chr(cp)))
+    for cp in range(0xC0, 0x180)
+}
+
+
+def _comparison_stems(stems: set) -> set:
+    """Compare Latin accents as gaiacpp does. Leave stored private stems intact."""
+    return {s.translate(_LATIN_BASE) if not s.isascii() else s for s in stems}
+
+
+def _forgotten_stems(kept: str, sensitive: bool) -> set:
+    """Stems of a ``forgotten`` row; a sensitive one holds nothing else."""
+    if sensitive:
+        # A private row can predate the common spelling. Never stem it twice.
+        return _comparison_stems(set(kept.translate(_SCRIPT_LETTERS).split()))
+    return _comparison_stems(_all_stems(kept))
+
+
 def _as_datetime(iso: str) -> datetime:
     """Parse a stored timestamp; a naive one is taken as local time."""
     dt = datetime.fromisoformat(iso)
@@ -457,6 +532,36 @@ def _same_memory(a: set, b: set) -> bool:
         and len(shared) >= min(2, len(a), len(b))
         and len(shared) / larger >= FORGOTTEN_OVERLAP_THRESHOLD
     )
+
+
+_NUMBER_WITH_UNIT = re.compile(r"([+-]?[0-9]+)[a-z]+")
+
+
+def _same_forgotten_fact(stems: set, forgotten: set, *, restoring=False) -> bool:
+    """A different number can leave nearly all the surrounding words unchanged."""
+
+    def match_units(words: set, other: set) -> set:
+        # Compare "20mg" with "20 mg" as 20. When both sides attach a unit,
+        # keep it: 3pm in room 3 is different from 3am in room 3.
+        # If a new value appeared, only match against that difference. A
+        # second, unchanged "3" must not make "4 pm in room 3" match either.
+        added = other - words
+        bare = added if any(c.isdigit() for w in added for c in w) else other
+        result = set()
+        for word in words:
+            unit = _NUMBER_WITH_UNIT.fullmatch(word)
+            result.add(unit[1] if unit and unit[1] in bare else word)
+        return result
+
+    old = match_units(forgotten, stems)
+    new = match_units(stems, forgotten)
+    if not _same_memory(new, old):
+        return False
+    # A summary may omit a number, but that must never clear the marker.
+    missing = any(c.isdigit() for word in old - new for c in word)
+    if not missing:
+        return True
+    return not restoring and not any(c.isdigit() for word in new - old for c in word)
 
 
 def _mentions(text: set, memory: set) -> bool:
@@ -661,6 +766,64 @@ _PLAIN_STEMS = (
     )
     | _NOTE_STEMS
 )
+
+
+def _plain_stem(stem: str) -> bool:
+    """Whether a stem says nothing alone: a common word, a short number or a year."""
+    digits = sum(c.isdigit() for c in stem)
+    if not digits:
+        return stem in _PLAIN_STEMS
+    year = len(stem) == digits == 4 and "1900" <= stem <= "2100"
+    return len(stem) <= 4 and (digits <= 3 or year)
+
+
+_ACKNOWLEDGMENTS = frozenset(
+    content_stems(
+        "it's that's i've we've i'll we'll okay yes saved noted stored recorded "
+        "remembered got forgotten erased"
+    )
+)
+
+
+def _gives_value(text: set, memory: set) -> bool:
+    """Whether *text* gives a memory's value without its subject: "It's violet-otter-92".
+
+    Ordinary words never count alone. gaiacpp's ``givesValue`` is the same rule
+    for one sentence.
+    """
+    shared = text & memory
+    mostly = 2 * len(shared) >= len(text)
+    telling = sum(not _plain_stem(w) for w in shared)
+    for word in shared:
+        digits = sum(c.isdigit() for c in word)
+        if not digits:
+            continue
+        if mostly and len(shared) >= 3 and telling:
+            return True
+        # Between letters and digits: many in a code like B7K2X9, one in "python3".
+        switches = sum(a.isdigit() != b.isdigit() for a, b in zip(word, word[1:]))
+        # Two digits can identify A7BX3 or 7CX3, unlike a name with longer words.
+        if (
+            digits == 2
+            and len(word) >= 4
+            and switches >= 2
+            and word.isascii()
+            and word.isalnum()
+            and not re.search(r"[a-z]{3}", word)
+        ):
+            return True
+        if _plain_stem(word):
+            continue
+        if digits == len(word) and mostly:
+            return True
+        # "Saved: ABC123" gives only the value. "Install python311" is a different topic.
+        if (
+            text - shared <= _ACKNOWLEDGMENTS
+            or (digits >= 3 and switches >= 2)
+            or (digits >= 2 and telling >= 2)
+        ):
+            return True
+    return False
 
 
 #: Two capitals that are not an acronym naming something ("MS", "IQ" are).
@@ -1112,6 +1275,90 @@ def _same_tag(a: Optional[str], b: Optional[str]) -> bool:
     return a == b
 
 
+def _review_words(text: str) -> Tuple[str, ...]:
+    """Equivalent phrasings for review only. Never used to group or erase rows."""
+    words = fact_words(re.sub(r"\bi['’]m\b", "I am", text, flags=re.IGNORECASE))
+    if words[:2] in {
+        ("live", "in"),
+        ("lives", "in"),
+        ("reside", "in"),
+        ("resides", "in"),
+        ("based", "in"),
+    }:
+        return ("live", *words[1:])
+    subject = words[1:] if words and words[0] in {"have", "has"} else words
+    if len(subject) >= 3 and subject[1] in {"called", "named"}:
+        return (subject[0], "name", *subject[2:])
+    return words
+
+
+def _with_region(text: str, other: Tuple[str, ...]) -> bool:
+    """A place can have a region after the comma, but not another clause."""
+    place, _, region = text.partition(",")
+    return (
+        _review_words(place) == other
+        and bool(re.fullmatch(r"[^\W\d_]+(?:[- ][^\W\d_]+){0,2}\.?", region.strip()))
+        and not set(_memory_tokens(region)) & (_FRAME_WORDS | _NEGATION_WORDS)
+    )
+
+
+def _review_match(first: Dict, other: Dict) -> bool:
+    """Whether two plain entries warrant asking the user about the second."""
+    a, b = first["content"], other["content"]
+    if not _same_tag(first["entity"], other["entity"]) or _apart(a, b):
+        return False
+    left, right = _fact_terms(a), _fact_terms(b)
+    if not left.key & right.key or left.talk or right.talk:
+        return False
+    tokens_a, tokens_b = set(_memory_tokens(a)), set(_memory_tokens(b))
+    if _has_symbol_conflict(tokens_a, tokens_b) or (
+        (tokens_a ^ tokens_b) & {"was", "were", "former", "formerly", "previously"}
+    ):
+        return False
+    x, y = _review_words(a), _review_words(b)
+    if x == y:
+        return True
+    if x[:2] == y[:2] == ("live", "in"):
+        return _with_region(a, y) or _with_region(b, x)
+
+    # A vector alone cannot tell a shared topic from a shared fact.
+    if (
+        len(left.key) < 2
+        or left.order != right.order
+        or len(x) != len(y)
+        or not _same_terms(left, right)
+    ):
+        return False
+    p, q = first["embedding"], other["embedding"]
+    if (
+        not isinstance(p, bytes)
+        or not isinstance(q, bytes)
+        or not p
+        or len(p) != len(q)
+        or len(p) % 4
+    ):
+        return False
+    u, v = memoryview(p).cast("f"), memoryview(q).cast("f")
+    norm = math.hypot(*u) * math.hypot(*v)
+    return bool(norm) and sum(i * j for i, j in zip(u, v)) / norm >= 0.85
+
+
+def _review_revision(row: Dict) -> str:
+    """Bind a click to the reviewed row without putting its text in a URL."""
+    fields = (
+        "id",
+        "content",
+        "category",
+        "context",
+        "entity",
+        "domain",
+        "due_at",
+        "source",
+        "updated_at",
+    )
+    return hashlib.sha256(json.dumps([row[key] for key in fields]).encode()).hexdigest()
+
+
 # ============================================================================
 # Timestamp helper
 # ============================================================================
@@ -1189,7 +1436,8 @@ CREATE TABLE IF NOT EXISTS conversations (
     content     TEXT NOT NULL,
     context     TEXT DEFAULT 'global',
     timestamp   TEXT NOT NULL,
-    consolidated_at TEXT
+    consolidated_at TEXT,
+    asked_at    TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_conv_session ON conversations(session_id);
 CREATE INDEX IF NOT EXISTS idx_conv_ts ON conversations(timestamp DESC);
@@ -1360,7 +1608,8 @@ CREATE TABLE IF NOT EXISTS forgotten (
     content      TEXT NOT NULL,
     category     TEXT,
     sensitive    INTEGER NOT NULL DEFAULT 0,
-    forgotten_at TEXT NOT NULL
+    forgotten_at TEXT NOT NULL,
+    origin_session TEXT
 );
 
 -- Agent UI chats the user deleted (#5931). A stopped turn can finish after its
@@ -1418,7 +1667,7 @@ _V2_INDEX_SQL = [
     "ON knowledge(fact_id) WHERE fact_id IS NOT NULL",
 ]
 
-_SCHEMA_VERSION = 9
+_SCHEMA_VERSION = 11
 
 # Every table, index and trigger the schema creates, to tell a complete database
 # from one that still needs creating or migrating.
@@ -1526,6 +1775,14 @@ class MemoryStoreClosedError(RuntimeError):
     """A store call arrived after ``close()``."""
 
 
+class MemoryCountChanged(RuntimeError):
+    """An erase was refused because the total changed after confirmation."""
+
+    def __init__(self, current_count: int):
+        self.current_count = current_count
+        super().__init__("The number of saved memories changed. Nothing was deleted.")
+
+
 class MemoryScrubError(RuntimeError):
     """Memory was erased, but the deleted text may still be readable in the file."""
 
@@ -1570,9 +1827,9 @@ class MemoryStore:
     def _init_schema(self):
         """Create tables, indexes, triggers, and set WAL mode.
 
-        Fresh installs get the full v9 schema. Existing databases at v1–v8 are
-        migrated automatically; v9 adds ``knowledge.fact_id`` without
-        discarding existing rows.
+        Existing databases migrate automatically. Version 10 adds the optional
+        request time for the forget filter while keeping the stored end time.
+        Version 11 records which native chat requested a deletion, when known.
         """
         with self._locked():
             enable_wal(self._conn)
@@ -1795,6 +2052,29 @@ class MemoryStore:
             )
             current_version = 9
 
+        if current_version < 10:
+            # gaiacpp may already have added the column without changing the stamp.
+            columns = self._conn.execute("PRAGMA table_info(conversations)")
+            if not any(row[1] == "asked_at" for row in columns):
+                self._conn.execute("ALTER TABLE conversations ADD COLUMN asked_at TEXT")
+            self._conn.execute(
+                "UPDATE schema_version SET version = 10, migrated_at = ?", (_now_iso(),)
+            )
+            logger.info("[MemoryStore] schema migration to v10 complete")
+            current_version = 10
+
+        if current_version < 11:
+            # Older rows and deletions outside a native chat have no known origin.
+            columns = self._conn.execute("PRAGMA table_info(forgotten)")
+            if not any(row[1] == "origin_session" for row in columns):
+                self._conn.execute(
+                    "ALTER TABLE forgotten ADD COLUMN origin_session TEXT"
+                )
+            self._conn.execute(
+                "UPDATE schema_version SET version = 11, migrated_at = ?", (_now_iso(),)
+            )
+            logger.info("[MemoryStore] schema migration to v11 complete")
+
     # ------------------------------------------------------------------
     # Low-level helpers
     # ------------------------------------------------------------------
@@ -1999,6 +2279,21 @@ class MemoryStore:
 
         return results
 
+    @staticmethod
+    def _turn_with_timing(row) -> Dict:
+        """Keep the public end time. A native turn can start before a forget."""
+        turn = {
+            "id": row[0],
+            "session_id": row[1],
+            "role": row[2],
+            "content": row[3],
+            "context": row[4],
+            "timestamp": row[5],
+        }
+        if row[6]:
+            turn["asked_at"] = row[6]
+        return turn
+
     def _fts5_search_conversations_locked(
         self, fts_query: str, context: Optional[str], limit: int
     ) -> List[Dict]:
@@ -2007,7 +2302,7 @@ class MemoryStore:
             if context is not None:
                 cursor = self._conn.execute(
                     """
-                    SELECT c.id, c.session_id, c.role, c.content, c.context, c.timestamp
+                    SELECT c.id, c.session_id, c.role, c.content, c.context, c.timestamp, c.asked_at
                     FROM conversations c
                     JOIN conversations_fts f ON c.id = f.rowid
                     WHERE conversations_fts MATCH ? AND c.context = ?
@@ -2019,7 +2314,7 @@ class MemoryStore:
             else:
                 cursor = self._conn.execute(
                     """
-                    SELECT c.id, c.session_id, c.role, c.content, c.context, c.timestamp
+                    SELECT c.id, c.session_id, c.role, c.content, c.context, c.timestamp, c.asked_at
                     FROM conversations c
                     JOIN conversations_fts f ON c.id = f.rowid
                     WHERE conversations_fts MATCH ?
@@ -2028,17 +2323,7 @@ class MemoryStore:
                     """,
                     (fts_query, limit),
                 )
-            return [
-                {
-                    "id": r[0],
-                    "session_id": r[1],
-                    "role": r[2],
-                    "content": r[3],
-                    "context": r[4],
-                    "timestamp": r[5],
-                }
-                for r in cursor.fetchall()
-            ]
+            return [self._turn_with_timing(r) for r in cursor.fetchall()]
         except sqlite3.OperationalError as e:
             logger.debug("[MemoryStore] FTS5 conversation search error: %s", e)
             return []
@@ -2066,7 +2351,7 @@ class MemoryStore:
         params.append(limit)
 
         sql = f"""
-            SELECT id, session_id, role, content, context, timestamp
+            SELECT id, session_id, role, content, context, timestamp, asked_at
             FROM conversations
             {where}
             ORDER BY id ASC
@@ -2077,17 +2362,7 @@ class MemoryStore:
             cursor = self._conn.execute(sql, tuple(params))
             rows = cursor.fetchall()
 
-        return [
-            {
-                "id": r[0],
-                "session_id": r[1],
-                "role": r[2],
-                "content": r[3],
-                "context": r[4],
-                "timestamp": r[5],
-            }
-            for r in rows
-        ]
+        return [self._turn_with_timing(r) for r in rows]
 
     def count_conversation_turns(self, exclude_session: str | None = None) -> int:
         """Number of stored turns, optionally leaving out one session's."""
@@ -3110,10 +3385,25 @@ class MemoryStore:
         Returns the same shape as :meth:`_row_to_knowledge_dict` (17 fields,
         embedding excluded).
         """
-        sql = f"SELECT {self._KNOWLEDGE_COLS} FROM knowledge WHERE id = ?"
         with self._locked():
-            row = self._conn.execute(sql, (knowledge_id,)).fetchone()
-        return self._row_to_knowledge_dict(row) if row else None
+            return self._get_item_locked(knowledge_id)
+
+    def _get_item_locked(
+        self, knowledge_id: str, *, with_embedding: bool = False
+    ) -> Optional[Dict]:
+        cols = (
+            self._KNOWLEDGE_COLS_WITH_EMBEDDING
+            if with_embedding
+            else self._KNOWLEDGE_COLS
+        )
+        row = self._conn.execute(
+            f"SELECT {cols} FROM knowledge WHERE id = ?", (knowledge_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        if with_embedding:
+            return self._row_to_knowledge_dict_with_embedding(row)
+        return self._row_to_knowledge_dict(row)
 
     def get_upcoming(
         self,
@@ -3472,7 +3762,7 @@ class MemoryStore:
                 for kept, when in self._conn.execute(
                     "SELECT content, forgotten_at FROM forgotten WHERE sensitive = 1"
                 ).fetchall()
-                if (words := set(kept.split()) - _PLAIN_STEMS)
+                if (words := _forgotten_stems(kept, True) - _PLAIN_STEMS)
             ]
 
         def names(text: str, since: Optional[str] = None) -> bool:
@@ -3480,7 +3770,7 @@ class MemoryStore:
                 return True
             if not since:
                 return False
-            after, stems = _as_datetime(since), content_stems(text)
+            after, stems = _as_datetime(since), _comparison_stems(_all_stems(text))
             return any(
                 when >= after and 2 * len(words & stems) >= len(words)
                 for words, when in forgotten
@@ -3531,7 +3821,7 @@ class MemoryStore:
         now = _now_iso()
         for kid, (content, category, _flagged) in rows.items():
             if sensitive:
-                content = " ".join(sorted(content_stems(content)))
+                content = " ".join(sorted(_all_stems(content)))
             self._conn.execute(
                 "DELETE FROM knowledge_fts WHERE rowid = "
                 "(SELECT rowid FROM knowledge WHERE id = ?)",
@@ -3597,6 +3887,9 @@ class MemoryStore:
                 words
                 and _plain_fact_words(other) == words
                 and _same_tag(entity, other_entity)
+                and not _has_symbol_conflict(
+                    set(_memory_tokens(content)), set(_memory_tokens(other))
+                )
                 and (not (flagged or other_flagged) or _one_fact(content, other))
             ):
                 found.append(kid)
@@ -3619,16 +3912,30 @@ class MemoryStore:
         unflagged copy can't leave the fact's words in ``forgotten``.
         Returns None when *knowledge_id* is not found.
         """
+        return self._forget_group(knowledge_id, contexts, allow_privileged, False)[0]
+
+    def forget_for_review(
+        self, knowledge_id: str, *, allow_privileged: bool = False
+    ) -> Tuple[Optional[ForgetOutcome], List[Dict], List[Dict]]:
+        """Forget a row, returning its plain copies for Undo and possible rewordings."""
+        return self._forget_group(knowledge_id, None, allow_privileged, True)
+
+    def _forget_group(
+        self,
+        knowledge_id: str,
+        contexts: Optional[Tuple[str, ...]],
+        allow_privileged: bool,
+        review: bool,
+    ) -> Tuple[Optional[ForgetOutcome], List[Dict], List[Dict]]:
+        restore, suggestions = [], []
         with self._locked():
             if not self._conn.in_transaction:
                 self._conn.execute("BEGIN IMMEDIATE")
             try:
-                head = self._conn.execute(
-                    "SELECT content FROM knowledge WHERE id = ?", (knowledge_id,)
-                ).fetchone()
+                head = self._get_item_locked(knowledge_id, with_embedding=review)
                 if head is None:
                     self._conn.commit()
-                    return None
+                    return None, [], []
                 copies = self._copies_of_locked(knowledge_id, contexts)
                 group = (knowledge_id, *copies)
                 sensitive = (
@@ -3639,21 +3946,92 @@ class MemoryStore:
                     ).fetchone()
                     is not None
                 )
+                if review and not sensitive:
+                    restore = [
+                        row
+                        for kid in copies
+                        if (row := self._get_item_locked(kid)) is not None
+                    ]
                 forgot = [
                     self._forget_locked(
                         kid, allow_privileged and kid == knowledge_id, sensitive
                     )
                     for kid in group
                 ]
+                if review and not any(forgot):
+                    suggestions = self._suggestions_locked(head)
                 self._conn.commit()
             except Exception:
                 self._conn.rollback()
                 raise
-        return ForgetOutcome(
+        gone = ForgetOutcome(
             ids=[kid for kid, flag in zip(group, forgot) if flag is not None],
-            content=head[0],
+            content=head["content"],
             sensitive=any(forgot),
         )
+        return gone, [] if gone.sensitive else restore, suggestions
+
+    @staticmethod
+    def _reviewable(row: Dict) -> bool:
+        return (
+            row["category"] in {"fact", "note", "preference"}
+            and not row["sensitive"]
+            and row["superseded_by"] is None
+            and is_about_user(row)
+            and redact_credentials(row["content"]) == row["content"]
+        )
+
+    def _suggestions_locked(self, head: Dict) -> List[Dict]:
+        if not self._reviewable(head):
+            return []
+        terms = _fact_terms(head["content"])
+        words = [
+            w for w in _review_words(head["content"]) if _singular(w)[:6] in terms.key
+        ]
+        query = _sanitize_fts5_query(" ".join(words), use_and=False)
+        if not query:
+            return []
+        rows = self._conn.execute(
+            f"SELECT {self._KNOWLEDGE_COLS_WITH_EMBEDDING} FROM knowledge k "
+            "WHERE rowid IN (SELECT rowid FROM knowledge_fts WHERE knowledge_fts MATCH ?) "
+            "AND context = ? AND sensitive = 0 AND superseded_by IS NULL "
+            "AND category IN ('fact','note','preference') "
+            "AND NOT EXISTS (SELECT 1 FROM knowledge WHERE superseded_by = k.id) "
+            "ORDER BY updated_at DESC, id LIMIT 200",
+            (f"content : ({query})", head["context"]),
+        )
+        suggestions = []
+        for raw in rows:
+            row = self._row_to_knowledge_dict_with_embedding(raw)
+            if self._reviewable(row) and _review_match(head, row):
+                suggestions.append(
+                    {
+                        "id": row["id"],
+                        "content": row["content"],
+                        "revision": _review_revision(row),
+                    }
+                )
+                if len(suggestions) == 5:
+                    break
+        return suggestions
+
+    def forget_suggestion(self, knowledge_id: str, revision: str) -> Optional[Dict]:
+        """Erase only the reviewed row, or nothing if it or its history changed."""
+        with self._locked(), self._conn:
+            if not self._conn.in_transaction:
+                self._conn.execute("BEGIN IMMEDIATE")
+            row = self._get_item_locked(knowledge_id)
+            if (
+                row is None
+                or not self._reviewable(row)
+                or _review_revision(row) != revision
+                or self._conn.execute(
+                    "SELECT 1 FROM knowledge WHERE superseded_by = ?", (knowledge_id,)
+                ).fetchone()
+            ):
+                return None
+            self._forget_locked(knowledge_id, allow_privileged=False, sensitive=False)
+            return row
 
     def _forgotten_rows(self, said_before: Optional[str]) -> List[tuple]:
         """``(content, sensitive)`` of what was forgotten, newest first.
@@ -3690,19 +4068,22 @@ class MemoryStore:
         Matches on content words, so a reworded copy can slip past it; the
         consolidation prompt is told what was forgotten for that reason.
         """
-        stems = content_stems(content)
+        stems = _comparison_stems(_all_stems(content))
         return bool(stems) and any(
-            _same_memory(stems, content_stems(c))
-            for c, _ in self._forgotten_rows(said_before)
+            _same_forgotten_fact(stems, _forgotten_stems(c, sensitive))
+            for c, sensitive in self._forgotten_rows(said_before)
         )
 
     def mentions_forgotten(self, text: str, said_before: Optional[str] = None) -> bool:
         """Whether a longer *text*, such as a session summary, repeats a forgotten memory."""
-        stems = content_stems(text)
-        return bool(stems) and any(
-            _mentions(stems, content_stems(c))
-            for c, _ in self._forgotten_rows(said_before)
+        stems = _comparison_stems(_all_stems(text))
+        if not stems:
+            return False
+        forgotten = (
+            _forgotten_stems(c, sensitive)
+            for c, sensitive in self._forgotten_rows(said_before)
         )
+        return any(_mentions(stems, f) or _gives_value(stems, f) for f in forgotten)
 
     def mentions_sensitive(self, text: str) -> bool:
         """Whether *text*, such as a past turn, repeats a current sensitive memory."""
@@ -3773,12 +4154,15 @@ class MemoryStore:
 
     def _unforget_locked(self, content: str) -> None:
         """Drop forgotten rows *content* matches. Must hold the lock."""
-        stems = content_stems(content)
+        stems = _comparison_stems(_all_stems(content))
         if not stems:
             return
-        rows = self._conn.execute("SELECT id, content FROM forgotten").fetchall()
-        for row_id, forgotten in rows:
-            if _same_memory(stems, content_stems(forgotten)):
+        rows = self._conn.execute(
+            "SELECT id, content, sensitive FROM forgotten"
+        ).fetchall()
+        for row_id, kept, sensitive in rows:
+            forgotten = _forgotten_stems(kept, bool(sensitive))
+            if _same_forgotten_fact(stems, forgotten, restoring=True):
                 self._conn.execute("DELETE FROM forgotten WHERE id = ?", (row_id,))
 
     # ==================================================================
@@ -4246,7 +4630,7 @@ class MemoryStore:
             fully consolidated.
         """
         sql = """
-            SELECT id, session_id, role, content, context, timestamp
+            SELECT id, session_id, role, content, context, timestamp, asked_at
             FROM conversations
             WHERE session_id = ? AND consolidated_at IS NULL
             ORDER BY id ASC
@@ -4255,17 +4639,7 @@ class MemoryStore:
         with self._locked():
             rows = self._conn.execute(sql, (session_id, limit)).fetchall()
 
-        return [
-            {
-                "id": r[0],
-                "session_id": r[1],
-                "role": r[2],
-                "content": r[3],
-                "context": r[4],
-                "timestamp": r[5],
-            }
-            for r in rows
-        ]
+        return [self._turn_with_timing(r) for r in rows]
 
     def mark_turns_consolidated(self, turn_ids: List[int]) -> int:
         """Set ``consolidated_at`` to now on the specified conversation turn IDs.
@@ -6455,7 +6829,7 @@ class MemoryStore:
         with self._locked():
             return self._erase_count_locked() != erase_count
 
-    def clear_all(self) -> Dict:
+    def clear_all(self, *, expected_count: int | None = None) -> Dict:
         """Permanently delete all knowledge, tool history, and conversation data.
 
         Wipes every knowledge entry, tool call log, and conversation turn
@@ -6463,9 +6837,14 @@ class MemoryStore:
         transaction so search stays consistent, then the file is vacuumed and
         its WAL truncated so the deleted text can't be read back from disk.
 
+        Args:
+            expected_count: Optional total of all knowledge entries the user
+                confirmed, including entries hidden by filters.
+
         Raises:
-            RuntimeError: the rows were deleted but another connection kept the
-                file from being scrubbed.
+            MemoryCountChanged: the total changed and nothing was deleted.
+            MemoryScrubError: the rows were deleted but another connection kept
+                the file from being scrubbed.
 
         Returns:
             Dict with counts of deleted rows per table:
@@ -6477,6 +6856,16 @@ class MemoryStore:
             secure_delete = self._conn.execute("PRAGMA secure_delete").fetchone()[0]
             self._conn.execute("PRAGMA secure_delete=ON")
             try:
+                if expected_count is not None:
+                    # Reserve the write before counting so another chat cannot
+                    # insert a memory between the comparison and the delete.
+                    self._conn.execute("BEGIN IMMEDIATE")
+                    current_count = self._conn.execute(
+                        "SELECT COUNT(*) FROM knowledge"
+                    ).fetchone()[0]
+                    if current_count != expected_count:
+                        raise MemoryCountChanged(current_count)
+
                 knowledge_deleted = self._conn.execute("DELETE FROM knowledge").rowcount
                 self._rebuild_knowledge_fts_locked()
                 tool_deleted = self._conn.execute("DELETE FROM tool_history").rowcount

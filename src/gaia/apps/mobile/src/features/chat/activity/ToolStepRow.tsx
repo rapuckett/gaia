@@ -3,7 +3,7 @@
 
 import type { AgentStep } from '@webui/types';
 import {
-    argRows, failureText, formatElapsed, formatToolLatency, stepInput, toolRowText, thoughtLabel, type ActivityRow,
+    failureText, formatElapsed, formatToolLatency, readableArgRows, stepInput, stepResultText, toolRowText, thoughtLabel, type ActivityRow,
 } from '@webui/utils/agentActivity.core';
 import { isolate } from '@webui/i18n/registry';
 import { eyesPhase } from '@webui/utils/gaiaEyes';
@@ -68,7 +68,7 @@ function StepDetails({ step, t }: { step: AgentStep; t: ReturnType<typeof useT> 
                 </Row>
                 {step.detail && !cmd ? (
                     <Stack gap="xs" testID="step-arguments">
-                        {argRows(step.detail).map((row, i) => (
+                        {readableArgRows(step).map((row, i) => (
                             <Text key={i} role="label" mono dir="auto" selectable>
                                 {row.key !== undefined ? `${row.key}: ${row.value}` : row.value}
                             </Text>
@@ -111,7 +111,7 @@ function Output({ step, t }: { step: AgentStep; t: ReturnType<typeof useT> }) {
         <Box testID="step-result-box">
             <ScrollView style={{ maxHeight: OUTPUT_MAX_HEIGHT }} nestedScrollEnabled testID="step-result-scroll">
                 <Text role="label" mono dir="auto" tone={step.success === false ? 'danger' : 'primary'} selectable testID="step-result">
-                    {step.result}
+                    {stepResultText(step.result, t)}
                 </Text>
             </ScrollView>
         </Box>

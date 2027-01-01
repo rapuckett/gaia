@@ -29,7 +29,7 @@ import { useCardFit } from '../hooks/useCardFit';
 import { addedByGaia, alwaysBrowserSite, imageNoteText, imageReader } from '../utils/permissionPrompts.core';
 import { calendarFacts, UNSEEN_NOTE } from '../utils/calendarApproval.core';
 import {
-    CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleBlankRuns, visibleCode, visibleCommand, visibleStrict, visibleText,
+    CalendarApproval, CALENDAR_WRITE_TOOLS, unseen, unseenCode, unseenCommand, unseenStrict, visibleBlankRuns, visibleCode, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
 import { cmdReading, decodedPowerShell } from './shownText';
 import {
@@ -46,6 +46,7 @@ import {
     MAIL_FIELDS,
     PROMPT_CODE_PREVIEW_LINES,
     SCOPE_COMMAND_CHARS,
+    chatOnlyCommand,
     chatOnlyScope,
     exactCommandRef,
     mailBccOnly,
@@ -67,6 +68,8 @@ import {
     shownScript,
     showsWholeScript,
     uncheckedNoteKey,
+    mcpCallParts,
+    nameLikeArg,
     splitCommandSummary,
     splitMailHeader,
     unlistedToolName,
@@ -102,6 +105,94 @@ const AUTO_REASONS: Record<string, MessageKey> = {
     flagged_blank: 'prompt.autoWhy.flagged',
 };
 
+/** Nesting past this depth is printed without further indent, so the text stays as long as the payload. */
+const ARGS_INDENT_DEPTH = 64;
+
+/**
+ * One line of JSON for a nested connector argument, each string marked by its nearest
+ * key's rule (list items keep their list's key, as in `argsText`), and each object
+ * key marked strict, so a hidden character nested inside cannot reorder the reading
+ * of the call unmarked. Built with a stack, not recursion, like `argsText`.
+ */
+function inlineMarked(value: unknown, key: string): { shown: string; coded: boolean } {
+    type Step = { text: string } | { value: unknown; key: string; depth: number };
+    const out: string[] = [];
+    let coded = false;
+    const steps: Step[] = [{ value, key, depth: 0 }];
+    while (steps.length) {
+        const step = steps.pop()!;
+        if ('text' in step) {
+            out.push(step.text);
+            continue;
+        }
+        const { value: v, key: k, depth } = step;
+        if (typeof v === 'string') {
+            if (nameLikeArg(k)) {
+                const ruled = shownField(k, v);
+                coded = coded || ruled.coded;
+                out.push(JSON.stringify(ruled.shown));
+            } else {
+                coded = coded || unseen(v);
+                out.push(JSON.stringify(visibleText(v, true)));
+            }
+            continue;
+        }
+        if (v === null || typeof v !== 'object') {
+            out.push(JSON.stringify(v) ?? String(v));
+            continue;
+        }
+        if (depth >= ARGS_INDENT_DEPTH) {
+            out.push(Array.isArray(v) ? '[…]' : '{…}');
+            continue;
+        }
+        const list = Array.isArray(v);
+        const entries: Array<[string, unknown]> = list
+            ? (v as unknown[]).map((item) => [k, item])
+            : Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined && typeof x !== 'function');
+        const next: Step[] = [{ text: list ? '[' : '{' }];
+        entries.forEach(([entryKey, x], i) => {
+            let keyText = '';
+            if (!list) {
+                coded = coded || unseenStrict(entryKey);
+                keyText = `${JSON.stringify(visibleStrict(entryKey))}:`;
+            }
+            next.push({ text: `${i ? ',' : ''}${keyText}` });
+            next.push({ value: x, key: entryKey, depth: depth + 1 });
+        });
+        next.push({ text: list ? ']' : '}' });
+        for (let i = next.length - 1; i >= 0; i--) steps.push(next[i]);
+    }
+    return { shown: out.join(''), coded };
+}
+
+/**
+ * A connector call's line, each argument marked by its own key's rule: a name-like
+ * key (a URL, a path, a command) takes the strict rule `shownField` applies on main,
+ * so a hidden joiner in a web address shows as its code and warns; ordinary prose
+ * keeps its line breaks as written, unflagged. Argument names and the tool name are
+ * marked strict too.
+ */
+function mcpShownDetail(notification: GaiaNotification): { shown: string; coded: boolean } {
+    const parts = mcpCallParts(notification);
+    let coded = unseenStrict(parts.head);
+    const segments = parts.args.map(({ key, value }) => {
+        coded = coded || unseenStrict(key);
+        const shownKey = visibleStrict(key);
+        if (typeof value !== 'string') {
+            const marked = inlineMarked(value, key);
+            coded = coded || marked.coded;
+            return `${shownKey}: ${marked.shown}`;
+        }
+        if (nameLikeArg(key)) {
+            const ruled = shownField(key, value);
+            coded = coded || ruled.coded;
+            return `${shownKey}: ${ruled.shown}`;
+        }
+        coded = coded || unseen(value);
+        return `${shownKey}: ${visibleText(value, true)}`;
+    });
+    return { shown: [visibleStrict(parts.head), ...segments].filter(Boolean).join(' · '), coded };
+}
 /** Automation write tools whose cadence, days, and action must stay visible instead of collapsing to `args.name`. */
 const AUTOMATION_WRITE_TOOLS = new Set(['create_automation', 'edit_automation']);
 
@@ -533,7 +624,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const scopeTitle = alwaysScopeWith(markedNotice, (key, params) => t.bare(key, params), isolateLines)
         ?? isolateLines(visibleStrict(notification.alwaysLabel ?? scope ?? ''));
     // A multi-line grant that isn't the command shown is spelled out, its line breaks as "↵".
-    const buttonScope = notification.alwaysScope && /^bash_execute:(?:exact|cmd):/.test(notification.alwaysScope)
+    const buttonScope = notification.alwaysScope && /^(?:bash_execute|wait_for_condition):(?:exact|cmd|chat):/.test(notification.alwaysScope)
         ? visibleStrict(notification.alwaysScope.replace(/\r?\n/g, ' ↵ '))
         : markedScope;
     const thisCommand = exactCommandRef(notification);
@@ -555,9 +646,11 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const site = browserSite ? markLtr(visibleStrict(browserSite)) : '';
     const repeats = useNotificationStore((s) => repeatedAllowCount(s.notifications, notification));
     const suggestAlways = !!scope && repeats > 0;
+    const codeOnly = chatOnlyCommand(scope);
     const [everywhereOn, setEverywhere] = useState(readEverywhere);
     // The backend refuses "every chat" for a prompt it can't name, so one without an id isn't offered it.
-    const offerEverywhere = !!scope && !!notification.confirmId;
+    // A command that reaches more than its own text keeps its answer in this chat too.
+    const offerEverywhere = !!scope && !!notification.confirmId && !codeOnly;
     const offerChanges = !!scope && !!changesFolder;
     const everywhere = everywhereOn && offerEverywhere;
     const alwaysSentenceIn = (every: boolean) => t.compose((say) => alwaysSentence(
@@ -629,8 +722,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const code = callCode(notification) || (script?.text?.trim() ? script.text : '');
     // GAIA screens a script's text but can't see what it does when it runs.
     const codeNote = (code || CODE_TOOLS.has(notification.tool ?? '')) && !riskNote && !cut && !uncheckedAllow ? t('prompt.codeRisk') : '';
-    // The script is on the card already; the raw arguments don't repeat it.
-    const detailArgs = script ? Object.fromEntries(Object.entries(args).filter(([key]) => key !== '_script')) : args;
+    // The script is on the card already; the raw arguments don't repeat it. On a
+    // connector call GAIA's own risk note is spoken as the note above, never listed.
+    const detailArgs = Object.fromEntries(Object.entries(args).filter(([key]) => (key !== '_risk_note' || field.key !== '_mcp_args') && (!script || key !== '_script')));
     const relayed = !hasArgs && COMMAND_SUMMARY_TOOLS.has(notification.tool ?? '')
         ? splitCommandSummary(notification.summary ?? '')
         : null;
@@ -644,7 +738,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // A re-run of a call the user declined (#9855): the backend says what was
     // declined and what is asked now, so it replaces the generic question.
     const rerunQuestion = (notification.rerunQuestion ?? '').trim();
-    const { shown: shownDetail, coded: detailCoded } = shownField(field.key, detail);
+    const { shown: shownDetail, coded: detailCoded } = field.key === '_mcp_args' ? mcpShownDetail(notification) : shownField(field.key, detail);
     // A command runs: it gets the box that never collapses or runs off the side.
     const runsDetail = /^(command|cmd|argv)$/.test(field.key);
     // What runs and would otherwise sit only under Details: shown in the body, before Allow.
@@ -1241,6 +1335,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             <p className="perm-card-hint">
                                 <SteadyText text={hintIn(everywhere)} other={roomy ? hintIn(!everywhere) : undefined} />
                             </p>
+                        </Presence>
+                        <Presence show={codeOnly && !expired} kind="height">
+                            <p className="perm-card-hint" data-testid="perm-code-reach">{t('prompt.always.codeReach')}</p>
                         </Presence>
                         <Presence show={offerChanges && !expired} kind="height">
                             <div className="perm-card-more">

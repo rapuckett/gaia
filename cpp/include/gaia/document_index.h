@@ -9,7 +9,7 @@
 // with vector ranking when an embedding model is configured. Without one it is
 // keyword-only, and every result says which mode produced it.
 //
-// PDFs are read with `pdftotext -layout` (poppler) where it is installed; without it, on a Mac
+// PDFs are read with `pdftotext -layout -enc UTF-8` where it is installed; without it, on a Mac
 // by the system's PDFKit and elsewhere by the built-in reader (src/pdf_text.h). Form feeds give
 // page numbers. Office Open XML files (.docx, .xlsx, .pptx) are read directly from their zip XML
 // parts, with slide numbers for .pptx and sheet headers for .xlsx. EPUB chapters follow the
@@ -79,8 +79,19 @@ public:
 
     /// Split a file into page-tagged text. Throws with the reason a file can't be read.
     /// `withoutText`, if given, collects the PDF pages that hold no text: blank, or a scan.
+    /// Set docxBodyOnly for dictation to omit Word headers and footers.
     static std::vector<std::pair<int, std::string>> extractPages(const std::string& path,
-                                                                 std::vector<int>* withoutText = nullptr);
+                                                                 std::vector<int>* withoutText = nullptr,
+                                                                 bool docxBodyOnly = false);
+
+    /// Collect the PDF pages GAIA's reader could not read and return the rest.
+    /// Callers that omit `damaged` still get an error for a damaged page. `partlyRead` collects
+    /// the pages that lost some of their text; without it they go in `damaged` too.
+    static std::vector<std::pair<int, std::string>> extractPages(const std::string& path,
+                                                                 std::vector<int>* withoutText,
+                                                                 bool docxBodyOnly,
+                                                                 std::vector<int>* damaged,
+                                                                 std::vector<int>* partlyRead = nullptr);
 
     /// A PDF page's text with each run of unreadable glyphs (U+FFFD, e.g. a
     /// table's dot leaders) and stray control characters made one space.
@@ -93,6 +104,13 @@ public:
     /// that revision's extracted pages without repeating overlapping chunks.
     uint64_t exportRevision(const std::string& file) const;
     std::string exportText(const std::string& file, uint64_t revision) const;
+
+    /// PDF pages covered by a prefix of exportText ending at its last non-space byte.
+    /// Other formats return empty ranges.
+    struct PageCoverage {
+        std::string covered, partial, missing, withoutText, damaged, partlyRead;
+    };
+    PageCoverage pageCoverage(const std::string& file, uint64_t revision, size_t bytes) const;
 
     /// Remove a file's chunks and vectors from the index.
     void removeFile(const std::string& path);
@@ -160,6 +178,12 @@ public:
     /// The PDF pages of an indexed file that held no text, so nothing on them can be found.
     std::vector<int> pagesWithoutText(const std::string& path) const;
 
+    /// The PDF pages of an indexed file that are damaged, so nothing on them can be found.
+    std::vector<int> damagedPages(const std::string& path) const;
+
+    /// The PDF pages of an indexed file that are damaged partway, so only some of their text can be found.
+    std::vector<int> partlyReadPages(const std::string& path) const;
+
     /// One file's chunk texts, in order; empty when it isn't indexed.
     std::vector<std::string> passages(const std::string& path) const;
 
@@ -174,6 +198,10 @@ public:
     /// Bound query_documents results even when the model requests more. Zero keeps automatic coverage.
     void registerTools(ToolRegistry& registry, std::function<std::string(const std::string&)> checkPath,
                        size_t maxChunks);
+    /// An agent can turn off file opening while document search stays available.
+    /// Check at query time so the hint reflects the current chat settings.
+    void registerTools(ToolRegistry& registry, std::function<std::string(const std::string&)> checkPath,
+                       size_t maxChunks, std::function<bool()> canOpenFile);
 
 private:
     struct Term {
@@ -199,7 +227,12 @@ private:
     ChunkingConfig chunking_;
     bool retainText_;
     uint64_t nextRevision_ = 0;
-    std::map<std::string, std::pair<uint64_t, std::string>> extracts_;
+    struct Extract {
+        uint64_t revision;
+        std::string text;
+        std::vector<std::pair<int, size_t>> pageEnds;
+    };
+    std::map<std::string, Extract> extracts_;
 
     mutable std::mutex mutex_;
     std::vector<DocumentChunk> chunks_;
@@ -217,7 +250,7 @@ private:
         bool operator()(const std::string& a, const std::string& b) const;
     };
     mutable std::map<std::string, uint64_t, FileLess> lastUsed_;
-    std::map<std::string, std::vector<int>, FileLess> pagesWithoutText_;
+    std::map<std::string, std::vector<int>, FileLess> pagesWithoutText_, damagedPages_, partlyReadPages_;
     std::unique_ptr<VectorIndex> vectors_;
 
     struct WatchedFolder {

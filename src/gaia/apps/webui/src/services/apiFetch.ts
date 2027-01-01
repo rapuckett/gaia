@@ -9,7 +9,8 @@ import { translator } from '../i18n/translator';
 import { log } from '../utils/logger';
 import { noteBackendAnswer } from '../stores/uiAuthStore';
 import { getT, type Translate } from '../i18n/useT';
-import { ApiError, getFriendlyError as friendlyError, parseErrorBody, parseErrorDetail, parseErrorFields, parseErrorStatus } from './apiErrors';
+import { ApiError, getFriendlyError as friendlyError, isBareInternalError, parseErrorBody, parseErrorDetail, parseErrorFields, parseErrorStatus } from './apiErrors';
+import { markExplained, reportUnexpected } from '../utils/unexpectedErrors';
 
 export { ApiError, isBareInternalError, parseErrorBody, parseErrorDetail, parseErrorFields, parseErrorStatus } from './apiErrors';
 
@@ -46,6 +47,11 @@ export function shownErrorDetail(errorText: string): string {
     return localizeDiskFull(translator(document.documentElement.lang), parseErrorDetail(errorText));
 }
 
+/** *path* without its query or the ids, names and folders in it. */
+function routeOf(path: string): string {
+    return path.split('?')[0].split('/').map((part) => (/^[a-z][a-z_-]*$/.test(part) || !part ? part : ':id')).join('/');
+}
+
 /** Fetch wrapper with logging, timing, and error handling. */
 export async function apiFetch<T>(
     method: string,
@@ -78,6 +84,7 @@ export async function apiFetch<T>(
         res = await fetch(url, init);
     } catch (err) {
         log.api.error(`${method} ${url} - network error`, err);
+        markExplained(err);
         throw err;
     }
 
@@ -86,6 +93,10 @@ export async function apiFetch<T>(
         log.api.error(`${method} ${url} - HTTP ${res.status}`, { errorText });
         noteBackendAnswer(res.status, errorText);
         const detail = shownErrorDetail(errorText);
+        // The backend's answer for an exception no route handled.
+        if (res.status === 500 && isBareInternalError(detail) && !path.startsWith('/feedback')) {
+            reportUnexpected(`${method} ${routeOf(path)}: HTTP 500 ${detail}`);
+        }
         throw new ApiError(getFriendlyError(res.status, detail, getT(), parseErrorBody(errorText)), res.status, detail, parseErrorStatus(errorText), parseErrorFields(errorText), parseErrorBody(errorText));
     }
     noteBackendAnswer(res.status);

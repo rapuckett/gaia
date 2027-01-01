@@ -150,6 +150,8 @@ from gaia.agents.tools.plan_tools import PLAN_RULE
 from gaia.agents.tools.rag_tools import (
     _forget_evicted,
     attached_not_loaded,
+    damaged_documents,
+    damaged_documents_note,
     documents_failed_indexing,
     documents_still_indexing,
     not_loaded_note,
@@ -729,7 +731,7 @@ def _start_failure(program: str, run_dir: Path, exc: OSError) -> Dict[str, Any]:
 #: Without it the model told Agent UI users it has no scheduler.
 _AGENT_UI_SCHEDULE_LINE = (
     "Recurring tasks: the Agent UI runs a prompt on a schedule from "
-    '**Scheduled** in the sidebar (schedules like "every 6h", "daily at '
+    '**More tools** → **Scheduled** in the sidebar (schedules like "every 6h", "daily at '
     '9am", "every monday at 3pm"). For a recurring request, point the user '
     "there and help them word a valid schedule and prompt; never say scheduling "
     "is unavailable."
@@ -842,10 +844,10 @@ class ChatAgentConfig:
         False  # Data scratchpad for analysis (disabled until agent split)
     )
     filesystem_index_path: str = field(
-        default_factory=lambda: str(gaia_home() / "file_index.db")
+        default_factory=lambda: str(gaia_home().absolute() / "file_index.db")
     )
     scratchpad_db_path: str = field(
-        default_factory=lambda: str(gaia_home() / "scratchpad.db")
+        default_factory=lambda: str(gaia_home().absolute() / "scratchpad.db")
     )
     filesystem_scan_depth: int = 3  # Default scan depth (conservative)
     filesystem_exclude_patterns: List[str] = field(default_factory=list)
@@ -1329,7 +1331,9 @@ class ChatAgent(
             # sidecar gets the same path, so cleanup deletes it only when the
             # last of them lets go.
             self._scratch_held = self._acquire_scratch(config)
-            self.path_validator.set_scratch_dir(str(self._scratch_held))
+            self.path_validator.set_scratch_dir(
+                str(self._scratch_held), must_exist=False
+            )
             self.scratch_dir = self.path_validator.scratch_dir
             # A prompt cached during init predates the scratch line.
             self.__dict__.pop("_system_prompt_cache", None)
@@ -1468,6 +1472,12 @@ class ChatAgent(
             lines.append(f"[Indexed documents: {', '.join(entries)}]")
             if any(s and s != ["Latin"] for s in scripts.values()):
                 lines.append(_CROSS_LANGUAGE_NOTE)
+            damaged = damaged_documents(self.rag, indexed)
+            if damaged:
+                lines.append(f"[{damaged_documents_note(damaged)}]")
+            partly = damaged_documents(self.rag, indexed, "partly_read_pages")
+            if partly:
+                lines.append(f"[{damaged_documents_note(partly, partly_read=True)}]")
         failed_paths = {os.path.realpath(path) for path in restore_failures}
         not_loaded = [
             path
@@ -3770,7 +3780,7 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
 
             audio_dir = GAIA_CONFIG_DIR / "cache" / "audio" / "generations"
             try:
-                self.init_audio_generation(output_dir=str(audio_dir))
+                self.init_audio_generation()
             except OSError as err:
                 logger.warning(
                     "Audio generation unavailable: cannot write %s: %s", audio_dir, err
@@ -4643,7 +4653,7 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
         )
 
     def _index_documents(self, documents: List[str]) -> List[str]:
-        """Index the chat's attached documents; return user-facing failure messages.
+        """Index the chat's attached documents; return what to tell the user went unread.
 
         Stops loading once the index is full rather than push out documents it
         just loaded: the rest stay attached, are named to the model as not
@@ -4671,6 +4681,9 @@ A library document not named in the `[Indexed documents: ...]` line is not yet i
                         logger.info(
                             f"Successfully indexed: {doc} ({result.get('num_chunks', 0)} chunks)"
                         )
+                        damaged = result.get("damaged_pages_note")
+                        if damaged:
+                            failures.append(f"{doc_name}: {damaged}")
                     else:
                         error = result.get("error", "Unknown error")
                         logger.error(f"Failed to index {doc}: {error}")

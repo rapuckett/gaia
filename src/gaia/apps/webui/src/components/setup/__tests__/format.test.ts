@@ -3,10 +3,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { stripIsolates, translateBare, type Say } from '../../../i18n/registry';
-import { tEn } from '../../../i18n/useT';
+import { tEn, translator } from '../../../i18n/useT';
 import { formatGb } from '../../../utils/resourceTiles.core';
-import { DownloadMeter, driveName, formatBytes, formatEta, formatFitGb, formatMemorySize, formatSize, formatSpeed, formatWholeGb, spokenEta, totalMemory } from '../format';
+import { DownloadMeter, formatBytes, formatEta, formatFitGb, formatMemorySize, formatSize, formatSpeed, formatWholeGb, spokenEta, totalMemory } from '../format';
 import { copyableCommand } from '../GpuMemoryPanel';
+import { diskWarningText, driveName } from '../diskSpace';
 
 const tAr: Say = (key, params) => stripIsolates(translateBare('ar', key, params));
 
@@ -98,7 +99,22 @@ describe('sizes, speeds and times', () => {
         expect(spokenEta(30 * H, tAr)).toBe('يتبقى أكثر من يوم');
     });
 
-    it('names a Windows drive, and no folder for other paths', () => {
+    it.each([
+        ['en', 'This download leaves only'],
+        ['de', 'Nach diesem Download'],
+        ['es-419', 'Esta descarga deja solo'],
+        ['pt-BR', 'Este download deixa só'],
+        ['ar', 'يترك هذا التنزيل'],
+    ])('uses the current drive numbers in the %s confirmation', (locale, lead) => {
+        const text = stripIsolates(diskWarningText({
+            code: 'low_disk', message: 'server text', acknowledge: 'acknowledge_low_disk',
+            need_gb: 37.4, free_gb: 37.5, free_up_gb: 9.9, reserve_gb: 10, path: 'C:/models',
+        }, translator(locale)));
+        for (const value of [lead, 'C:', '100 MB', '9.9 GB', '10.0 GB']) expect(text).toContain(value);
+        expect(text).not.toContain('server text');
+    });
+
+    it('names the drive, or the folder when there is no drive letter', () => {
         expect(driveName('C:\\Users\\me\\.cache\\huggingface\\hub')).toBe('C:');
         expect(driveName('/home/me/.cache/huggingface/hub')).toBeNull();
         expect(driveName('/Users/me/.cache/huggingface/hub')).toBeNull();

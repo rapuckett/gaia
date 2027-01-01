@@ -57,6 +57,7 @@ from gaia.eval.scorecard import NOT_RUN, SKIPPED_STATUSES
 from gaia.home import gaia_home
 from gaia.llm.local_only import assert_provider_permitted, cloud_blocked
 from gaia.ports import AGENT_UI_PORT
+from gaia.this_pc import proxies_for, urlopen
 from gaia.ui.api_token import UITokenError, auth_headers, read_token, token_path
 from gaia.utils.process_tree import kill_tree as _kill_tree
 
@@ -225,7 +226,9 @@ def _read_session_agent_type(backend_url: str, session_id: str, timeout: float =
     is worth nothing.
     """
     url = f"{backend_url.rstrip('/')}/api/sessions/{session_id}"
-    response = requests.get(url, timeout=timeout, headers=auth_headers())
+    response = requests.get(
+        url, timeout=timeout, headers=auth_headers(), proxies=proxies_for(url)
+    )
     response.raise_for_status()
     return response.json().get("agent_type")
 
@@ -498,7 +501,9 @@ def _read_session_model(backend_url: str, session_id: str, timeout: float = 15.0
     one the session was created with. Raises on any transport or parse failure.
     """
     url = f"{backend_url.rstrip('/')}/api/sessions/{session_id}"
-    response = requests.get(url, timeout=timeout, headers=auth_headers())
+    response = requests.get(
+        url, timeout=timeout, headers=auth_headers(), proxies=proxies_for(url)
+    )
     response.raise_for_status()
     return response.json().get("effective_model")
 
@@ -570,7 +575,9 @@ def _read_session_run_status(backend_url: str, session_id: str, timeout: float =
     any transport or parse failure.
     """
     url = f"{backend_url.rstrip('/')}/api/sessions/{session_id}"
-    response = requests.get(url, timeout=timeout, headers=auth_headers())
+    response = requests.get(
+        url, timeout=timeout, headers=auth_headers(), proxies=proxies_for(url)
+    )
     response.raise_for_status()
     return response.json().get("last_run_status")
 
@@ -786,6 +793,25 @@ def validate_scenario(path: Path, data: dict) -> None:
             "setup.decline_commands must be a list of shell commands the scripted "
             "user declines, e.g. ['pytest']"
         )
+
+    decline_times = (data.get("setup") or {}).get("decline_commands_times")
+    if decline_times is not None:
+        if (
+            isinstance(decline_times, bool)
+            or not isinstance(decline_times, int)
+            or decline_times < 1
+        ):
+            errors.append(
+                "setup.decline_commands_times must be a positive integer: each "
+                "command in setup.decline_commands is declined at most that "
+                "many times, e.g. 1 to deny a call once and let a later re-ask "
+                "reach the normal approval path"
+            )
+        elif not declined:
+            errors.append(
+                "setup.decline_commands_times needs setup.decline_commands "
+                "naming the commands it limits"
+            )
 
     # Validate persona: must be a non-empty string.
     # The 5 built-in personas (casual_user, power_user, etc.) are documented defaults,
@@ -1886,7 +1912,7 @@ def preflight_check(backend_url, scenarios=None):
 
     # Check Agent UI health
     try:
-        with urllib.request.urlopen(f"{backend_url}/api/health", timeout=5) as r:
+        with urlopen(f"{backend_url}/api/health", timeout=5) as r:
             if r.status != 200:
                 errors.append(f"Agent UI returned HTTP {r.status}")
     except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
@@ -2005,7 +2031,7 @@ def _apply_mailbox_fixture(backend_url: str, scenario_data: dict) -> Optional[st
             headers={"Content-Type": "application/json", **auth_headers()},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with urlopen(req, timeout=10) as r:
             body = json.loads(r.read().decode("utf-8"))
     except UITokenError as e:
         return str(e)
@@ -2117,7 +2143,7 @@ def _probe_eval_mailbox(backend_url: str) -> Optional[str]:
     url = f"{backend_url}/api/connectors/eval-mailbox"
     try:
         req = urllib.request.Request(url, headers=auth_headers())
-        with urllib.request.urlopen(req, timeout=5) as r:
+        with urlopen(req, timeout=5) as r:
             if r.status != 200:
                 return (
                     f"Eval mailbox probe returned unexpected HTTP {r.status} from {url}"
@@ -2204,7 +2230,7 @@ def _reset_memory(backend_url: str, scenario_data: dict) -> Optional[str]:
             headers={"Content-Type": "application/json", **auth_headers()},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urlopen(req, timeout=30) as r:
             body = json.loads(r.read().decode("utf-8"))
     except UITokenError as e:
         return f"could not clear memory before the scenario: {e}"
@@ -2249,7 +2275,7 @@ def _probe_memory_enabled(backend_url: str) -> Optional[str]:
     )
     try:
         req = urllib.request.Request(url, headers=auth_headers())
-        with urllib.request.urlopen(req, timeout=5) as r:
+        with urlopen(req, timeout=5) as r:
             settings = json.loads(r.read().decode("utf-8"))
     except UITokenError as e:
         return str(e)
@@ -2300,7 +2326,7 @@ def _probe_memory_admin(backend_url: str) -> Optional[str]:
             headers={"Content-Type": "application/json", **auth_headers()},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=5) as r:
+        with urlopen(req, timeout=5) as r:
             if r.status == 200:
                 return None
             return (
@@ -2414,22 +2440,34 @@ def _decline_commands(scenario_data: dict) -> list:
     return list((scenario_data.get("setup") or {}).get("decline_commands") or [])
 
 
-def _set_scripted_user(backend_url: str, commands: list) -> Optional[str]:
+def _decline_commands_times(scenario_data: dict):
+    return (scenario_data.get("setup") or {}).get("decline_commands_times")
+
+
+def _set_scripted_user(
+    backend_url: str, commands: list, decline_times=None
+) -> Optional[str]:
     """Script the backend's eval user to decline *commands*; ``[]`` clears it.
+
+    *decline_times* caps declines of each command (see
+    ``setup.decline_commands_times``); unset declines every time.
 
     Returns an actionable error, or None once the backend accepted it.
     """
     import urllib.error
     import urllib.request
 
+    payload: dict = {"decline_commands": commands}
+    if decline_times is not None:
+        payload["decline_commands_times"] = decline_times
     try:
         req = urllib.request.Request(
             f"{backend_url}/api/eval/scripted-user",
-            data=json.dumps({"decline_commands": commands}).encode("utf-8"),
+            data=json.dumps(payload).encode("utf-8"),
             headers={"Content-Type": "application/json", **auth_headers()},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=5) as r:
+        with urlopen(req, timeout=5) as r:
             if r.status == 200:
                 return None
             return f"Scripted-user setup returned HTTP {r.status} from {backend_url}"
@@ -2481,7 +2519,10 @@ def _apply_provider_fault(scenario_data: dict) -> Optional[str]:
         )
     try:
         response = requests.post(
-            f"{url}/__provider_fault__/arm", json=value, timeout=10
+            f"{url}/__provider_fault__/arm",
+            json=value,
+            timeout=10,
+            proxies=proxies_for(url),
         )
         response.raise_for_status()
         armed = response.json().get("armed") is True
@@ -2509,7 +2550,9 @@ def _clear_provider_fault(scenario_data: dict) -> Optional[str]:
             f"{PROVIDER_FAULT_URL_ENV} is not set, so the armed fault cannot be cleared"
         )
     try:
-        response = requests.post(f"{url}/__provider_fault__/disarm", timeout=10)
+        response = requests.post(
+            f"{url}/__provider_fault__/disarm", timeout=10, proxies=proxies_for(url)
+        )
         response.raise_for_status()
     except requests.RequestException as e:
         return f"could not disarm the provider fault proxy at {url} ({e})"
@@ -2543,8 +2586,10 @@ def run_scripted_scenario(
 
     ``setup.decline_commands`` scripts a user who says no to those commands
     and answers no questions, then is cleared so it never leaks into the next
-    scenario. ``setup.provider_fault`` arms the lane's fault proxy for the
-    scenario and disarms it afterwards for the same reason.
+    scenario. ``setup.decline_commands_times`` caps those denials per command,
+    so a later re-ask the user agrees to reaches the normal approval path.
+    ``setup.provider_fault`` arms the lane's fault proxy for the scenario and
+    disarms it afterwards for the same reason.
     """
     # A local run stages fixtures under its own folder and port (fixture_env).
     scenario_data = localize(scenario_data, *fixture_env_from_env())
@@ -2552,7 +2597,9 @@ def run_scripted_scenario(
     scenario_id = scenario_data["id"]
     declined = _decline_commands(scenario_data)
     if declined:
-        error = _set_scripted_user(backend_url, declined)
+        error = _set_scripted_user(
+            backend_url, declined, _decline_commands_times(scenario_data)
+        )
         if error:
             print(f"[ERROR] {scenario_id} - {error}", file=sys.stderr)
             return _setup_errored_result(scenario_id, error)
@@ -2898,6 +2945,7 @@ def run_scenario_subprocess(
                     result.setdefault("overall_score", None)
                     result.setdefault("turns", [])
                 if isinstance(result, dict):
+                    model_log.record_driver(log_cursor, scenario_data, result)
                     result["scenario_id"] = scenario_id
                 result["elapsed_s"] = elapsed
             except (json.JSONDecodeError, KeyError) as e:
@@ -3478,7 +3526,7 @@ def backend_harness(backend_url: str) -> str:
         req = urllib.request.Request(
             f"{backend_url}/api/settings", headers=auth_headers()
         )
-        with urllib.request.urlopen(req, timeout=5) as r:
+        with urlopen(req, timeout=5) as r:
             value = json.loads(r.read().decode("utf-8")).get("flagship_agent")
     except (UITokenError, urllib.error.URLError, OSError, ValueError) as e:
         logger.warning(
@@ -4110,17 +4158,17 @@ class AgentEvalRunner:
         :mod:`gaia.eval.eval_lock`.
         """
 
+        checkout_error = eval_checkout_error()
+        if checkout_error:
+            print(f"[ERROR] {checkout_error}", file=sys.stderr)
+            sys.exit(1)
+
         if audit_only:
             from gaia.eval.audit import run_audit
 
             result = run_audit()
             print(json.dumps(result, indent=2))
             return result
-
-        checkout_error = eval_checkout_error()
-        if checkout_error:
-            print(f"[ERROR] {checkout_error}", file=sys.stderr)
-            sys.exit(1)
 
         if fix_mode and resume_dir is None:
             require_clean_tree_for_fix()
@@ -4839,9 +4887,14 @@ def generate_corpus():
 
     The corpus is committed ground truth — the manifest's facts were written
     from these exact files — so nothing here rewrites it. Lists the documents,
-    then raises ``RuntimeError`` when the manifest is absent, names a file
-    that is not on disk, or a corpus file on disk is missing from it.
+    then raises ``RuntimeError`` when there is no source checkout, the manifest
+    is absent or names a file that is not on disk, or a corpus file on disk is
+    missing from it.
     """
+    checkout_error = eval_checkout_error()
+    if checkout_error:
+        raise RuntimeError(checkout_error)
+
     print("[CORPUS] Validating corpus against manifest.json...")
 
     docs_dir = CORPUS_DIR / "documents"
@@ -4917,8 +4970,6 @@ def generate_corpus():
 # --capture-session: convert a real Agent UI conversation to a YAML scenario
 # ---------------------------------------------------------------------------
 
-GAIA_DB_PATH = gaia_home() / "chat" / "gaia_chat.db"
-
 
 def capture_session(session_id, output_dir=None, db_path=None):
     """Convert an Agent UI session from the database into a YAML scenario file.
@@ -4926,14 +4977,16 @@ def capture_session(session_id, output_dir=None, db_path=None):
     Args:
         session_id: UUID of the session to capture
         output_dir: Directory to write the YAML (default: eval/scenarios/captured/)
-        db_path: Path to gaia_chat.db (default: ~/.gaia/chat/gaia_chat.db)
+        db_path: Path to gaia_chat.db (default: the Agent UI's own)
 
     Returns:
         Path to the written YAML file
     """
     import sqlite3
 
-    db = Path(db_path) if db_path else GAIA_DB_PATH
+    from gaia.ui.database import default_db_path
+
+    db = Path(db_path) if db_path else default_db_path()
     if not db.exists():
         print(f"[ERROR] Agent UI database not found: {db}", file=sys.stderr)
         sys.exit(1)

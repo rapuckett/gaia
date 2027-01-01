@@ -140,8 +140,33 @@ function finishedMemoryRow(step: AgentStep, bare: string | undefined, t: Transla
     const prefix = `${tEn(activeKey)}: `;
     if (!step.narration.startsWith(prefix)) return null;
     const detail = step.narration.slice(prefix.length);
-    if (bare === 'forget' && detail === PRIVATE_MEMORY_PLACEHOLDER) return t('tool.forget.doneSensitive');
+    if (bare === 'forget' && detail === PRIVATE_MEMORY_PLACEHOLDER) return t('tool.forget.donePrivate');
     return t.bare('live.toolAction', { action: t(doneKey), detail });
+}
+
+const PRIVATE_MEMORY_RESULTS: MessageKey[] = ['tool.remember.resultPrivate', 'tool.update_memory.resultPrivate', 'tool.forget.resultPrivate'];
+
+/** What an opened step says came back. GAIA's own fixed sentence for a private memory is shown in the UI's language. */
+export function stepResultText(result: string, t: Translate): string {
+    const key = PRIVATE_MEMORY_RESULTS.find((k) => tEn(k) === result);
+    return key ? t(key) : result;
+}
+
+/** Keep a successful search's detail and use the past tense for the action in both apps. */
+export function finishedToolNarration(step: AgentStep, t: Translate, bare: string): string | null {
+    if (!step.narration || step.modelTitle) return null;
+    const active = `tool.${bare}.active` as MessageKey;
+    const done = `tool.${bare}.done` as MessageKey;
+    const present = tEn(active);
+    const alias = TOOL_ACTION_ALIASES.get(active);
+    for (const said of alias && alias !== present ? [present, alias] : [present]) {
+        if (step.narration === said) return t(done);
+        if (step.narration.startsWith(`${said}: `)) {
+            const detail = markStrayDirection(step.narration.slice(said.length + 2));
+            return t.bare('live.toolAction', { action: t(done), detail: compactDetail(detail) });
+        }
+    }
+    return null;
 }
 
 /**
@@ -182,15 +207,9 @@ export function toolRowText(step: AgentStep, t: Translate = tEn, settled = true)
             return t.bare('live.toolAction', { action: toolFallbackLabel(step, t), detail: compactDetail(detail) });
         }
         // "Searching web: q" says "Searched web: q" once it worked; a failed call keeps its words.
-        if (settled && ranFine(step) && step.narration && !step.modelTitle) {
-            const doneKey = `tool.${bare}.done` as MessageKey;
-            for (const said of presentForms(present)) {
-                if (step.narration === said) return t(doneKey);
-                if (step.narration.startsWith(`${said}: `)) {
-                    const detail = markStrayDirection(step.narration.slice(said.length + 2));
-                    return t.bare('live.toolAction', { action: t(doneKey), detail: compactDetail(detail) });
-                }
-            }
+        if (settled && ranFine(step)) {
+            const finished = finishedToolNarration(step, t, bare);
+            if (finished) return finished;
         }
     }
     // GAIA's own plain title for a command, in the chosen language; a model's own title stays as written.
@@ -198,17 +217,12 @@ export function toolRowText(step: AgentStep, t: Translate = tEn, settled = true)
         const titled = localizeCommandTitle(t, step.narration, settled && !step.active && ranFine(step));
         if (titled) return titled;
     }
-    return step.narration ? localizeNarration(t, compactNarration(markStrayDirection(step.narration))) : toolFallbackLabel(step, t);
+    return step.narration ? localizeNarration(t, compactNarration(markStrayDirection(step.narration)), bare) : toolFallbackLabel(step, t);
 }
 
 /** A finished call that worked: its row can say what it did, in the past tense. */
 function ranFine(step: AgentStep): boolean {
     return step.success === true || (step.success == null && !!step.result);
-}
-
-/** A tool's present-tense label as GAIA's UI writes it, and as the backend may ("Searching the web"). */
-function presentForms(present: string): string[] {
-    return [present, ...Object.entries(TOOL_ACTION_ALIASES).filter(([, key]) => tEn(key) === present).map(([said]) => said)];
 }
 
 /** What a call that never ran would have done, in plain words ("Running command: ls -la", "Listing files in src"); none for a bare tool label. */
@@ -219,7 +233,7 @@ function notRunTitle(step: AgentStep, bare: string | undefined, t: Translate): s
         const titled = localizeCommandTitle(t, step.narration);
         if (titled) return titled;
     }
-    return localizeNarration(t, compactNarration(markStrayDirection(step.narration)));
+    return localizeNarration(t, compactNarration(markStrayDirection(step.narration)), bare);
 }
 
 const COMPACT_DETAIL_CHARS = 48;
@@ -970,6 +984,15 @@ export function argRows(detail: string): ArgRow[] {
         const row = ARG_ROW_RE.exec(part.trim());
         return row ? { key: row[1], value: readableListValue((row[2] ?? '').trim()) } : { value: part };
     });
+}
+
+/** A memory id, as _MEMORY_ID_RE in event_narration.py: the Python agent's UUID, or gaiacpp's "m" plus hex digits. */
+const MEMORY_ID_RE = /^(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|m[0-9a-f]{8,})$/i;
+
+/** The arguments worth reading on an opened step: a memory's id says nothing to a person. */
+export function readableArgRows(step: AgentStep): ArgRow[] {
+    const rows = argRows(step.detail ?? '');
+    return MEMORY_WRITE_ROWS.has(bareToolName(step.tool ?? '')) ? rows.filter((r) => !MEMORY_ID_RE.test(r.value)) : rows;
 }
 
 /** Whether `argRows` found a list of pairs worth a grid, rather than one plain value. */

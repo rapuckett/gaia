@@ -3,7 +3,8 @@
 
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { ApiError, downloadModel } from '../../services/api';
+import { ApiError } from '../../services/api';
+import { useModelDownload } from '../../hooks/useModelDownload';
 import * as api from '../../services/imageApi';
 import { keepRead, lastRead, setRead } from '../../utils/keptReads';
 import { useChatStore } from '../../stores/chatStore';
@@ -28,6 +29,7 @@ const READ_KEY = 'image-settings';
 /** The model, size and steps GAIA creates images with. */
 export function ImageSettings() {
     const t = useT();
+    const { requestDownload, downloadPrompt } = useModelDownload();
     const openSettings = useChatStore((s) => s.openSettings);
     useLocalModelNames();
     const [settings, setView] = useState<api.ImageSettings | null>(() => lastRead<api.ImageSettings>(READ_KEY) ?? null);
@@ -65,12 +67,13 @@ export function ImageSettings() {
         }, DOWNLOAD_POLL_MS);
     }, [anyDownloading]);
 
-    const download = (model: string) => {
+    const download = async (model: string) => {
         setDownloadError(null);
-        downloadModel(model)
-            .then(() => api.getImageSettings())
-            .then(setSettings)
-            .catch((err) => setDownloadError(errorText(err)));
+        try {
+            if (await requestDownload(model)) setSettings(await api.getImageSettings());
+        } catch (err) {
+            setDownloadError(errorText(err));
+        }
     };
 
     const title = <h2 className="settings-pane-title">{t('settings.section.images')}</h2>;
@@ -115,6 +118,7 @@ export function ImageSettings() {
     return (
         <div className="settings-pane">
             {intro}
+            {downloadPrompt}
 
             {!settings.chat_model_creates_images && (
                 <div className="settings-notice" role="status">

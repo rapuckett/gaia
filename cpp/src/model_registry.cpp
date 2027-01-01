@@ -227,7 +227,7 @@ std::optional<bool> knownThinking(const std::string& modelId, const std::string&
     if (first == std::string::npos) return base;
     std::string effort = reasoningEffort.substr(first, reasoningEffort.find_last_not_of(" \t\r\n") - first + 1);
     effort = detail::lowerAscii(std::move(effort));
-    return effort != "off";
+    return effort != "off" && effort != "none";
 }
 
 const std::vector<std::string>& knownThinkingLevels(const std::string& modelId) {
@@ -320,7 +320,7 @@ const std::vector<std::pair<std::string, std::string>> features = {
     {"transcribe_media", "transcribe recordings"}, {"refine_transcript", "refine transcripts"},
     {"dictate_document", "turn documents into speech"}, {"text_to_speech", "save speech to a file"},
     {"generate_music", "make music"}, {"generate_sound_effect", "make sound effects"},
-    {"browser_open", "open pages in the browser pane"}, {"list_inbox", "list inbox messages"},
+    {"browser_open", "open pages in GAIA's own browser"}, {"list_inbox", "list inbox messages"},
     {"search_email", "search email"}, {"read_email", "read email"},
     {"search_skill_hub", "search the skill library"}, {"install_skill", "install skills"},
 };
@@ -360,7 +360,7 @@ std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vec
     }
     std::string block;
     if (!missing.empty()) {
-        block = " In this session the built-in tools cannot " + detail::join(missing, ", ") + ".";
+        block = " In this session you can't " + detail::join(missing, ", ") + ".";
     }
     const auto spoken = [](const std::vector<std::string>& items) {
         std::string list;
@@ -411,10 +411,10 @@ std::string unavailableFeaturesPrompt(const std::string& modelId, const std::vec
     }
     if (!helpers.empty()) helpers += " Asked to use them, do the work yourself and say in your answer that you had no helpers.";
     if (block.empty() && helpers.empty()) return "";
-    if (block.empty()) return "\n\n## Not available here\n" + helpers.substr(1);
-    return "\n\n## Not available here\n" + block.substr(1) +
-           " Asked for one of these, say so in a sentence and stop: don't work around it with the shell, "
-           "scripts or connector setup, and never make up a result." + helpers;
+    if (block.empty()) return "\n\n## Only if asked for one of these\n" + helpers.substr(1);
+    return "\n\n## Only if asked for one of these\n" + block.substr(1) +
+           " Never bring these up yourself. If asked, say so in a sentence and stop: don't work around it with the "
+           "shell, scripts or connector setup, and never make up a result." + helpers;
 }
 
 bool isToolCallingModel(const std::string& modelId) {

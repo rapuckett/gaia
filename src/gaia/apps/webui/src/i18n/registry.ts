@@ -226,7 +226,9 @@ function fill(locale: Locale, key: MessageKey, params: Params | undefined, isola
         const isName = typeof value === 'string' && NAME_PARAMS.has(name);
         if (isName) named = true;
         const shown = isName && nameRewrite ? nameRewrite(value) : value;
-        return isolateText && typeof value === 'string' ? `${FSI}${shown}${PDI}` : String(shown);
+        if (!isolateText || typeof value !== 'string') return String(shown);
+        // A list GAIA built is only isolates and commas, which FSI would lay out left to right.
+        return `${String(shown).startsWith(FSI) ? RLI : FSI}${shown}${PDI}`;
     });
 }
 

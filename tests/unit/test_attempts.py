@@ -3,6 +3,7 @@
 """Tests for ``gaia -p --attempts``: private workspaces, drafts, and cleanup."""
 
 import _thread
+import itertools
 import os
 import shutil
 import subprocess
@@ -48,8 +49,10 @@ def _write(path, text):
 
 
 @pytest.fixture
-def folder(tmp_path):
+def folder(tmp_path, monkeypatch):
     """A plain project folder (no git) with a rebuilt dir that must not be copied."""
+    # A worktree-local temp directory otherwise makes each attempt copy GAIA.
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
     root = tmp_path / "proj"
     _write(root / "pkg" / "a.py", "x = 1\n")
     _write(root / "README.md", "hello\n")
@@ -341,6 +344,7 @@ def test_ignored_files_count_toward_the_size_limit(repo, scratch, monkeypatch):
 
 
 def test_copy_skips_rebuilt_dirs_and_reports_nothing_untouched(folder, scratch):
+    assert attempts._git_top(folder) is None
     ws = attempts.prepare(folder, scratch / "w")
     assert (ws.cwd / "pkg" / "a.py").read_text(encoding="utf-8") == "x = 1\n"
     assert not (ws.cwd / "node_modules").exists()
@@ -521,13 +525,28 @@ def test_failed_attempt_leaves_no_draft(folder, monkeypatch, private_temp):
 
 
 def test_a_partly_failed_run_logs_why_the_attempt_failed(
-    folder, monkeypatch, private_temp, caplog
+    folder, monkeypatch, private_temp, caplog, capsys
 ):
     _fake_runs(monkeypatch, ["fail", "ok"])
     with caplog.at_level("WARNING", logger=attempts.log.name):
         _, _, scratch = attempts.run_attempts("t", 2, [], root=folder)
     attempts.remove_tree(scratch)
     assert "attempt 1 failed: boom 0" in caplog.text
+    out, err = capsys.readouterr()
+    assert not out and "attempt 1 failed: boom 0" in err
+
+
+def test_linked_folder_notice_is_printed_once(
+    folder, monkeypatch, private_temp, capsys
+):
+    (folder / "link").mkdir()
+    monkeypatch.setattr(attempts, "_is_link", lambda path: path.name == "link")
+    _fake_runs(monkeypatch, ["ok"] * 3)
+    _, _, scratch = attempts.run_attempts("t", 3, [], root=folder)
+    attempts.remove_tree(scratch)
+    out, err = capsys.readouterr()
+    assert not out
+    assert err.count("linked folders not copied: link") == 1
 
 
 def test_every_attempt_failing_raises_and_leaves_nothing(
@@ -645,7 +664,7 @@ else:  # "pipe" / "exit": holds this process's stdout
     code = "import time; time.sleep(60)"
     out = None
 grandchild = subprocess.Popen([sys.executable, "-c", code], stdout=out, **kw)
-with open(os.path.join(pids, f"{os.getpid()}.txt"), "w") as f:
+with open(os.path.join(pids, sys.argv[-1]), "w") as f:
     f.write(f"{os.getpid()} {grandchild.pid}")
 if mode != "exit":
     time.sleep(60)
@@ -681,6 +700,27 @@ def stub(tmp_path, monkeypatch):
 
     def started():
         return [int(p) for f in pids.glob("*.txt") for p in f.read_text().split()]
+
+    launches = itertools.count()
+
+    class RunningPopen(subprocess.Popen):
+        """Returns once the stub runs, so an attempt's time limit counts from there."""
+
+        def __init__(self, args, *rest, **kwargs):
+            if str(script) not in args:
+                super().__init__(args, *rest, **kwargs)
+                return
+            # Its own file: another attempt's start must not count as this one's.
+            own = pids / f"{next(launches)}.txt"
+            super().__init__([*args, own.name], *rest, **kwargs)
+            deadline = time.monotonic() + 30
+            while not (own.exists() and own.read_text()) and self.poll() is None:
+                if time.monotonic() >= deadline:
+                    self.kill()
+                    raise TimeoutError("the stub did not start within 30 seconds")
+                time.sleep(0.05)
+
+    monkeypatch.setattr(subprocess, "Popen", RunningPopen)
 
     started.mode = mode
     started.dir = pids
@@ -729,9 +769,33 @@ def test_a_grandchild_holding_the_output_cannot_stall_the_timeout(
     monkeypatch.setattr(attempts, "ATTEMPT_TIMEOUT_S", 3)
     started = time.monotonic()
     record = attempts._run_attempt("t", tmp_path, [])
-    assert time.monotonic() - started < 20  # the grandchild sleeps 60 s
+    assert time.monotonic() - started < 45  # the grandchild sleeps 60 s
     assert record["is_error"] and "stopped after" in record["error"]
     assert not any(_alive(p) for p in stub())
+
+
+def test_attempt_explains_an_older_engine(monkeypatch, native_engine, tmp_path):
+    from gaia.daemon.sidecars import fetch
+
+    # A smaller hardware profile probes the engine separately at launch.
+    monkeypatch.setenv("GAIA_HARNESS_RAM_GB", "64")
+    checked = []
+
+    def flags(binary):
+        checked.append(binary)
+        return {"--model"}
+
+    def rejected(argv, **kwargs):
+        assert "--deny-gated" in argv
+        return attempts._Done(2, "", "unknown option --deny-gated")
+
+    monkeypatch.setattr(fetch, "native_flagship_flags", flags)
+    monkeypatch.setattr(attempts, "_run", rejected)
+    record = attempts._run_attempt("hello", tmp_path, ["--deny-gated"])
+    assert record["is_error"] and "exit 2" in record["error"]
+    assert "unknown option --deny-gated" in record["error"]
+    assert "gaia agent-program download" in record["error"]
+    assert checked == [native_engine]
 
 
 def test_an_attempt_that_exits_returns_though_its_grandchild_holds_the_output(
@@ -741,7 +805,7 @@ def test_an_attempt_that_exits_returns_though_its_grandchild_holds_the_output(
     monkeypatch.setattr(attempts, "_REMOVE_WAIT_S", 0)
     started = time.monotonic()
     record = attempts._run_attempt("t", tmp_path, [])
-    assert time.monotonic() - started < 20  # the grandchild sleeps 60 s
+    assert time.monotonic() - started < 45  # the grandchild sleeps 60 s
     assert record["is_error"] and "printed no result" in record["error"]
 
 
@@ -754,7 +818,7 @@ def test_ctrl_c_during_attempts_kills_every_tree_and_leaves_nothing(
     started = time.monotonic()
     with pytest.raises(KeyboardInterrupt):
         attempts.run_attempts("t", 2, [], root=folder)
-    assert time.monotonic() - started < 30
+    assert time.monotonic() - started < 45  # the grandchildren sleep 60 s
     pids = stub()
     assert len(pids) == 4
     assert not any(_alive(p) for p in pids)
@@ -794,9 +858,16 @@ pids = sys.argv[1]
 held = "import time; f = open('held.txt', 'w'); time.sleep(60)"
 kw = {} if os.name == "nt" else {"start_new_session": True}
 grandchild = subprocess.Popen([sys.executable, "-c", held], **kw)
-with open(os.path.join(pids, f"{os.getpid()}.txt"), "w") as f:
+with open(os.path.join(pids, sys.argv[-1]), "w") as f:
     f.write(f"{os.getpid()} {grandchild.pid}")
-time.sleep(2)  # long enough to be seen
+sampled = os.path.join(pids, f"{grandchild.pid}.seen")
+deadline = time.monotonic() + 30
+while not (os.path.exists(sampled) and os.path.exists("held.txt")):
+    if time.monotonic() >= deadline:
+        if not os.path.exists(sampled):
+            sys.exit(f"grandchild {grandchild.pid} was not sampled within 30 seconds")
+        sys.exit(f"grandchild {grandchild.pid} did not open held.txt within 30 seconds")
+    time.sleep(0.05)
 print(json.dumps({"result": "done"}))
 """
 
@@ -804,6 +875,18 @@ print(json.dumps({"result": "done"}))
 @pytest.fixture
 def linger(stub, monkeypatch):
     """An attempt that leaves a grandchild holding a file in its workspace."""
+    from gaia.utils import process_tree
+
+    # A finished attempt cleans up descendants seen while it ran. Let the
+    # child exit once the real sampler has found its grandchild.
+    sample = process_tree._sample
+
+    def mark_sampled(proc, seen):
+        sample(proc, seen)
+        for pid in seen:
+            (stub.dir / f"{pid}.seen").touch()
+
+    monkeypatch.setattr(process_tree, "_sample", mark_sampled)
     stub.script.write_text(_LINGER, encoding="utf-8")
     monkeypatch.setattr(
         attempts,

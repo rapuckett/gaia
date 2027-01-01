@@ -7,8 +7,8 @@ import * as memoryApi from '../../services/memoryApi';
 import { useT } from '../../i18n/useT';
 import { useAnnounce } from '../LiveAnnouncer';
 import { isolate } from '../../i18n/registry';
+import { log } from '../../utils/logger';
 import {
-    EMBEDDER_PROFILE as PROFILE,
     embedderChoices,
     embedderDeviceKey,
     embedderHints,
@@ -42,7 +42,9 @@ export function EmbedderSetting() {
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));
             // Show what is saved now, not the choice that was refused.
-            await memoryApi.getEmbedder().then(setView).catch(() => undefined);
+            await memoryApi.getEmbedder()
+                .then(setView)
+                .catch((refreshError) => log.ui.warn('Could not refresh the saved embedding device', refreshError));
         } finally {
             setBusy(false);
         }
@@ -52,7 +54,7 @@ export function EmbedderSetting() {
         if (error) return <p className="settings-error" role="alert">{error}</p>;
         return <p className="settings-hint"><Loader2 size={13} className="spin" /> {t('settings.memory.embedder.checking')}</p>;
     }
-    const { current, npuUnproven, notDownloaded } = embedderHints(view);
+    const { current, notDownloaded } = embedderHints(view);
     const deviceName = (device: string) => t.bare(embedderDeviceKey(device));
     const choiceLabel = (c: ReturnType<typeof embedderChoices>[number]) => {
         if (c.kind === 'default') return t.bare('settings.memory.embedder.default', { device: deviceName(c.device) });
@@ -80,9 +82,6 @@ export function EmbedderSetting() {
                 {t('settings.memory.embedder.runsOn', { name: isolate(current?.display_name ?? view.device, 'ltr'), device: deviceName(view.device) })}
                 {' '}{t('settings.memory.embedder.why')}
             </span>
-            {npuUnproven && (
-                <span className="settings-hint">{t('settings.memory.embedder.npuUnproven')}</span>
-            )}
             {notDownloaded && (
                 <span className="settings-hint">{t('settings.memory.embedder.notDownloaded')}</span>
             )}

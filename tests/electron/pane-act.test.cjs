@@ -66,6 +66,302 @@ function pageSays(wc, probe) {
 
 const inputSent = (cdp) => cdp.send.mock.calls.filter(([method]) => method.startsWith("Input."));
 
+test("a page that closes itself takes its tab with it, and the next page opens in a working one", () => {
+  const { host, tab, wc } = makeHost();
+  Object.defineProperty(tab.view, "webContents", { value: undefined });
+  wc.emit("destroyed");
+  expect(host.tabs.has(tab.state.id)).toBe(false);
+  expect(host.activeTabId).not.toBe(tab.state.id);
+  host.navigate(host.activeTabId, "http://127.0.0.1:5000/next.html");
+  expect(host.tabs.get(host.activeTabId).view.webContents.loadURL).toHaveBeenCalledWith("http://127.0.0.1:5000/next.html");
+});
+
+describe("a page that stopped answering", () => {
+  const HERE = "http://127.0.0.1:5000/form.html";
+
+  /** The page answers scripts with `reply` until it is ended. */
+  function answering(reply) {
+    const made = makeHost();
+    const { wc } = made;
+    wc.mainFrame.executeJavaScript.mockImplementation(() => reply);
+    wc.forcefullyCrashRenderer = jest.fn(() => {
+      wc.mainFrame.executeJavaScript.mockImplementation(() => Promise.resolve(0));
+      wc.emit("render-process-gone", {}, { reason: "killed" });
+    });
+    wc.loadURL.mockClear();
+    const reopen = () => {
+      const done = made.host.agentReopen("chat-1", null, APP);
+      done.catch(() => {});
+      return done;
+    };
+    return { ...made, reopen };
+  }
+  const silent = new Promise(() => {});
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test("opening its address again ends it and loads it", async () => {
+    const { wc, reopen } = answering(silent);
+    const done = reopen();
+    await jest.advanceTimersByTimeAsync(9_000);
+    expect(wc.forcefullyCrashRenderer).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(3_000);
+    await expect(done).resolves.toEqual({ reloaded: true });
+    expect(wc.forcefullyCrashRenderer).toHaveBeenCalledTimes(1);
+    expect(wc.loadURL.mock.calls).toEqual([[HERE]]);
+  });
+
+  test("a page that crashed is loaded again at once, and Back still leaves it", async () => {
+    const { wc, reopen } = answering(silent);
+    wc.isCrashed.mockReturnValue(true);
+    // Chromium adds the address a second time.
+    const nav = wc.navigationHistory;
+    const entries = [{ url: "http://127.0.0.1:5000/" }, { url: HERE }];
+    nav.getAllEntries.mockImplementation(() => entries);
+    nav.getActiveIndex.mockImplementation(() => entries.length - 1);
+    wc.loadURL.mockImplementation(async (url) => { entries.push({ url }); });
+    const done = reopen();
+    await jest.advanceTimersByTimeAsync(1_000);
+    await expect(done).resolves.toEqual({ reloaded: true });
+    expect(wc.loadURL.mock.calls).toEqual([[HERE]]);
+    expect(nav.removeEntryAtIndex.mock.calls).toEqual([[1]]);
+  });
+
+  test("a page that answers, however slowly, is never loaded again", async () => {
+    const slow = new Promise((resolve) => setTimeout(() => resolve(0), 9_000));
+    for (const reply of [Promise.resolve(0), slow]) {
+      const { wc, reopen } = answering(reply);
+      const done = reopen();
+      await jest.advanceTimersByTimeAsync(20_000);
+      await expect(done).resolves.toEqual({ reloaded: false });
+      expect(wc.forcefullyCrashRenderer).not.toHaveBeenCalled();
+      expect(wc.loadURL).not.toHaveBeenCalled();
+    }
+  });
+
+  test("a page behind a box or in the user's debugger is left alone", async () => {
+    for (const hold of [
+      ({ wc }) => wc.emit("-run-dialog", { dialogType: "confirm", messageText: "Sure?", frame: { url: HERE } }, jest.fn()),
+      ({ wc }) => { wc._devTools = true; },
+    ]) {
+      const made = answering(silent);
+      const done = made.reopen();
+      hold(made);
+      await jest.advanceTimersByTimeAsync(20_000);
+      await expect(done).resolves.toEqual({ reloaded: false });
+      expect(made.wc.forcefullyCrashRenderer).not.toHaveBeenCalled();
+    }
+  });
+
+  test("a frozen page in a tab the user paused is theirs to reload", async () => {
+    const { host, wc, reopen } = answering(silent);
+    host.setControl(host.activeTabId, "user");
+    const done = reopen();
+    await jest.advanceTimersByTimeAsync(20_000);
+    await expect(done).rejects.toMatchObject({ code: "user_active" });
+    expect(wc.forcefullyCrashRenderer).not.toHaveBeenCalled();
+  });
+
+  function frozenHistory() {
+    const made = answering(silent);
+    const nav = made.wc.navigationHistory;
+    nav.canGoBack.mockReturnValue(true);
+    nav.canGoForward.mockReturnValue(true);
+    nav.getAllEntries.mockReturnValue([{ url: HERE + "?a" }, { url: HERE }, { url: HERE + "?b" }]);
+    nav.getActiveIndex.mockReturnValue(1);
+    return made;
+  }
+
+  test.each(["user", "private"])("switching control to %s during recovery keeps the page", async (control) => {
+    for (const step of ["reopen", "back"]) {
+      const { host, wc, reopen } = frozenHistory();
+      const done = step === "reopen" ? reopen() : host.agentNavigate("chat-1", null, step, APP);
+      const result = done.catch((err) => err);
+      await jest.advanceTimersByTimeAsync(4_000);
+      host.setControl(host.activeTabId, control);
+      await jest.advanceTimersByTimeAsync(8_000);
+      expect(wc.forcefullyCrashRenderer).not.toHaveBeenCalled();
+      expect(wc.loadURL).not.toHaveBeenCalled();
+      expect(wc.navigationHistory.goToIndex).not.toHaveBeenCalled();
+      wc.emit("did-stop-loading");
+      await jest.advanceTimersByTimeAsync(31_000);
+      if (control === "private") expect(await result).toMatchObject({ code: "no_such_tab" });
+      else await result;
+    }
+  });
+
+  test.each(["resume", "login", "navigation"])("a %s cancels the previous check even at the same address", async (change) => {
+    const { host, wc, reopen } = answering(silent);
+    const done = reopen();
+    await jest.advanceTimersByTimeAsync(4_000);
+    if (change === "navigation") wc.emit("did-navigate", {}, HERE);
+    else if (change === "login") host.agentPauseForLogin("chat-1", null);
+    else {
+      host.setControl(host.activeTabId, "user");
+      host.setControl(host.activeTabId, "shared");
+    }
+    await jest.advanceTimersByTimeAsync(8_000);
+    expect(wc.forcefullyCrashRenderer).not.toHaveBeenCalled();
+    await expect(done).resolves.toEqual({ reloaded: false });
+  });
+
+  test("a stopped reopen cannot end the page after an address check", async () => {
+    const { host, wc, reopen } = answering(silent);
+    let finish;
+    host.checkAgentAddress = jest.fn(() => new Promise((resolve) => { finish = resolve; }));
+    const done = reopen();
+    await jest.advanceTimersByTimeAsync(11_000);
+    expect(host.checkAgentAddress).toHaveBeenCalledWith(HERE);
+    host.history(host.activeTabId, "stop");
+    finish();
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(wc.forcefullyCrashRenderer).not.toHaveBeenCalled();
+    expect(wc.loadURL).not.toHaveBeenCalled();
+    await expect(done).resolves.toEqual({ reloaded: false });
+  });
+
+  test.each(["back", "reload"])("the user can still %s a frozen page while GAIA is paused", async (step) => {
+    const { host, wc } = frozenHistory();
+    host.setControl(host.activeTabId, "user");
+    host.history(host.activeTabId, step);
+    await jest.advanceTimersByTimeAsync(12_000);
+    expect(wc.forcefullyCrashRenderer).toHaveBeenCalledTimes(1);
+    wc.emit("did-stop-loading");
+  });
+
+  test("a declined reopen cannot cancel the user's own recovery", async () => {
+    const { host, wc, reopen } = answering(silent);
+    host.setControl(host.activeTabId, "user");
+    host.history(host.activeTabId, "reload");
+    await jest.advanceTimersByTimeAsync(4_000);
+    const done = reopen();
+    await jest.advanceTimersByTimeAsync(12_000);
+    await expect(done).rejects.toMatchObject({ code: "user_active" });
+    expect(wc.forcefullyCrashRenderer).toHaveBeenCalledTimes(1);
+    expect(wc.reload).toHaveBeenCalledTimes(2);
+    wc.emit("did-stop-loading");
+  });
+
+  test.each(["forward", "reload"])("Stop while ending the page prevents a second %s and reports the loss", async (step) => {
+    const { host, wc } = frozenHistory();
+    wc.forcefullyCrashRenderer.mockImplementation(() => {});
+    const done = host.agentNavigate("chat-1", null, step, APP);
+    done.catch(() => {});
+    await jest.advanceTimersByTimeAsync(11_000);
+    expect(wc.forcefullyCrashRenderer).toHaveBeenCalledTimes(1);
+    host.history(host.activeTabId, "stop");
+    wc.emit("render-process-gone", {}, { reason: "killed" });
+    await jest.advanceTimersByTimeAsync(1_000);
+    await expect(done).rejects.toMatchObject({
+      code: "navigation_failed",
+      message: expect.stringMatching(/text typed in it is lost.*stopped/),
+    });
+    expect(wc.navigationHistory.goToIndex).not.toHaveBeenCalled();
+    expect(wc.reload).toHaveBeenCalledTimes(step === "reload" ? 1 : 0);
+  });
+
+  test.each(["forward", "reload"])("%s reports ending the frozen page", async (step) => {
+    const { host, wc } = frozenHistory();
+    const done = host.agentNavigate("chat-1", null, step, APP);
+    await jest.advanceTimersByTimeAsync(11_000);
+    wc.emit("did-stop-loading");
+    await jest.advanceTimersByTimeAsync(1_000);
+    await expect(done).resolves.toMatchObject({ endedFrozen: true });
+  });
+
+  test("a read names the step that gets the page back, and doesn't wait again for each frame", async () => {
+    const { host, wc } = answering(silent);
+    const { leaf } = frameChain(wc);
+    wc.mainFrame.executeJavaScript.mockImplementation(() => silent);
+    leaf.executeJavaScript.mockClear();
+    const read = host.agentEvaluate("chat-1", null, "() => 1", null, "all", APP);
+    await jest.advanceTimersByTimeAsync(20_000);
+    const { frames } = await read;
+    expect(frames).toHaveLength(1);
+    expect(frames[0]).toMatchObject({ ok: false, error: expect.stringContaining(`isn't responding, so it was not read. Don't read it again yet: call browser_open with ${HERE}`) });
+    expect(leaf.executeJavaScript).not.toHaveBeenCalled();
+  });
+
+  test("a page that freezes again after its reload is not to be opened again, until it is read", async () => {
+    const { host, wc, reopen } = answering(silent);
+    wc.mainFrame.url = HERE;
+    const readError = async () => {
+      const read = host.agentEvaluate("chat-1", null, "() => 1", null, "main", APP);
+      await jest.advanceTimersByTimeAsync(20_000);
+      return (await read).frames[0].error;
+    };
+    const done = reopen();
+    await jest.advanceTimersByTimeAsync(12_000);
+    await done;
+    wc.mainFrame.executeJavaScript.mockImplementation(() => silent);
+    for (let i = 0; i < 2; i += 1) {
+      const error = await readError();
+      expect(error).toMatch(/still isn't responding after it was reloaded.*Don't open it again/);
+      expect(error).not.toMatch(/call browser_open/);
+    }
+    wc.mainFrame.executeJavaScript.mockImplementation(() => Promise.resolve({ state: "complete", shows: true }));
+    expect(await readError()).toBeUndefined();
+    wc.mainFrame.executeJavaScript.mockImplementation(() => silent);
+    expect(await readError()).toMatch(/call browser_open/);
+  });
+
+  test.each([
+    ["the same address", (host) => host.agentReopen("chat-1", null, APP)],
+    ["another address", (host) => host.agentNavigate("chat-1", null, "http://127.0.0.1:5000/next.html", APP)],
+  ])("a load of %s that fails after the frozen page was ended says what was lost", async (_what, open) => {
+    const { host, wc } = answering(silent);
+    wc.loadURL.mockImplementation(() => (wc.forcefullyCrashRenderer.mock.calls.length ? Promise.reject(new Error("ERR_CONNECTION_REFUSED")) : silent));
+    const done = open(host);
+    done.catch(() => {});
+    await jest.advanceTimersByTimeAsync(12_000);
+    await expect(done).rejects.toMatchObject({
+      code: "navigation_failed",
+      message: expect.stringMatching(/had stopped responding.*text typed in it is lost.*ERR_CONNECTION_REFUSED/),
+    });
+  });
+
+  test("an address that showed only a failed load is loaded again", async () => {
+    const { wc, reopen } = answering(Promise.resolve(0));
+    wc.mainFrame.url = "chrome-error://chromewebdata/";
+    const done = reopen();
+    await jest.advanceTimersByTimeAsync(1_000);
+    await expect(done).resolves.toEqual({ reloaded: false });
+    expect(wc.loadURL.mock.calls).toEqual([[HERE]]);
+  });
+
+  test("a read of a page paused in the user's debugger asks for the user", async () => {
+    const { host, wc } = answering(silent);
+    wc._devTools = true;
+    const read = host.agentEvaluate("chat-1", null, "() => 1", null, "main", APP);
+    await jest.advanceTimersByTimeAsync(20_000);
+    const { error } = (await read).frames[0];
+    expect(error).toMatch(/developer tools the user has open/);
+    expect(error).not.toMatch(/browser_open/);
+  });
+
+  test("going to another address, or back, says the frozen page was ended", async () => {
+    const away = answering(silent);
+    away.wc.loadURL.mockImplementationOnce(() => silent);
+    const left = away.host.agentNavigate("chat-1", null, "http://127.0.0.1:5000/next.html", APP);
+    await jest.advanceTimersByTimeAsync(12_000);
+    await expect(left).resolves.toMatchObject({ endedFrozen: true });
+
+    const { host, wc } = answering(silent);
+    const nav = wc.navigationHistory;
+    nav.canGoBack.mockReturnValue(true);
+    nav.getAllEntries.mockReturnValue([{ url: "http://127.0.0.1:5000/" }, { url: HERE }]);
+    nav.getActiveIndex.mockReturnValue(1);
+    nav.goToIndex.mockImplementation(() => setTimeout(() => wc.emit("did-stop-loading"), 10));
+    const back = host.agentNavigate("chat-1", null, "back", APP);
+    await jest.advanceTimersByTimeAsync(12_000);
+    const reply = await back;
+    expect(reply.after).toEqual([expect.stringMatching(/had stopped responding.*text typed in it is lost/)]);
+    expect(reply).not.toHaveProperty("uncertain");
+    expect(nav.goToIndex.mock.calls).toEqual([[0]]);
+  });
+});
+
 describe("trusted input", () => {
   test("a click is a real mouse press and release at the element's centre", async () => {
     const { host, wc, cdp } = makeHost();
@@ -89,9 +385,8 @@ describe("trusted input", () => {
     });
     const event = { url: "file:///C:/notes.html", preventDefault: jest.fn() };
     onPress(() => wc.emit("will-navigate", event));
-    await expect(host.agentAct("chat-1", null, { kind: "click" }, TARGET, APP)).rejects.toMatchObject({
-      code: "blocked_url",
-      message: expect.stringMatching(/only http and https pages/),
+    await expect(host.agentAct("chat-1", null, { kind: "click" }, TARGET, APP)).resolves.toMatchObject({
+      after: [expect.stringMatching(/stayed where it was.*only http and https pages/)],
     });
     expect(event.preventDefault).toHaveBeenCalled();
     onPress(() => {
@@ -317,6 +612,473 @@ describe("trusted input", () => {
       deltaX: 0,
       deltaY: -300,
     });
+  });
+});
+
+describe("a press belongs to its own turn", () => {
+  const url = "https://shop.example/checkout";
+  const checkout = "https://purchase.example/buy";
+  const metrics = "https://shop.example/metrics";
+
+  function shop(host, chat) {
+    const cdp = new EventEmitter();
+    cdp.onPageEvent = cdp.on;
+    host.presses.watch(cdp);
+    const form = { id: "order", site: "shop.example", label: "Place order", submits: true, shown: "Basket" };
+    const frame = { executeJavaScript: async () => ({ ...form }) };
+    const send = (requestId, destination = url, type = "Fetch") => cdp.emit("Network.requestWillBeSent", {
+      requestId, type, documentURL: url, request: { method: "POST", url: destination, postData: "item=tea" },
+    });
+    const order = async (destination = url) => {
+      const press = await host.presses.check(chat, frame, "#order", { kind: "click" });
+      host.presses.start(cdp, press);
+      send("order", destination);
+      return press;
+    };
+    const answer = (requestId, status) => cdp.emit("Network.responseReceived", { requestId, response: { status } });
+    const fail = (errorText) => cdp.emit("Network.loadingFailed", { requestId: "order", errorText });
+    return { order, send, answer, fail, form };
+  }
+
+  test("a failed local write cannot override a successful order on another site", async () => {
+    const { host } = makeHost();
+    const page = shop(host, "chat-1");
+    await page.order(checkout);
+    page.answer("order", 200);
+    page.send("log", metrics);
+    page.answer("log", 500);
+    await expect(page.order(checkout)).rejects.toMatchObject({ code: "already_sent" });
+    expect(host.presses.lines("chat-1", url)).toEqual([expect.stringContaining("the site answered")]);
+  });
+
+  test("a local response does not finish a pending order on another site", async () => {
+    const { host } = makeHost();
+    const page = shop(host, "chat-1");
+    await page.order(checkout);
+    page.send("log", metrics);
+    page.answer("log", 200);
+    page.form.shown = "Processing";
+    await expect(page.order(checkout)).rejects.toMatchObject({ code: "already_sent" });
+    expect(host.presses.lines("chat-1", url)).toEqual([expect.stringContaining("hasn't answered")]);
+    page.answer("order", 200);
+    page.form.shown = "Different basket";
+    await page.order(checkout);
+  });
+
+  test.each([url, checkout])("a clear error at %s still allows a retry despite polling and beacons", async (destination) => {
+    const { host } = makeHost();
+    const page = shop(host, "chat-1");
+    page.send("poll1", metrics);
+    page.send("poll2", metrics);
+    await page.order(destination);
+    page.send("poll3", metrics);
+    page.send("beacon", "https://stats.example/seen", "Ping");
+    page.answer("order", 500);
+    expect(host.presses.lines("chat-1", url)).toEqual([expect.stringContaining("it failed")]);
+    await page.order(destination);
+    await expect(page.order(destination)).rejects.toMatchObject({ code: "already_sent" });
+  });
+
+  test.each(["net::ERR_BLOCKED_BY_RESPONSE", "net::ERR_BLOCKED_BY_ORB"])("a blocked reply (%s) still guards the order", async (error) => {
+    const { host } = makeHost();
+    const page = shop(host, "chat-1");
+    await page.order();
+    page.fail(error);
+    await expect(page.order()).rejects.toMatchObject({ code: "already_sent" });
+  });
+
+  test("a refused connection never reached the shop and can be retried", async () => {
+    const { host } = makeHost();
+    const page = shop(host, "chat-1");
+    await page.order();
+    page.fail("net::ERR_CONNECTION_REFUSED");
+    await page.order();
+    await expect(page.order()).rejects.toMatchObject({ code: "already_sent" });
+  });
+
+  test("turn end clears only the hidden chat's presses without acting on its tabs", async () => {
+    const { host } = makeHost();
+    const handlers = createHandlers({ getHost: () => host, devServers: { list: () => [] }, appVersion: "x" });
+    const one = shop(host, "chat-1");
+    const two = shop(host, "chat-2");
+    await one.order();
+    host.setView("chat-2", false);
+    await two.order();
+    const hidden = { sessionId: "chat-1", tabId: null, allowedOrigins: [] };
+    await expect(handlers.dialog({ ...hidden, op: "get" })).rejects.toMatchObject({ code: "not_in_desktop" });
+    await expect(handlers.dialog({ ...hidden, op: "answer", accept: false })).rejects.toMatchObject({ code: "not_in_desktop" });
+    await expect(handlers.act(hidden)).rejects.toMatchObject({ code: "not_in_desktop" });
+    expect(host.presses.lines("chat-1", url)).toHaveLength(1);
+    const dialogs = jest.spyOn(host, "releaseDialogs");
+    await expect(handlers.dialog({ sessionId: "chat-1", op: "release" })).resolves.toEqual({ dismissed: 0 });
+    expect(dialogs).not.toHaveBeenCalled();
+    await expect(two.order()).rejects.toMatchObject({ code: "already_sent" });
+    host.setView("chat-1", false);
+    await one.order();
+    await expect(one.order()).rejects.toMatchObject({ code: "already_sent" });
+  });
+
+  test("a late request or popup cannot put a finished turn back", async () => {
+    const { host } = makeHost();
+    const first = shop(host, "chat-1");
+    const old = await first.order();
+    host.endTurn("chat-1");
+    first.send("late");
+    expect(host.presses.lines("chat-1", url)).toEqual([]);
+    const second = shop(host, "chat-1");
+    await second.order();
+    host.presses.opened(old, [url]);
+    expect(host.presses.lines("chat-1", url)).toEqual([expect.stringContaining("once this turn")]);
+    await expect(second.order()).rejects.toMatchObject({ code: "already_sent" });
+  });
+
+  test.each([
+    ["the turn ends", (host) => host.endTurn("chat-1"), "not_actionable"],
+    ["the chat changes", (host) => host.setView("chat-2", false), "not_in_desktop"],
+    ["the active tab changes", (host) => host.openTab("http://127.0.0.1:5000/other"), "not_actionable"],
+    ["the user pauses", (host, id) => host.setControl(id, "user"), "user_active"],
+    ["the tab goes private", (host, id) => host.setControl(id, "private"), "private_tab"],
+  ])("no input lands when %s during the press check", async (_name, interrupt, code) => {
+    const { host, wc, tab, cdp } = makeHost();
+    pageSays(wc, POINT);
+    wc.mainFrame.executeJavaScript.mockImplementationOnce(async () => {
+      interrupt(host, tab.state.id);
+      return { id: "order", site: "127.0.0.1", label: "Place order", submits: true, shown: "Basket" };
+    });
+    await expect(host.agentAct("chat-1", null, { kind: "click" }, TARGET, APP)).rejects.toMatchObject({ code });
+    expect(inputSent(cdp)).toHaveLength(0);
+  });
+
+  test.each([
+    { kind: "click" },
+    { kind: "fill", text: "Ada", pressEnter: true },
+    { kind: "press", key: "Enter" },
+  ])("a slow press check refuses $kind before any input", async (action) => {
+    jest.useFakeTimers();
+    try {
+      const { host, wc, cdp } = makeHost();
+      wc.mainFrame.executeJavaScript.mockImplementationOnce(() => new Promise(() => {}));
+      const target = action.kind === "press" ? null : TARGET;
+      const refused = expect(host.agentAct("chat-1", null, action, target, APP)).rejects.toMatchObject({
+        code: "timeout", data: { beforeInput: true },
+      });
+      await Promise.all([refused, jest.advanceTimersByTimeAsync(6000)]);
+      expect(inputSent(cdp)).toHaveLength(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test.each(["chat-1", "chat-2"])("background traffic in another tab of %s cannot erase the original order", async (chat) => {
+    const { host } = makeHost();
+    const first = shop(host, "chat-1");
+    const other = shop(host, chat);
+    await first.order();
+    other.send("poll1");
+    other.send("poll2");
+    await expect(first.order()).rejects.toMatchObject({ code: "already_sent" });
+  });
+});
+
+describe("a step the page already got never comes back as a failure", () => {
+  const STRANGER = "https://shop.example";
+  const CLICK = { kind: "click" };
+  const TEXT = { kind: "fill", text: "Ada", pressEnter: true };
+  const presses = (cdp) => cdp.send.mock.calls.filter(([, p]) => p && (p.type === "mousePressed" || p.type === "keyDown")).length;
+
+  /** Runs `then` once the page has been sent `type`. */
+  const onInput = (cdp, type, then) =>
+    cdp.send.mockImplementation((_method, p) => (p && p.type === type ? Promise.resolve(then()).then(() => ({})) : Promise.resolve({})));
+
+  test.each([
+    ["opens a tab on another site", ({ wc }) => wc.windowOpenHandler({ url: `${STRANGER}/secret?x=1` }), /opened a new tab \(tab-2\) on https:\/\/shop\.example, which the user hasn't approved.*switch_to="tab-2", then browser_snapshot, which asks the user first/],
+    ["opens a tab on its own site", ({ wc }) => wc.windowOpenHandler({ url: "http://127.0.0.1:5000/two" }), /opened a new tab \(tab-2\) on http:\/\/127\.0\.0\.1:5000\. GAIA is still on the tab/],
+    ["tries to leave for another site", ({ wc }) => wc.emit("will-navigate", { url: `${STRANGER}/pay?id=7`, preventDefault() {} }), /tried to go to https:\/\/shop\.example, which the user hasn't approved/],
+    ["lands on another site", ({ wc }) => { wc.getURL = () => `${STRANGER}/secret`; wc.getTitle = () => "secret"; }, /page is now on https:\/\/shop\.example, which the user hasn't approved/],
+    ["closes its tab", ({ wc }) => { wc.isDestroyed = () => true; wc.getURL = wc.getTitle = () => { throw new Error("Object has been destroyed"); }; }, /tab closed/],
+    ["crashes", ({ wc }) => { wc.isCrashed = () => true; throw new Error("Target crashed"); }, /page stopped working/],
+    ["breaks the check afterwards", ({ host }) => { host.settle = () => Promise.reject(new Error("secret internals")); }, /could not check the page afterwards/],
+  ])("the click ran, then the page %s", async (_name, then, says) => {
+    const made = makeHost();
+    const { host, tab, wc, cdp } = made;
+    pageSays(wc, POINT);
+    onInput(cdp, "mouseReleased", () => then(made));
+    const reply = await host.agentAct("chat-1", null, CLICK, TARGET, APP);
+    expect(presses(cdp)).toBe(1);
+    expect(reply.after).toEqual([expect.stringMatching(says)]);
+    expect(JSON.stringify(reply)).not.toContain("secret");
+    expect(reply).not.toHaveProperty("did");
+    expect(host.listTabs("chat-1").activeTabId).toBe(tab.state.id);
+  });
+
+  test("the reply has the shape the clients read", async () => {
+    const { host, wc, cdp } = makeHost();
+    pageSays(wc, POINT);
+    onInput(cdp, "mouseReleased", () => wc.emit("will-navigate", { url: `${STRANGER}/pay?id=7`, preventDefault() {} }));
+    const { title: _title, ...reply } = await host.agentAct("chat-1", null, CLICK, TARGET, APP);
+    const { title: _shown, ...wire } = fixture("act_after.json");
+    expect(reply).toEqual(wire);
+  });
+
+  test("the tab was approved but went on to another site", async () => {
+    const { host, wc, cdp } = makeHost();
+    pageSays(wc, POINT);
+    onInput(cdp, "mouseReleased", () => {
+      wc.windowOpenHandler({ url: "http://127.0.0.1:5000/out" });
+      const popup = [...host.tabs.values()].at(-1).view.webContents;
+      popup.getURL = () => `${STRANGER}/secret`;
+    });
+    const reply = await host.agentAct("chat-1", null, CLICK, TARGET, APP);
+    expect(reply.after).toEqual([expect.stringMatching(/on https:\/\/shop\.example, which the user hasn't approved/)]);
+  });
+
+  test("a tab the person opens with their own click still comes forward", async () => {
+    const { host, tab, wc, cdp } = makeHost();
+    pageSays(wc, POINT);
+    await host.agentAct("chat-1", null, CLICK, TARGET, APP);
+    expect(presses(cdp)).toBe(1);
+    tab.agentEchoUntil = 0;
+    tab.pendingAgentEchoes = [];
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    wc.emit("input-event", {}, { type: "mouseDown", x: 1, y: 1 });
+    wc.windowOpenHandler({ url: `${STRANGER}/mine` });
+    expect(host.activeTabId).not.toBe(tab.state.id);
+  });
+
+  test("a stalled mouse press is not reported as a completed click", async () => {
+    jest.useFakeTimers();
+    try {
+      const { host, wc, cdp } = makeHost();
+      pageSays(wc, POINT);
+      let release;
+      onInput(cdp, "mousePressed", () => new Promise((resolve) => { release = resolve; }));
+      const acting = host.agentAct("chat-1", null, CLICK, TARGET, APP);
+      await jest.advanceTimersByTimeAsync(20000);
+      const reply = await acting;
+      expect(reply.did).toMatch(/without a release.*may not have counted/);
+      release();
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(inputSent(cdp).map(([, p]) => p.type)).toEqual(["mouseMoved", "mousePressed"]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // Every step, at every point it can break, in each way it can break. The gaiacpp and Python clients read the same table.
+  describe.each(fixture("step_outcomes.json").map((row) => [`${row.step}, broken at ${row.breaks_at}`, row]))("%s", (_name, row) => {
+    const STEPS = {
+      click: [CLICK],
+      type: [{ kind: "fill", text: "Ada", pressEnter: false }, { tag: "input", type: "text" }],
+      "type and press Enter": [TEXT, { tag: "input", type: "text" }],
+      "choose an option": [{ kind: "fill", text: "Pro", pressEnter: false }, { tag: "select" }],
+      "press a key": [{ kind: "press", key: "Enter" }, { tag: "input", type: "text" }],
+      upload: [{ kind: "upload", files: [__filename] }],
+      scroll: [{ kind: "scroll", deltaY: 300 }],
+    };
+    const [action, looks = {}] = STEPS[row.step];
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    // Waiting for the page to settle has its own time limit, so there it can only break.
+    test.each(row.breaks_at === "settle" ? ["breaks"] : ["freezes", "breaks", "shows a box"])("the page %s", async (how) => {
+      const { host, tab, wc, cdp } = makeHost();
+      const breakNow = () => {
+        if (how === "breaks") return Promise.reject(new Error("detached"));
+        if (how === "shows a box") {
+          host.openDialog(tab, { type: "confirm", message: "Sure?", defaultText: "", url: "http://127.0.0.1:5000/form.html" }, () => {});
+        }
+        return hang();
+      };
+      const at = (point, then) => (point === row.breaks_at ? breakNow() : Promise.resolve(then));
+      wc.mainFrame.focused = true;
+      wc.focusedFrame = wc.mainFrame;
+      wc.mainFrame.executeJavaScript.mockImplementation((code) => {
+        if (code.includes("isFile")) return Promise.resolve({ found: true, isFile: false });
+        if (code.includes("scrollIntoView")) return Promise.resolve({ ...POINT, ...looks });
+        if (code.includes("options")) return at("choosing", { chosen: "Pro" });
+        return Promise.resolve(true);
+      });
+      let openPicker = () => {};
+      cdp.onPageEvent = (_method, fn) => { openPicker = fn; return () => {}; };
+      const sent = [];
+      cdp.send.mockImplementation((method, p) => {
+        const point = (p && p.type) || method.split(".")[1];
+        if (method.startsWith("Input.") || point === "setFileInputFiles") sent.push(point);
+        if (method === "Page.getFrameTree") return Promise.resolve({ frameTree: { frame: { id: "f", securityOrigin: "http://127.0.0.1:5000", url: "http://127.0.0.1:5000/form.html" } } });
+        if (point === "mouseReleased" && action.kind === "upload") {
+          if (row.breaks_at === "file picker") return Promise.resolve(how === "breaks" ? openPicker({ mode: "selectSingle" }) : how === "freezes" ? {} : void breakNow());
+          openPicker({ mode: "selectSingle", backendNodeId: 7, frameId: "f" });
+        }
+        return at(point, {});
+      });
+      if (row.breaks_at === "settle") host.settle = breakNow;
+
+      const acting = host.agentAct("chat-1", null, action, action.kind === "scroll" ? null : TARGET, APP).then((reply) => ({ reply }), (error) => ({ error }));
+      await jest.advanceTimersByTimeAsync(30000);
+      const { reply, error } = await acting;
+
+      const got = sent.length;
+      if (row.sent === "nothing") expect(error).toBeInstanceOf(Error);
+      else {
+        expect(error).toBeUndefined();
+        expect(reply.did).toBe(row.did);
+        // All of it was sent, and the page never confirmed the last part.
+        expect(Boolean(reply.uncertain)).toBe(row.sent === "all" && row.breaks_at !== "settle" && how !== "shows a box");
+        if (how === "shows a box") expect(reply.dialog).toMatchObject({ message: "Sure?" });
+        else expect(reply.after).toHaveLength(1);
+      }
+      await jest.advanceTimersByTimeAsync(30000);
+      expect(sent).toHaveLength(got);
+    });
+  });
+
+  test("an upload that fails after its click says why", async () => {
+    jest.useFakeTimers();
+    try {
+      const { host, tab, wc, cdp } = makeHost();
+      cdp.onPageEvent = jest.fn(() => () => {});
+      wc.mainFrame.executeJavaScript.mockImplementation((code) =>
+        Promise.resolve(code.includes("scrollIntoView") ? POINT : code.includes("isFile") ? { found: true, isFile: false } : true)
+      );
+      const acting = host.agentAct("chat-1", null, { kind: "upload", files: [__filename] }, TARGET, APP);
+      await jest.advanceTimersByTimeAsync(20000);
+      const reply = await acting;
+      expect(reply).toMatchObject({ tabId: tab.state.id, did: "The upload button was clicked, but no file was attached." });
+      expect(reply.after).toEqual([expect.stringMatching(/did not open a file picker/)]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("a page that never answers: the rest of the step is not sent later", async () => {
+    jest.useFakeTimers();
+    try {
+      const { host, wc, cdp } = makeHost();
+      pageSays(wc, { ...POINT, tag: "input", type: "text" });
+      let answer;
+      cdp.send.mockImplementation((method) => (method === "Input.insertText" ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve({})));
+      const acting = host.agentAct("chat-1", null, TEXT, TARGET, APP);
+      await jest.advanceTimersByTimeAsync(20000);
+      const reply = await acting;
+      expect(reply.after).toEqual(["The page was still busy when GAIA stopped waiting for it."]);
+      expect(reply.did).toContain("Enter was not pressed");
+      answer({});
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(cdp.send.mock.calls.filter(([, p]) => p && p.key === "Enter")).toEqual([]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test.each([
+    ["Input.insertText", undefined, "The edit was sent, but Enter was not pressed."],
+    ["Input.dispatchKeyEvent", "keyUp", undefined],
+  ])("typing that breaks at %s says what the page got", async (method, type, did) => {
+    const { host, wc, cdp } = makeHost();
+    pageSays(wc, { ...POINT, tag: "input", type: "text" });
+    cdp.send.mockImplementation((m, p) => (m === method && (!type || p.type === type) ? Promise.reject(new Error("detached")) : Promise.resolve({})));
+    const reply = await host.agentAct("chat-1", null, TEXT, TARGET, APP);
+    expect(reply.after).toEqual(["GAIA could not check the page afterwards."]);
+    expect(reply.did).toBe(did);
+    expect(Boolean(reply.uncertain)).toBe(method === "Input.dispatchKeyEvent");
+    expect(inputSent(cdp).some(([, p]) => p.key === "Enter")).toBe(method === "Input.dispatchKeyEvent");
+  });
+
+  test.each([
+    ["selectSingle", /accepts only one file/],
+    ["selectMultiple", /unapproved site/],
+    [null, /did not open a file picker/],
+  ])("a rejected upload reports the reason after the button was clicked (%s)", async (mode, reason) => {
+    const { host, wc, cdp } = makeHost();
+    wc.mainFrame.executeJavaScript.mockImplementation(async (code) =>
+      code.includes("isFile") ? { found: true, isFile: false } : code.includes("scrollIntoView") ? POINT : true
+    );
+    let opened;
+    cdp.onPageEvent = (_name, fn) => { opened = fn; return () => {}; };
+    if (mode) onInput(cdp, "mouseReleased", () => opened({ mode, backendNodeId: 1 }));
+    const action = { kind: "upload", files: [__filename, path.join(FIXTURES, "act.json")] };
+    jest.useFakeTimers();
+    try {
+      const acting = host.agentAct("chat-1", null, action, TARGET, APP);
+      await jest.advanceTimersByTimeAsync(6000);
+      const reply = await acting;
+      expect(reply.did).toContain("no file was attached");
+      expect(reply.after).toEqual([expect.stringMatching(reason)]);
+      expect(presses(cdp)).toBe(1);
+      expect(cdp.send.mock.calls.some(([m]) => m === "DOM.setFileInputFiles")).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("a dialog before the first input does not count as an action", async () => {
+    const { host, wc, cdp, tab } = makeHost();
+    wc.mainFrame.executeJavaScript.mockImplementation(() => new Promise((resolve) => {
+      queueMicrotask(() => host.openDialog(tab, { type: "alert", message: "Wait", url: wc.getURL() }, () => resolve(POINT)));
+    }));
+    await expect(host.agentAct("chat-1", null, CLICK, TARGET, APP)).rejects.toMatchObject({ code: "dialog_open" });
+    host.answerDialog(tab, false, null);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(inputSent(cdp)).toHaveLength(0);
+  });
+
+  test("a script reports a box from another site without its words or full URL", async () => {
+    const { host, wc, tab } = makeHost();
+    wc.mainFrame.executeJavaScript.mockImplementation(() => new Promise((resolve) => {
+      queueMicrotask(() => host.openDialog(tab, {
+        type: "prompt", message: "secret", defaultText: "secret", url: `${STRANGER}/secret`,
+      }, resolve));
+    }));
+    const reply = await host.agentScript("chat-1", null, "1", APP);
+    expect(reply.dialog).toMatchObject({ type: "prompt", message: "", defaultText: "", url: STRANGER });
+    expect(JSON.stringify(reply)).not.toContain("secret");
+    await expect(host.agentScript("chat-1", null, "2", APP)).rejects.toMatchObject({
+      code: "dialog_open", message: expect.not.stringContaining("secret"), data: { dialog: reply.dialog },
+    });
+    const dismissed = await host.agentAnswerDialog("chat-1", null, false, null, APP);
+    expect(dismissed.answered).toEqual(reply.dialog);
+  });
+
+  test("typing that breaks after the field was clicked says nothing was typed", async () => {
+    const { host, wc, cdp } = makeHost();
+    wc.mainFrame.executeJavaScript.mockImplementation((code) => {
+      if (code.includes("scrollIntoView")) return Promise.resolve({ ...POINT, tag: "input", type: "text" });
+      return presses(cdp) && !code.includes("typeof window[key]") ? Promise.reject(new Error("frame gone")) : Promise.resolve(true);
+    });
+    await expect(host.agentAct("chat-1", null, TEXT, TARGET, APP)).resolves.toMatchObject({
+      did: "The field was clicked, but nothing was typed into it.",
+    });
+  });
+
+  test("a box from another site is named without its words", async () => {
+    const { host, tab, wc, cdp } = makeHost();
+    pageSays(wc, POINT);
+    onInput(cdp, "mouseReleased", () => new Promise((resolve) => {
+      host.openDialog(tab, { type: "confirm", message: "secret", defaultText: "", url: `${STRANGER}/secret` }, resolve);
+    }));
+    const reply = await host.agentAct("chat-1", null, CLICK, TARGET, APP);
+    expect(reply.dialog).toMatchObject({ type: "confirm", message: "", url: STRANGER });
+    host.answerDialog(tab, false, null);
+    expect(presses(cdp)).toBe(1);
+  });
+
+  test("answering a box counts as done even if the page breaks afterwards", async () => {
+    const { host, tab } = makeHost();
+    const answered = jest.fn();
+    host.openDialog(tab, { type: "confirm", message: "Buy?", defaultText: "", url: "http://127.0.0.1:5000/form.html" }, answered);
+    host.settle = () => Promise.reject(new Error("gone"));
+    const reply = await host.agentAnswerDialog("chat-1", null, true, null, APP);
+    expect(answered).toHaveBeenCalledTimes(1);
+    expect(reply).toMatchObject({ answered: { message: "Buy?" }, dialog: null, after: ["GAIA could not check the page afterwards."] });
+  });
+
+  test("a step that never reached the page is still a failure", async () => {
+    const { host, wc, cdp } = makeHost();
+    pageSays(wc, POINT);
+    cdp.send.mockImplementation((_method, p) => (p.type === "mouseMoved" ? Promise.reject(new Error("detached")) : Promise.resolve({})));
+    await expect(host.agentAct("chat-1", null, CLICK, TARGET, APP)).rejects.toMatchObject({ code: "internal" });
+    expect(presses(cdp)).toBe(0);
   });
 });
 
@@ -546,6 +1308,47 @@ describe("elements inside frames", () => {
     leaf.origin = "http://localhost:5000";
     await host.agentAct("chat-1", null, { kind: "click" }, target, APP);
     expect(inputSent(cdp)).toHaveLength(3);
+  });
+
+  test.each([
+    ["a srcdoc frame", "about:srcdoc", "http://localhost:5000", { ok: true, origin: "http://localhost:5000" }],
+    ["a blank frame", "about:blank", "http://localhost:5000", { ok: true, origin: "http://localhost:5000" }],
+    ["a sandboxed frame", "http://localhost:5000/frame-0.html", "null", { ok: false, origin: null }],
+  ])("reading %s reports the site it acts as, not the one in its address", async (_what, url, origin, expected) => {
+    const { host, wc } = makeHost();
+    const { leaf } = frameChain(wc);
+    Object.assign(leaf, { url, origin });
+    const read = await host.agentEvaluate("chat-1", null, "() => 1", null, "all", APP);
+    expect(read.frames).toHaveLength(2);
+    expect(read.frames[1]).toMatchObject({ frameId: "9:3", url, ...expected });
+  });
+
+  test("a frame that moves to another site while it is read is left out", async () => {
+    const { host, wc } = makeHost();
+    const { leaf } = frameChain(wc);
+    leaf.executeJavaScript.mockImplementation(async () => {
+      leaf.origin = "https://widget.example";
+      return { text: "from the new site" };
+    });
+    const read = await host.agentEvaluate("chat-1", null, "() => 1", null, "all", APP);
+    expect(read.frames[0].ok).toBe(true);
+    expect(read.frames[1]).toMatchObject({ frameId: "9:3", ok: false, moved: true, error: expect.stringMatching(/moved to another site/) });
+    expect(read.frames[1]).not.toHaveProperty("value");
+  });
+
+  test.each([
+    ["moves to another site", "https://widget.example", true],
+    ["stays where it is", null, undefined],
+  ])("a frame whose read fails and that %s says whether it moved", async (_what, to, moved) => {
+    const { host, wc } = makeHost();
+    const { leaf } = frameChain(wc);
+    leaf.executeJavaScript.mockImplementation(async () => {
+      if (to) leaf.origin = to;
+      throw new Error("Render frame was disposed");
+    });
+    const read = await host.agentEvaluate("chat-1", null, "() => 1", null, "all", APP);
+    expect(read.frames[1]).toMatchObject({ frameId: "9:3", ok: false });
+    expect(read.frames[1].moved).toBe(moved);
   });
 
   test("a gone frame is element_not_found", () => {

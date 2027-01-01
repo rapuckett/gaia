@@ -642,11 +642,16 @@ export interface Document {
 }
 
 /** A file attached to a message before sending. */
+/** An interrupted send keeps uploaded references in this window, never the File or its preview. */
+export type UploadedAttachment = Pick<Attachment, 'id' | 'name' | 'isImage' | 'isMedia' | 'fileKey'> & { serverUrl: string };
+
 export interface Attachment {
     id: string;
-    file: File;
+    /** Only a local pick can need an upload. A restored reference is already on the server. */
+    file?: File;
+    fileKey: string;
     name: string;
-    url: string;       // Object URL for preview, replaced with server URL after upload
+    url: string;       // Object URL for a local preview
     uploading: boolean;
     uploaded: boolean;
     serverUrl?: string; // Server URL after upload completes
@@ -656,6 +661,8 @@ export interface Attachment {
     /** Upload progress of a recording, 0 to 100. */
     progress?: number;
     error?: string;
+    /** A connection or server problem for which the same file can be tried again. */
+    retryable?: boolean;
 }
 
 export interface ModelStatus {
@@ -719,6 +726,8 @@ export interface Settings {
     history_compaction: boolean;
     /** True when GAIA_HISTORY_COMPACTION sets it, so the switch cannot change it. */
     history_compaction_locked: boolean;
+    /** Offer Send feedback after an unexpected error. */
+    feedback_after_errors: boolean;
     /** Developer mode as asked for: GAIA_DEVELOPER_MODE when set, else config.json. */
     developer_mode: boolean;
     /** True when GAIA_DEVELOPER_MODE sets it. */
@@ -1056,6 +1065,8 @@ export interface ActiveModel {
     /** Who answers a cloud model, including one GAIA has no provider tab for; null when local. */
     provider_name?: string | null;
     is_default: boolean;
+    /** The active model came from Advanced > Custom model ID, not the picker. */
+    is_custom?: boolean;
     /** Local model on disk; null for a cloud model, one GAIA can't place, or while the server starts. */
     downloaded?: boolean | null;
     /** Where the model runs; null when GAIA can't tell. */
@@ -1158,6 +1169,8 @@ export interface ProviderModel {
     rank: number | null;
     note: string | null;
     evidence: string | null;
+    /** The provider still lists this model but last answered 404. Keep it selectable. */
+    provider_missing?: boolean;
     // Local models only (GET /api/providers/local/models).
     display_name?: string;
     recipe?: string | null;
@@ -1249,6 +1262,7 @@ export interface ProviderModelsResponse {
     blocked?: boolean;
     blocked_reason?: string | null;
     memory_gb?: number | null;
+    capacity_gb?: number | null;
     memory_source?: string | null;
     capacity_error?: string | null;
 }
@@ -1298,7 +1312,16 @@ export interface ChatCompacted {
     fits: boolean;
 }
 
-/** GET/PUT /api/providers/local/thinking — the levels a local model takes; none means no choice. */
+/** Omitted fields inherit model-card or backend defaults. Zero is an override. */
+export interface SamplingValues {
+    temperature?: number;
+    top_p?: number;
+    top_k?: number;
+    min_p?: number;
+    repeat_penalty?: number;
+}
+
+/** GET/PUT /api/providers/local/thinking — local model settings for the next message. */
 export interface ThinkingChoice {
     model: string;
     display_name: string;
@@ -1306,6 +1329,9 @@ export interface ThinkingChoice {
     /** A saved level the model no longer takes; chat refuses it until it is reset. */
     stale?: string | null;
     options: string[];
+    /** Older servers return only thinking levels. */
+    sampling?: SamplingValues;
+    defaults?: SamplingValues;
 }
 
 /** GET /api/providers/local/status — the sidebar pill's popover. */

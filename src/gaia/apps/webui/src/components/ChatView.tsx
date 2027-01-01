@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 import { Suspense, useEffect, useLayoutEffect, useRef, useCallback, useState, useMemo, type CSSProperties } from 'react';
-import { flushSync } from 'react-dom';
 import { Activity, Edit3, Download, EyeOff, Folder, Upload, ArrowDown, FolderSearch } from 'lucide-react';
 import { TurnAnnouncer } from './TurnAnnouncer';
 import { MessageBubble, cleanToolCallContent } from './MessageBubble';
@@ -45,8 +44,9 @@ import { RunModeChip } from './RunModeChip';
 import { SessionFolderChip } from './FolderChip';
 import { PermissionModeChip } from './PermissionModeChip';
 import { readSkillsForResearch, researchNeedsSkills, ResearchChip, useResearchItem, useResearchMode, withResearch } from './ResearchChip';
-import { hasGaiaBrowserCommand } from '../utils/builtinCommands';
-import { browserPaneApi, useBrowserPaneStore } from '../stores/browserPaneStore';
+import { usePickedElementsStore } from '../stores/pickedElementsStore';
+import { expandDesktopCommands, hasGaiaBrowserCommand } from '../utils/builtinCommands';
+import { browserPaneApi, resumeBrowserForSend, useBrowserPaneStore } from '../stores/browserPaneStore';
 import { HistoryNotice, VoiceRefusalLine } from './ChatNotices';
 import { PermissionPrompt } from './PermissionPrompt';
 import { QueuedMessages } from './QueuedMessages';
@@ -67,7 +67,6 @@ import { PrivateChatButton } from './PrivateChatButton';
 import { PrivateChip } from './PrivateChip';
 import { useChatInternetItem } from './InternetChip';
 import type { AddItem } from './AddMenu';
-import { flyIntoChat } from '../utils/sendFlight';
 import { SessionDocsBar } from './SessionDocsBar';
 import { ResourceMonitor, lastAnswerPlace } from './ResourceMonitor';
 import { OfflineNotice } from './session-panel/OfflineNotice';
@@ -79,7 +78,7 @@ import { useLiveSpeedStore } from '../stores/liveSpeedStore';
 import { useAttachments } from '../hooks/useAttachments';
 import { useAnswerComparison } from '../hooks/useAnswerComparison';
 import { useContextUsage } from '../hooks/useContextUsage';
-import { useJumpToMessage } from '../hooks/useJumpToMessage';
+import { useSendFlight, useTranscriptRows } from '../hooks/useTranscriptRows';
 import { useFollowScroll } from '../hooks/useFollowScroll';
 import { useChatExport } from '../hooks/useChatExport';
 import { CLAIMS_ESCAPE, isEscapeClaimed } from '../hooks/useEscapeToClose';
@@ -94,12 +93,12 @@ import { MAX_SESSION_TITLE_CHARS, RECONNECTING_PHASE } from '../utils/constants'
 import { scrollBehavior } from '../utils/motion';
 import { setVisibleInterval } from '../utils/visibleInterval';
 import { useChatDraft } from '../hooks/useSavedDraft';
-import { followSlideEvent, settleSlideDraft, SLIDE_PREVIEW_ENABLED } from '../stores/slideDraftStore';
+import { followSlideEvent, leaveSlideDraft, settleSlideDraft } from '../stores/slideDraftStore';
 import { beginDocumentTurn, followDocumentEvent, leaveDocumentTurn, settleDocumentTurn } from '../stores/artifactStore';
 import { DocumentPaneToggle } from './artifact-pane/DocumentPaneToggle';
-import { chatDraftKey, clearSavedDraft, writeSavedDraft } from '../utils/savedDraft';
+import { browserOpening, chatDraftKey, clearSavedDraft, writeSavedDraft } from '../utils/savedDraft';
 import { stripToolCallJson } from '../utils/toolCallJson';
-import { useOpeningMessage } from '../hooks/useOpeningMessage';
+import { type BrowserOpening, useOpeningMessage } from '../hooks/useOpeningMessage';
 import { useMessageDeletion } from '../hooks/useMessageDeletion';
 import { getT, useT } from '../i18n/useT';
 import { STOP_GRACE_MS } from '../utils/turnEnding.core';
@@ -109,6 +108,8 @@ import { useVoiceStore } from '../stores/voiceStore';
 import type { VoiceErrorCode } from '../voice/protocol';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { VoiceScreen } from './voice/VoiceScreen';
+import { describeFailedTurn } from '../utils/failedTurn';
+import { reportUnexpected } from '../utils/unexpectedErrors';
 import { TerminalToggle, useTerminalShortcut } from './terminal/TerminalToggle';
 import { useTerminalStore } from '../stores/terminalStore';
 import { TerminalPanelPage } from './terminal/terminalPanelPage';
@@ -152,6 +153,8 @@ interface SendOptions {
     opening?: boolean;
     /** A voice turn: sent with `reply_style: "voice"`, and its stream is read aloud. The composer is left alone. */
     voice?: VoiceTurnTap;
+    /** A desktop page cannot follow a send into a background text queue. */
+    browser?: BrowserOpening;
 }
 
 /** Rows a long chat draws in its first frame; the older ones follow in the next task. */
@@ -213,7 +216,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
     const session = sessions.find((s) => s.id === sessionId);
     const sessionKnown = session !== undefined;
-    const [input, setInput] = useChatDraft(sessionId, session?.private);
+    const [input, setInput, consumeOpening] = useChatDraft(sessionId, session?.private, browserOpening(pendingPrompt));
     const inputNowRef = useRef(input);
     inputNowRef.current = input;
     const [editingTitle, setEditingTitle] = useState(false);
@@ -240,6 +243,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
     const [voiceRefusal, setVoiceRefusal] = useState<{ code: VoiceErrorCode; messages: number } | null>(null);
     // Render keys that outlive a message's temporary id, and answers already on screen as the live bubble.
     const messageKeysRef = useRef(new Map<number, number>());
+    const temporaryRepliesRef = useRef(new WeakSet<Message>());
     const settledIdsRef = useRef(new Set<number>());
     // Auto-read needs the saved choice before the first reply finishes.
     useReadAloudSettings();
@@ -453,21 +457,9 @@ export function ChatView({ sessionId }: ChatViewProps) {
         sessionId, pendingPrompt, messages, messageCount: session?.message_count ?? 0,
         isLoadingMessages, initializing, mountedRef, send: sendMessageRef,
         keep: (text) => setInput((current) => (current.trim() ? `${text}\n\n${current}` : text)),
-        isPrivate: session?.private,
+        isPrivate: session?.private, consumeOpening,
     });
-    // Opening a long chat draws its end first, so the reply the user came for paints at once;
-    // older turns follow in one render on the next task. Each commit costs in proportion
-    // to the whole transcript, so drawing them in batches takes far longer overall.
-    const [shownCount, setShownCount] = useState(FIRST_ROWS);
-    const allRows = shownCount >= rows.length;
-    const allRowsRef = useRef(allRows);
-    allRowsRef.current = allRows;
-    useEffect(() => {
-        if (allRows) return;
-        return nextTask(() => setShownCount(Number.MAX_SAFE_INTEGER));
-    }, [allRows, shownCount]);
-    const firstShown = Math.max(0, rows.length - shownCount);
-    const shownRows = firstShown ? rows.slice(firstShown) : rows;
+    const { allRows, firstShown, shownRows, jumpToMessage } = useTranscriptRows(rows, messagesScrollRef, isNearBottomRef);
 
     // content-visibility lays new rows out a frame or more late, so a scroll to the end lands short;
     // the ResizeObserver of the frame that lays the last row out puts a follower back on the end.
@@ -537,23 +529,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
         scrollTimerRef.current = setTimeout(doScroll, THROTTLE_MS);
     }, [messages, streamingContent, agentSteps, isStreaming, allRows]);
 
-    // A new chat's first message left the box on the start screen, which sits where this one does.
-    useLayoutEffect(() => {
-        if (openingShown) sentFromRef.current = inputRef.current?.getBoundingClientRect() ?? null;
-        // Only as the chat opens.
-    }, []);
-    // A message just sent travels from the box to its place in the chat. After the scroll above, so its place is final.
-    const endFlightRef = useRef<() => void>(() => {});
-    useLayoutEffect(() => {
-        const from = sentFromRef.current;
-        const row = from && [...(messagesScrollRef.current?.querySelectorAll('[data-role="user"]') ?? [])].pop();
-        if (!from || !row) return;
-        sentFromRef.current = null;
-        messagesEndRef.current?.scrollIntoView?.({ behavior: 'instant' });
-        endFlightRef.current();
-        endFlightRef.current = flyIntoChat(from, row);
-    }, [rows]);
-    useEffect(() => () => endFlightRef.current(), []);
+    useSendFlight(rows, openingShown, inputRef, messagesScrollRef, messagesEndRef, sentFromRef);
 
     // Focus input
     useEffect(() => { inputRef.current?.focus(); }, [sessionId]);
@@ -597,6 +573,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             streamBufferRef.current = '';
             // Clear this view's live turn now, before the next view's effects re-attach theirs.
             leaveDocumentTurn(sessionId);
+            leaveSlideDraft(sessionId);
             useChatStore.getState().resetStreaming();
         };
     }, [sessionId]);
@@ -615,7 +592,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
     const showResources = useResourceMonitorStore((s) => s.visible);
     const setShowResources = useResourceMonitorStore((s) => s.setVisible);
     const headerTitle = isPlaceholderTitle(session?.title) ? t('sidebar.newChat') : shownTitle(t, session);
-    const { header, fit } = useHeaderFit(`${headerTitle}|${session?.private}|${t('chat.more')}`);
+    const { header, fit } = useHeaderFit(`${headerTitle}|${editingTitle}|${session?.private}|${t('chat.more')}`);
     const resourcesToggleRef = useRef<HTMLButtonElement>(null);
     // Closing with the ✕ hides the strip in every chat; offer it back for a moment.
     const [resourcesClosedNote, setResourcesClosedNote] = useState(false);
@@ -649,15 +626,6 @@ export function ChatView({ sessionId }: ChatViewProps) {
         const timer = window.setTimeout(() => setResourcesClosedNote(false), RESOURCES_NOTE_MS);
         return () => window.clearTimeout(timer);
     }, [resourcesClosedNote, showResources]);
-
-    const jumpToLoaded = useJumpToMessage(messagesScrollRef, isNearBottomRef);
-    const jumpToMessage = useCallback((messageId: number): boolean => {
-        if (jumpToLoaded(messageId)) return true;
-        if (allRowsRef.current) return false;
-        // An older turn not drawn yet: draw the rest now, then jump.
-        flushSync(() => setShownCount(Number.MAX_SAFE_INTEGER));
-        return jumpToLoaded(messageId);
-    }, [jumpToLoaded]);
 
     const scrollToBottom = useCallback(() => {
         isNearBottomRef.current = true;
@@ -726,10 +694,13 @@ export function ChatView({ sessionId }: ChatViewProps) {
         const voiceTap = reattach ? undefined : options?.voice;
         // A voice turn carries only what was said, never the composer's draft.
         const fromComposer = !reattach && givenText === undefined && !voiceTap;
-        const text = (fromComposer ? input : givenText ?? '').trim();
+        const typed = (fromComposer ? input : givenText ?? '').trim();
+        const text = fromComposer && browserPaneApi() ? expandDesktopCommands(typed) : typed;
+        const hasSelection = fromComposer && usePickedElementsStore.getState().chips.length > 0;
+        const pageRequest = options?.browser || hasSelection || !!(fromComposer && browserPaneApi() && hasGaiaBrowserCommand(text));
         const hasAttachments = fromComposer && attach.hasUploaded;
         const hasImage = fromComposer && attach.hasImage;
-        if (fromComposer && readingSkillsRef.current) return false;
+        if (fromComposer && (readingSkillsRef.current || pendingPrompt?.browser)) return false;
         let leftDuringRead = false;
         if (fromComposer && researchNeedsSkills(text, sessionId)) {
             readingSkillsRef.current = true;
@@ -760,9 +731,10 @@ export function ChatView({ sessionId }: ChatViewProps) {
             return composed;
         };
         const queueForLeftChat = async () => {
+            if (pageRequest) return false;
             if (deleteFailure.current !== failureBefore || (hasDeletes() && await flushMessageDelete())) return false;
             const queued = takeDraft();
-            if (fromComposer && !session?.private) clearSavedDraft(chatDraftKey(sessionId));
+            if (fromComposer) clearSavedDraft(chatDraftKey(sessionId));
             setQueue((q) => messageQueue.enqueue(q, queued, 'queued'));
             return true;
         };
@@ -792,6 +764,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             // Don't double-attach if a stream is already live in this view.
             if (isStreaming && !reconnect) return false;
         } else if (!fromQueue && !voiceTap && (text || hasAttachments) && (isInitializing || isStreaming || comparingRef.current || waiting)) {
+            if (pageRequest) return false;
             // Asked now: a queued send skips the check below, and the image would reach a turn that can't see it.
             if (hasImage && !modelKnownReady('vision') && !(await ensureModel('vision'))) return false;
             // Its own turn by default: a model handed a message mid-turn may finish without answering it.
@@ -852,10 +825,17 @@ export function ChatView({ sessionId }: ChatViewProps) {
             }
         }
 
+        if (options?.browser) {
+            if (!options.browser.current()) return false;
+            const resuming = resumeBrowserForSend(sessionId);
+            if (resuming) await resuming;
+            if (!options.browser.current()) return false;
+            options.browser.begin();
+        }
         // Build message text with attachment references
         let messageText = text;
         let optimisticUser: Message | null = null;
-        const page_elements = reattach || fromQueue ? undefined : attach.takeElements();
+        const page_elements = !reattach && !fromQueue && (fromComposer || options?.browser) ? attach.takeElements() : undefined;
         if (!reattach) {
             if (fromComposer) sentFromRef.current = inputRef.current?.getBoundingClientRect() ?? null;
             messageText = takeDraft();
@@ -1025,13 +1005,14 @@ export function ChatView({ sessionId }: ChatViewProps) {
                             toolOccurredRef.current = false;
                         }
                         fullContent += content;
-                        // The answer has begun, so the reasoning before it is over.
-                        const steps = useChatStore.getState().agentSteps;
-                        const last = steps[steps.length - 1];
-                        if (last?.type === 'thinking' && last.active) {
-                            updateLastAgentStep({ active: false, latencyMs: Date.now() - last.timestamp });
-                        }
                     }
+                    // The first answer can arrive directly after loading, without a reasoning step.
+                    const store = useChatStore.getState();
+                    const last = store.agentSteps[store.agentSteps.length - 1];
+                    if (last?.active && (last.type === 'thinking' || last.type === 'status')) {
+                        updateLastAgentStep({ active: false, latencyMs: Date.now() - last.timestamp });
+                    }
+                    if (store.livePhase === 'reading') store.setLiveStatus(null);
                     // Safety net: strip any tool-call JSON that leaked past the
                     // backend SSE filter (see sse_handler.py _TOOL_CALL_JSON_SUB_RE).
                     let cleaned = stripToolCallJson(fullContent).trim();
@@ -1063,7 +1044,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                 if (!(event.type === 'status' && event.phase === 'waiting')) accepted();
                 followDocumentEvent(sessionId, event, reattach);
                 // A draft event is only the preview's; nothing else draws it.
-                if (SLIDE_PREVIEW_ENABLED ? followSlideEvent(sessionId, event) : event.type === 'draft') return;
+                if (followSlideEvent(sessionId, event)) return;
                 // The queue is this chat's, so it stays current even after the view moved on.
                 if (event.type === 'followup_taken' && event.text) {
                     const takenText = event.text;
@@ -1333,6 +1314,11 @@ export function ChatView({ sessionId }: ChatViewProps) {
                 const hasPolicyAlert = stepsSnapshot.some((s) => s.type === 'policy_alert');
                 const unreported = event.message_id == null && !content;
                 if (event.failed || event.no_answer || stopState || unreported) restoreReplaced();
+                if (event.failed && event.unexpected && !stopState) {
+                    // Text that names its own fix has a button for it already.
+                    const { kind, sections } = describeFailedTurn(content, event.failure);
+                    if (kind === 'unknown' && !sections.length) reportUnexpected(content, sessionId);
+                }
                 replacedRef.current = null;
                 if (content || hasPolicyAlert || stopState) {
                     // Update msg count ref so poll doesn't re-fetch what we just added
@@ -1366,6 +1352,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                         const tookMs = began && !stopState ? Date.now() - began - waitedMsRef.current : 0;
                         useChatStore.getState().setGaiaMood(endingMood(cleanToolCallContent(content), tookMs));
                     }
+                    if (!event.message_id) temporaryRepliesRef.current.add(assistantMsg);
                     addMessage(assistantMsg);
                     const readAloud = useReadAloudStore.getState();
                     if (readAloud.settings?.auto && readAloud.settings.available !== false && readsAloudWhenDone(assistantMsg)) {
@@ -1396,27 +1383,31 @@ export function ChatView({ sessionId }: ChatViewProps) {
                                 lastMsgCountRef.current = -1;
                                 return;
                             }
-                            // Only cards a tool step persisted come back from the
-                            // backend; keep the live ones (e.g. confirmations) by
-                            // id, else role+content.
-                            // The server's saved stop wins over a stop it never confirmed.
+                            // Keep live cards (e.g. confirmations) on their own reply.
+                            // Only temporary ids need the same one-to-one pairing as the bubbles.
                             const prevMsgs = useChatStore.getState().messages;
-                            const prevWithCards = prevMsgs.filter((m) => m.cards && m.cards.length > 0);
-                            const msgs: Message[] = fromApiMessages(data.messages).map((m) => {
-                                const prev = prevWithCards.find(
-                                    (p) => p.id === m.id || (p.role === m.role && p.content === m.content),
-                                );
+                            const saved = fromApiMessages(data.messages);
+                            // A saved reply deleted in another window can be missing too.
+                            // Don't pair it with a new reply just because their text matches.
+                            const savedIds = new Set(saved.map((m) => m.id));
+                            const shown = prevMsgs.filter((m) =>
+                                m.role !== 'assistant' || savedIds.has(m.id) || temporaryRepliesRef.current.has(m));
+                            carryMessageKeys(shown, saved, messageKeysRef.current);
+                            const byId = new Map(shown.map((m) => [m.id, m]));
+                            const msgs: Message[] = saved.map((m) => {
+                                const prev = byId.get(m.id);
+                                const key = messageKeysRef.current.get(m.id);
+                                const live = prev ?? (key == null ? undefined : byId.get(key));
                                 return {
                                     ...m,
-                                    cards: prev?.cards ?? m.cards,
-                                    stopState: m.stopState ?? prevMsgs.find((p) => p.id === m.id)?.stopState,
-                                    failed: m.failed ?? prevMsgs.find((p) => p.id === m.id)?.failed,
-                                    failure: m.failure ?? prevMsgs.find((p) => p.id === m.id)?.failure,
-                                    agentProgram: m.agentProgram ?? prevMsgs.find((p) => p.id === m.id)?.agentProgram,
-                                    retryable: m.retryable ?? prevMsgs.find((p) => p.id === m.id)?.retryable,
+                                    cards: live?.cards?.length ? live.cards : m.cards,
+                                    stopState: m.stopState ?? prev?.stopState,
+                                    failed: m.failed ?? prev?.failed,
+                                    failure: m.failure ?? prev?.failure,
+                                    agentProgram: m.agentProgram ?? prev?.agentProgram,
+                                    retryable: m.retryable ?? prev?.retryable,
                                 };
                             });
-                            carryMessageKeys(prevMsgs, msgs, messageKeysRef.current);
                             setMessages(msgs);
                             lastMsgCountRef.current = msgs.length;
                             if (reattach && !content && lastTurnMessage(msgs)?.role === 'user') {
@@ -1569,15 +1560,9 @@ export function ChatView({ sessionId }: ChatViewProps) {
             },
         };
 
-        if (!reattach) {
-            const bpApi = browserPaneApi();
-            const pane = useBrowserPaneStore.getState().pane;
-            const activeTab = pane?.tabs.find((tab) => tab.id === pane.activeTabId);
-            if (bpApi && activeTab && activeTab.control === 'user') {
-                await bpApi.setControl(activeTab.id, 'shared').catch((err) => {
-                    log.ui.warn('Could not auto-resume paused browser tab before send', err);
-                });
-            }
+        if (!reattach && !options?.browser) {
+            const resuming = resumeBrowserForSend(sessionId);
+            if (resuming) await resuming;
         }
 
         const controller = reattach
@@ -1589,7 +1574,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
         streamController = controller;
         abortRef.current = controller;
         return true;
-    }, [input, attach, isStreaming, sessionId, session, retiredAgent, addMessage, flushMessageDelete, hasDeletes, deleteRevision, deleteFailure, removeMessage, removeMessagesFrom, restoreReplaced, setMessages, setStreaming, flushStreamBuffer, clearStreamContent, updateSessionInList, addAgentStep, updateLastAgentStep, appendThinkingContent, updateLastToolStep, clearAgentSteps, appendCard, clearCards, addNotification, isStale, t]);
+    }, [input, attach, isStreaming, sessionId, session, pendingPrompt?.browser, retiredAgent, addMessage, flushMessageDelete, hasDeletes, deleteRevision, deleteFailure, removeMessage, removeMessagesFrom, restoreReplaced, setMessages, setStreaming, flushStreamBuffer, clearStreamContent, updateSessionInList, addAgentStep, updateLastAgentStep, appendThinkingContent, updateLastToolStep, clearAgentSteps, appendCard, clearCards, addNotification, isStale, t]);
 
     // Keep ref in sync so event listeners always call the latest sendMessage
     sendMessageRef.current = sendMessage;
@@ -1823,7 +1808,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             if (texts.length) {
                 const draft = [inputNowRef.current.trim(), ...texts].filter(Boolean).join('\n\n');
                 // Preserve the queue until the replacement draft is saved.
-                if (!session?.private && !writeSavedDraft(chatDraftKey(sessionId), draft)) {
+                if (!writeSavedDraft(chatDraftKey(sessionId), draft, session?.private)) {
                     setActionError(t('queue.restoreDraftFailed'));
                     return;
                 }
@@ -2116,7 +2101,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             aria-label={shownTitle(t, session) || t('chat.label')}
         >
             <TurnAnnouncer busy={busy} />
-            <header ref={header} className="task-header">
+            <header ref={header} className={fit === 'menu' ? 'task-header is-compact' : 'task-header'}>
                 <div className="task-header-left">
                     {editingTitle ? (
                         <input
@@ -2266,7 +2251,9 @@ export function ChatView({ sessionId }: ChatViewProps) {
                         <RecordingProgress />
                     </Presence>
                     {/* Gone the moment the finished answer is in the list, which takes its place as it stands. */}
-                    {(isStreaming || !!openingShown) && (
+                    {initializing && pendingPrompt?.browser && !isStreaming ? (
+                        <p className="queued-message-state" role="status">{t('queue.starting')}</p>
+                    ) : (isStreaming || !!openingShown) && (
                         <div className="streaming-bubble stream-active">
                             <MessageBubble
                                 message={{
@@ -2377,6 +2364,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                         replying={isStreaming}
                         busyRetry={!!queueHold}
                         starting={!gaiaReady}
+                        windowOnly={session?.private}
                     />
                     <Composer
                         value={input}
@@ -2388,11 +2376,12 @@ export function ChatView({ sessionId }: ChatViewProps) {
                         streaming={isStreaming}
                         stopping={stopping}
                         queueWhileStreaming
+                        waitingMessages={queue.length > 0 || comparing || initializing}
                         disabledReason={composerBlocked}
                         starting={initializing}
                         attachments={attach}
                         inputRef={inputRef}
-                        preparing={preparing}
+                        preparing={preparing || pendingPrompt?.browser}
                         onEditLast={retiredAgent || queueReturningToDraft ? undefined : lastQueued ? () => handleEditQueued(lastQueued.id) : !busy ? handleEditLast : undefined}
                         placeholder={answeringId
                             ? t('composer.answerQuestion')

@@ -3,7 +3,7 @@
 
 /** The Usage panel: answers, tokens, speed and cost, on this PC and in the cloud. */
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { dateLocale, useT, type Translate } from '../i18n/useT';
@@ -13,6 +13,7 @@ import { displayModelName } from '../stores/modelStore';
 import type { UsageReport, UsageSpeedSeries, UsageTimeSplit } from '../types';
 import { formatTokens, formatUsd, localSavings, niceMax, runs, WINDOWS } from '../utils/usage.core';
 import { log } from '../utils/logger';
+import { InfoBubble } from './InfoBubble';
 import './UsageDashboard.css';
 
 export { formatTokens, formatUsd, localSavings, niceMax, runs, WINDOWS };
@@ -175,15 +176,6 @@ function TimeSplit({ models, t }: { models: Array<{ label: string; time: UsageTi
                 );
             })}
         </div>
-    );
-}
-
-function Info({ text, label }: { text: string; label: string }) {
-    const id = useId();
-    return (
-        <button type="button" className="usage-info" aria-label={label} aria-describedby={id}>
-            i<span className="usage-tip" role="tooltip" id={id}>{text}</span>
-        </button>
     );
 }
 
@@ -354,7 +346,7 @@ export function UsageDashboard() {
 
                             <section className="usage-panel" aria-labelledby="usage-time">
                                 <div className="usage-panel-head">
-                                    <h2 id="usage-time">{t('usage.time')}<Info text={t('usage.time.tip')} label={t('usage.time')} /></h2>
+                                    <h2 id="usage-time">{t('usage.time')}<InfoBubble label={t('usage.time')}>{t('usage.time.tip')}</InfoBubble></h2>
                                     <div className="usage-legend">
                                         {/* "GAIA" is a name in every language. */}
                                         {PARTS.map((k) => <span key={k}><span className={`usage-dot usage-part-${k}`} /><bdi>{t(`usage.time.${k}`)}</bdi></span>)}
@@ -366,7 +358,7 @@ export function UsageDashboard() {
                             <div className={saved ? 'usage-two' : undefined}>
                                 <section className="usage-panel" aria-labelledby="usage-speed">
                                     <div className="usage-panel-head">
-                                        <h2 id="usage-speed">{t('usage.speed')}<Info text={t('usage.speed.tip')} label={t('usage.speed')} /></h2>
+                                        <h2 id="usage-speed">{t('usage.speed')}<InfoBubble label={t('usage.speed')}>{t('usage.speed.tip')}</InfoBubble></h2>
                                         <div className="usage-legend">
                                             {report.speed_by_day.map((s, i) => (
                                                 <span key={s.model}>
@@ -382,7 +374,7 @@ export function UsageDashboard() {
                                 </section>
                                 {saved && card && <section className="usage-panel" aria-labelledby="usage-saved">
                                     <div className="usage-panel-head">
-                                        <h2 id="usage-saved">{t('usage.saved')}<Info text={t('usage.saved.tip', { source: report.price_source })} label={t('usage.saved')} /></h2>
+                                        <h2 id="usage-saved">{t('usage.saved')}<InfoBubble label={t('usage.saved')}>{t('usage.saved.tip', { source: report.price_source })}</InfoBubble></h2>
                                     </div>
                                         <dl className="usage-math">
                                             {([

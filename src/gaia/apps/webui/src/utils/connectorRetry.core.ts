@@ -41,42 +41,23 @@ export function isAuthRequiredMessage(content: string): boolean {
     return false;
 }
 
-/** The three mailbox connectors the email agent can grant-check (#2629):
- *  ``google`` (Gmail), ``microsoft`` (personal Outlook), and
- *  ``microsoft_work`` (work Microsoft 365 / Entra). */
-export type EmailProvider = 'google' | 'microsoft' | 'microsoft_work';
+/** The mailbox connectors GAIA can use, named as they are in Settings. */
+export const MAIL_PROVIDER_NAMES = { google: 'Google', microsoft: 'Microsoft Personal' } as const;
+export type EmailProvider = keyof typeof MAIL_PROVIDER_NAMES;
 
-/**
- * Detect which provider(s) an error message references.
- *
- * Returns:
- * - ``'google'``         — only Google connector mentioned
- * - ``'microsoft'``      — only the personal Outlook connector mentioned
- * - ``'microsoft_work'`` — only the work Microsoft 365 connector mentioned
- * - ``'all'``            — ambiguous / no specific provider found → show all three
- *
- * The work connector must be checked BEFORE the generic Microsoft check:
- * ``format_connector_error`` embeds the literal connector id, and
- * "microsoft_work" contains "microsoft" as a substring, so checking in the
- * wrong order would always classify a work-mailbox error as personal.
- */
-export function detectProvider(content: string): EmailProvider | 'all' {
+/** A message naming the work connector needs Settings, never personal sign-in. */
+export function detectProvider(content: string): EmailProvider | 'microsoft_work' | 'all' {
     if (!content) return 'all';
     const lower = content.toLowerCase();
     const mentionsGoogle = lower.includes('google') || lower.includes('gmail');
-    const mentionsWork =
-        lower.includes('microsoft_work') ||
-        lower.includes('microsoft 365') ||
+    const mentionsMicrosoft =
+        lower.includes('microsoft') ||
+        lower.includes('outlook') ||
         lower.includes('office365') ||
         lower.includes('o365');
-    const mentionsPersonal =
-        !mentionsWork && (lower.includes('microsoft') || lower.includes('outlook'));
-
-    const hits = [mentionsGoogle, mentionsPersonal, mentionsWork].filter(Boolean).length;
-    if (hits !== 1) return 'all';
-    if (mentionsGoogle) return 'google';
-    if (mentionsWork) return 'microsoft_work';
-    return 'microsoft';
+    if (mentionsGoogle === mentionsMicrosoft) return 'all';
+    if (lower.includes('microsoft_work') || lower.includes('microsoft work or school')) return 'microsoft_work';
+    return mentionsGoogle ? 'google' : 'microsoft';
 }
 
 /** Whether each provider's sign-in has happened since `before`; `accounts` names the account a card offered. */
@@ -95,9 +76,7 @@ function fixedIn(connectors: ConnectorListEntry[], before: ConnectorListEntry[],
  * account its card offered to sign in to again, so one working account among
  * several never counts as the fix for another.
  *
- * ``detectProvider`` returns 'google' | 'microsoft' | 'microsoft_work' | 'all'
- * (ambiguous). For an ambiguous message, any of the three connecting is
- * enough to retry.
+ * For an ambiguous message, either readable provider connecting is enough to retry.
  */
 export function referencedProviderConnected(
     content: string,
@@ -110,17 +89,16 @@ export function referencedProviderConnected(
     // A Connect card names its connectors outright; no wording to read.
     if (providers.length > 0) return providers.some(isFixed);
     const provider = detectProvider(content);
+    if (provider === 'microsoft_work') return false;
     if (provider === 'google') return isFixed('google');
     if (provider === 'microsoft') return isFixed('microsoft');
-    if (provider === 'microsoft_work') return isFixed('microsoft_work');
-    return isFixed('google') || isFixed('microsoft') || isFixed('microsoft_work');
+    return isFixed('google') || isFixed('microsoft');
 }
 
 /**
  * Human label for the connected provider, for the banner copy. An ambiguous
  * message resolves to whichever provider is actually fixed, preferring
- * Google, then Microsoft, then Microsoft 365 (the connectors' canonical
- * display order).
+ * Google, then Microsoft (the connectors' canonical display order).
  */
 export function connectedProviderLabel(
     content: string,
@@ -136,11 +114,7 @@ export function connectedProviderLabel(
         return row && !('error' in row) ? row.display_name : named;
     }
     const provider = detectProvider(content);
-    if (provider === 'google') return 'Google';
-    if (provider === 'microsoft') return 'Microsoft';
-    if (provider === 'microsoft_work') return 'Microsoft 365';
-    if (isFixed('google')) return 'Google';
-    if (isFixed('microsoft')) return 'Microsoft';
-    if (isFixed('microsoft_work')) return 'Microsoft 365';
-    return 'Google';
+    if (provider === 'microsoft_work') return 'Microsoft Work or School';
+    if (provider !== 'all') return MAIL_PROVIDER_NAMES[provider];
+    return !isFixed('google') && isFixed('microsoft') ? MAIL_PROVIDER_NAMES.microsoft : MAIL_PROVIDER_NAMES.google;
 }

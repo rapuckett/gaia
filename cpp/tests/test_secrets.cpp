@@ -4,9 +4,13 @@
 // Same cases as tests/unit/test_memory_keeps_no_secrets.py, so both runtimes
 // agree on what never reaches memory.
 
+#include <sstream>
+#include <random>
 #include <gtest/gtest.h>
 #include <gaia/secrets.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -244,6 +248,14 @@ TEST(RedactCredentialsTest, MasksTokensUrlUserinfoAndSecretQueryValues) {
               "origin\thttps://[redacted]@github.com/amd/gaia.git (fetch)");
     EXPECT_EQ(redactCredentials("GET https://h/x?access_token=" + kGlpat + "&page=2"),
               "GET https://h/x?access_token=[redacted]&page=2");
+    EXPECT_EQ(redactCredentials(std::string("https://alice:") + "hunter@2@example.com/api"),
+              "https://[redacted]@example.com/api");
+    EXPECT_EQ(redactCredentials(std::string("https://alice:") + "p,w@example.com/x"),
+              "https://[redacted]@example.com/x");
+    EXPECT_EQ(redactCredentials(std::string("https://a:1@h,https://b:") + "2@h"),
+              "https://[redacted]@h,https://[redacted]@h");
+    EXPECT_EQ(redactCredentials(std::string("{\"url\":\"https://a:1@h\",\"email\":\"") + "user@example.com\"}"),
+              "{\"url\":\"https://[redacted]@h\",\"email\":\"user@example.com\"}");
 }
 
 TEST(RedactCredentialsTest, LeavesOrdinaryTextAlone) {
@@ -420,6 +432,8 @@ TEST(RedactFileTextTest, RealSecretsInFileTextAreStillMasked) {
         {std::string("postgresql://app:") + "HUNTERPASS@db/app", "HUNTERPASS"},
         {std::string("mysql://root:") + "$ecretP4ss@db/app", "$ecretP4ss"},
         {std::string("mysql://root:") + "${mixed_Case9}@db/app", "mixed_Case9"},
+        {std::string("postgresql://alice:") + "hunter@2@db/app", "hunter@2"},
+        {std::string("https://alice@corp.com:") + "s3cr3tPw9@host/x", "s3cr3tPw9"},
         {std::string("https://acct.blob.core.windows.net/c/b?sv=2022-11-02&sp=r") + "&sig=" +
              "Xk2bLq9vPz4Rt7Yw1Mn5Cd8Ef3Gh6Jk0%2BaBcD%2FeFgH%3D%3D",
          "Xk2bLq9vPz4Rt7Yw1Mn5Cd8Ef3Gh6Jk0"},
@@ -457,6 +471,104 @@ TEST(SecretsTest, APrivateKeyInToolOutputIsMasked) {
     EXPECT_EQ(gaia::redactCredentials(cert), cert) << "a certificate is public";
 }
 
+TEST(CredentialMaskParityTest, DenseLinesAndRepeatedLabelsReachTheLastSetting) {
+    std::string labels = "items: ";
+    for (int i = 0; i < 20000; ++i) labels += "{name: a";
+    const std::string input = labels + "{password: fixture-blue}\n" + std::string(1000000, '\n') + "password=hidden";
+    const auto masked = redactConfigSecrets(input);
+    EXPECT_EQ(masked.find("fixture-blue"), std::string::npos);
+    EXPECT_EQ(masked.find("hidden"), std::string::npos);
+    EXPECT_NE(masked.find("password=[redacted]"), std::string::npos);
+}
+
+TEST(SecretsTest, AHiddenBlockKeepsTheSettingsGroupUntilTheNextSection) {
+    const std::string block = "  signing: |\n    -----BEGIN PRIVATE KEY-----\n    sample-only\n"
+                              "    -----END PRIVATE KEY-----\n";
+    for (const std::string heading : {"secrets", "tokens"}) {
+        const std::string input = heading + ":\n" + block + "  service: example-value\npublic:\n  port: 80\n";
+        const auto shown = redactConfigSecrets(input, true);
+        EXPECT_EQ(std::count(shown.begin(), shown.end(), '\n'), std::count(input.begin(), input.end(), '\n'));
+        EXPECT_NE(shown.find("  service: [redacted]\npublic:\n  port: 80"), std::string::npos);
+        EXPECT_EQ(shown.find("example-value"), std::string::npos);
+        EXPECT_EQ(shown.find("sample-only"), std::string::npos);
+    }
+}
+
+TEST(SecretsTest, KeepingLinesNeverShowsMoreThanMaskingAlone) {
+    const auto lines = [](const std::string& s) { return std::count(s.begin(), s.end(), '\n'); };
+    const auto check = [&](const std::string& input) {
+        const std::string kept = redactConfigSecrets(input, true);
+        ASSERT_EQ(lines(kept), lines(input)) << input << "\n->\n" << kept;
+        std::string joined;
+        std::istringstream in(kept);
+        for (std::string line; std::getline(in, line);) {
+            if (line != kHiddenRest) joined += line + "\n";
+        }
+        std::string plain = redactConfigSecrets(input);
+        for (size_t at = 0; (at = plain.find("[redacted private key]", at)) != std::string::npos;) plain.replace(at, 22, "[redacted]");
+        ASSERT_EQ(joined, plain) << input;
+    };
+    check("secrets:\n  tls:\n    pem: \"-----BEGIN PRIVATE KEY-----\n    sampleonly\n    -----END PRIVATE KEY-----\"\n  other: hunter2-x\n");
+    check("tls_secret: |\n    -----BEGIN PRIVATE KEY-----\n    sampleonly\n    -----END PRIVATE KEY-----\n    tail-hunter2\n");
+    const std::vector<std::string> pieces = {
+        "secrets:", "tokens:", "[tokens]", "[server]", "tls:", "- name: DB_PASSWORD", "value: hunter2-x", "port: 80",
+        "password: |", "note: |", "plain text", "# comment", "", "- item", "other: hunter2-x", "api_token = \"abc",
+        "rest of it\"", "db: {password: hunter2-x,", "user: ann}", "-----BEGIN PRIVATE KEY-----\n    sampleonly\n    -----END PRIVATE KEY-----",
+        "pem: \"-----BEGIN PRIVATE KEY-----\n sampleonly\n-----END PRIVATE KEY-----\"", "password: [redacted]", "password=\"\"\"", "\"\"\""};
+    std::mt19937 rng(7);
+    for (int n = 0; n < 20000; ++n) {
+        std::string input;
+        for (int k = 1 + static_cast<int>(rng() % 9); k > 0; --k) {
+            input += std::string(2 * (rng() % 4), ' ') + pieces[rng() % pieces.size()] + "\n";
+        }
+        check(input);
+        if (HasFatalFailure()) return;
+    }
+}
+
+TEST(SecretsTest, ConfigBlocksPreserveTheOriginalLineEndingsOnRequest) {
+    for (const std::string sep : {"\n", "\r\n", "\r"}) {
+        const std::string input = "-----BEGIN PRIVATE KEY-----" + sep + "sample-only" + sep +
+                                  "-----END PRIVATE KEY-----" + sep + "port: 80";
+        const std::string expected = "[redacted]" + sep + kHiddenRest + sep + kHiddenRest + sep + "port: 80";
+        EXPECT_EQ(redactConfigSecrets(input, true), expected);
+        EXPECT_EQ(redactFileText(input), "[redacted private key]" + sep + "port: 80");
+    }
+}
+
+TEST(CredentialMaskParityTest, SettingsFilesMatchThePythonIndex) {
+    std::ifstream in(std::filesystem::u8path(GAIA_REPO_FIXTURES_DIR) / "config_secret_cases.json");
+    ASSERT_TRUE(in) << "tests/fixtures/config_secret_cases.json is missing";
+    const json fixture = json::parse(in);
+    ASSERT_FALSE(fixture.at("cases").empty());
+    for (const auto& c : fixture.at("cases")) {
+        const std::string input = c.at("input");
+        EXPECT_EQ(redactConfigSecrets(input), c.at("masked").get<std::string>()) << input;
+    }
+}
+
+// The same random files as _mixes in tests/unit/rag/test_settings_file_secrets.py.
+TEST(CredentialMaskParityTest, SettingsFileMixes) {
+    std::ifstream in(std::filesystem::u8path(GAIA_REPO_FIXTURES_DIR) / "config_secret_cases.json");
+    ASSERT_TRUE(in) << "tests/fixtures/config_secret_cases.json is missing";
+    const json mixes = json::parse(in).at("mixes");
+    std::int64_t seed = 1;
+    const auto pick = [&seed](size_t size) {
+        seed = seed * 48271 % 2147483647;
+        return static_cast<size_t>(seed) % size;
+    };
+    for (int i = 0; i < 20000; ++i) {
+        std::string text;
+        const size_t size = pick(5) + 2;
+        for (size_t line = 0; line < size; ++line) {
+            const auto& kind = mixes.at(pick(2) ? "secrets" : "lines");
+            text += (line ? "\n" : "") + kind.at(pick(kind.size())).get<std::string>();
+        }
+        if (pick(2)) text += "\n";
+        ASSERT_EQ(redactConfigSecrets(text).find("hunter2-x"), std::string::npos) << text;
+    }
+}
+
 // Python runs the same table in tests/unit/test_credential_mask_parity.py.
 TEST(CredentialMaskParityTest, MasksASavedTurnAsThePythonAgentDoes) {
     std::ifstream in(std::filesystem::u8path(GAIA_REPO_FIXTURES_DIR) / "credential_mask_cases.json");
@@ -472,4 +584,50 @@ TEST(CredentialMaskParityTest, MasksASavedTurnAsThePythonAgentDoes) {
         EXPECT_NE(c["python"], c["gaiacpp"]) << "a case both agree on belongs in 'same': " << input;
         EXPECT_EQ(maskCredentials(input), c["gaiacpp"].get<std::string>()) << c["why"].get<std::string>();
     }
+}
+
+TEST(SecretsTest, CredentialFileNamesCoverTheirFamilies) {
+    for (const char* name : {".env", ".env.staging", ".ENV.Backup", ".env.production.json", ".vault-token", ".htpasswd",
+                             ".dockercfg", ".git-credentials", "secrets.yaml", "terraform.tfstate",
+                             "terraform.tfstate.backup"}) {
+        EXPECT_TRUE(isCredentialFileName(name)) << name;
+    }
+    for (const char* name : {".env.example", ".env.local.example", ".env.sample", ".env.template", ".env.dist",
+                             "env.staging", ".environment", ".envrc", "credentials", "kubeconfig", "secrets.md",
+                             "secrets.cpp", "tfstate", "main.tf", "app.yaml"}) {
+        EXPECT_FALSE(isCredentialFileName(name)) << name;
+    }
+    EXPECT_FALSE(isCredentialSettingsName("id_rsa"));
+    EXPECT_FALSE(isCredentialSettingsName(".vault-token"));
+    EXPECT_TRUE(isCredentialSettingsName("kubeconfig"));
+
+    EXPECT_EQ(maskCredentialFileLines("./.env.staging:3:PIN=hunter2\nx"),
+              "./.env.staging:[credential file content hidden]\nx");
+    for (const char* line : {"./.env.example:3:PIN=", "credentials: read-only", "kubeconfig: ./k"}) {
+        EXPECT_EQ(maskCredentialFileLines(line), line);
+    }
+}
+
+TEST(SecretsTest, SettingNamesNeverCarryAValue) {
+    const std::string s = "hunter2";
+    const std::vector<std::string> files = {
+        "A=" + s, "A = '" + s + "'", "export A=\"" + s + "\" # " + s, "#A=" + s, s, "A=x\\\n" + s + "=1\nB=1",
+        "A=\"x\n" + s + "=1\nB2=" + s + "\"\nC=1", "A='x\n" + s + "=1'\nC=1", "A=\"\"\"\n" + s + "=1\n\"\"\"\nC=1",
+        "a: |\n  " + s + ": x\nb: 1", "a: >-\n  x\n  " + s + ": y", "a: x\n  " + s + ": y", "- " + s, "a:\n  - " + s + ":1",
+        "a:\n  - " + s, "{\"a\": \"" + s + "\"}", "{\n  \"a\": \"" + s + "\",\n  \"b\": [\n    \"" + s + "\"\n  ]\n}",
+        "[" + s + "]x", "https://u:" + s + "@h", "a: b\r" + s, "A=1\r\n" + s + "\r\n",
+        "A=-----BEGIN KEY-----\nabc" + s + "\n" + s + "=\n-----END KEY-----\nB=1", "x" + s + "==",
+    };
+    for (const auto& text : files) {
+        const std::string shown = credentialSettingNames(text);
+        EXPECT_EQ(shown.find(s), std::string::npos) << text << "\n->\n" << shown;
+        const auto breaks = [](const std::string& t) { return std::count(t.begin(), t.end(), '\n'); };
+        if (text.find('\r') == std::string::npos) EXPECT_EQ(breaks(shown), breaks(text)) << text;
+    }
+    EXPECT_EQ(credentialSettingNames("[default]\nregion = eu\n\nkey=\n"), "[default]\nregion = [hidden]\n\nkey=\n");
+    EXPECT_EQ(credentialSettingNames("users:\n- name: a\n  user:\n    token: b\n"),
+              "users:\n- name: [hidden]\n  user:\n    token: [hidden]\n");
+    EXPECT_EQ(credentialSettingNames("{\n  \"out\": {\n    \"value\": 1,\n    \"n\": []\n  }\n}\n"),
+              "{\n  \"out\": {\n    \"value\": [hidden],\n    \"n\": []\n  }\n}\n");
+    EXPECT_EQ(credentialSettingNames(""), "");
 }

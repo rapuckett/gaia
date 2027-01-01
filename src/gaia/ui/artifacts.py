@@ -133,10 +133,11 @@ def _written_keys(db: ChatDatabase, session_id: str) -> set:
     from ._chat_helpers import active_turn_written_files
 
     keys = set()
-    for answer in db.get_turn_summaries(session_id):
+    turns, answers = session_outputs.output_history(db, session_id)
+    for answer in answers:
         for f in answer["summary"].get("files") or []:
             keys.add(_key(f["path"]))
-    for turn in file_snapshots.list_turns(session_id):
+    for turn in turns:
         for f in turn["files"]:
             if f["change"] in ("created", "edited"):
                 keys.add(_key(f["path"]))
@@ -157,7 +158,14 @@ def _recorded_files(db: ChatDatabase, session_id: str) -> List[Dict[str, Any]]:
         if out["kind"] not in ("file", "export", "image") or not path:
             continue
         key = _key(path)
-        if out.get("change") == "deleted" or key not in written or key in seen:
+        # A command can coincide with a save from another app. A folder
+        # observation alone must not put that document in the chat editor.
+        if (
+            out.get("observed_only")
+            or out.get("change") == "deleted"
+            or key not in written
+            or key in seen
+        ):
             continue
         # Undoing a later edit leaves the earlier version on disk: still a file.
         if not os.path.isfile(path):

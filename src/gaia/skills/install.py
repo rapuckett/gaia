@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from gaia.hub.catalog import Fetcher, get_hub_base_url
+from gaia.hub.catalog import Fetcher, core_satisfies, get_hub_base_url
 from gaia.logger import get_logger
 from gaia.skills.audit.findings import (
     AUDIT_ENGINE,
@@ -173,6 +173,7 @@ def install_skill(
     force: bool = False,
     confirm: Optional[Confirmer] = None,
     assume_yes: bool = False,
+    check_only: bool = False,
 ) -> InstallResult:
     """Install ``name[@version-range]`` from the hub into the user skills root.
 
@@ -186,6 +187,9 @@ def install_skill(
         force: Replace an already-installed copy.
         confirm: Prompt callback for dangerous grants at ``community``.
         assume_yes: Pre-approve dangerous grants (``--yes``, for CI).
+        check_only: Run every check and stop before anything is written, so a
+            caller can ask a person about an install only when it would go
+            through. The result describes what the install would do.
 
     Returns:
         An :class:`InstallResult` describing the version, tier, and signature.
@@ -211,7 +215,11 @@ def install_skill(
         raise SkillInstallError(
             f"Skill '{name}' is already installed at {target}{installed}. Pass "
             f"--force to replace it, or remove it first with "
-            f"'gaia skill remove {name}'."
+            f"'gaia skill remove {name}'.",
+            app_message=(
+                f"Skill '{name}' is already installed{installed}. GAIA kept "
+                "the existing copy. Load that copy to use its instructions."
+            ),
         )
 
     remote = fetch_skill_manifest(name, base_url=base_url, fetcher=fetcher)
@@ -232,7 +240,7 @@ def install_skill(
             artifact_path(
                 workdir,
                 artifact.filename,
-                origin=f"hub manifest for '{name}' {version}",
+                origin=f"manifest for '{name}' {version}",
             ),
             base_url=base_url,
             fetcher=fetcher,
@@ -244,19 +252,20 @@ def install_skill(
         skill_markdown = fetch_skill_doc(
             name, version, base_url=base_url, fetcher=fetcher
         )
-        skill = parse_skill(skill_markdown, source=f"hub:{name}@{version}")
-        validate_skill(skill, source=f"hub:{name}@{version}")
+        source = f"Downloaded SKILL.md for '{name}' {version}"
+        skill = parse_skill(skill_markdown, source=source)
+        validate_skill(skill, source=source)
         _assert_matches_bundle(skill, source_dir, name=name, version=version)
 
         if skill.name != name:
             raise SkillBundleMismatchError(
-                f"The hub served SKILL.md for '{skill.name}' under the name "
-                f"'{name}'. Refusing to install a skill whose manifest disagrees "
-                "with the catalog — report this with both names."
+                f"The downloaded SKILL.md names '{skill.name}', which disagrees with "
+                f"the requested skill '{name}'. Refusing to install. Report this "
+                "with both names."
             )
         if skill.version and skill.version != version:
             raise SkillBundleMismatchError(
-                f"The SKILL.md the hub served for '{name}' {version} declares "
+                f"The downloaded SKILL.md for '{name}' {version} declares "
                 f"version {skill.version!r}. Refusing to install a version "
                 "mismatch — report this with the skill name and both versions."
             )
@@ -288,6 +297,21 @@ def install_skill(
             allow_experimental=allow_experimental,
             confirmer=confirmer,
         )
+
+        result = InstallResult(
+            name=name,
+            version=version,
+            path=target,
+            requested=spec,
+            claimed_tier=claimed,
+            attested_tier=attested,
+            installed_tier=tier,
+            signature=signature,
+            permissions=list(skill.gaia.permissions),
+            replaced_version=previous.version if previous else "",
+        )
+        if check_only:
+            return result
 
         # Built in a staging directory and swapped in whole, so a loader in
         # another process sees the old copy or the new one, never a partial one.
@@ -333,7 +357,11 @@ def install_skill(
                     raise SkillInstallError(
                         f"Skill '{name}' was installed at {target} by another "
                         "process while this install ran. Pass --force to "
-                        "replace it."
+                        "replace it.",
+                        app_message=(
+                            f"Another process just installed '{name}'. GAIA "
+                            "kept that copy. Check it before using it."
+                        ),
                     )
                 previous = lock.get(name) or previous
                 _swap_in(staged, target, retired)
@@ -375,18 +403,9 @@ def install_skill(
             _remove_staging(staging, target, retired, undo_incomplete)
     resolver.reload()
 
-    return InstallResult(
-        name=name,
-        version=version,
-        path=target,
-        requested=spec,
-        claimed_tier=claimed,
-        attested_tier=attested,
-        installed_tier=tier,
-        signature=signature,
-        permissions=list(skill.gaia.permissions),
-        replaced_version=previous.version if previous else "",
-    )
+    # Read again under the lock: another process may have replaced the copy.
+    result.replaced_version = previous.version if previous else ""
+    return result
 
 
 #: Directory under a skills root holding installs in progress. Discovery reads
@@ -523,6 +542,25 @@ def _find_held_file(directory: Path) -> Optional[Path]:
     return None
 
 
+def require_compatible_core(skill: Skill) -> None:
+    """Refuse an incompatible install, import or capture before touching the old copy."""
+    from gaia.version import __version__
+
+    minimum = skill.gaia.min_gaia_version
+    try:
+        compatible = core_satisfies(minimum, __version__)
+    except ValueError as exc:
+        raise SkillInstallError(
+            f"Cannot check GAIA compatibility for skill '{skill.name}': {exc}"
+        ) from exc
+    if not compatible:
+        message = (
+            f"Skill '{skill.name}' requires GAIA {minimum} or later. "
+            f"You're running {__version__}. Update GAIA first, then try again."
+        )
+        raise SkillInstallError(message, app_message=message)
+
+
 def _gate_tier(
     skill: Skill,
     *,
@@ -532,11 +570,12 @@ def _gate_tier(
     allow_experimental: bool,
     confirmer: Confirmer,
 ) -> None:
-    """Run every tier and permission gate. Raises rather than downgrading.
+    """Run the core version, tier and permission gates before install or import.
 
     ``signature`` is ``None`` for ``gaia skill import``, which has no hub
     provenance to verify and always lands at the lowest tier.
     """
+    require_compatible_core(skill)
     permissions = skill.parsed_permissions()
 
     # v1 has no local-capability sandbox, so a skill wanting one is refused at
@@ -569,7 +608,12 @@ def _gate_tier(
             f"Experimental skills are neither signed by a publisher GAIA trusts nor "
             f"audited, and v1 has no sandbox to contain one.{code_warning} "
             "Installing is therefore an explicit choice: re-run with "
-            f"--allow-experimental if you trust the source. See {_DOCS}"
+            f"--allow-experimental if you trust the source. See {_DOCS}",
+            app_message=(
+                f"GAIA did not install '{skill.name}'. It is experimental because "
+                f"{why}.{code_warning} Chat cannot approve experimental skills. "
+                "Choose a verified skill instead."
+            ),
         )
 
     risky = dangerous_grants(permissions)
@@ -585,7 +629,12 @@ def _gate_tier(
                 f"{listed} were not granted. Only a 'verified' (AMD-signed, "
                 "audited) skill has these pre-approved; at "
                 f"'{tier}' they need your explicit consent. Re-run with --yes to "
-                f"grant them non-interactively. See {_DOCS}"
+                f"grant them non-interactively. See {_DOCS}",
+                app_message=(
+                    f"GAIA did not install '{skill.name}'. Chat cannot grant "
+                    f"the requested permissions ({listed}). Choose a skill that "
+                    "doesn't need those permissions."
+                ),
             )
 
 
@@ -610,11 +659,12 @@ def _assert_matches_bundle(
     if (
         bundled_skill.name != skill.name
         or bundled_skill.security_tier != skill.security_tier
+        or bundled_skill.gaia.min_gaia_version != skill.gaia.min_gaia_version
         or sorted(bundled_skill.gaia.permissions) != sorted(skill.gaia.permissions)
     ):
         raise SkillBundleMismatchError(
             f"The {SKILL_FILENAME} inside the bundle for '{name}' {version} "
-            "disagrees with the one the hub serves (name, security_tier, or "
+            "disagrees with the published copy (name, min_gaia_version, security_tier, or "
             "permissions differ). One of them was modified after publish — "
             "refusing to install either. Report this with the skill name and "
             "version."
@@ -711,11 +761,19 @@ def remove_skill(name: str, *, manager: Optional[SkillManager] = None) -> Remove
                 f"'{discovered.root}' root ({discovered.directory}). "
                 "'gaia skill remove' only deletes skills you installed. Remove an "
                 "agent-bundled skill by uninstalling its agent; a Claude Code "
-                "import by deleting it from .claude/skills/."
+                "import by deleting it from .claude/skills/.",
+                app_message=(
+                    f"GAIA didn't remove '{name}'. It comes from '{discovered.root}'. "
+                    "GAIA can remove only skills you installed."
+                ),
             )
         raise SkillNotFoundError(
             f"No installed skill named '{name}' in {root}. List what is installed "
-            "with 'gaia skill list'."
+            "with 'gaia skill list'.",
+            app_message=(
+                f"No installed skill named {name!r}. Nothing was removed. "
+                "Check the skill name."
+            ),
         )
 
     with SkillLock.locked(root) as lock:

@@ -437,6 +437,133 @@ def test_replacing_a_slide_deck_waits_for_approval(world, chat, allow):
         assert not _turns(world, session)
 
 
+@pytest.mark.parametrize("mode", ["ask", "auto"])
+@pytest.mark.parametrize("internet", [True, False])
+def test_a_skill_tool_is_the_same_call_under_every_name(world, mode, internet):
+    """Same card or refusal, same steps, same record: the name alone decides nothing."""
+    from pptx import Presentation
+
+    def outcome(name):
+        session, folder = _new_chat(world)
+        reply = world.api(
+            "PUT", f"/api/chat/permissions/{session}", json={"mode": mode}
+        )
+        assert reply.status_code == 200, reply.text
+        path = folder / "existing.pptx"
+        Presentation().save(path)
+        original = path.read_bytes()
+        arguments = {
+            "outline": {"slides": [{"type": "title", "title": "Project plan"}]},
+            "output_path": str(path),
+        }
+        call = {
+            "run_skill_tool": _call(
+                "run_skill_tool",
+                skill="slide-decks",
+                tool="build_deck",
+                arguments=arguments,
+            ),
+            "call_tool": {
+                "name": "call_tool",
+                "arguments": {"name": "slide-decks/build_deck", "arguments": arguments},
+            },
+        }.get(name) or _call(name, **arguments)
+        _turn(world, session, [_call("load_skill", name="slide-decks")])
+        if not internet:
+            off = world.api(
+                "PUT",
+                f"/api/sessions/{session}/environment/internet",
+                json={"on": False},
+            )
+            assert off.status_code == 200, off.text
+        said = f"same-deck-{uuid.uuid4().hex[:8]}"
+        world.play([{"when": said, "tool_calls": [call], "then": "Done."}])
+        cards = []
+
+        def decide(event):
+            cards.append(event)
+            return False
+
+        turn = ask_ui(world, said, session=session, decide=decide)
+        assert path.read_bytes() == original
+
+        def plain(event):
+            kept = {
+                k: v
+                for k, v in event.items()
+                if k in ("type", "tool", "args", "success", "summary", "always_scope")
+            }
+            return json.dumps(kept, sort_keys=True).replace(folder.name[-6:], "ID")
+
+        steps = [e for e in turn.events if str(e.get("type")).startswith("tool_")]
+        # The backend displays the skill and its tool for every spelling of the call.
+        assert [(s["type"], s["tool"]) for s in steps] == [
+            ("tool_start", "slide-decks/build_deck"),
+            ("tool_args", "slide-decks/build_deck"),
+            ("tool_result", "slide-decks/build_deck"),
+        ]
+        assert steps[1]["args"] == arguments
+        assert steps[2]["success"] is False
+        records = [t["untracked"] for t in _turns(world, session)]
+        return [plain(e) for e in cards], [plain(e) for e in steps], records
+
+    expected = outcome("run_skill_tool")
+    cards, _, _ = expected
+    assert len(cards) == (1 if internet else 0), cards
+    for name in ("slide-decks/build_deck", "build_deck", "call_tool"):
+        assert outcome(name) == expected, name
+
+
+def _deck(tool: str, **arguments: Any) -> List[Dict[str, Any]]:
+    return [
+        _call("load_skill", name="slide-decks"),
+        _call("run_skill_tool", skill="slide-decks", tool=tool, arguments=arguments),
+    ]
+
+
+def test_auto_saves_and_extends_a_new_deck_without_asking(world, chat):
+    from pptx import Presentation
+
+    session, folder = chat
+    mode = world.api("PUT", f"/api/chat/permissions/{session}", json={"mode": "auto"})
+    assert mode.status_code == 200, mode.text
+    mine, theirs = folder / "garden.pptx", folder / "theirs.pptx"
+    Presentation().save(theirs)
+    slide = {"type": "title", "title": "Our garden"}
+
+    def cards(calls):
+        said, asked = f"deck-{uuid.uuid4().hex[:8]}", []
+        world.play([{"when": said, "tool_calls": calls, "then": "Done."}])
+        turn = ask_ui(
+            world, said, session=session, decide=lambda e: asked.append(e) or False
+        )
+        assert "Done." in turn.answer, turn.said
+        return len(asked)
+
+    outline = {"slides": [slide]}
+    assert not cards(_deck("build_deck", outline=outline, output_path=str(mine)))
+    assert not cards(_deck("add_slide", deck_path=str(mine), slide=slide))
+    assert len(Presentation(mine).slides) == 2
+    assert cards(_deck("add_slide", deck_path=str(theirs), slide=slide)) == 1
+    assert len(Presentation(theirs).slides) == 0
+
+
+def test_always_answers_the_next_deck_style_change_in_this_chat_only(world, chat):
+    def scopes(session):
+        said, asked = f"style-{uuid.uuid4().hex[:8]}", []
+        calls = _deck("update_deck_prefs", feedback="use fewer words per slide")
+        world.play([{"when": said, "tool_calls": calls, "then": "Done."}])
+        turn = ask_ui(
+            world, said, session=session, decide=lambda e: asked.append(e) or "always"
+        )
+        assert "Done." in turn.answer, turn.said
+        return [card.get("always_scope") for card in asked]
+
+    assert scopes(chat[0]) == ["run_skill_tool:slide-decks/update_deck_prefs"]
+    assert scopes(chat[0]) == []
+    assert len(scopes(_new_chat(world)[0])) == 1
+
+
 def test_two_turns_on_one_file_undo_in_order(world, chat):
     session, folder = chat
     target = folder / "f.txt"

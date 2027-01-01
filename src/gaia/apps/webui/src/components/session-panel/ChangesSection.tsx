@@ -10,15 +10,14 @@
 
 import { SplitName } from '../SplitName';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CornerDownRight, FileDiff as FileDiffIcon, GitBranch, GitCommit, GitPullRequest, Loader2, Undo2, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { AlertTriangle, ArrowRight, CornerDownRight, FileDiff as FileDiffIcon, GitBranch, GitCommit, GitPullRequest, Loader2, Undo2, X } from 'lucide-react';
 import * as api from '../../services/api';
 import { expectShape } from '../../utils/responseShape';
 import { isUndoFixable, requestErrorParam, requestErrorText } from '../../utils/requestErrors';
 import { log } from '../../utils/logger';
 import { useTurnEnd } from '../../hooks/useTurnEnd';
-import { useEscapeToClose } from '../../hooks/useEscapeToClose';
-import { useDialogFocus } from '../../hooks/useDialogFocus';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { usePanelDialog } from './usePanelDialog';
 import { refreshTurnChanges } from '../../hooks/useTurnChanges';
 import { keptCopiesNote } from '../../utils/keptCopies';
 import { announceUndo, useUndoEvents } from '../../utils/undoEvents';
@@ -30,7 +29,8 @@ import { UndoVersions } from '../UndoVersions';
 import { PanelSection } from './PanelSection';
 import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import { useSessionPanelStore } from '../../stores/sessionPanelStore';
-import { isCodeFile } from './sessionFocus';
+import { fileKey, isCodeFile } from './sessionFocus';
+import { useLatestRead } from '../../hooks/useLatestRead';
 import type { ChatFileChange, GitRepo, SessionChanges, SessionGit } from '../../types/sessionPanel';
 import { isolate, ref, type MessageKey, type Param } from '../../i18n/registry';
 import { tEn, useT, type Translate } from '../../i18n/useT';
@@ -60,24 +60,20 @@ const CHANGE_LABEL: Record<ChatFileChange['change'], MessageKey> = {
     deleted: 'chg.deleted',
 };
 
-interface ChangesSectionProps {
-    sessionId: string;
-    busy: boolean;
-    onJumpToMessage: (messageId: number) => boolean;
-}
-
-export function ChangesSection({ sessionId, busy, onJumpToMessage }: ChangesSectionProps) {
-    const t = useT();
+export function useChanges(sessionId: string, busy: boolean) {
     const [changes, setChanges] = useState<SessionChanges | null>(null);
     const [error, setError] = useState<Param | null>(null);
     // Kept here: after Undo all the list empties, and the result must stay readable.
     const [undone, setUndone] = useState<string | null>(null);
     useAnnounce(undone);
 
+    const begin = useLatestRead();
     const load = useCallback(() => {
+        const lands = begin();
         Promise.resolve()
             .then(() => api.getSessionChanges(sessionId))
             .then((res) => {
+                if (!lands()) return;
                 const loaded = expectShape(res, (r) => Array.isArray(r.files), "list of this chat's changes");
                 setChanges(loaded);
                 useSessionPanelStore.getState().setSignals(sessionId, {
@@ -87,14 +83,29 @@ export function ChangesSection({ sessionId, busy, onJumpToMessage }: ChangesSect
                 setError(null);
             })
             .catch((err) => {
+                if (!lands()) return;
                 log.ui.warn(`Could not total what session=${sessionId} changed`, err);
                 setError(requestErrorParam(err));
             });
-    }, [sessionId]);
+    }, [begin, sessionId]);
     useEffect(load, [load]);
     useTurnEnd(busy, () => { setUndone(null); load(); });
     useUndoEvents(sessionId, load);
 
+    return { changes, error, load, undone, setUndone };
+}
+
+interface ChangesSectionProps {
+    sessionId: string;
+    busy: boolean;
+    data: ReturnType<typeof useChanges>;
+    outputPaths: ReadonlySet<string> | null;
+    onJumpToMessage: (messageId: number) => boolean;
+}
+
+export function ChangesSection({ sessionId, busy, data, outputPaths, onJumpToMessage }: ChangesSectionProps) {
+    const t = useT();
+    const { changes, error, load, undone, setUndone } = data;
     const empty = !changes || changes.files.length === 0;
     // Nothing is shown for chats that changed no files.
     if (!error && empty && !undone) return null;
@@ -112,6 +123,7 @@ export function ChangesSection({ sessionId, busy, onJumpToMessage }: ChangesSect
                     sessionId={sessionId}
                     busy={busy}
                     changes={changes}
+                    unlisted={outputPaths ? changes.files.filter((file) => !outputPaths.has(fileKey(file.path))) : []}
                     onChanged={load}
                     onUndone={setUndone}
                     onJumpToMessage={onJumpToMessage}
@@ -122,12 +134,37 @@ export function ChangesSection({ sessionId, busy, onJumpToMessage }: ChangesSect
     );
 }
 
+export function ChangeDetails({ file, showLabel }: { file: ChatFileChange; showLabel: boolean }) {
+    const t = useT();
+    return (
+        <>
+            {(showLabel || file.additions != null || file.message_ids.length > 1) && (
+                <span className="sp-meta">
+                    {showLabel && t(CHANGE_LABEL[file.change])}
+                    {file.additions != null && <>
+                        {showLabel && ' · '}
+                        <span className="sp-add">+{file.additions}</span> <span className="sp-del">−{file.deletions}</span>
+                    </>}
+                    {file.message_ids.length > 1 && <>
+                        {(showLabel || file.additions != null) && ' · '}
+                        {t('chg.turns', { n: file.message_ids.length })}
+                    </>}
+                </span>
+            )}
+            {file.changed_since && (
+                <span className="sp-warn-text"><AlertTriangle size={11} aria-hidden="true" /> {t('chg.outside', { when: file.changed_since })}</span>
+            )}
+        </>
+    );
+}
+
 type UndoPhase = 'idle' | 'confirm' | 'working' | 'conflict' | 'done';
 
-function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMessage }: {
+function ChangesBody({ sessionId, busy, changes, unlisted, onChanged, onUndone, onJumpToMessage }: {
     sessionId: string;
     busy: boolean;
     changes: SessionChanges;
+    unlisted: ChatFileChange[];
     onChanged: () => void;
     onUndone: (text: string) => void;
     onJumpToMessage: (messageId: number) => boolean;
@@ -181,21 +218,14 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
                 )}
             </p>
             {changes.pending && <p className="sp-meta">{t('chg.pending')}</p>}
-            <ul className="sp-list">
-                {changes.files.map((f) => {
+            {unlisted.length > 0 && <ul className="sp-list">
+                {unlisted.map((f) => {
                     const latest = f.message_ids[f.message_ids.length - 1];
                     return (
                         <li key={f.path} className="sp-change">
                             <div className="sp-item-text">
                                 <SplitName className="sp-item-name" name={visibleName(baseName(f.path))} title={visibleName(f.path)} />
-                                <span className="sp-meta">
-                                    {t(CHANGE_LABEL[f.change])}
-                                    {f.additions != null && <> · <span className="sp-add">+{f.additions}</span> <span className="sp-del">−{f.deletions}</span></>}
-                                    {f.message_ids.length > 1 && ` · ${t('chg.turns', { n: f.message_ids.length })}`}
-                                </span>
-                                {f.changed_since && (
-                                    <span className="sp-warn-text"><AlertTriangle size={11} aria-hidden="true" /> {t('chg.outside', { when: f.changed_since })}</span>
-                                )}
+                                <ChangeDetails file={f} showLabel />
                             </div>
                             {latest != null && (
                                 <button
@@ -211,7 +241,7 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
                         </li>
                     );
                 })}
-            </ul>
+            </ul>}
             {changes.incomplete && (
                 <p className="sp-warn-text" role="note">
                     <AlertTriangle size={11} aria-hidden="true" /> {untrackedWarning(changes.untracked, { inChat: true }, t)}
@@ -266,35 +296,48 @@ function ChangesBody({ sessionId, busy, changes, onChanged, onUndone, onJumpToMe
 
 function note(file: ChatFileChange, t: Translate): string | undefined {
     const sizes = { before: isolate(String(file.before_size), 'ltr'), after: isolate(String(file.after_size), 'ltr') };
-    if (file.too_large) return t('mobileApp.changes.tooLarge', sizes);
-    if (file.binary) return t('mobileApp.changes.binary', sizes);
-    if (file.truncated) return t('mobileApp.changes.truncated');
+    if (file.too_large) return t('changes.tooLarge', sizes);
+    if (file.binary) return t('changes.binary', sizes);
+    if (file.truncated) return t('changes.truncated');
     return undefined;
 }
 
 /** Every file the chat changed, from before its first turn to after its last. */
 function ChatChangesReview({ changes, onClose }: { changes: SessionChanges; onClose: () => void }) {
     const t = useT();
-    useEscapeToClose(true, onClose);
-    const dialogRef = useRef<HTMLDivElement>(null);
-    useFocusTrap(dialogRef, true);
-    useDialogFocus(dialogRef, true);
-    return (
-        <div ref={dialogRef} className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={t('mobileApp.changes.chat.reviewTitle')}>
-            <div className="modal-panel changes-review" onClick={(e) => e.stopPropagation()}>
+    const [filter, setFilter] = useState('');
+    const bodyRef = useRef<HTMLDivElement>(null);
+    const query = filter.trim().toLowerCase();
+    const files = changes.files.filter((file) => visibleName(file.path).toLowerCase().includes(query));
+    const dialogRef = usePanelDialog(onClose);
+    // The panel stacks below the sidebar. Let the whole window own its dialogs.
+    return createPortal(
+        <div ref={dialogRef} className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={t('chg.review')}>
+            <div className={`modal-panel changes-review${changes.files.length > 3 ? ' is-long' : ''}`} onClick={(e) => e.stopPropagation()}>
                 <div className="modal-header">
-                    <h3>{t('mobileApp.changes.chat.reviewHeading', { total: ref('chg.total', { files: filesRef(changes.totals.files), counts: countsValue(changes.totals.additions, changes.totals.deletions) }) })}</h3>
-                    <button type="button" className="btn-icon" onClick={onClose} aria-label={t('sp.closeShort')}>
+                    <h3>{t('chg.title')} · {totalText(changes, t)}</h3>
+                    <button type="button" className="btn-icon" onClick={onClose} aria-label={t('changes.close')}>
                         <X size={18} />
                     </button>
                 </div>
-                <div className="modal-body changes-review-body">
-                    {changes.files.map((file) => (
+                {(changes.files.length > 1 || filter) && (
+                    <label className="changes-filter">
+                        <input type="search" value={filter} placeholder={t('docs.filterPlaceholder')}
+                            aria-label={t('docs.filterPlaceholder')} onChange={(e) => {
+                                if (bodyRef.current) bodyRef.current.scrollTop = 0;
+                                setFilter(e.target.value);
+                            }} />
+                        <bdi dir="ltr" role="status">{files.length} / {changes.files.length}</bdi>
+                    </label>
+                )}
+                <div className="modal-body changes-review-body" ref={bodyRef}>
+                    {!files.length && query && <p className="settings-hint">{t('fileBrowser.noFiles')}</p>}
+                    {files.map((file) => (
                         <section key={file.path} className="changes-review-file">
                             <DiffCard
                                 data={{
                                     path: file.path,
-                                    badge: t(CHANGE_LABEL[file.change]),
+                                    badge: t(`changes.${file.change}`),
                                     note: note(file, t),
                                     unified: file.binary || file.too_large ? '' : file.unified,
                                 }}
@@ -303,8 +346,22 @@ function ChatChangesReview({ changes, onClose }: { changes: SessionChanges; onCl
                     ))}
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body,
     );
+}
+
+/** Existing servers give prose. Translate the known reasons and preserve unfamiliar detail. */
+function blockedReason(repo: GitRepo, t: Translate) {
+    const branch = { branch: repo.branch };
+    if (repo.pr_blocked === tEn('chatGit.branchNeeded', branch)) return t('chatGit.branchNeeded', branch);
+    if (repo.pr_blocked === tEn('chatGit.noGh')) return t('chatGit.noGh');
+    if (repo.pr_blocked === tEn('chatGit.noRemote')) return t('chatGit.noRemote');
+    return repo.pr_blocked;
+}
+
+function uncheckedReason(repo: GitRepo, t: Translate) {
+    return repo.status_unchecked === tEn('chatGit.statusUnknown') ? t('chatGit.statusUnknown') : repo.status_unchecked;
 }
 
 function GitActions({ sessionId, busy, onCommitted }: { sessionId: string; busy: boolean; onCommitted: () => void }) {
@@ -314,6 +371,10 @@ function GitActions({ sessionId, busy, onCommitted }: { sessionId: string; busy:
     const [dialog, setDialog] = useState<{ kind: 'commit' | 'pr'; repo: GitRepo } | null>(null);
     const [done, setDone] = useState<string | null>(null);
     useAnnounce(done);
+    const result = useRef<HTMLParagraphElement>(null);
+    useEffect(() => {
+        if (done) result.current?.scrollIntoView?.({ block: 'nearest' });
+    }, [done]);
 
     const load = useCallback(() => {
         Promise.resolve()
@@ -337,7 +398,7 @@ function GitActions({ sessionId, busy, onCommitted }: { sessionId: string; busy:
                 <div key={repo.root} className="sp-git-repo">
                     <span className="sp-meta" title={visibleName(repo.root)}>
                         <GitBranch size={12} aria-hidden="true" /> {visibleName(baseName(repo.root))} · {visibleName(repo.branch)}
-                        {!repo.status_unchecked && repo.uncommitted.length === 0 && repo.files.length > 0 && ` · ${t('mobileApp.changes.git.committed')}`}
+                        {!repo.status_unchecked && repo.uncommitted.length === 0 && repo.files.length > 0 && <> · {t('chatGit.committed')}</>}
                     </span>
                     <span className="sp-actions-row">
                         <button
@@ -346,23 +407,23 @@ function GitActions({ sessionId, busy, onCommitted }: { sessionId: string; busy:
                             disabled={busy || (repo.uncommitted.length === 0 && !repo.status_unchecked)}
                             onClick={() => { setDone(null); setDialog({ kind: 'commit', repo }); }}
                         >
-                            <GitCommit size={12} aria-hidden="true" /> {t('mobileApp.changes.git.commit')}
+                            <GitCommit size={12} aria-hidden="true" /> {t('chatGit.commit')}
                         </button>
                         <button
                             type="button"
                             className="sp-action"
                             disabled={busy || repo.pr_blocked != null}
-                            title={repo.pr_blocked ?? undefined}
+                            title={blockedReason(repo, t) ?? undefined}
                             onClick={() => { setDone(null); setDialog({ kind: 'pr', repo }); }}
                         >
-                            <GitPullRequest size={12} aria-hidden="true" /> {t('mobileApp.changes.git.pr')}
+                            <GitPullRequest size={12} aria-hidden="true" /> {t('chatGit.createPr')}
                         </button>
                     </span>
-                    {repo.pr_blocked && <span className="sp-meta">{repo.pr_blocked}</span>}
-                    {repo.status_unchecked && <span className="sp-meta">{t('mobileApp.changes.git.statusUnchecked')}</span>}
+                    {repo.pr_blocked && <span className="sp-meta">{blockedReason(repo, t)}</span>}
+                    {repo.status_unchecked && <span className="sp-meta">{uncheckedReason(repo, t)}</span>}
                 </div>
             ))}
-            {done && <p className="sp-ok">{done}</p>}
+            {done && <p ref={result} className="sp-ok">{done}</p>}
             {dialog && (
                 <GitDialog
                     sessionId={sessionId}
@@ -385,14 +446,12 @@ function GitDialog({ sessionId, kind, repo, onClose, onDone }: {
     onDone: (text: string) => void;
 }) {
     const t = useT();
+    const heading = t(kind === 'commit' ? 'chatGit.commitTitle' : 'chatGit.prTitle');
     const [title, setTitle] = useState(repo.draft.title);
     const [body, setBody] = useState(repo.draft.body);
     const [running, setRunning] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    useEscapeToClose(true, onClose, !running);
-    const dialogRef = useRef<HTMLDivElement>(null);
-    useFocusTrap(dialogRef, true);
-    useDialogFocus(dialogRef, true);
+    const dialogRef = usePanelDialog(onClose, !running);
 
     const needs = useFormNeeds();
     const titleNeed = needs.line('git-title', !title.trim());
@@ -404,10 +463,10 @@ function GitDialog({ sessionId, kind, repo, onClose, onDone }: {
         try {
             if (kind === 'commit') {
                 const res = await api.commitChanges(sessionId, repo.root, `${title.trim()}\n\n${body.trim()}`.trim());
-                onDone(t.plural('mobileApp.changes.git.committedAs', res.files.length, { hash: isolate(res.commit, 'ltr') }));
+                onDone(t('chatGit.saved', { files: filesRef(res.files.length), id: isolate(res.commit, 'ltr') }));
             } else {
                 const res = await api.createPullRequest(sessionId, repo.root, title, body);
-                onDone(t('mobileApp.changes.git.opened', { url: isolate(res.url, 'ltr') }));
+                onDone(t('chatGit.opened', { url: isolate(res.url, 'ltr') }));
             }
         } catch (err) {
             setError(requestErrorText(err));
@@ -415,57 +474,78 @@ function GitDialog({ sessionId, kind, repo, onClose, onDone }: {
         }
     };
 
-    const files = kind === 'commit' && !repo.status_unchecked ? repo.uncommitted : repo.files;
-    const dialogTitle = t(kind === 'commit' ? 'mobileApp.changes.git.commitTitle' : 'mobileApp.changes.git.prTitle');
-    return (
+    // Git rechecks all eligible chat paths at commit time. Dirty paths
+    // describe the last status read, not a limit on what can be included.
+    const files = repo.files;
+    const pending = new Set(repo.uncommitted);
+    const allPending = !repo.status_unchecked && files.every((file) => pending.has(file));
+    return createPortal(
         <div className="modal-overlay" onClick={running ? undefined : onClose}>
             <div
                 ref={dialogRef}
                 className="modal-panel sp-git-dialog"
                 role="dialog"
                 aria-modal="true"
-                aria-label={dialogTitle}
+                aria-label={heading}
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="modal-header">
-                    <h3>{dialogTitle}</h3>
-                    <button type="button" className="btn-icon" onClick={onClose} disabled={running} aria-label={t('sp.closeShort')}>
+                    <h3>{heading}</h3>
+                    <button type="button" className="btn-icon" onClick={onClose} disabled={running} aria-label={t('changes.close')}>
                         <X size={18} />
                     </button>
                 </div>
                 <div className="modal-body sp-git-body">
-                    <p className="sp-meta">
-                        {kind === 'commit'
-                            ? t('chg.git.commitNote', { root: isolate(visibleName(repo.root), 'ltr'), branch: isolate(visibleName(repo.branch), 'ltr') })
-                            : t('chg.git.prNote', { branch: isolate(visibleName(repo.branch), 'ltr'), remote: isolate(repo.remote ?? '', 'ltr') })}
-                    </p>
+                    {kind === 'pr' && (
+                        <div className="git-route" dir="ltr">
+                            <GitBranch size={15} aria-hidden="true" /><bdi>{visibleName(repo.branch)}</bdi>
+                            <ArrowRight size={15} aria-hidden="true" /><bdi>{visibleName(repo.remote ?? '')}</bdi>
+                        </div>
+                    )}
+                    <p className="sp-meta">{kind === 'commit'
+                        ? t('chatGit.commitHelp', { root: isolate(visibleName(repo.root), 'ltr'), branch: isolate(visibleName(repo.branch), 'ltr') })
+                        : t('chatGit.prHelp')}</p>
+                    {repo.status_unchecked ? <p className="sp-warn-text">{uncheckedReason(repo, t)}</p>
+                        : kind === 'pr' && pending.size > 0 && (
+                            <p className="sp-warn-text"><AlertTriangle size={14} aria-hidden="true" /> {t('chatGit.localEdits')}</p>
+                        )}
                     <label className="sp-field">
-                        <span>{t(kind === 'commit' ? 'mobileApp.changes.git.summary' : 'mobileApp.changes.git.prTitleField')}</span>
-                        <input id="git-title" value={title} onChange={(e) => setTitle(e.target.value)} disabled={running} {...needProps('git-title', titleNeed)} />
+                        <span>{t(kind === 'commit' ? 'chatGit.summary' : 'chatGit.title')}</span>
+                        <input id="git-title" dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} disabled={running} {...needProps('git-title', titleNeed)} />
                     </label>
                     <NeedLine id="git-title" message={titleNeed} />
                     <label className="sp-field">
-                        <span>{t(kind === 'commit' ? 'mobileApp.changes.git.details' : 'mobileApp.changes.git.prBodyField')}</span>
-                        <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={7} disabled={running} />
+                        <span>{t(kind === 'commit' ? 'newChat.details' : 'chatGit.body')}</span>
+                        <textarea dir="auto" value={body} onChange={(e) => setBody(e.target.value)} rows={5} disabled={running} />
                     </label>
-                    <div className="sp-meta">{t.plural('mobileApp.changes.git.files', files.length)}</div>
-                    <div className="sp-meta" dir="ltr">{files.join(', ')}</div>
+                    <details className="sp-meta git-files" open={files.length <= 5}>
+                        <summary>{kind === 'pr' ? t('chatGit.changedHere', { n: files.length }) : t.plural('chg.files', files.length)}</summary>
+                        <ul>{files.map((file) => (
+                            <li key={file}>
+                                <bdi dir="ltr">{visibleName(file)}</bdi>
+                                {!repo.status_unchecked && pending.has(file) && (kind === 'pr' || !allPending)
+                                    && <span>{t('chatGit.uncommitted')}</span>}
+                            </li>
+                        ))}</ul>
+                    </details>
                     {kind === 'commit' && repo.ignored.length > 0 && (
-                        <>
-                            <div className="sp-meta">{t.plural('mobileApp.changes.git.ignored', repo.ignored.length)}</div>
-                            <div className="sp-meta" dir="ltr">{repo.ignored.join(', ')}</div>
-                        </>
+                        <div className="sp-meta">
+                            {t('chatGit.ignore')} · <bdi dir="ltr">{repo.ignored.map(visibleName).join(', ')}</bdi>
+                        </div>
                     )}
                     {error && <p className="sp-error" role="alert">{error}</p>}
                 </div>
                 <div className="sp-picker-actions">
-                    <button type="button" className="btn-secondary" onClick={onClose} disabled={running}>{t('sp.cancel')}</button>
+                    <button type="button" className="btn-secondary" onClick={onClose} disabled={running}>{t('turnChanges.cancel')}</button>
                     <button type="button" className="btn-primary" onClick={() => void run()} disabled={running}>
                         {running && <Loader2 size={13} className="spin" aria-hidden="true" />}
-                        {kind === 'commit' ? t.plural('mobileApp.changes.git.commitGo', files.length) : t('mobileApp.changes.git.prGo')}
+                        {kind === 'pr' ? t('chatGit.publish') : allPending
+                            ? t('chatGit.commitFiles', { files: filesRef(files.length) })
+                            : t('chatGit.commitNow')}
                     </button>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body,
     );
 }

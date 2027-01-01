@@ -30,6 +30,7 @@ from gaia.daemon.sidecars.errors import (
     PlatformError,
 )
 from gaia.logger import get_logger
+from gaia.this_pc import proxies_for
 
 logger = get_logger(__name__)
 
@@ -282,7 +283,9 @@ def _read_text(url: str, session) -> str:
     import requests
 
     try:
-        resp = (session or requests).get(url, timeout=_TIMEOUT)
+        resp = (session or requests).get(
+            url, timeout=_TIMEOUT, proxies=proxies_for(url)
+        )
     except requests.RequestException as e:
         raise RuntimeError(f"could not reach {url}: {e}") from e
     if resp.status_code == 404:
@@ -302,7 +305,9 @@ def _size(url: str, session) -> Optional[int]:
     import requests
 
     try:
-        resp = (session or requests).head(url, timeout=_TIMEOUT, allow_redirects=True)
+        resp = (session or requests).head(
+            url, timeout=_TIMEOUT, allow_redirects=True, proxies=proxies_for(url)
+        )
     except requests.RequestException as e:
         logger.warning("gaiacpp: could not read the size of %s: %s", url, e)
         return None
@@ -329,6 +334,10 @@ def download_info(
     session=None, *, core_version: Optional[str] = None
 ) -> NativeDownload:
     """What this release offers for this PC: URL, checksum and size."""
+    # A download would not be used while the variable names another file.
+    problem = fetch.own_build_problem()
+    if problem:
+        raise PlatformError(problem)
     _refuse_on_source()
     tag = release_tag(core_version)
     name = asset_name()
@@ -357,7 +366,9 @@ def _stream(url: str, session):
     import requests
 
     try:
-        resp = (session or requests).get(url, timeout=_TIMEOUT, stream=True)
+        resp = (session or requests).get(
+            url, timeout=_TIMEOUT, stream=True, proxies=proxies_for(url)
+        )
     except requests.RequestException as e:
         raise RuntimeError(f"could not reach {url}: {e}") from e
     if resp.status_code != 200:

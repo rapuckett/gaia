@@ -29,6 +29,7 @@ import { useT, type Translate } from '../../i18n/useT';
 import { SetupSettings } from './SetupSettings';
 import { AboutSettings } from './AboutSettings';
 import { ErrorBoundary } from '../ErrorBoundary';
+import { browserPaneApi } from '../../stores/browserPaneStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { searchSettings, type SearchEntry } from './settingsSearch';
 import { groupOf, hasOwnPage, pageLabel, sectionLabel, SETTINGS_GROUPS, type SettingsGroupId } from './settingsGroups';
@@ -78,7 +79,9 @@ export function SettingsDialog({ onUseSkill }: { onUseSkill: (name: string) => v
     const live = useChatStore((s) => s.settingsSection);
     const lastSection = useRef(live);
     if (live) lastSection.current = live;
-    const section = live ?? lastSection.current;
+    const requested = live ?? lastSection.current;
+    // A stale desktop link in a web session opens Abilities, the Browser page's parent.
+    const section = requested === 'browser' && !browserPaneApi() ? groupOf(requested).shown[0] : requested;
     const open = useChatStore((s) => s.openSettings);
     const close = useChatStore((s) => s.closeSettings);
     const jump = useChatStore((s) => s.settingsJump);

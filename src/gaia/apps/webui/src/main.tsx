@@ -6,6 +6,8 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import { EngineInstallScreen } from './components/EngineInstallScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FeedbackDialog } from './components/FeedbackDialog';
+import { FeedbackPrompt } from './components/FeedbackPrompt';
 import { isInstallScreen } from './utils/engineInstall';
 import { purgeLegacyAlwaysAllow } from './stores/notificationStore';
 import { applyTheme, markTitleBar, resolveTheme, syncTitleBar, watchTitleBarScrim } from './utils/theme';
@@ -15,6 +17,7 @@ import { watchSoftHyphenCopy } from './utils/softHyphen';
 import { useChatStore } from './stores/chatStore';
 import { applyLocale } from './i18n/registry';
 import { registerServiceWorker } from './pwa/register';
+import { watchWindowErrors } from './utils/unexpectedErrors';
 import './styles/index.css';
 import './styles/palettes.css';
 import './styles/status.css';
@@ -24,6 +27,7 @@ import './styles/motion.css';
 // persisted so a past tick cannot silently approve tools in this session.
 purgeLegacyAlwaysAllow();
 
+watchWindowErrors();
 markTitleBar();
 
 // Paint the saved theme before React mounts; with none saved, follow the OS.
@@ -43,7 +47,12 @@ watchSoftHyphenCopy();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-        <ErrorBoundary area="app" variant="window">
+        <ErrorBoundary
+            area="app"
+            variant="window"
+            // The feedback dialog may be what crashed; the crash screen has to outlive it.
+            beside={<ErrorBoundary area="feedback" variant="hidden"><FeedbackPrompt /><FeedbackDialog /></ErrorBoundary>}
+        >
             {isInstallScreen() ? <EngineInstallScreen /> : <App />}
         </ErrorBoundary>
     </React.StrictMode>,

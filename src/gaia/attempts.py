@@ -35,7 +35,11 @@ import psutil
 from gaia import gaiacpp_client
 from gaia.env import child_env, without_git_overrides
 from gaia.gaiacpp_client._binary import native_command
-from gaia.gaiacpp_client.oneshot import print_inputs
+from gaia.gaiacpp_client.oneshot import (
+    USAGE_EXIT_CODE,
+    print_inputs,
+    usage_error_message,
+)
 from gaia.logger import get_logger
 from gaia.utils.process_tree import launch
 
@@ -511,8 +515,6 @@ def prepare(root: Path, dest: Path) -> Workspace:
                 f"--attempts could not copy {src}: {e}. Close whatever holds it "
                 "or fix the link, or run from a folder without it."
             ) from e
-    if skipped:
-        log.warning("--attempts: linked folders not copied: %s", ", ".join(skipped))
     baseline = {rel: _fingerprint(p) for rel, p in _walk(dest).items()}
     return Workspace(top=dest, cwd=dest, baseline=baseline, real=root, skipped=skipped)
 
@@ -686,11 +688,10 @@ def _run_attempt(
                 record["stderr_tail"] = _warnings_tail(done.stderr)
             return record
     tail = (done.stderr or "").strip().splitlines()[-5:]
-    return {
-        "is_error": True,
-        "status": "error",
-        "error": f"printed no result (exit {done.returncode}): {' | '.join(tail)}",
-    }
+    message = f"printed no result (exit {done.returncode}): {' | '.join(tail)}"
+    if done.returncode == USAGE_EXIT_CODE:
+        message = usage_error_message(argv, message)
+    return {"is_error": True, "status": "error", "error": message}
 
 
 def _warnings_tail(stderr: Optional[str], keep: int = 8) -> List[str]:
@@ -734,6 +735,10 @@ def run_attempts(
     try:
         for k in range(1, count + 1):
             spaces.append(prepare(root, base / f"work-{k}" / root.name))
+        if spaces[0].skipped:
+            names = ", ".join(spaces[0].skipped)
+            log.warning("--attempts: linked folders not copied: %s", names)
+            print(f"⚠️  gaia -p: linked folders not copied: {names}", file=sys.stderr)
         records = _run_all(prompt, spaces, flags, piped)
         written = 0
         for k, (ws, record) in enumerate(zip(spaces, records), start=1):
@@ -741,12 +746,14 @@ def run_attempts(
                 written += 1
                 collect(ws, record.get("result", ""), drafts / f"attempt-{written}")
                 continue
+            reason = record.get("error") or record.get("status")
             log.warning(
                 "--attempts: attempt %d failed: %s\n%s",
                 k,
-                record.get("error") or record.get("status"),
+                reason,
                 "\n".join(record.get("stderr_tail") or []),
             )
+            print(f"⚠️  gaia -p: attempt {k} failed: {reason}", file=sys.stderr)
         if not written:
             raise AttemptsError(
                 f"every attempt failed; the last said: {records[-1].get('error')}"

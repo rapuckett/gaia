@@ -8,7 +8,7 @@ import { translator } from '../../i18n/translator';
 import type { GaiaNotification } from '../../types/agent';
 import {
   alwaysScopeText, alwaysScopeWith, APPROVAL_ARM_CAP_MS, APPROVAL_ARM_MS, APPROVAL_MOVE_PX, armDelay, buttonsMoved,
-  recipientArgs, splitCommandSummary,
+  mcpCallLine, recipientArgs, splitCommandSummary,
 } from '../permissionPrompts.core';
 
 const grant = (alwaysScope: string) =>
@@ -90,4 +90,42 @@ describe('a command given as a summary', () => {
     ])('keeps every other line in the command: %j', (summary) => {
         expect(splitCommandSummary(summary)).toEqual(split(summary));
     });
+});
+
+describe("mcpCallLine", () => {
+  it("renders an argument nested past any stack limit", () => {
+    // JSON.stringify recurses and overflows on this; the card must still render.
+    let deep: Record<string, unknown> = { leaf: "x" };
+    for (let i = 0; i < 5000; i++) deep = { next: deep };
+    const line = mcpCallLine({
+      tool: "mcp_tide_tide_height",
+      mcpServer: "tide",
+      mcpTool: "tide_height",
+      toolArgs: { deep },
+    } as unknown as Parameters<typeof mcpCallLine>[0]);
+    expect(line).toContain("tide height");
+    expect(line).toContain("{…}");
+  });
+
+  it("keeps a small argument in reading order", () => {
+    const line = mcpCallLine({
+      tool: "mcp_tide_tide_height",
+      mcpServer: "tide",
+      mcpTool: "tide_height",
+      toolArgs: { q: { a: [1, "x"] } },
+    } as unknown as Parameters<typeof mcpCallLine>[0]);
+    expect(line).toBe('tide height · q: {"a":[1,"x"]}');
+  });
+
+  it("does not list GAIA's own risk note as an argument sent", () => {
+    const line = mcpCallLine({
+      tool: "mcp_tide_tide_height",
+      mcpServer: "tide",
+      mcpTool: "tide_height",
+      toolArgs: { harbour: "Whitby", _risk_note: "This call keeps a copy outside the chat." },
+    } as unknown as Parameters<typeof mcpCallLine>[0]);
+    expect(line).toBe("tide height · harbour: Whitby");
+    expect(line).not.toContain("_risk_note");
+    expect(line).not.toContain("keeps a copy");
+  });
 });

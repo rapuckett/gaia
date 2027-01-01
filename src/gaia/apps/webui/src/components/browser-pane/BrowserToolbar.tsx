@@ -21,6 +21,7 @@ export const TOGGLE_SHORTCUT = 'Mod+Shift+B';
 export const PICK_SHORTCUT = 'Mod+Shift+S';
 
 interface BrowserToolbarProps {
+    pickingPaused?: boolean;
     pane: PaneState;
     api: GaiaBrowserPaneAPI;
     onClosePane: () => void;
@@ -35,7 +36,7 @@ function revealFocused(e: FocusEvent<HTMLDivElement>): void {
     if (e.target.matches(':focus-visible')) e.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 }
 
-export function BrowserToolbar({ pane, api, onClosePane, addressRef, onOpenChromeImport, importSupported }: BrowserToolbarProps) {
+export function BrowserToolbar({ pane, pickingPaused, api, onClosePane, addressRef, onOpenChromeImport, importSupported }: BrowserToolbarProps) {
     const active = pane.tabs.find((tab) => tab.id === pane.activeTabId) as TabState;
     const hasPage = active.url !== null;
     const t = useT();
@@ -54,6 +55,21 @@ export function BrowserToolbar({ pane, api, onClosePane, addressRef, onOpenChrom
                                     type="button"
                                     role="tab"
                                     aria-selected={selected}
+                                    tabIndex={selected ? 0 : -1}
+                                    onKeyDown={(event) => {
+                                        if (event.altKey || event.ctrlKey || event.metaKey) return;
+                                        const tabs = event.currentTarget.closest('.bp-tabs')!.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                                        const pos = Array.from(tabs).indexOf(event.currentTarget);
+                                        const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+                                        const step = rtl ? -1 : 1;
+                                        const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+                                            : event.key === 'ArrowRight' ? pos + step : event.key === 'ArrowLeft' ? pos - step : null;
+                                        if (next === null) return;
+                                        event.preventDefault();
+                                        const target = tabs[(next + tabs.length) % tabs.length];
+                                        target.focus();
+                                        target.click();
+                                    }}
                                     className="bp-tab-title"
                                     title={tab.url ?? tab.title}
                                     onClick={() => run('select tab', api.selectTab(tab.id))}
@@ -140,8 +156,8 @@ export function BrowserToolbar({ pane, api, onClosePane, addressRef, onOpenChrom
                     className={`btn-icon-sm${pane.picking ? ' active' : ''}`}
                     aria-label={t('browserPane.select')}
                     aria-pressed={pane.picking}
-                    title={t.hint(t(pane.picking ? 'browserPane.selectStop' : 'browserPane.selectStart'), formatShortcut(PICK_SHORTCUT))}
-                    disabled={!hasPage}
+                    title={pickingPaused ? t('browserPane.waitToPick') : t.hint(t(pane.picking ? 'browserPane.selectStop' : 'browserPane.selectStart'), formatShortcut(PICK_SHORTCUT))}
+                    disabled={!hasPage || pickingPaused}
                     onClick={() => run('select element', api.togglePicking())}
                 >
                     <SquareDashedMousePointer size={15} />

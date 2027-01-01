@@ -57,6 +57,8 @@ class LibraryAdditions:
     documents: List[Dict[str, Any]] = field(default_factory=list)
     #: ``LibraryNotice`` dicts: a file that went in as a copy, or did not go in.
     notices: List[Dict[str, Any]] = field(default_factory=list)
+    # Original tool paths, before resolving symlinks or making a library copy.
+    unlisted: List[str] = field(default_factory=list)
 
 
 def _detail(exc: HTTPException) -> str:
@@ -207,14 +209,32 @@ def add_indexed_documents(
     """
     result = LibraryAdditions()
     for raw_path, chunks in indexed:
+        attached = False
         path = Path(os.path.realpath(raw_path))
         try:
             if is_within_document_roots(path):
                 doc, copied = _record_in_place(db, path, chunks), False
             else:
                 doc, copied = _record_copy(db, path, chunks)
-            db.attach_document(session_id, doc["id"])
-            result.documents.append(db.get_document(doc["id"]))
+            # add_document reads the row back after releasing its write lock.
+            if doc is None:
+                continue  # Deleted before attachment. Leave it retired.
+            attached = db.attach_document(session_id, doc["id"])
+            row = db.get_document(doc["id"])
+            if row is None:
+                # A concurrent deletion must still retire the indexed passages.
+                continue
+            if not attached:
+                result.unlisted.append(raw_path)
+                result.notices.append(
+                    _notice(
+                        "library.notAdded",
+                        name=path.name,
+                        reason=_reason("library.reason.databaseError"),
+                    )
+                )
+                continue
+            result.documents.append(row)
         except HTTPException as exc:
             logger.warning(
                 "Agent-indexed %s not added to the library: %s", path, _detail(exc)
@@ -246,6 +266,8 @@ def add_indexed_documents(
                     )
                 )
             continue
+        if not attached:
+            result.unlisted.append(raw_path)
         result.notices.append(
             _notice("library.notAdded", name=path.name, reason=reason)
         )

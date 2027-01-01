@@ -795,13 +795,15 @@ Every other path serves the Agent UI page, except paths under `/api`: an unknown
 
   <Accordion title="POST /api/system/download-model">
     Trigger downloading a model via the Lemonade server. Returns `202` immediately; the download proceeds in the background. Poll `GET /api/system/status` to detect when the model becomes available. Downloads leave the active model unchanged by default. Set `force` to `true` to re-download even if the file already exists (repairs corrupted or incomplete downloads). A setup route: the PC or a paired device the PC allowed, never mobile access (`403`). A download a device starts is listed in its changes (`modelDownloaded`, with the model id).
+    Request a model from the Lemonade server. After checking the model drive, the server returns `202` and downloads the model in the background. Poll `GET /api/system/status` to detect when the model becomes available. Downloads leave the active model unchanged by default. Set `force` to `true` to re-download even if the file already exists (repairs corrupted or incomplete downloads).
 
     **Request:**
     ```json
     {
       "model_name": "Qwen4-35B-A3B-GGUF",
       "force": false,
-      "load_after": false
+      "load_after": false,
+      "acknowledge_low_disk": false
     }
     ```
 
@@ -809,6 +811,7 @@ Every other path serves the Agent UI page, except paths under `/api`: an unknown
     |-------|------|----------|-------------|
     | `model_name` | string | Yes | Name of the model to download. |
     | `force` | boolean | No | Re-download even if the model already exists. Defaults to `false`. |
+    | `acknowledge_low_disk` | boolean | No | Set to `true` only after the user confirms this model's warning. Defaults to `false`. |
     | `load_after` | boolean | No | Load the model after the download completes, at the same window `load-model` defaults to. Skipped while a chat is answering. Defaults to `false`. |
 
     **Response (202):**
@@ -820,6 +823,16 @@ Every other path serves the Agent UI page, except paths under `/api`: an unknown
     ```
 
     **Response (400):** the model cannot be pulled — it is hosted on a gateway (no weights to download), it is a `user.` model GAIA has no checkpoint and recipe for and Lemonade doesn't list either, or Lemonade's model list couldn't be read to check such a model (`detail` asks the user to try again). A `user.` model Lemonade already lists is pulled by name instead. `detail` says which case applies, and for an unknown model tells the user to add it from its Hugging Face link: **Settings › Models › Model provider › Add a model from Hugging Face** in the Agent UI, or `/provider` → **Local** → `ctrl+a` in the terminal app. The Agent UI shows `detail` next to the Download button that was pressed.
+    **Response (409)** with `detail.code` set to `low_disk` means the download
+    would leave less than 10 GB on the model drive. No download has started.
+    Show the requested model name and `need_gb`, `free_gb`, `free_up_gb`, `reserve_gb` and
+    `path` from the response. Resend the same request with
+    `acknowledge_low_disk` set to `true` if the user agrees. Ask separately
+    for the next model. A resumed download counts the missing bytes. A forced
+    download counts the whole model. No estimate is available when the size
+    or free space is unknown.
+
+    **Response (400):** the model cannot be pulled — it is hosted on a gateway (no weights to download), it is a `user.` model GAIA has no checkpoint and recipe for and Lemonade doesn't list either, or Lemonade's model list couldn't be read to check such a model (`detail` asks the user to try again). A `user.` model Lemonade already lists is pulled by name instead. `detail` says which case applies, and for an unknown model tells the user to add it from its Hugging Face link: **Settings > Models > Model provider > Add a model from Hugging Face** in the Agent UI, or `/provider` → **Local** → `ctrl+a` in the terminal app. The Agent UI shows `detail` next to the Download button that was pressed.
   </Accordion>
 
   <Accordion title="POST /api/system/download-progress/dismiss">
@@ -944,6 +957,7 @@ Every other path serves the Agent UI page, except paths under `/api`: an unknown
     | `custom_model` | string or null | No | Model ID to use instead of the default. An empty string clears the override; `null` leaves it unchanged. |
     | `flagship_agent` | string or null | No | Which program is the GAIA agent: `gaiapy` (the Python agent) or `gaiacpp` (the native C++ agent, beta). Saved as `flagship_agent` in `~/.gaia/config.json`, which the terminal UI reads too, and applied from the next message. Refused with `422` when `gaiacpp` isn't installed, `409` while a chat is answering, and `403` unless the request comes from the PC running GAIA or a paired device the PC allowed (a device's switch is listed in Settings › Connectors › Phones and tablets). `GET /api/settings` returns the saved one as `flagship_agent` (which can be a name a newer GAIA saved that this version can't run, until another is chosen), and `gaiacpp_available`. |
     | `flagship_agent` | string or null | No | Which program is the GAIA agent: `gaiapy` (the Python agent) or `gaiacpp` (the native C++ agent, the default where it is built for the PC). Saved as `flagship_agent` in `~/.gaia/config.json`, which the terminal UI reads too, and applied from the next message. Refused with `422` when `gaiacpp` isn't installed, `409` while a chat is answering, and `403` unless the request comes from the PC running GAIA. `GET /api/settings` returns the saved one as `flagship_agent` (which can be a name a newer GAIA saved that this version can't run, until another is chosen), and `gaiacpp_available`. |
+    | `expected_custom_model` | string or null | No | With `custom_model: ""`, clear only this exact override. A different ID or no override returns `409` with `detail.status` set to `custom_model_changed`. If clearing would keep the failed model, `409` with `custom_model_needs_pick` asks for a different pick first. Omitting the clear or changing any other setting in the same request returns `422`. |
     | `flagship_agent` | string or null | No | The flagship is `gaiacpp`. A legacy `gaiapy` value resolves to `gaiacpp`. The setting in `~/.gaia/config.json` also applies to the terminal UI. A change can return `422` if the native agent is missing, `409` while setup or a chat is busy, or `403` for a remote caller. `GET /api/settings` includes `flagship_agent` and `gaiacpp_available`. |
 
     **Response:** Same shape as `GET /api/settings`.
@@ -1177,10 +1191,22 @@ Deleting a chat deletes its copies.
 
     `message_id` is the assistant message that answered the turn. `change` is
     `edited`, `created` or `deleted`. `incomplete` is true when the turn ran
-    something GAIA can't copy ahead of time — a shell command outside the
-    read-only tier, a Python snippet or script, or an MCP tool not marked
-    read-only — and `untracked` lists each one. Undo does not cover what those
-    changed. A Python snippet or script is left out only when a static check
+    something GAIA can't copy ahead of time, and `untracked` lists each one.
+    Undo does not cover what those changed. `kind` says what ran:
+
+    - `shell`: a command outside the read-only tier, with the command in `detail`.
+    - `run_python` or `execute_python_file`: a Python snippet or script.
+    - `mcp`: a connected tool not marked read-only, as `server: tool` in `detail`.
+    - `skill/tool`: a skill's own tool, such as `send-email/create_draft`.
+    - Any other value is the name of a GAIA tool that changed something other
+      than your files: a web page, GAIA's memory, or an automation. `detail` is
+      empty for these and for skills. A memory GAIA saved without being asked is
+      left out.
+
+    `uncertain` is true when the call broke off or got no answer, so it may or
+    may not have happened. A call that did nothing is not listed.
+
+    A Python snippet or script is left out only when a static check
     finds nothing in its code that could write (it fails closed: an unknown
     import or dynamic code counts as a write) and a scan of the folders it ran
     in finds no changed files and was not cut short; `detail` is its first
@@ -1567,7 +1593,7 @@ Deleting a chat deletes its copies.
     | `documents` | Documents it drew passages from: `name` (the name the file was attached under, not the upload copy's ID), `path`, `pages`, `passages`. |
     | `files` | Files it created or changed and that still exist: `path`, `name`, `openable` (false for scripts, programs and web pages), `mtime` (when the turn ended). |
     | `sites` | Hosts GAIA's web tools contacted. |
-    | `outputs` | What it made besides files, for the session panel's Outputs: `kind` (`image`, `document` indexed, `memory` saved, `schedule` created, `audio` generated or read aloud), `name`, and `path`, `detail` or `ref` (a memory's id) where they apply. An `audio` item saved where the user asked also carries `copy_of`, the path of GAIA's own copy. |
+    | `outputs` | What it made besides files, for the session panel's Outputs: `kind` (`image`, `document` newly indexed, `memory` saved, `schedule` created, `audio` generated or read aloud), `name`, and `path`, `detail` or `ref` (a memory's id) where they apply. An `audio` item saved where the user asked also carries `copy_of`, the path of GAIA's own copy. |
     | `live_data` | `attempted` and `failed` counts for the internet tools. All failed means the answer has no live data. |
     | `model` | `remote`, `provider`, `provider_name`, `name`. Absent when the location could not be determined. |
     | `cost` | `kind`: `local`, `estimate` (with `usd`, at list price), `unknown` (no known price), `unreported` (the model is priced but no usage came back, such as a stopped answer), or `no_reply` (a cloud turn that was stopped or failed before any reply, which spending leaves out). |
@@ -1835,7 +1861,12 @@ Deleting a chat deletes its copies.
     }
     ```
 
-    **Response:** `DocumentResponse`. A failed index still returns 200, with
+    **Response:** `DocumentResponse`. The document is listed from the
+    start. A file indexed within about a second comes back finished; a longer
+    one comes back with `indexing_status` set to `indexing` while the server
+    reads on. Poll `GET /api/documents/{doc_id}/status` for progress.
+
+    A failed index is recorded on the row with
     `indexing_status: "failed"`, the reason in `last_error`, and `error_kind`
     set to `corrupted`, `encrypted`, `empty` (no text), `empty_file` (nothing
     to index) or `unsupported_workbook` (a legacy `.xls` or password-protected
@@ -1855,7 +1886,7 @@ Deleting a chat deletes its copies.
     chat's folders and not hold credentials, as for [file reads](#files);
     otherwise **403**.
     allowed roots, whether or not it exists, and for files that hold
-    credentials or keys (the same files the agent's read tools refuse).
+    credentials or keys (the same files whose values the agent's read tools never show).
   </Accordion>
 
   <Accordion title="DELETE /api/documents/{doc_id}">
@@ -2020,7 +2051,7 @@ them, and anything outside the chat or a read that names no chat is refused
     Return a preview (first N bytes / first N lines) of a text file. **403**
     for files that hold credentials or keys (`.env`, `id_rsa`, `*.pem` and
     `*.key` files, the Agent UI token, files in `~/.ssh` or `~/.aws`, and so
-    on), the same files the agent's read tools refuse.
+    on), the same files whose values the agent's read tools never show.
   </Accordion>
 
   <Accordion title="GET /api/media/{kind}/{name}">
@@ -2093,14 +2124,19 @@ agent at once, so they take effect on its next step.
     later, since each turn sends it the chat's folders, and is a **400**
     otherwise. A chat that had a folder removed while its agent ran in process
     stops its turns once the agent is relayed, since the sidecar can't be kept
-    out of a removed folder; start a new chat. `internet_enforced` covers the
-    internet switch. It means GAIA applies its recognised-operation filter in
-    process or for a relayed GAIA agent; it is **not a firewall** and does not
-    stop skill tools, scripts or commands whose network destination GAIA cannot
-    inspect. For an agent older than contract 2.23, the Agent UI refuses an
-    internet-off turn with an update message instead of sending it. It is
-    false for an agent that keeps its own network rules, where the internet
-    endpoint refuses changes with **409**.
+    out of a removed folder; start a new chat.
+
+    `internet` is the saved switch position. A value of `false` requests
+    the filter for recognised online tools and commands. Scripts and
+    skills can still use the network. The switch leaves the model provider
+    unchanged.
+
+    `internet_enforced` tells you whether GAIA manages the filter for this
+    chat. It can be `true` with either switch position, both in process and
+    for a relayed GAIA agent. An agent that keeps its own network rules
+    reports `false` and changes to the switch return **409**. If a relayed
+    GAIA agent predates contract 2.23, the Agent UI refuses to send a turn
+    with Internet off and asks you to update.
   </Accordion>
 
   <Accordion title="POST /api/sessions/{session_id}/environment/folders">
@@ -2141,16 +2177,17 @@ agent at once, so they take effect on its next step.
   </Accordion>
 
   <Accordion title="PUT /api/sessions/{session_id}/environment/internet">
-    **Request:** `{"on": false}`. With the internet off, the agent refuses
-    web tools, the in-app browser, connector (MCP) tools, and any call whose
-    arguments or shell command reach a host other than this PC (for example
-    `curl https://…`, `git push`, `pip install`, `npx`), before asking for
-    confirmation. This check lets through a web or browser call whose URL is
-    on this PC (the web tools still refuse private addresses on their own) and
-    a plain `curl`/`wget`/`Invoke-WebRequest` whose every destination
-    is: `localhost` exactly or a loopback IP (`127.0.0.0/8`, `::1`). Each
-    command in a chained shell line is checked on its own. The refusal tells the model the
-    internet is off for this chat.
+    Send `{"on": false}` to enable this chat's Internet filter. GAIA blocks
+    web searches, remote pages in the browser, downloads, mailbox and
+    connector (MCP) tools, and commands it recognises as going online.
+    The native agent also refuses CLI sign-in and Python skill tools.
+    It checks the filter before asking for approval and again after approval.
+    Local tools and commands remain subject to their own permissions.
+
+    The filter operates on tool calls. It does not disconnect the network
+    or change which model receives messages. Scripts and commands used by
+    skills can still go online if GAIA can't identify their destination.
+    Send `{"on": true}` to remove the filter.
 
     For a relayed GAIA chat with a turn running, the change is also sent to
     that turn's agent, which follows it from its next tool call. A change
@@ -2179,10 +2216,12 @@ agent at once, so they take effect on its next step.
     `kind` is `file`, `export`, `image`, `audio`, `document`, `memory` or
     `schedule`. An `audio` item's `detail` is what it was made from: the
     prompt for music or a sound effect, the source document for a read-aloud.
-    A file appears once, at the latest turn that changed it. `state` is
-    `undone` when Undo restored its turn and `gone` when it is no longer on
-    disk. `openable` is false for scripts, programs and web pages, which only
-    show in their folder. `created_at` is UTC. Built from each answer's turn
+    Re-indexing a document already attached when the turn started adds no
+    output. A file appears once, at its latest change still in effect. If
+    all its changes were undone, the latest one appears with `state` set to
+    `undone`. A file that disappeared from disk is marked `gone`. `openable`
+    is false for scripts, programs and web pages, which only show in their
+    folder. `created_at` is UTC. Built from each answer's turn
     summary (`turn_summary.outputs`) and the undo snapshots, so it survives a
     restart.
   </Accordion>
@@ -2765,7 +2804,7 @@ removed.
     Set the mode new chats start in. Writes `full_access` and `auto_mode` (true
     or false) to `~/.gaia/config.json` and keeps every other key. `full_access`
     is the key the TUI's `/full-access always` writes; the TUI has no Auto and
-    starts in `ask`. Chats already open keep their mode.
+    starts in `accept edits`, or in `ask` when `ask_mode` is true. Chats already open keep their mode.
 
     **Request:** `{"mode": "ask"}`, `{"mode": "auto"}` or `{"mode": "full_access"}` — any other
     value is a **422**, `workspace` included: it covers one chat's folders, so
@@ -2829,6 +2868,11 @@ removed.
     answers no questions, so `gaia eval agent` can score what the agent does
     after a "no". An empty list turns it off. The runner sets it from a
     scenario's `setup.decline_commands` and clears it afterwards. PC-only.
+    scenario's `setup.decline_commands` and clears it afterwards. The optional
+    `decline_commands_times` (a positive integer, 422 otherwise) caps how many
+    times each named command is declined; leaving it out declines every time,
+    so `1` denies a call once and lets a later re-ask reach the normal
+    approval path.
   </Accordion>
 </AccordionGroup>
 
@@ -2836,22 +2880,26 @@ removed.
 
 <AccordionGroup>
   <Accordion title="POST /api/documents/upload">
-    Multipart drag-and-drop upload. Stores a copy of the file in the library
-    (under `$GAIA_HOME/chat/documents/`) and enqueues it for indexing. A chat's
-    agent can read the copy only once it is attached to that chat; other chats
-    can't list or open it. Content already in the library returns the
-    existing document; if that document's stored file is gone, the new copy
-    takes its place. A file that can't be read is a **422** whose
-    `detail.status` is one of the `error_kind` values listed under
-    `upload-path` and whose
-    `detail.message` says what to do. When the model server didn't answer,
-    the copy is kept and the document comes back with `indexing_status`
-    `failed` and `error_kind` `model_server_down`, `model_server_busy` or
-    `model_server_failed` (the server stopped while reading the file): the
-    file is fine. The Agent UI re-indexes a `model_server_down` document by
-    itself (`POST /api/documents/{doc_id}/reindex`) once the server is back; a
-    `model_server_busy` or `model_server_failed` one waits for the user's
-    Retry. A missing document search model also keeps the copy, with
+    Multipart drag-and-drop upload. The server stores a copy under
+    `$GAIA_HOME/chat/documents/`. A chat must have the document attached
+    to read it. Matching content reuses the library row. If the stored file
+    has gone, the new copy takes its place.
+
+    The response is that of `upload-path`: finished when indexing takes about
+    a second, otherwise `indexing_status` `indexing`. Poll
+    `GET /api/documents/{doc_id}/status` for progress or use
+    `POST /api/documents/{doc_id}/cancel` to stop. An unreadable file
+    becomes a `failed` row with `last_error` and `error_kind`, not an HTTP
+    error, and its copy stays for Retry. Uploading the same content again
+    restarts a failed or cancelled index on that row. An active or completed
+    index is reused.
+
+    A model server failure keeps the copy and records a
+    `failed` row with `error_kind` set to `model_server_down`,
+    `model_server_busy` or `model_server_failed`. The Agent UI retries a
+    `model_server_down` row automatically with
+    `POST /api/documents/{doc_id}/reindex` once the server is back.
+    For `model_server_busy` or `model_server_failed`, select Retry. A missing document search model also keeps the copy, with
     `error_kind` `embedder_missing`. Download the model and retry the row.
   </Accordion>
 
@@ -3121,6 +3169,14 @@ The Memory endpoints expose the agent's persistent knowledge system. See the [Me
 
   <Accordion title="DELETE /api/memory/knowledge/{knowledge_id}">
     Delete a knowledge entry. An entry about the user is recorded as forgotten, and current copies of it (the rows of its fact group, and the same fact about the same subject however it was worded or tagged, in any context; never a row that only contains the fact or shares its figure) are forgotten with it; the response then lists every erased id as `knowledge_ids`, and `sensitive` says whether any erased row was sensitive. When none was, `copies` holds the other erased rows (`content`, `category`, `domain`, `context`, `entity`, `due_at`) so **Undo** can restore all of them. The Memory page drops every listed row, says how many went when more than one did, and offers no **Undo** after a sensitive forget.
+
+    For a non-sensitive note, the response can also include up to five possible rewordings in `suggestions`. Each has an `id`, `content` and an opaque `revision`. These notes remain in memory until the user confirms each one.
+  </Accordion>
+
+  <Accordion title="DELETE /api/memory/knowledge/{knowledge_id}/suggestion">
+    Forget one suggestion after the user confirms its text. Use its `id` as `knowledge_id` and pass the returned `revision` as a required query parameter. This request leaves other suggestions and related notes alone.
+
+    A successful response includes `status` set to `deleted`, the `knowledge_id` and one entry in `copies` for **Undo**. If the note changed, was removed or can no longer be reviewed, the server returns HTTP 409 and deletes nothing. Refresh the list and ask the user to review the note again.
   </Accordion>
 
   <Accordion title="GET /api/memory/upcoming">
@@ -3297,6 +3353,12 @@ The Memory endpoints expose the agent's persistent knowledge system. See the [Me
   </Accordion>
 
   <Accordion title="DELETE /api/memory/all">
+    To require the exact count the user confirmed, pass the
+    unfiltered `knowledge.total` from `GET /api/memory/stats` as the optional
+    `expected_count` query parameter. If the count changes, the server deletes
+    nothing and returns 409 with `detail.status` set to `memory_count_changed`.
+    Ask the user to confirm `detail.current_count` before trying again.
+
     Permanently delete all knowledge, tool history, and conversation data,
     then scrub the deleted text from the database file. Irreversible. Learned
     procedures and approved skill changes stay. The vectors of the requests
@@ -3478,6 +3540,8 @@ OAuth and MCP-server connections for the Settings page and per-agent grants
     connected, for sessions that start reading mail afterwards; `true` restores
     the fixture. The eval runner calls it from each scenario's
     `setup.mailbox_fixture`. PC-only.
+    connected, for running and later sessions; `true` restores the fixture.
+    The eval runner calls it from each scenario's `setup.mailbox_fixture`.
   </Accordion>
 
   <Accordion title="GET /api/connectors/_debug">
@@ -4035,6 +4099,10 @@ email addresses and the PC's folders from a device.
     `false`. `POST /api/setup/chat-model`, `/vision-model`, `/models/skip` and
     `/models/remove` take the same query for the plan they return, and
     `/models/skip` checks the model against that plan.
+    On GET, pass `skip_embedding_model=true` to preview skipping the
+    search download or `false` to include it. The preview leaves saved
+    choices alone. An installed search model still counts toward memory
+    when the selected features use it.
 
     Each `catalog` entry says `support` (`verified`, `untested`, or null for an
     optional model), `reads_images`, `creates_images` (false when
@@ -4050,10 +4118,12 @@ email addresses and the PC's folders from a device.
     left to download, `downloaded`, `recommended`, `selected`, `skipped`,
     `chat_choice`, `gaia_model` (GAIA's own model, not one only this
     Lemonade has), and `fits` with `need_gb` / `capacity_gb` / `fit_reason`;
-    every `*_gb` field is decimal GB; the memory figures are converted from
-    the GiB Lemonade reports, the same way `/api/gpu-memory` converts them, so
-    the two read the same number for the same PC),
-    `disk` (`path`, `free_gb`, `source`), `disk_warning`, and `skipped_models`.
+    every `*_gb` field uses decimal GB). The entry's `capacity_gb` is its
+    device's memory pool. The plan's `capacity_gb` reserves room for other
+    apps on PCs that share RAM. A model with `fits=true` and `tight=true`
+    fits in the pool but exceeds this budget. An NPU model uses its own
+    pool. The plan also reports
+    `disk` (`path`, `free_gb`, `reserve_gb`, `source`), `disk_warning`, and `skipped_models`.
     `npu` says whether this PC has an NPU (`present`), whether a model can run
     on it now (`ready`), and what stops it (`problems`, each `code`, `title`,
     `fix` and `params`); while it isn't ready, the NPU model's `fit_code` is
@@ -4127,7 +4197,8 @@ email addresses and the PC's folders from a device.
   <Accordion title="GET /api/setup/needs/{job}">
     Whether a job needs a model that isn't on this PC. `job` is `chat`, `vision`,
     `embedding`, `speech`, `voice` or `image_creation`. Returns `{"job",
-    "needed", "model": {"id", "name", "size_gb", "source"}, "disk_free_gb"}`.
+    "needed", "model": {"id", "name", "size_gb", "source"}, "disk_free_gb",
+    "disk_reserve_gb"}`.
     `needed` is false when the model is here, chat runs in the cloud, or the
     model server isn't answering. **422** for any other `job`.
   </Accordion>
@@ -4167,7 +4238,7 @@ email addresses and the PC's folders from a device.
     `{"model_id": "...", "acknowledge_low_disk": false, "keep_trying":
     false}`. Takes it off `skipped_models`; Lemonade resumes a partial file.
     Follow it with `/api/setup/status`. **202** when started. **409** with a
-    `low_disk` `detail` (below) when the drive is too small, or when setup or
+    `low_disk` `detail` (below) when it would leave too little free disk space, or when setup or
     that model is already downloading. **422** for a model neither GAIA nor
     the server knows; **503** when the model server isn't running yet.
   </Accordion>
@@ -4197,10 +4268,11 @@ email addresses and the PC's folders from a device.
     before anything downloads; it takes no `extra_models` and skips the disk
     check, and its status carries `server_only: true`. **409** when setup
     is already running. **409** with `detail` `{"code": "low_disk", "message",
-    "need_gb", "free_gb", "free_up_gb", "path", "drop", "acknowledge":
-    "acknowledge_low_disk"}` when the selected models need more disk than is
-    free; `drop` names the one model whose skip makes it fit, when there is
-    one. Send it again with `acknowledge_low_disk` to download anyway.
+    "need_gb", "free_gb", "free_up_gb", "reserve_gb", "path", "drop", "acknowledge":
+    "acknowledge_low_disk"}` when downloading the selected models would
+    leave less than the plan's `disk.reserve_gb` (10) free. `free_up_gb` is what
+    to free to keep that much, and `drop` names the one model whose skip is
+    enough, when there is one. Send it again with `acknowledge_low_disk` to download anyway.
   </Accordion>
 
   <Accordion title="GET /api/setup/status">
@@ -4496,7 +4568,8 @@ release.
 
   <Accordion title="GET /api/providers/active">
     The model new turns run — the one a new chat starts on: the picked model,
-    else `default_model` from `~/.gaia/config.json`, else Gemma. Carries
+    else `default_model` from `~/.gaia/config.json`, else Gemma. `is_custom` is true
+    only while a typed Custom model ID overrides the picker. Carries
     `display_name`, `remote` and `provider_name` (who answers a cloud model,
     including a provider GAIA only learned from Lemonade's model list, whose
     `provider` stays `local`), `downloaded` for a local model (`null` for a cloud
@@ -4610,7 +4683,9 @@ release.
     `auth_header_prefix` (default `Authorization` / `Bearer `; an empty prefix
     sends the bare key). GAIA saves the provider in `config.json`'s
     `cloud_providers`, registers it in Lemonade, and connects with the key; it is
-    kept only if the key lists chat models, otherwise everything is taken back.
+    kept only if the key lists chat models, otherwise everything the add created
+    is taken back. A blank `api_key` uses the key Lemonade already has for the
+    provider; GAIA then sends and stores no key, and drops an old saved one.
     Returns the provider's view with `custom: true`. **409** under Local only, for
     a name already in the list, or on the user's own Lemonade; **422** for a bad
     address or header. The PC or a paired device the PC allowed; **403** from
@@ -4618,6 +4693,11 @@ release.
     device's add is written to the audit log and listed in Settings › Connectors › Phones
     and tablets as `providerAdded` with the provider's name (`provider`,
     `provider_id`); its key is never echoed, logged or listed.
+    a name already in the list, on the user's own Lemonade, when Lemonade has the
+    provider at another address or with another key header, or when a key is
+    pasted for one it already has a key for; **422** for a bad address or header,
+    or a blank key when Lemonade has none; **401** when the key lists no models;
+    **403** over the mobile tunnel; **503** when an old saved key can't be removed.
   </Accordion>
 
   <Accordion title="DELETE /api/providers/{provider}">
@@ -4650,6 +4730,10 @@ release.
     cloud providers list their own. Recommended models come first with a
     `rank`, `note`, and the measured `evidence` behind the pick.
 
+    The local response gives `memory_gb` for the device and `capacity_gb`
+    for models after reserving room for other apps. Both use decimal GB and
+    can be `null` when hardware information is unavailable.
+
     Each local model also carries `display_name`; `state` (`loaded`,
     `downloaded` or `not_downloaded`); `placement` — `label` such as
     "GPU · Vulkan" or "NPU · FLM", with `source` `reported` (Lemonade's
@@ -4665,11 +4749,12 @@ release.
     Ask a connected cloud provider for its model list again, so a newly
     released model shows without restarting GAIA. GAIA hands Lemonade the
     saved key again and returns the same body as
-    `GET /api/providers/{provider}/models`. On a Lemonade the user runs, it
-    re-reads the list without sending a key; while Fireworks is on its known
+    `GET /api/providers/{provider}/models`. On a Lemonade the user runs, or when
+    only Lemonade has the key, it sends no key and returns the models Lemonade
+    already found; while Fireworks is on its known
     models list it returns that list as is. **422** for `local`; **409** in
-    local-only mode, with no saved key, or while the OS asks to open the key
-    store; **423** when the key store is locked; **502** when the provider
+    local-only mode, with no key in GAIA or Lemonade, or while the OS asks to open
+    the key store; **423** when the key store is locked; **502** when the provider
     returns no models, so a list that is down never replaces a working one.
   </Accordion>
 
@@ -4685,7 +4770,11 @@ release.
     and for a model that passes its `model_id`, `display_name`, `checkpoint`,
     `size_gb`, `architecture` and `llamacpp_version`. The architecture is
     checked against the llama.cpp release Lemonade reports for the backend
-    GAIA uses.
+    GAIA uses. When Hugging Face's repo metadata omits the chat template,
+    architecture or context length, the missing values are read from the chosen
+    file's GGUF header. If that header can't be read, `chat` fails with the reason
+    when the template or architecture is missing. A context length that can't be
+    found only adds a warning, and `context_length` is null.
   </Accordion>
 
   <Accordion title="POST /api/providers/local/custom">
@@ -4761,11 +4850,11 @@ release.
   </Accordion>
 
   <Accordion title="GET /api/providers/local/thinking">
-    The thinking levels a local model (the `model` query parameter) may be set
-    to: `options`, only the levels GAIA tested it at (empty when it offers no
-    choice), and the `chosen` one (or `null` for the model's own default).
-    `stale` is a saved level the model no longer lists: chat with it is
-    refused until a PUT resets it. **422** for a cloud model.
+    Pass the local model ID in `model`. The response includes `options`,
+    `chosen` (null for Automatic), `stale` (a saved level no longer offered),
+    `sampling` (explicit overrides) and `defaults` (known model card values).
+    Loaded models can report their own levels through Lemonade. Otherwise
+    GAIA offers registered levels or the template switch. Cloud models return **422**.
   </Accordion>
 
   <Accordion title="PUT /api/providers/local/thinking">
@@ -4778,6 +4867,17 @@ release.
     then). The PC or a paired device the PC allowed, never mobile access
     (**403**); a device's change is listed in its changes (`thinkingLevelSet`
     or `thinkingLevelDefault`).
+    Send `model` and one of the following fields. The response matches GET.
+    Changes persist in `~/.gaia/config.json` and apply on the next chat turn.
+
+    - `level` selects a listed option. Use null for Automatic.
+    - `sampling` replaces the numeric overrides for that model. Accepted keys
+      are `temperature` (0–2), `top_p` and `min_p` (0–1), `top_k` (integer
+      0–2147483647) and `repeat_penalty` (nonnegative). Omitted fields inherit
+      defaults. An empty object clears the sampling overrides.
+    - `reset: true` clears both thinking and sampling for this model.
+
+    Invalid inputs and cloud models return **422** without changing settings.
   </Accordion>
 
   <Accordion title="GET /api/providers/local/status">
@@ -5129,6 +5229,50 @@ input or output count is counted in `uncounted` rather than as zero.
   </Accordion>
 </AccordionGroup>
 
+### Feedback
+
+Send a message to the GAIA team. Nothing personal is attached unless the
+request asks for it, and text attachments are redacted on this PC first. Files are
+sent as they are. These routes answer only the PC running GAIA (**403** from any other device).
+
+<AccordionGroup>
+  <Accordion title="POST /api/feedback/preview">
+    Build the exact submission without sending it. Body: `{"message", "kind",
+    "email", "session_id", "include_transcript", "include_logs",
+    "include_system", "leave_out", "error", "surface"}`; `kind` is `bug`,
+    `idea` or `comment`, the three `include_*` flags default to false, and
+    `leave_out` lists app details to drop. `error` goes on its own, or above the
+    logs when `include_logs` is on. Returns `{"destination", "payload",
+    "details", "blocked", "token", "key_unread"}`: where it would go, the whole redacted
+    payload, every app detail available, the setting that blocks sending
+    (`offline`, `local_only`, `internet_off` or `null`), and a one-time `token`
+    naming that snapshot for 15 minutes (`null` while the message is empty). `key_unread` is true when the saved model
+    server key couldn't be read, so it couldn't be looked for in the payload.
+    **400** for an oversized message, **404** when the chat to include no
+    longer exists.
+  </Accordion>
+
+  <Accordion title="POST /api/feedback">
+    Send a previewed snapshot unchanged, with any files beside it. Body:
+    `{"token", "session_id", "files"}`; `files` is up to 4 of `{"name", "data"}`
+    with base64 content, 1.5 MB each and 3 MB together. Returns
+    `{"id", "duplicate"}`. **400** for a file of another type or size (the token
+    stays usable), **403** when a network filter refused the connection, **413**
+    when the inbox can't take files right now, **409** when a privacy setting blocks
+    sending, **410** when the snapshot was already sent or has expired, **429** when too
+    much was sent recently, **501** when the team's inbox is not open, **502**
+    when it could not be reached, **503** when it is not taking feedback.
+  </Accordion>
+
+  <Accordion title="GET /api/feedback/offer">
+    Whether to offer feedback after an unexpected error. Query: `session_id`
+    (optional). Returns `{"enabled", "blocked"}`: the `feedback_after_errors`
+    setting, also in `GET` and `PUT /api/settings`, and the setting that blocks
+    sending now, as in the preview. A failed `done` event, or an `error` event,
+    carries `"unexpected": true` when the failure is one to offer it for.
+  </Accordion>
+</AccordionGroup>
+
 ### Hub
 
 Install and uninstall agents from the download server catalog. The app uses
@@ -5175,10 +5319,14 @@ these to install the GAIA agent when it is missing.
 ### API token
 
 The token is per install: the backend creates it on first start as
-`agent-ui-token` in GAIA's home folder (`~/.gaia`, or `GAIA_HOME`), readable
+`agent-ui-token` in the [GAIA folder](/reference/cli#configuration), readable
 only by you, and reuses it after that. Present it as
 `Authorization: Bearer <token>` or as the `gaia_ui_token` cookie. A missing or
 wrong token is a **401** with `"code": "ui_token_required"`.
+
+For the shell examples, set `GAIA_HOME`, `GAIA_CONFIG_DIR` or `GAIA_UI_TOKEN_FILE`
+to an expanded path, such as `"$HOME/work"`. The shell reads a literal `~` or
+`$HOME` stored inside a variable as part of the filename.
 
 | Client | How it gets the token |
 |--------|-----------------------|
@@ -5209,7 +5357,9 @@ file and start it again; browsers then need a new launch link.
 </Warning>
 
 ```bash
-curl -H "Authorization: Bearer $(cat ~/.gaia/agent-ui-token)" \
+gaia_dir=${GAIA_HOME:-${GAIA_CONFIG_DIR:-$HOME/.gaia}}
+token_file=${GAIA_UI_TOKEN_FILE:-$gaia_dir/agent-ui-token}
+curl -H "Authorization: Bearer $(cat "$token_file")" \
   http://localhost:4200/api/sessions
 ```
 
@@ -5267,7 +5417,7 @@ Every route is in one class, pinned by `tests/unit/chat/ui/test_route_access.py`
 
 | Class | Who | Routes |
 |---|---|---|
-| PC-only | `pc` | `DELETE /api/agents/{agent_id}`, `DELETE /api/devices/feature`, `DELETE /api/devices/listener`, `DELETE /api/devices/routes/{kind}`, `GET /api/automations/deliveries`, `GET /api/connectors/_debug`, `GET /api/connectors/eval-mailbox`, `GET /api/devices/feature`, `POST /api/auth/launch-code`, `POST /api/automations/deliveries/{delivery_id}/{mark}`, `POST /api/connectors/eval-mailbox`, `POST /api/connectors/{connector_id}/generate`, `POST /api/devices/feature`, `POST /api/devices/listener`, `POST /api/devices/pairing`, `POST /api/devices/pairing/reset`, `POST /api/devices/routes/{kind}`, `POST /api/devices/{device_id}/allow`, `POST /api/eval/scripted-user`, `POST /api/files/open`, `POST /api/memory/admin/clear`, `POST /api/memory/admin/seed`, `POST /api/system/window-visibility`, `POST /api/tunnel/start`, `POST /api/tunnel/stop`, `POST /v1/connections/{provider}` |
+| PC-only | `pc` | `DELETE /api/agents/{agent_id}`, `DELETE /api/devices/feature`, `DELETE /api/devices/listener`, `DELETE /api/devices/routes/{kind}`, `GET /api/automations/deliveries`, `GET /api/connectors/_debug`, `GET /api/connectors/eval-mailbox`, `GET /api/devices/feature`, `GET /api/feedback/offer`, `POST /api/auth/launch-code`, `POST /api/automations/deliveries/{delivery_id}/{mark}`, `POST /api/connectors/eval-mailbox`, `POST /api/connectors/{connector_id}/generate`, `POST /api/devices/feature`, `POST /api/devices/listener`, `POST /api/devices/pairing`, `POST /api/devices/pairing/reset`, `POST /api/devices/routes/{kind}`, `POST /api/devices/{device_id}/allow`, `POST /api/eval/scripted-user`, `POST /api/feedback`, `POST /api/feedback/preview`, `POST /api/files/open`, `POST /api/memory/admin/clear`, `POST /api/memory/admin/seed`, `POST /api/system/window-visibility`, `POST /api/tunnel/start`, `POST /api/tunnel/stop`, `POST /v1/connections/{provider}` |
 | Setup | `pc`, or an allowed device | `DELETE /api/automations/{ref}`, `DELETE /api/chat/permissions/saved`, `DELETE /api/connectors/_flows/{flow_id}`, `DELETE /api/connectors/{connector_id}`, `DELETE /api/connectors/{connector_id}/accounts/{account_id}`, `DELETE /api/connectors/{connector_id}/activations/{agent_id:path}`, `DELETE /api/devices/pairing`, `DELETE /api/devices/{device_id}`, `DELETE /api/goals/{goal_id}`, `DELETE /api/memory/all`, `DELETE /api/providers/{provider}`, `DELETE /api/providers/{provider}/key`, `DELETE /api/schedules/{name:path}`, `DELETE /api/skills/{name}`, `DELETE /api/usage`, `DELETE /v1/connections/{provider}`, `GET /api/automations`, `GET /api/devices`, `GET /api/devices/status`, `GET /api/devices/{device_id}/changes`, `GET /api/logs`, `GET /api/logs/{source}`, `GET /api/memory/stream-discovery`, `GET /api/memory/stream-inference`, `GET /api/messaging/discord`, `GET /api/setup/report/{name}`, `GET /api/whats-new`, `PATCH /api/schedules/{name:path}`, `POST /api/agent-programs/{program_id}/download`, `POST /api/agents/install`, `POST /api/automations/{ref}/{action}`, `POST /api/connectors/flows/{flow_id}/complete`, `POST /api/connectors/{connector_id}/authorize`, `POST /api/connectors/{connector_id}/authorize-device`, `POST /api/connectors/{connector_id}/configure`, `POST /api/connectors/{connector_id}/enable`, `POST /api/connectors/{connector_id}/test`, `POST /api/goals`, `POST /api/goals/store/reset`, `POST /api/goals/{goal_id}/tasks`, `POST /api/gpu-memory/apply`, `POST /api/gpu-memory/revert`, `POST /api/lemonade/target`, `POST /api/memory/commit-discovery`, `POST /api/memory/commit-inference`, `POST /api/memory/prune`, `POST /api/memory/refresh-system-context`, `POST /api/memory/reinitialize`, `POST /api/messaging/discord/connect`, `POST /api/messaging/discord/disconnect`, `POST /api/messaging/discord/forget-always`, `POST /api/messaging/discord/pair`, `POST /api/messaging/discord/restart`, `POST /api/messaging/discord/start`, `POST /api/messaging/discord/stop`, `POST /api/providers`, `POST /api/providers/key-store/retry`, `POST /api/schedules`, `POST /api/schedules/{name:path}/run`, `POST /api/setup/cancel`, `POST /api/setup/chat-model`, `POST /api/setup/models-folder`, `POST /api/setup/models/download`, `POST /api/setup/models/remove`, `POST /api/setup/models/skip`, `POST /api/setup/npu/memlock-fix`, `POST /api/setup/npu/recheck`, `POST /api/setup/report`, `POST /api/setup/run`, `POST /api/setup/vision-model`, `POST /api/skills/link/add`, `POST /api/spending/allow-month`, `POST /api/system/download-model`, `POST /api/voice/models/download`, `POST /api/whats-new/shown`, `PUT /api/chat/permissions`, `PUT /api/connectors/{connector_id}/activations/{agent_id:path}`, `PUT /api/connectors/{connector_id}/grants/{agent_id:path}`, `PUT /api/goals/{goal_id}/approve`, `PUT /api/goals/{goal_id}/cancel`, `PUT /api/goals/{goal_id}/reject`, `PUT /api/goals/{goal_id}/retry`, `PUT /api/goals/{goal_id}/status`, `PUT /api/goals/{goal_id}/tasks/{task_id}`, `PUT /api/harness`, `PUT /api/images/settings`, `PUT /api/providers/context-cap`, `PUT /api/providers/local/context`, `PUT /api/providers/local/thinking`, `PUT /api/schedules/{name:path}`, `PUT /api/sessions/{session_id}/artifacts/content`, `PUT /api/settings/chat-retention`, `PUT /api/system/model-server/backend`, `PUT /api/system/model-server/experimental` |
 | Not from a device | `pc`, `tunnel` | `GET /api/documents/index-jobs`, `GET /api/documents/index-jobs/{job_id}`, `GET /api/memory/health`, `GET /api/providers`, `GET /api/sessions/{session_id}/artifacts/image`, `GET /api/sessions/{session_id}/artifacts/previews`, `POST /api/documents/index-jobs/{job_id}/cancel`, `POST /api/memory/repair`, `POST /api/providers/{provider}/refresh`, `POST /api/system/unload-model` |
 | Pairing | a device on the listener, with no token | `POST /api/devices/pair` |

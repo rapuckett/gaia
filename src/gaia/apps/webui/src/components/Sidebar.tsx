@@ -1,13 +1,15 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import {
-    BarChart3, Bell, Brain, Check, ChevronDown, Clock, EyeOff, FileText, MoreHorizontal, PanelLeft,
+    BarChart3, Bell, Brain, Check, ChevronDown, Clock, EyeOff, FileText, MessageSquareText, MoreHorizontal, PanelLeft,
     Pencil, Pin, PinOff, Plug, Search, Settings, Smartphone, Sparkles, SquarePen, Trash2, X,
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useChatStore } from '../stores/chatStore';
+import { useFeedbackStore } from '../stores/feedbackStore';
+import { canSendFeedback } from '../services/feedbackApi';
 import { ChatIcon, useIconArrival } from './ChatIcon';
 import { IconPicker } from './IconPicker';
 import { ModelStatusPill } from './ModelStatusPill';
@@ -24,6 +26,7 @@ import {
 import { formatShortcut } from '../utils/platform';
 import { NAV_HUES } from '../utils/navHues';
 import { cleanupAbandonedDraft } from '../utils/sessionCleanup';
+import { NEW_CHAT_DRAFT_KEY, chatDraftKey, draftKeys, watchDraftKeys } from '../utils/savedDraft';
 import { APP_NAME, MAX_SESSION_TITLE_CHARS, MOBILE_MAX_PX } from '../utils/constants';
 import { requestErrorParam, requestErrorText } from '../utils/requestErrors';
 import { isPlaceholderTitle, shownTitle as shownChatTitle } from '../utils/sessionTitle';
@@ -41,6 +44,7 @@ import { SessionContextMenu, SessionRowMenuItems } from './SessionRowMenu';
 import gaiaRobot from '../assets/gaia-robot.png';
 import { useSidebarWidth } from './SidebarResizer';
 import type { AwaitingUser, Session } from '../types';
+import { isIndexing } from '../utils/documentLibrary.core';
 import { getT, useT } from '../i18n/useT';
 import { CHAT_ICONS, type ChatHue, type ChatIconName } from '../utils/chatIcons';
 import type { SessionSearchResult } from '../types/api.gen';
@@ -52,12 +56,16 @@ import './Sidebar.css';
 import { markStrayDirection } from './CalendarApproval';
 import { stripSoftHyphens } from '../utils/softHyphen';
 
+export type ChatListState = 'loading' | 'ready' | 'retrying';
+
 interface SidebarProps {
+    chatListState?: ChatListState;
     onNewChat: () => void;
     onMobileAccess?: () => void;
     tunnelActive?: boolean;
 }
 
+const HISTORY_PAGE = 30;
 /** Groups whose icons stay quiet until pointed at. */
 const OLD_GROUPS = new Set<ListGroup['label']>(['sidebar.group.prev7', 'sidebar.group.prev30', 'sidebar.group.older']);
 
@@ -81,9 +89,10 @@ function readShowAutomated(): boolean {
 const resultRowId = (id: string) => `sb-result-${id}`;
 
 /** Memoised: a long list otherwise redraws every row when one chat opens or a dialog does. */
-const SessionRow = memo(function SessionRow({ session, active, phone, moved, focusPin, contextOpen, startRename, status, asks, time, isTwin, queuePlace, unsent, failed, onSelect, onDelete, onPin, onRename, onChangeIcon, onCopyId, onCopyTitle, onContextMenu, rowId, kbdActive, titleMatch, snippet }: {
+const SessionRow = memo(function SessionRow({ session, active, hasDraft, phone, moved, focusPin, contextOpen, startRename, status, asks, time, isTwin, queuePlace, unsent, failed, onSelect, onDelete, onPin, onRename, onChangeIcon, onCopyId, onCopyTitle, onContextMenu, rowId, kbdActive, searchText, snippet }: {
     session: Session;
     active: boolean;
+    hasDraft: boolean;
     /** Just pinned or unpinned from the phone menu: the row jumped groups, so scroll to it and mark it. */
     moved: boolean;
     /** Pinned by keyboard and remounted in its new group: focus its pin button once. */
@@ -98,7 +107,7 @@ const SessionRow = memo(function SessionRow({ session, active, phone, moved, foc
     rowId?: string;
     kbdActive?: boolean;
     /** Where the search query sits in the title, and in the chat's text. */
-    titleMatch?: MatchParts | null;
+    searchText: string;
     snippet?: MatchParts | null;
     status: RowStatus | null;
     /** What a waiting chat wants from you. */
@@ -177,6 +186,7 @@ const SessionRow = memo(function SessionRow({ session, active, phone, moved, foc
     const waiting = failed > 0 ? t.plural('row.notSent', failed) : unsent > 0 ? t.plural('row.toSend', unsent) : null;
     const snippetText = snippet ? `${snippet.before}${snippet.match}${snippet.after}` : null;
     const shownTitle = shownChatTitle(t, session);
+    const titleMatch = searchText ? splitMatch(session.title, searchText) : null;
     const title = <span className="sb-row-title" dir="auto" data-cut="name">{titleMatch ? <Highlight parts={titleMatch} /> : shownTitle}</span>;
 
     return (
@@ -184,6 +194,7 @@ const SessionRow = memo(function SessionRow({ session, active, phone, moved, foc
             ref={rowRef}
             className={`sb-row${active ? ' is-active' : ''}${unread ? ' is-unread' : ''}${moved ? ' is-moved' : ''}${kbdActive ? ' is-kbd-active' : ''}${contextOpen ? ' is-menu-open' : ''}${arrival === 'with-title' ? ' is-arriving' : ''}`}
             data-status={dot ?? undefined}
+            data-row-actions={phone ? undefined : 'inline'}
             onContextMenu={!phone && !editing ? (e) => {
                 e.preventDefault();
                 const rect = rowRef.current?.getBoundingClientRect();
@@ -224,6 +235,7 @@ const SessionRow = memo(function SessionRow({ session, active, phone, moved, foc
                     {...(active ? undefined : prefetchOnPointer(session.id))}
                     onDoubleClick={startEdit}
                     aria-current={active ? 'page' : undefined}
+                    aria-description={hasDraft ? t('row.draft') : undefined}
                     aria-label={[shownTitle, label, isTwin ? time : null, waiting, unread ? t('row.unread') : null, snippetText && markStrayDirection(snippetText)].filter(Boolean).join(', ')}
                     title={shownTitle}
                 >
@@ -235,8 +247,11 @@ const SessionRow = memo(function SessionRow({ session, active, phone, moved, foc
                     <span className="sb-row-text">
                         <span className="sb-row-head">
                             <span className="sb-row-name">
-                                {session.private && <EyeOff size={12} className="sb-row-icon" aria-label={t('row.private')} />}
-                                {title}
+                                <span className="sb-row-identity">
+                                    {session.private && <EyeOff size={12} className="sb-row-icon" aria-label={t('row.private')} />}
+                                    {hasDraft && <span className="sb-draft" title={t('row.draft')} aria-hidden="true">{t.bare('row.draft')}</span>}
+                                    {title}
+                                </span>
                             </span>
                             {time && !says && <span className="sb-row-time" aria-hidden="true">{time}</span>}
                         </span>
@@ -343,7 +358,7 @@ const SessionRow = memo(function SessionRow({ session, active, phone, moved, foc
     );
 });
 
-export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProps) {
+export function Sidebar({ chatListState = 'ready', onNewChat, onMobileAccess, tunnelActive }: SidebarProps) {
     // Shown whenever paired devices can reach this PC, so the open port is never a secret.
     const devicesListening = useDeviceStore((s) => s.available === true && s.status?.listening === true);
     const t = useT();
@@ -353,6 +368,8 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
         : t('sidebar.mobileAccess');
     const sessions = useChatStore((s) => s.sessions);
     const currentSessionId = useChatStore((s) => s.currentSessionId);
+    const drafts = useSyncExternalStore(watchDraftKeys, draftKeys);
+    const interrupted = useChatStore((s) => s.unsentDrafts.length > 0);
     const runningSessionIds = useChatStore((s) => s.runningSessionIds);
     const queuedSessionIds = useChatStore((s) => s.queuedSessionIds);
     const awaitingBySession = useChatStore((s) => s.awaitingBySession);
@@ -385,10 +402,11 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
     const showNotifications = useNotificationStore((s) => s.showPanel);
     const setShowNotifications = useNotificationStore((s) => s.setShowPanel);
 
+    const [searchLimits, setSearchLimits] = useState<Partial<Record<ListGroup['label'], number>>>({});
     const [query, setQuery] = useState('');
     const [hits, setHits] = useState<{ query: string; results: SessionSearchResult[]; truncated: boolean } | null>(null);
     const [searchError, setSearchError] = useState<string | null>(null);
-    const [activeIdx, setActiveIdx] = useState(-1);
+    const [pickedId, setPickedId] = useState<string | null>(null);
     // Chats deleted but still in their 5 s Undo hold: faded out, not yet removed on the server.
     const [held, setHeld] = useState<string[]>([]);
     const [deleteFailure, setDeleteFailure] = useState<{ id: string; reason: string } | null>(null);
@@ -442,7 +460,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
     // Titles filter on every keystroke; message text comes from the backend.
     const q = query.trim();
     useEffect(() => {
-        setActiveIdx(-1);
+        setPickedId(null);
         setSearchError(null);
         if (!q) {
             setHits(null);
@@ -492,11 +510,12 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
         [shownSessions, showAutomated, today, t],
     );
     const results = useMemo(() => (q ? groups.flatMap((g) => g.sessions).filter((s) => !held.includes(s.id)) : []), [q, groups, held]);
-    const picked = activeIdx >= 0 && results.length > 0 ? results[Math.min(activeIdx, results.length - 1)] : undefined;
+    // Message matches can arrive above the title the user just selected.
+    const picked = pickedId ? results.find((row) => row.id === pickedId) : undefined;
 
     useEffect(() => {
         if (picked) document.getElementById(resultRowId(picked.id))?.scrollIntoView?.({ block: 'nearest' });
-    }, [picked]);
+    }, [picked, results]);
 
     const toggleAutomated = useCallback(() => {
         setShowAutomated((on) => {
@@ -531,7 +550,10 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
         return () => window.removeEventListener('focus', onFocus);
     }, [currentSessionId, currentUnread, markRead]);
 
-    // The row a phone user just pinned or unpinned; it changes groups, so it is followed and marked briefly.
+    // Keep the last moved or restored row visible after its focus effect clears.
+    const [revealedId, setRevealedId] = useState<string | null>(null);
+    const [historyLimits, setHistoryLimits] = useState<Partial<Record<ListGroup['label'], number>>>({});
+    // Follow a pinned chat across groups on the phone.
     const [movedId, setMovedId] = useState<string | null>(null);
     // Pinning regroups the row and remounts it; a keyboard user's focus goes back to its pin button.
     const [pinFocusId, setPinFocusId] = useState<string | null>(null);
@@ -613,6 +635,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
         closeOnMobile();
     }, [setCurrentSession, setMessages, closeOnMobile]);
     const pinRow = useCallback((id: string, pinned: boolean, follow?: boolean, byKeyboard?: boolean) => {
+        setRevealedId(id);
         if (follow) setMovedId(id);
         if (byKeyboard) setPinFocusId(id);
         void pin(id, pinned);
@@ -634,10 +657,10 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
         const at = picked ? results.indexOf(picked) : -1;
         if (e.key === 'ArrowDown') {
             e.preventDefault();
-            setActiveIdx(Math.min(at + 1, results.length - 1));
+            setPickedId(results[Math.min(at + 1, results.length - 1)].id);
         } else if (e.key === 'ArrowUp') {
             e.preventDefault();
-            setActiveIdx(Math.max(at - 1, 0));
+            setPickedId(results[Math.max(at - 1, 0)].id);
         } else if (e.key === 'Enter') {
             e.preventDefault();
             select((picked ?? results[0]).id);
@@ -695,6 +718,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
             message: { key: 'undo.chatDeleted' },
             onUndo: () => {
                 release(id);
+                setRevealedId(id);
                 const now = useChatStore.getState();
                 if (wasOpen && now.currentSessionId === null) now.setCurrentSession(id);
             },
@@ -724,13 +748,14 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
     const drawerFloor = useDrawerFloor();
     const resizable = !phone && !isCollapsed;
 
+    const readingDocs = useChatStore((s) => s.documents.some((d) => isIndexing(d.indexing_status)));
     // `busy` is what a page has going on, in words; folded or not, its eyes show in the sidebar.
     const nav = [
         { key: 'memory', hue: NAV_HUES.memory, label: t('sidebar.memory'), icon: Brain, on: showMemory, onClick: () => { setShowMemoryDashboard(true); closeOnMobile(); } },
         { key: 'usage', hue: NAV_HUES.usage, label: t('sidebar.usage'), icon: BarChart3, on: showUsage, onClick: () => { setShowUsageDashboard(true); closeOnMobile(); } },
         { key: 'schedules', hue: NAV_HUES.schedules, label: t('sidebar.schedules'), icon: Clock, on: showSchedules, busy: scheduleRunning ? t('schedules.card.running') : undefined, onClick: () => { setShowSchedules(true); closeOnMobile(); } },
         { key: 'connectors', hue: NAV_HUES.connectors, label: t('settings.section.connectors'), icon: Plug, on: false, onClick: () => { openSettings('connectors'); closeOnMobile(); } },
-        { key: 'documents', hue: NAV_HUES.documents, label: t('sidebar.documents'), icon: FileText, on: showDocuments, onClick: () => { setShowDocLibrary(true); closeOnMobile(); } },
+        { key: 'documents', hue: NAV_HUES.documents, label: t('sidebar.documents'), icon: FileText, on: showDocuments, busy: readingDocs ? t('docs.indexingLabel') : undefined, onClick: () => { setShowDocLibrary(true); closeOnMobile(); } },
         { key: 'skills', hue: NAV_HUES.skills, label: t('settings.section.skills'), icon: Sparkles, on: skillsOpen, onClick: () => { openSettings('skills'); closeOnMobile(); } },
     ];
     const currentPage = nav.find((page) => page.on);
@@ -756,6 +781,21 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
     ));
     // In the drawer each folded page is its own 44 px button, named for touch and screen readers.
     const foldedTargets = phone && pagesFolded;
+    const inChat = !nav.some((page) => page.on);
+    const newChatDraft = (!!currentSessionId || !inChat) && (interrupted || drafts.has(NEW_CHAT_DRAFT_KEY));
+
+    const feedbackButton = canSendFeedback() && (
+        <button
+            type="button"
+            className="sb-icon-btn"
+            onClick={() => { useFeedbackStore.getState().show(); closeOnMobile(); }}
+            aria-label={t('feedback.open')}
+            aria-haspopup="dialog"
+            title={t('feedback.open')}
+        >
+            <MessageSquareText size={16} />
+        </button>
+    );
 
     return (
         <aside
@@ -767,9 +807,11 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
             <div className="sb-top">
                 {/* The icon stays when collapsed: with no title bar it is the app's mark. */}
                 <div className="sb-brand">
-                    <img src={gaiaRobot} alt="" width={22} height={22} />
+                    <img src={gaiaRobot} alt="" width={24} height={24} />
                     {!isCollapsed && <span>{APP_NAME}</span>}
                 </div>
+                {/* Up here, not in the footer, so the model pill there keeps its width. */}
+                {!isCollapsed && <span className="sb-top-actions">{feedbackButton}</span>}
                 <button
                     type="button"
                     className="sb-icon-btn"
@@ -793,7 +835,11 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                             ref={searchRef}
                             type="search"
                             value={query}
-                            onChange={(e) => setQuery(e.target.value)}
+                            onChange={(e) => {
+                                setQuery(e.target.value);
+                                setSearchLimits({});
+                                setPickedId(null);
+                            }}
                             onKeyDown={onSearchKey}
                             onFocus={(e) => { if (e.relatedTarget instanceof HTMLElement) beforeSearch.current = e.relatedTarget; }}
                             {...CLAIMS_ESCAPE}
@@ -805,15 +851,17 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                     </label>
                 )}
                 <p className="sb-sr-only" role="status" aria-live="polite">
-                    {q && !pending
+                    {q && !pending && chatListState === 'ready'
                         ? results.length === 0
                             ? t('sidebar.noMatch')
                             : t.plural('sidebar.matchCount', results.length)
                         : ''}
                 </p>
-                <button type="button" className="sb-nav-item" onClick={() => { onNewChat(); closeOnMobile(); }} title={t.hint(t('sidebar.newChat'), formatShortcut(newChatShortcut()))}>
+                <button type="button" className="sb-nav-item" onClick={() => { onNewChat(); closeOnMobile(); }} title={t.hint(t('sidebar.newChat'), formatShortcut(newChatShortcut()))}
+                    aria-description={newChatDraft ? t('row.draft') : undefined}>
                     <SquarePen size={18} className="duo" data-hue="accent" aria-hidden="true" />
                     {!isCollapsed && <span className="sb-nav-label">{t('sidebar.newChat')}</span>}
+                    {!isCollapsed && newChatDraft && <span className="sb-draft" title={t('row.draft')} aria-hidden="true">{t.bare('row.draft')}</span>}
                 </button>
                 {isCollapsed ? pages : (
                     <>
@@ -868,15 +916,43 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
             )}
             {!isCollapsed && (
                 <nav className="sb-list" id="sb-chat-list" aria-label={t('sidebar.recent')}>
-                    {groups.length === 0 && (
+                    {chatListState !== 'ready' && (
+                        <p className="sb-empty" role="status">{t(chatListState === 'loading' ? 'app.loading' : 'sidebar.retrying')}</p>
+                    )}
+                    {chatListState === 'ready' && groups.length === 0 && (
                         <p className="sb-empty">{q ? (pending ? t('sidebar.searching') : t('sidebar.noMatch')) : t('sidebar.empty')}</p>
                     )}
-                    {groups.map((g) => (
+                    {groups.map((g) => {
+                        // A broad query can match the entire archive. Arrow keys still
+                        // traverse every hit, revealing the next page as they reach it.
+                        const paged = g.label !== 'sidebar.group.needsYou' && g.sessions.length > HISTORY_PAGE;
+                        const pick = paged && picked ? g.sessions.indexOf(picked) : -1;
+                        const limit = Math.max((q ? searchLimits : historyLimits)[g.label] ?? HISTORY_PAGE,
+                            Math.ceil((pick + 1) / HISTORY_PAGE) * HISTORY_PAGE);
+                        const next: Session[] = [];
+                        // A chat with a draft stays in reach after leaving it. Bound the
+                        // extra rows even when years of drafts have accumulated.
+                        let extraDrafts = 0;
+                        const visible = !paged ? g.sessions : g.sessions.filter((s, i) => {
+                            if (i < limit || s.unread || messageQueues[s.id]?.length ||
+                                s.id === currentSessionId || s.id === revealedId ||
+                                s.id === contextSession?.id || s.id === renameTargetId ||
+                                live.running.includes(s.id) || live.queued.includes(s.id)) return true;
+                            if (extraDrafts < HISTORY_PAGE && drafts.has(chatDraftKey(s.id))) {
+                                extraDrafts++;
+                                return true;
+                            }
+                            if (next.length < HISTORY_PAGE) next.push(s);
+                            return false;
+                        });
+                        return (
                         <Presence key={g.label} show={g.sessions.some((s) => !held.includes(s.id))} kind="height" appear={false}>
                         <section className={`sb-group${g.label === 'sidebar.group.needsYou' ? ' is-needs-you' : ''}${OLD_GROUPS.has(g.label) ? ' is-old' : ''}`}>
-                            <h2 className="sb-group-label">{t(g.label)}</h2>
+                            <h2 className="sb-group-label">{t(g.label)}
+                                {paged && <bdi dir="ltr" className="sb-total">{g.sessions.length}</bdi>}
+                            </h2>
                             <ul>
-                                {g.sessions.map((s) => {
+                                {visible.map((s) => {
                                     const status = sessionRowStatus(s, live);
                                     // A finished chat you have read needs no clock; one that shares its title does.
                                     const timed = status === 'waiting' || (!!s.unread && s.id !== currentSessionId);
@@ -885,7 +961,8 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                                     <SessionRow
                                         session={s}
                                         // One row is selected: the page or dialog over the chat, else the chat.
-                                        active={s.id === currentSessionId && !nav.some((n) => n.on)}
+                                        active={s.id === currentSessionId && inChat}
+                                        hasDraft={s.id !== currentSessionId && drafts.has(chatDraftKey(s.id))}
                                         phone={phone}
                                         moved={s.id === movedId}
                                         focusPin={s.id === pinFocusId}
@@ -908,16 +985,26 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                                         onContextMenu={openContextMenu}
                                         rowId={q ? resultRowId(s.id) : undefined}
                                         kbdActive={picked?.id === s.id}
-                                        titleMatch={q ? splitMatch(s.title, q) : null}
+                                        searchText={q}
                                         snippet={contentHits.get(s.id)?.field === 'message' ? contentHits.get(s.id)!.snippet : null}
                                     />
                                     </Presence>
                                     );
                                 })}
                             </ul>
+                            {next.length > 0 && (
+                                <button type="button" className="sb-filter" onClick={() => {
+                                    const end = g.sessions.indexOf(next[next.length - 1]) + 1;
+                                    const setLimit = q ? setSearchLimits : setHistoryLimits;
+                                    setLimit((prev) => ({ ...prev, [g.label]: end }));
+                                }}>
+                                    {t('out.more', { n: next.length })}
+                                </button>
+                            )}
                         </section>
                         </Presence>
-                    ))}
+                        );
+                    })}
                     {hiddenCount > 0 && (
                         <button
                             type="button"
@@ -983,6 +1070,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                             <Smartphone size={16} />
                         </button>
                     )}
+                    {isCollapsed && feedbackButton}
                     <button type="button" className="sb-icon-btn" onClick={() => openSettings()} aria-label={t('sidebar.settings')} title={t.hint(t('sidebar.settings'), formatShortcut('Mod+,'))}>
                         <Settings size={16} />
                     </button>

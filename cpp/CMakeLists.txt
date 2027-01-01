@@ -299,10 +299,12 @@ add_library(gaia_core
     src/json_utils.cpp
     src/http_client.cpp
     src/hardware_facts.cpp
+    src/gpu_linux.cpp
     src/lemonade_client.cpp
     src/local_only.cpp
     src/planted_instructions.cpp
     src/agent.cpp
+    src/visible_file_reads.cpp
     src/context_eviction.cpp
     src/context_load.cpp
     src/history_summary.cpp
@@ -313,6 +315,7 @@ add_library(gaia_core
     src/mcp_client.cpp
     src/mcp_registry.cpp
     src/security.cpp
+    src/shell_grant.cpp
     src/shell_private_fetch.cpp
     src/gh_policy.cpp
     src/one_time_commands.cpp
@@ -324,6 +327,7 @@ add_library(gaia_core
     src/file_change_scope.cpp
     src/file_changes.cpp
     src/file_tools.cpp
+    src/disk_usage.cpp
     src/ignore.cpp
     src/git_tools.cpp
     src/session.cpp
@@ -350,6 +354,7 @@ add_library(gaia_core
     src/shell_guard.cpp
     src/document_index.cpp
     src/pdf_text.cpp
+    src/html_text.cpp
     src/memory_store.cpp
     src/automation_store.cpp
     src/replace_file.cpp
@@ -387,6 +392,11 @@ endif()
 
 add_library(gaia::gaia_core ALIAS gaia_core)
 target_compile_definitions(gaia_core PRIVATE GAIA_CORE_VERSION="${PROJECT_VERSION}")
+if(GAIA_PRERELEASE_SUFFIX)
+    # A candidate must not accept skills that require the final release.
+    set_property(SOURCE src/skill_library.cpp APPEND PROPERTY
+        COMPILE_DEFINITIONS GAIA_CORE_PRERELEASE)
+endif()
 
 include(GenerateExportHeader)
 generate_export_header(gaia_core
@@ -582,6 +592,7 @@ if(GAIA_BUILD_GAIA_AGENT)
         agents/gaiacpp/stdio_server.cpp
         agents/gaiacpp/acp_server.cpp
         agents/gaiacpp/bash_tools.cpp
+        agents/gaiacpp/dev_servers.cpp
         agents/gaiacpp/tool_search.cpp
         agents/gaiacpp/app_help.cpp
         agents/gaiacpp/wait_condition.cpp
@@ -719,6 +730,7 @@ if(GAIA_BUILD_TESTS)
         tests/support/private_temp.cpp
         tests/support/python_startup.cpp
         tests/test_types.cpp
+        tests/test_benchmark_memory.cpp
         tests/test_image.cpp
         tests/test_tool_registry.cpp
         tests/test_scratchpad_tools.cpp
@@ -785,8 +797,10 @@ if(GAIA_BUILD_TESTS)
         agents/gaiacpp/learning.cpp
         agents/gaiacpp/embedded_skills.cpp
         agents/gaiacpp/bash_tools.cpp
+        agents/gaiacpp/dev_servers.cpp
         agents/gaiacpp/tool_search.cpp
         tests/test_tool_search.cpp
+        tests/test_skill_tool_calls.cpp
         agents/gaiacpp/app_help.cpp
         tests/test_app_help.cpp
         agents/gaiacpp/wait_condition.cpp
@@ -843,6 +857,7 @@ if(GAIA_BUILD_TESTS)
         tests/test_redteam4.cpp
         tests/test_web_fetch_limits.cpp
         tests/test_parity_guards.cpp
+        tests/test_dev_servers.cpp
         tests/test_thread_exit.cpp
     )
 

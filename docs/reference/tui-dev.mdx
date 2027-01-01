@@ -31,18 +31,20 @@ or fails verification, the terminal reports the problem. See
 [the shared harness contract](/reference/harnesses) for sessions, providers
 and differences from earlier Python releases.
 
-When `gaiacpp` is asked for by name or is the default, it is looked for in this order, and the
-first match wins:
+When `GAIA_GAIACPP_PATH` is set, only the file it names is used. If that isn't an
+executable file, the launch stops with an error naming the path, and no other copy is run.
 
-1. The file `GAIA_GAIACPP_PATH` names, when it is set and is a file
-2. `~/.gaia/bin/`, where both apps download it. This is the `bin` folder
+Otherwise, when `gaiacpp` is asked for by name or is the default, it is looked for in this
+order, and the first match wins:
+
+1. `~/.gaia/bin/`, where both apps download it. This is the `bin` folder
    of GAIA's home, so `GAIA_HOME` (or, without it, `GAIA_CONFIG_DIR`) moves it
-3. The folder `gaia-cli` itself is in
-4. `PATH`
-5. `~/.gaia/agents/gaia/`, then its `bin/`. `catalog.InstallRoot` follows GAIA's
+2. The folder `gaia-cli` itself is in
+3. `PATH`
+4. `~/.gaia/agents/gaia/`, then its `bin/`. `catalog.InstallRoot` follows GAIA's
    home too, as `gaia_agents_dir` does, so the "looked in" list names the real folder
 
-The first four are the Agent UI backend's order
+The override and the first three are the Agent UI backend's order
 (`native_flagship_candidates` in `src/gaia/daemon/sidecars/fetch.py`), so both
 apps run the same file for one saved choice. `GAIA_GAIACPP_PATH` is shared with
 the Agent UI; `GAIA_TUI_AGENT` and `--agent-program` are the terminal UI's own.
@@ -442,9 +444,9 @@ colour support, and the TUI then emits no escape sequences at all. It reads as
 |---|---|
 | TUI control/state log | `$GAIA_TUI_HOME/gaia-tui.log` |
 | Agent debug log | `~/.gaia/logs/gaia-agent.log` (`gaia-agent` only; `gaiacpp` writes its log lines to stderr, see the next row) |
-| Output of an agent that died | `~/.gaia/logs/agent-exit.log`, or `$GAIA_TUI_HOME/agent-exit.log`: the last 64 KB an agent the TUI runs wrote to stderr, added when it exits mid-turn. The error in the chat names the file. Past 1 MB it starts over and keeps one `.1` copy |
+| Output of an agent that died | `~/.gaia/logs/agent-exit.log` (under `$GAIA_HOME` when it is set), or `$GAIA_TUI_HOME/agent-exit.log`: the last 64 KB an agent the TUI runs wrote to stderr, added when it exits mid-turn. The error in the chat names the file. Past 1 MB it starts over and keeps one `.1` copy |
 | Lemonade (embedded) | `~/.gaia/lemonade/lemond.log` |
-| Event trace | `~/.gaia/traces/<ts>-<agent>.jsonl` via `--trace` |
+| Event trace | `~/.gaia/traces/<ts>-<agent>.jsonl` (under `$GAIA_HOME` when it is set) via `--trace` |
 
 The agent log is where tool calls live, with arguments and results:
 

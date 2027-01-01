@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include <gaia/approval_text.h>
 #include <gaia/console.h>
 #include <gaia/file_tools.h>
 #include <gaia/history_summary.h>
@@ -174,7 +175,8 @@ bool editIsInside(const std::string& target, const std::vector<std::string>& roo
     const std::string landing = resolveWriteTarget(target);
     if (landing.empty()) return false;
     const fs::path resolved = fs::u8path(landing);
-    if (landsWhereCodeRuns(resolved)) return false;
+    // The name as given too: a server list may be a link to a file with another name.
+    if (landsWhereCodeRuns(resolved) || listsMcpServers(fs::u8path(target))) return false;
     const std::string key = pathKey(resolved);
     for (const auto& r : roots) {
         const fs::path root = fs::u8path(r);
@@ -193,6 +195,14 @@ bool editIsInside(const std::string& target, const std::vector<std::string>& roo
 
 bool acceptsEdit(const std::string& tool, const json& args, const std::vector<std::string>& roots) {
     if (args.contains("from_document")) return false;
+    // A shipped skill's call that only adds files here; GAIA's own check of the call sets the list.
+    if (tool == "run_skill_tool") {
+        const json files = cardCall(tool, args).args.value("_new_files", json::array());
+        return files.is_array() && !files.empty() &&
+               std::all_of(files.begin(), files.end(), [&](const json& file) {
+                   return file.is_string() && editIsInside(file.get<std::string>(), roots);
+               });
+    }
     if (tool == kWriteFilesPrompt) {
         if (!args.is_object() || !args.contains("files") || !args["files"].is_array()) return false;
         const json& files = args["files"];
@@ -510,6 +520,7 @@ json StdioServer::askQuestion(const json& args, const json& card, std::chrono::m
     lock.unlock();
     agent_.releaseNpu();
     write(card);
+    const auto asked = std::chrono::steady_clock::now();
     lock.lock();
     const auto deadline = std::chrono::steady_clock::now() + wait;
     // Host cancellation and EOF notify directly. Also observe the agent's own time budget.
@@ -518,6 +529,7 @@ json StdioServer::askQuestion(const json& args, const json& card, std::chrono::m
         if (now >= deadline) break;
         questionCv_.wait_until(lock, std::min(deadline, now + std::chrono::milliseconds(100)));
     }
+    agent_.recordQuestionWait(asked);
     questionId_.clear();
     auto answer = std::move(reply_);
     reply_.reset();
@@ -947,9 +959,7 @@ json StdioServer::runModelCommand(const std::string& arg) {
     const std::string provider = !cloudProviderOf(target).empty() ? cloudProviderOf(target)
                                                                   : agent_.resolveCloudProvider(cfg);
     try {
-        if (options_.launchEffort.empty()) {
-            applySavedEffort(cfg, [&] { return !provider.empty() || isHostedModel(target, cfg.baseUrl); });
-        }
+        applyChatChoices(cfg, options_.chat, [&] { return !provider.empty() || isHostedModel(target, cfg.baseUrl); });
         applyStdioModel(cfg, target, options_.nativeTools, !provider.empty());
         resizeUnsetWindow(cfg, !provider.empty());
     } catch (const std::exception& e) {
@@ -989,14 +999,8 @@ void StdioServer::resizeUnsetWindow(AgentConfig& cfg, bool cloud) const {
 // takes effect on the next message.
 void StdioServer::applyTurnSettings() {
     AgentConfig cfg = agent_.config();
-    bool changed = false;
-    if (options_.launchEffort.empty()) {
-        const std::string before = cfg.reasoningEffort;
-        applySavedEffort(cfg, [&] {
-            return isHostedModel(cfg.modelId, cfg.baseUrl) || !agent_.resolveCloudProvider(cfg).empty();
-        });
-        changed = cfg.reasoningEffort != before;
-    }
+    bool changed = applyTurnChoices(cfg);
+    // The apps' Summarize long chats switch takes effect on the next message.
     if (cfg.historyCompaction != historyCompactionEnabled()) {
         cfg.historyCompaction = !cfg.historyCompaction;
         changed = true;
@@ -1067,6 +1071,12 @@ void StdioServer::clearConversation() {
     listing([](SessionIndex& index) { index.cleared(); });
 }
 
+bool StdioServer::applyTurnChoices(AgentConfig& cfg) const {
+    return applyChatChoices(cfg, options_.chat, [&] {
+        return isHostedModel(cfg.modelId, cfg.baseUrl) || !agent_.resolveCloudProvider(cfg).empty();
+    });
+}
+
 // The Python OpenAI transport owns a fresh child per request. Never interpret
 // caller messages as terminal commands or replay the client's earlier tool calls.
 json StdioServer::runApiRequest(const std::string& line) {
@@ -1114,6 +1124,12 @@ json StdioServer::runApiRequest(const std::string& line) {
     }
     cfg.streaming = controlFlag(request, "streaming");
     cfg.showPrompts = controlFlag(request, "show_prompts");
+    // API callers own their sampling parameters. Preserve their existing effort defaults.
+    if (options_.chat.effort.empty()) {
+        applySavedEffort(cfg, [&] {
+            return isHostedModel(cfg.modelId, cfg.baseUrl) || !agent_.resolveCloudProvider(cfg).empty();
+        });
+    }
     agent_.setConfig(cfg);
     agent_.setHistory(std::move(history));
     agent_.setCallerSystemPrompt(controlString(request, "system"));
@@ -1176,9 +1192,13 @@ void StdioServer::runQuery(const std::string& query, bool events, bool voice, co
     try {
         if (events) {
             declinedPaths_.clear();
-            const size_t before = agent_.history().size();
-            turn = agent_.processEvents();
-            if (turn && transcript_) recordTurn(before);
+            // Read settings before draining the inbox so an invalid edit leaves the events queued.
+            if (agent_.eventInbox()->hasPending()) {
+                if (AgentConfig cfg = agent_.config(); applyTurnChoices(cfg)) agent_.setConfig(cfg);
+                const size_t before = agent_.history().size();
+                turn = agent_.processEvents();
+                if (turn && transcript_) recordTurn(before);
+            }
             if (!turn) terminal = inboxStatus("empty", "No events are waiting, so no turn was started.");
         } else if (cancelled_) {
             terminal = {{"type", "final"}, {"answer", ""}, {"status", "cancelled"}};
@@ -1200,8 +1220,8 @@ void StdioServer::runQuery(const std::string& query, bool events, bool voice, co
                 terminal = runModelCommand(at == std::string::npos ? "" : trimmed.substr(at));
             } else {
                 declinedPaths_.clear();
-                // One turn's level never carries into the next: with none at launch, the level
-                // saved for this model in Settings, or GAIA's one for hosted models.
+                // One turn's level never carries into the next: the launch level, else the one saved
+                // for this model in Settings, or GAIA's one for hosted models.
                 applyTurnSettings();
                 const size_t before = agent_.history().size();
                 listing([&query](SessionIndex& index) { index.turnStarted(query); });
@@ -1258,15 +1278,38 @@ int StdioServer::run() {
         wire.includeRunStatus = true;
         wire.confirmTimeout = options_.confirmTimeout;
         wire.reasoningDeltas = options_.reasoningDeltas;
-        wire.sink = [this](const json& event) {
-            // Mark the envelope only. Never interpret a tool's own data as permission to attach a file.
-            if (event.value("type", "") == "tool_result" && agent_.sendsAttachment(event.value("tool", ""))) {
-                json marked = event;
-                marked["chat_attachment"] = true;
-                write(marked);
-            } else {
-                write(event);
+        wire.sink = [this, wrappedMedia = false](const json& event) mutable {
+            // The stdio handler serializes these events. Only the call has
+            // arguments, and another call must never inherit its attachment.
+            const auto type = event.value("type", "");
+            if (type == "tool_call") {
+                wrappedMedia = false;
+                if (event.value("tool", "") == "call_tool" && agent_.appSurface() == "messaging") {
+                    const auto& args = event.at("args");
+                    if (args.contains("name") && args["name"].is_string()) {
+                        const auto name = agent_.tools().resolveName(args["name"].get<std::string>());
+                        wrappedMedia = agent_.sendsAttachment(name);
+                        if (wrappedMedia && args["name"] != name) {
+                            // The chat bridge uses this name to pick the media output field.
+                            json resolved = event;
+                            resolved["args"]["name"] = name;
+                            return write(resolved);
+                        }
+                    }
+                }
             }
+            if (auto masked = agent_.maskedMemoryCall(event)) return write(*masked);
+            if (type == "tool_result") {
+                const bool wrapped = std::exchange(wrappedMedia, false);
+                const auto tool = event.value("tool", "");
+                if (agent_.sendsAttachment(tool) || (tool == "call_tool" && wrapped)) {
+                    // Only the envelope can mark media. A tool's own result cannot opt in.
+                    json marked = event;
+                    marked["chat_attachment"] = true;
+                    return write(marked);
+                }
+            }
+            write(event);
         };
         wire.shellNote = [this](const std::string& command) { return agent_.shellApprovalNote(command); };
         wire.toolNote = [this](const std::string& tool) { return agent_.automationDeliveryWarning(tool); };
@@ -1394,6 +1437,7 @@ int StdioServer::run() {
                 continue;
             }
             if (item.kind == Item::ListTools) {
+                agent_.refreshMcpServers();
                 // Read on the turn thread so skill and MCP changes are visible in queue order.
                 json catalog = json::object();
                 for (const auto& [name, info] : agent_.tools().allTools()) {

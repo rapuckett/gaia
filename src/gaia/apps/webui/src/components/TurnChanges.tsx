@@ -118,7 +118,8 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
     const count = turn.files.length;
     const choices = turn.files.filter((file) => file.turn_start);
     const undone = Boolean(turn.restored_at);
-    const groups = groupUntracked(turn.untracked, t);
+    // A group with no detail is already named in the sentence above it.
+    const groups = groupUntracked(turn.untracked, t).filter((g) => g.entries.some((e) => e.detail));
 
     return (
         <div className="turn-changes" aria-label={t('turnChanges.region')}>
@@ -156,7 +157,7 @@ export function TurnChanges({ sessionId, messageId }: TurnChangesProps) {
                             {groups.length > 0 && (
                                 <ul className="turn-changes-groups">
                                     {groups.map((g) => (
-                                        <li key={g.kind}>
+                                        <li key={g.title}>
                                             {g.entries.length === 1 ? (
                                                 <span title={g.entries[0].detail || undefined}>
                                                     {g.heading}

@@ -333,7 +333,6 @@ export function ScheduleManager() {
     const scheduleHintId = `${fieldId}-when-hint`;
     const nameFieldId = `${fieldId}-name`;
     const nameErrorId = `${fieldId}-name-error`;
-    const nameHintId = `${fieldId}-name-hint`;
     const promptFieldId = `${fieldId}-prompt`;
     const scheduleRejected = !parsing && parsed !== null && !parsed.valid;
     // The parser's reason is English; with no English in the input, the hint says what to fix.
@@ -360,7 +359,8 @@ export function ScheduleManager() {
             try {
                 const result = await parseScheduleInput(nlInput);
                 setParsed(result);
-            } catch {
+            } catch (err) {
+                log.ui.warn('Could not preview the schedule', err);
                 setParsed(null);
             } finally {
                 setParsing(false);

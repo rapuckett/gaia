@@ -82,6 +82,21 @@ bool historyCompactionEnabled();
 /// Machine document search model from embedding_device, defaulting to GPU.
 std::string savedEmbeddingModel();
 
+/// Values specified at launch take precedence over the current model's saved values.
+struct ChatLaunch {
+    json sampling = json::object();
+    std::string effort;
+    bool automaticThinking = false;
+};
+
+/// Parse only Lemonade's allowed fields. Invalid input throws std::invalid_argument.
+ChatSampling parseChatSampling(const json& sampling);
+
+/// Reload this model's per-turn settings, including removal of a previous selection.
+/// Returns whether the configuration changed.
+bool applyChatChoices(AgentConfig& cfg, const ChatLaunch& launch, const std::function<bool()>& hosted,
+                      bool explicitTarget = false);
+
 /// The thinking level saved for `modelId` in GAIA's config.json (`thinking_levels`), or "".
 /// Throws when the entry is not a one-word level, naming the file.
 std::string savedThinkingLevel(const std::string& modelId);
@@ -122,7 +137,10 @@ GaiaServer startStoppedGaiaServer(GaiaServer s);
 
 /// A running GAIA daemon couldn't start GAIA's stopped server.
 struct GaiaServerStartFailed : std::runtime_error {
-    using std::runtime_error::runtime_error;
+    GaiaServerStartFailed(const std::string& diagnostic, std::string app)
+        : std::runtime_error(diagnostic), appMessage(std::move(app)) {}
+    // what() carries the daemon detail and local log path for the terminal and logs.
+    std::string appMessage;
 };
 
 /// True when `url` is on the user's own server: lemonade_mode "external" picks the server

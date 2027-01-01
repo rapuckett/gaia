@@ -536,7 +536,7 @@ function Header({ onClose, onPcs }: { onClose?: () => void; onPcs?: () => void }
     );
 }
 
-const BRAND_MARK_SIZE = 22;
+const BRAND_MARK_SIZE = 24;
 
 function BrandMark() {
     return <Image source={gaiaRobot} accessible={false} style={{ width: BRAND_MARK_SIZE, height: BRAND_MARK_SIZE }} />;

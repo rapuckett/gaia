@@ -49,6 +49,7 @@ except ImportError:
 
 from gaia import config as gaia_config
 from gaia.chat.sdk import AgentConfig, AgentSDK
+from gaia.credential_shapes import redact_config_secrets
 from gaia.daemon.broker_client import LeaseWaitCancelled
 from gaia.llm.image_gate import (
     gates_in_force,
@@ -75,13 +76,20 @@ from gaia.llm.lemonade_client import (
 from gaia.llm.local_model import downloaded_on_this_pc, runs_on_this_pc
 from gaia.llm.vlm_client import ImageNotAllowedError, VLMExtractionError
 from gaia.logger import get_logger
+from gaia.rag import cache_json
 from gaia.rag.arabic_text import extract_pdf_page_text, normalize_arabic_pdf_text
 from gaia.rag.docx_utils import WordReadError
 from gaia.rag.extraction_worker import OFFLOADABLE_EXTENSIONS
 from gaia.rag.html_utils import HTML_EXTENSIONS, extract_html_text
 from gaia.rag.normalize import search_form
 from gaia.rag.pdf_tables import looks_tabular, tables_as_rows
-from gaia.rag.pdf_utils import pdf_parse_limits
+from gaia.rag.pdf_utils import (
+    check_page_content,
+    damaged_pages_note,
+    lists_damage,
+    pdf_parse_limits,
+    take_out_lost_pages,
+)
 from gaia.rag.text_units import (
     SENTENCE_BREAK,
     estimate_tokens,
@@ -92,6 +100,7 @@ from gaia.security import PathValidator
 from gaia.utils.document_formats import (
     CODE_EXTENSIONS,
     FOLDER_INDEX_EXTENSIONS,
+    SETTINGS_EXTENSIONS,
     TEXT_DOCUMENT_EXTENSIONS,
     UNSUPPORTED_DOCUMENTS,
     unsupported_document_message,
@@ -107,9 +116,20 @@ from gaia.utils.file_lock import (
 )
 from gaia.utils.image_alpha import flatten_transparency
 from gaia.utils.image_formats import IMAGE_EXTENSIONS
-from gaia.utils.parsing import password_protected_message
+from gaia.utils.parsing import one_line, password_protected_message
 from gaia.utils.text_decoding import TRIED_ENCODINGS, decode_text
 from gaia.utils.vector_index import METRIC_L2, FlatIndex
+from gaia.utils.xlsx_formulas import (
+    UncalculatedFormula,
+    is_uncalculated,
+    uncalculated_formula,
+)
+
+#: Raise when settings files hide more: indexes built with less are rebuilt.
+_SETTINGS_MASK = 2
+
+#: Raise a format's number when its reader's text changes: older indexes are rebuilt.
+_READER_VERSIONS = {".docx": 4, ".pdf": 1, ".pptx": 1, ".xlsx": 2}
 
 _TEXT_BOM_ENCODINGS = (
     (codecs.BOM_UTF8, "utf-8-sig"),
@@ -191,6 +211,9 @@ class VisionModelFailedError(ValueError):
 
 # A vision model that fails this many images with none read is broken, not unlucky.
 VISION_FAILURE_LIMIT = 2
+# Stop rereading a saved PDF when a model that can read some pictures keeps
+# missing others. A complete outage must not use up a retry.
+_PDF_PARTIAL_READ_LIMIT = 3
 
 
 #: What the cache kept of the document this thread is reading again.
@@ -226,7 +249,7 @@ class _PageImages:
         self._read: Dict[int, list] = {}
         earlier = getattr(_EARLIER, "metadata", None) or {}
         self._readers_failed = list(earlier.get("image_readers_failed") or ())
-        self._to_read = set(earlier.get("failed_image_pages") or ())
+        self._to_read = set(earlier.get("failed_image_page_numbers") or ())
         self._earlier = {
             int(page): texts
             for page, texts in (earlier.get("read_images") or {}).items()
@@ -293,7 +316,7 @@ class _PageImages:
         if self.model and self.model not in readers:
             readers = [*readers, self.model]
         return {
-            "failed_image_pages": sorted(self.failed),
+            "failed_image_page_numbers": sorted(self.failed),
             "image_readers_failed": readers,
             "read_images": {str(page): texts for page, texts in self._read.items()},
         }
@@ -379,8 +402,10 @@ def _workbook_too_large(name: str, what: str) -> SpreadsheetReadError:
     )
 
 
-def _check_xlsx_size(xlsx_path: str, name: str) -> None:
+def _check_xlsx_size(xlsx_path: str, name: str) -> bool:
     """Refuse a workbook whose unpacked size, rows or cells pass the caps.
+
+    Returns whether any formula in it has no saved result.
 
     Reads the zip's own size headers and streams the sheet XML, so nothing is
     held in memory. zipfile never unpacks a member past its declared size, so
@@ -405,6 +430,7 @@ def _check_xlsx_size(xlsx_path: str, name: str) -> None:
                 f"{XLSX_MAX_UNCOMPRESSED_BYTES // (1024 * 1024)} MB limit",
             )
         rows = cells = 0
+        uncalculated = False
         for member in members:
             if not _XLSX_SHEET_PART.fullmatch(member.filename):
                 continue
@@ -413,6 +439,7 @@ def _check_xlsx_size(xlsx_path: str, name: str) -> None:
                     tag = element.tag.rsplit("}", 1)[-1]
                     if tag == "c":
                         cells += 1
+                        uncalculated = uncalculated or is_uncalculated(element)
                         if cells > XLSX_MAX_CELLS:
                             raise _workbook_too_large(
                                 name, f"over {XLSX_MAX_CELLS:,} cells"
@@ -424,6 +451,7 @@ def _check_xlsx_size(xlsx_path: str, name: str) -> None:
                                 name, f"over {XLSX_MAX_ROWS:,} rows"
                             )
                         element.clear()
+    return uncalculated
 
 
 def _missing_package_hint(*packages: str) -> str:
@@ -548,6 +576,73 @@ def _is_read_timeout(exc: BaseException) -> bool:
     return False
 
 
+# _merge_page_texts writes a second [Page N] header for a slide's pictures.
+# A converted deck can also have a separate speaker-notes appendix.
+_CAPTIONS = re.compile(
+    r"^\[Page (\d+)\]\n\*\*Content Extracted from Images:\*\*\n.*?"
+    r"(?=^\[Page \d+\](?:\n| \*\*Speaker Notes:\*\*)|\Z)",
+    re.MULTILINE | re.DOTALL,
+)
+
+
+def _caption_blocks(text: str) -> Dict[str, str]:
+    return {m[1]: m[0].rstrip() for m in _CAPTIONS.finditer(text)}
+
+
+def _captions_after_lost_pages(
+    saved: Dict[str, str], lost: set, total: int
+) -> Dict[str, str]:
+    """Captions saved by the PDF reader before version 1, under today's numbers.
+
+    That reader skipped a lost page, so every later page had a lower number.
+    """
+    kept = [page for page in range(1, total + 1) if page not in lost]
+    return {
+        str(page): saved[str(old)].replace(f"[Page {old}]", f"[Page {page}]")
+        for old, page in enumerate(kept, 1)
+        if str(old) in saved
+    }
+
+
+def _picture_numbers(block: str) -> set:
+    return set(re.findall(r"^\[Page \d+\] ### 🖼️ IMAGE (\d+)$", block, re.MULTILINE))
+
+
+def _gained_captions(saved: Dict[str, str], text: str) -> bool:
+    """A partial retry may add pictures, but must keep every previous one."""
+    if not saved:
+        return False
+    captions = _caption_blocks(text)
+    before = {page: _picture_numbers(block) for page, block in saved.items()}
+    after = {page: _picture_numbers(block) for page, block in captions.items()}
+    return before != after and all(
+        numbers and numbers <= after.get(page, set())
+        for page, numbers in before.items()
+    )
+
+
+def _pdf_retries_exhausted(metadata: dict) -> bool:
+    return metadata.get("pdf_partial_reads", 0) >= _PDF_PARTIAL_READ_LIMIT
+
+
+def _count_partial_pdf_read(saved: dict, fresh: dict) -> None:
+    """Carry a partial read with whichever copy stays searchable."""
+    # A complete pass may find no words in any photo. Only a model error
+    # alongside new text is a partial read.
+    if fresh.get("vision_errors") and fresh.get("vlm_pages"):
+        count = saved.get("pdf_partial_reads", 0) + 1
+        saved["pdf_partial_reads"] = fresh["pdf_partial_reads"] = count
+        if _pdf_retries_exhausted(saved) and not saved.get("unread_image_pages"):
+            saved["unread_image_pages"] = fresh["vision_errors"] - fresh.get(
+                "restored_image_pages", 0
+            )
+
+
+def _missing_image_text(results: list, expected: int) -> bool:
+    """A successful model response can still contain an empty caption."""
+    return len(results) != expected or any(not item["text"].strip() for item in results)
+
+
 def _vision_record(extracted: Dict[str, Any]) -> Dict[str, Any]:
     """What the cache keeps about reading images, so a later load can redo them."""
     return {
@@ -557,9 +652,13 @@ def _vision_record(extracted: Dict[str, Any]) -> Dict[str, Any]:
             "vlm_available",
             "unread_image_pages",
             "images_withheld_from",
-            "failed_image_pages",
+            "failed_image_page_numbers",
             "image_readers_failed",
             "read_images",
+            "failed_image_pages",
+            "vision_errors",
+            "restored_image_pages",
+            "only_unsupported_vectors",
         )
         if key in extracted
     }
@@ -574,7 +673,8 @@ def _images_skipped(metadata: Dict[str, Any]) -> bool:
 
 def _any_image_unread(metadata: Dict[str, Any]) -> bool:
     return bool(
-        metadata.get("unread_image_pages") or metadata.get("failed_image_pages")
+        metadata.get("unread_image_pages")
+        or metadata.get("failed_image_page_numbers")
     )
 
 
@@ -636,6 +736,11 @@ _EMBEDDER_SWAP = _EmbedderSwapLock()
 EMBEDDER_RELEASE_DELAY_S = 20.0
 
 
+CLI_EMBEDDER_DOWNLOAD_HINT = (
+    f"Run `gaia init --download-model {DEFAULT_EMBEDDING_MODEL}`."
+)
+
+
 class _MissingEmbedderError(RuntimeError):
     """The server answered but didn't list the requested model as downloaded."""
 
@@ -651,7 +756,7 @@ def _require_downloaded_embedder(client: Any, model: str) -> None:
         # caller's base_url can point at a different server than setup uses.
         hint = "Download it in that server's Model Manager."
         if model in EMBEDDER_MODELS and client.base_url == resolve_lemonade_base_url():
-            hint = f"Run `gaia init --download-model {DEFAULT_EMBEDDING_MODEL}`."
+            hint = CLI_EMBEDDER_DOWNLOAD_HINT
         raise _MissingEmbedderError(
             f"The embedding model {model} isn't downloaded on this Lemonade server. "
             f"{hint}"
@@ -809,7 +914,7 @@ def text_scripts(text: str) -> List[str]:
 # saved vectors, and extracted-text markdown. clear_cache() deletes nothing else.
 _CACHE_OWNED_FILE = re.compile(
     r"^(?:[0-9a-f]{16}_[0-9a-f]{32}|[0-9a-f]{64}_notfound)(?:_[0-9a-f]{8})?"
-    r"\.json(?:\.sig)?$"
+    r"\.json(?:\.(?:sig|image-retry))?$"
     r"|_extracted\.md$"
     r"|^vectors_[0-9a-f]{24}\.npy$"
 )
@@ -898,7 +1003,7 @@ def split_for_embedding(text: str, max_chars: int = EMBED_MAX_CHARS) -> List[str
 
 def default_rag_cache_dir() -> str:
     """Absolute default RAG cache directory: ``<GAIA_CONFIG_DIR>/cache/rag``."""
-    return str(Path(gaia_config.GAIA_CONFIG_DIR) / "cache" / "rag")
+    return str(Path(gaia_config.GAIA_CONFIG_DIR).absolute() / "cache" / "rag")
 
 
 def _vectors_file_name(embedding_model: str, chunks: List[str]) -> str:
@@ -932,7 +1037,7 @@ def forget_cached_document(
         return []
     content = file_hash[:32]
     owned = re.compile(
-        rf"^[0-9a-f]{{16}}_{content}(?:_[0-9a-f]{{8}})?\.json(?:\.sig)?$"
+        rf"^[0-9a-f]{{16}}_{content}(?:_[0-9a-f]{{8}})?\.json(?:\.(?:sig|image-retry))?$"
         rf"|^[0-9a-f]{{16}}_{content}_extracted\.md$"
     )
     removed: List[Path] = []
@@ -942,7 +1047,7 @@ def forget_cached_document(
         for entry in entries:
             if entry.suffix != ".json" or entry.is_symlink():
                 continue
-            chunks = json.loads(entry.read_text(encoding="utf-8")).get("chunks", [])
+            chunks = cache_json.load(entry.read_bytes()).get("chunks", [])
             for model in embedding_models:
                 vectors.add(folder / _vectors_file_name(model, chunks))
         for path in [*entries, *sorted(vectors)]:
@@ -988,33 +1093,53 @@ _CSV_HEADER_PREFIX = "Columns: "
 _SENTENCE_SCAN_MAX_CHARS = 200_000
 
 
-def _one_line(text: str) -> str:
-    """``text`` with line breaks as spaces, so a quoted multi-line cell keeps its row on one line."""
-    if "\n" in text or "\r" in text:
-        return text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
-    return text
+# Accents, variation selectors, skin tones and the zero-width joiner: they
+# belong to the character before them. chunking.cpp keeps the same list.
+_JOINS_PREVIOUS = re.compile(
+    "[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u200d\u20d0-\u20ff"
+    "\ufe00-\ufe0f\ufe20-\ufe2f\U0001f3fb-\U0001f3ff]"
+)
 
 
-def _cut_at_whitespace(text: str, max_chars: int) -> List[str]:
-    """``text`` cut into stripped parts of at most ``max_chars``, at a space where one is near.
+class _Glued(str):
+    """A piece cut off the one before it with no space between them."""
 
+
+def _cut_long_line(text: str, max_chars: int) -> List[str]:
+    """``text`` cut into stripped parts of at most ``max_chars``.
+
+    Each cut is in the back half of its window: at whitespace, else after
+    punctuation (a minified file has no spaces), else between two characters.
     Walks offsets instead of re-slicing the remainder, so a multi-megabyte
-    line costs one pass.
+    line costs one pass. A part with no space before it is :class:`_Glued`.
+    ``cutLongLine`` in chunking.cpp makes the same cuts.
     """
     parts = []
+
+    def add(start: int, end: int) -> None:
+        part = text[start:end].strip()
+        if part:
+            spaced = not parts or text[start].isspace() or text[start - 1].isspace()
+            parts.append(part if spaced else _Glued(part))
+
     start, end_of_text = 0, len(text)
     while end_of_text - start > max_chars:
         end = start + max_chars
-        cut = text.rfind(" ", start + max_chars // 2, end + 1)
+        floor = start + max(1, max_chars // 2)
+        cut = max(text.rfind(c, floor, end + 1) for c in " \t\n\v\f\r")
         if cut == -1:
+            cut = max(text.rfind(c, floor, end) for c in ",;}]>") + 1
+        if cut == 0:
             cut = end
-        part = text[start:cut].strip()
-        if part:
-            parts.append(part)
+            while cut > floor and (
+                _JOINS_PREVIOUS.match(text, cut) or text[cut - 1] == "\u200d"
+            ):
+                cut -= 1
+            if cut == floor:
+                cut = end
+        add(start, cut)
         start = cut
-    part = text[start:].strip()
-    if part:
-        parts.append(part)
+    add(start, end_of_text)
     return parts
 
 
@@ -1281,7 +1406,9 @@ class RAGSDK:
         self._evicted_for_size = False
         self._state_lock = threading.RLock()
 
-        # Create cache directory
+        # Keep the original profile protected if a caller later changes directories.
+        self._config_dir = Path(gaia_config.GAIA_CONFIG_DIR).absolute()
+        self._gaia_home = gaia_config.gaia_home().absolute()
         os.makedirs(self.config.cache_dir, exist_ok=True)
 
         # Initialize chat SDK for LLM responses
@@ -1357,7 +1484,7 @@ class RAGSDK:
         self, stats: Dict[str, Any], metadata: Dict[str, Any]
     ) -> None:
         """Say in *stats* which images went unread, and who they wait for."""
-        failed = metadata.get("failed_image_pages")
+        failed = metadata.get("failed_image_page_numbers")
         if failed:
             stats["failed_image_pages"] = len(failed)
             stats["image_readers_failed"] = metadata.get("image_readers_failed") or []
@@ -1367,24 +1494,45 @@ class RAGSDK:
                 "try those pages again."
             )
         pages = metadata.get("unread_image_pages")
-        if not pages:
-            return
-        # Asked now: the reader may be another one than when they were held back.
-        who = metadata.get("images_withheld_from") and self.images_would_go_to()
-        stats["unread_image_pages"] = pages
-        stats["unread_images_note"] = " ".join(
-            filter(
-                None,
-                (
-                    stats.get("unread_images_note"),
-                    self._unread_images_note(pages, who),
-                ),
+        if pages:
+            # Asked now: the reader may be another one than when they were held back.
+            who = metadata.get("images_withheld_from") and self.images_would_go_to()
+            stats["unread_image_pages"] = pages
+            stats["unread_images_note"] = " ".join(
+                filter(
+                    None,
+                    (
+                        stats.get("unread_images_note"),
+                        self._unread_images_note(
+                            pages,
+                            who,
+                            repair_failed=metadata.get("pdf_page_repair") == "failed",
+                            retries_exhausted=_pdf_retries_exhausted(metadata),
+                        ),
+                    ),
+                )
             )
-        )
-        if who:
-            stats["unread_images_wait_for"] = who
+            if who:
+                stats["unread_images_wait_for"] = who
+        damaged = metadata.get("damaged_pages")
+        if damaged:
+            stats["damaged_pages"] = damaged
+        partly_read = metadata.get("partly_read_pages")
+        if partly_read:
+            stats["partly_read_pages"] = partly_read
+        if damaged or partly_read:
+            stats["damaged_pages_note"] = damaged_pages_note(
+                damaged or [], partly_read or []
+            )
 
-    def _unread_images_note(self, pages: int, who: Optional[str]) -> str:
+    def _unread_images_note(
+        self,
+        pages: int,
+        who: Optional[str] = None,
+        *,
+        repair_failed: bool = False,
+        retries_exhausted: bool = False,
+    ) -> str:
         """Tell the user which images went unread and how to get them read."""
         if who:
             return (
@@ -1392,6 +1540,18 @@ class RAGSDK:
                 f"to {who}, and nobody has agreed to "
                 "that. Read this file again in Documents on the PC, or once that is "
                 "allowed in a new reply, and those images are read."
+            )
+        if retries_exhausted and not repair_failed:
+            return (
+                f"Images on {pages} page(s) could not be read after repeated attempts. "
+                "The saved text is still available. Index a fresh export of the PDF "
+                "to try again."
+            )
+        if repair_failed:
+            return (
+                f"Images on {pages} page(s) could not be read. The saved PDF text "
+                "is still available, but its page numbers may be out of date. "
+                "Index a fresh export of the PDF to try again."
             )
         return (
             f"Text in images on {pages} page(s) was not read because the vision "
@@ -1408,6 +1568,22 @@ class RAGSDK:
             self.config.base_url,
         )
 
+    @staticmethod
+    def _waiting_for_images(metadata: Dict[str, Any]) -> bool:
+        if _pdf_retries_exhausted(metadata):
+            return False
+        state = metadata.get("pdf_page_repair")
+        if state:
+            return state == "waiting"
+        # Even if separate passes covered every page, allow a complete read
+        # to replace the combined captions while there are retries left.
+        if metadata.get("pdf_partial_reads"):
+            return True
+        return bool(metadata.get("unread_image_pages")) and (
+            metadata.get("vlm_available") is False
+            or bool(metadata.get("vision_errors"))
+        )
+
     def _images_readable_now(self, metadata: Dict[str, Any]) -> bool:
         """Whether a cache with images left unread should be re-extracted.
 
@@ -1415,11 +1591,15 @@ class RAGSDK:
         model answers now. Pages the model failed on count only while the gate
         asks for them again. Older caches never recorded it and are left alone.
         """
-        retry = bool(metadata.get("failed_image_pages")) and any(
+        retry = bool(metadata.get("failed_image_page_numbers")) and any(
             gate.retry_failed for gate in gates_in_force()
         )
-        if not retry and not _images_skipped(metadata):
+        if not retry and not self._waiting_for_images(metadata):
             return False
+        return self._vision_model_answers()
+
+    def _vision_model_answers(self) -> bool:
+        """Whether images can be read now: they are wanted and the model is up."""
         if not self.config.use_vlm or self.config.vlm_model is None:
             return False
         try:
@@ -1442,13 +1622,250 @@ class RAGSDK:
             )
             return False
 
+    @staticmethod
+    def _pdf_needs_page_repair(file_path: str) -> bool:
+        """Look for missing page entries or contents without reading any pictures."""
+        with pdf_parse_limits():
+            reader = PdfReader(file_path)
+            if reader.is_encrypted and not reader.decrypt(""):
+                raise EncryptedPDFError("Cannot check the saved PDF without a password")
+            if take_out_lost_pages(reader):
+                return True
+            for page in reader.pages:
+                _beat()
+                try:
+                    if lists_damage(page):
+                        return True
+                except Exception as exc:  # pylint: disable=broad-except
+                    # A PDF library can report several errors for a missing stream.
+                    if _stop_behind(exc) is not None or isinstance(exc, MemoryError):
+                        raise
+                    return True
+        return False
+
+    def _refresh_saved_pdf(
+        self, file_path: str, cache_path: str, cached: dict
+    ) -> Optional[tuple]:
+        """Repair old page numbers once. Keep searchable text if the repair fails."""
+        metadata = cached.setdefault("metadata", {})
+        state = metadata.get("pdf_page_repair")
+        if state == "failed" or _pdf_retries_exhausted(metadata):
+            self.log.warning(
+                "Using saved PDF text. Page numbers may be outdated: %s", file_path
+            )
+            return None
+        try:
+            # The page tree need only be checked once, even if the vision
+            # model cannot read a scan until a later session.
+            repair = state == "waiting" or self._pdf_needs_page_repair(file_path)
+            if not repair:
+                metadata["reader_version"] = _READER_VERSIONS[".pdf"]
+            elif (
+                metadata.get("vlm_pages") or self._waiting_for_images(metadata)
+            ) and not self._vision_model_answers():
+                if state == "waiting":
+                    return None
+                self.log.warning(
+                    "Keeping saved PDF text until the vision model is available"
+                )
+                metadata["pdf_page_repair"] = "waiting"
+            else:
+                if metadata.get("vlm_pages"):
+                    fresh = self._read_images_again(
+                        file_path,
+                        ".pdf",
+                        cached,
+                        cache_path,
+                        repairing_pdf=True,
+                    )
+                else:
+                    fresh = self._extract_and_chunk(file_path, ".pdf")
+                    _count_partial_pdf_read(metadata, fresh[1])
+                if fresh and (
+                    fresh[1].get("vision_errors") or fresh[1].get("unread_image_pages")
+                ):
+                    raise VisionModelFailedError(
+                        "the vision model could not read every page"
+                    )
+                if fresh and fresh[0].strip() and fresh[2]:
+                    return fresh
+                raise PDFExtractionError(
+                    "The new read could not preserve the saved text"
+                )
+        except Exception as exc:  # pylint: disable=broad-except
+            stop = _stop_behind(exc)
+            if stop is not None:
+                raise stop from exc
+            self.log.warning(
+                "Keeping saved text for %s. Page numbers may be outdated: %s",
+                file_path,
+                exc,
+            )
+            metadata["pdf_page_repair"] = (
+                "waiting" if isinstance(exc, VisionModelFailedError) else "failed"
+            )
+            if _pdf_retries_exhausted(metadata):
+                metadata["pdf_page_repair"] = "failed"
+        return None
+
+    def _retry_pdf_images(
+        self, file_path: str, cache_path: str, cached: dict
+    ) -> Optional[tuple]:
+        """Keep the saved PDF searchable when the model goes away mid-read."""
+        try:
+            if cached["metadata"].get("vlm_pages"):
+                fresh = self._read_images_again(file_path, ".pdf", cached, cache_path)
+                if fresh is None:
+                    return None
+            else:
+                fresh = self._extract_and_chunk(file_path, ".pdf")
+                _count_partial_pdf_read(cached["metadata"], fresh[1])
+            text, metadata, chunks = fresh
+            if not text.strip() or not chunks or metadata.get("unread_image_pages"):
+                self._warn_older_text_kept("could not read the PDF's images")
+                return None
+            if metadata.get("vision_errors"):
+                if not metadata.get("vlm_pages") or metadata.get("damaged_pages"):
+                    self._warn_older_text_kept(
+                        "the vision model could not read every page"
+                    )
+                    return None
+                # A failed model call can still leave the page fully covered
+                # when its earlier captions were restored.
+                metadata["unread_image_pages"] = metadata[
+                    "vision_errors"
+                ] - metadata.pop("restored_image_pages", 0)
+            return fresh
+        except Exception as exc:  # pylint: disable=broad-except
+            stop = _stop_behind(exc)
+            if stop is not None:
+                raise stop from exc
+            self.log.warning(
+                "Keeping saved PDF text until its images can be read: %s", exc
+            )
+            return None
+
+    def _read_by_older_reader(self, file_type: str, metadata: Dict[str, Any]) -> bool:
+        """Whether a cached document should be read again by the current reader.
+
+        Text read from images is kept until the vision model can read it again.
+        """
+        if metadata.get("reader_version") == _READER_VERSIONS.get(file_type):
+            return False
+        if metadata.get("vlm_pages") and not self._vision_model_answers():
+            self._warn_older_text_kept("the vision model is not available")
+            return False
+        return True
+
+    def _warn_older_text_kept(self, reason: str) -> None:
+        self.log.warning(
+            "Keeping text an older reader extracted because a new read "
+            "would lose text from its images (%s)",
+            reason,
+        )
+
+    def _read_images_again(
+        self,
+        file_path: str,
+        file_type: str,
+        cached: dict,
+        cache_path: str,
+        *,
+        repairing_pdf: bool = False,
+    ) -> Optional[tuple]:
+        """:meth:`_extract_and_chunk`, or None when text in an image would be lost."""
+        try:
+            # Presentations stay in process. Check the read before chunking,
+            # which may itself ask a model and must only happen once.
+            old = _caption_blocks(cached.get("full_text", ""))
+            text, metadata = self._extract_text_from_file(file_path, previous=old)
+            # Count only this pass, before including captions from earlier ones.
+            if file_type == ".pdf":
+                _count_partial_pdf_read(cached["metadata"], metadata)
+            if metadata.get("vision_errors") or metadata.get("unread_image_pages"):
+                if repairing_pdf:
+                    raise VisionModelFailedError(
+                        "the vision model could not read every page"
+                    )
+                # Different attempts can recover different pages. The PDF reader
+                # has already put back the saved captions on pages it missed.
+                if (
+                    file_type != ".pdf"
+                    or metadata.get("unread_image_pages")
+                    or metadata.get("damaged_pages")
+                    or not _gained_captions(old, text)
+                ):
+                    self._warn_older_text_kept(
+                        "the vision model could not read every page"
+                    )
+                    return None
+            permanent = metadata.pop("only_unsupported_vectors", False)
+            if metadata.get("failed_image_pages"):
+                if not old:
+                    self._warn_older_text_kept(
+                        "the saved captions have no page numbers"
+                    )
+                    return None
+                if (
+                    file_type != ".pdf"
+                    and not permanent
+                    and self._first_incomplete_read(cache_path, file_type)
+                ):
+                    self._warn_older_text_kept(
+                        "a picture was skipped or its caption was empty"
+                    )
+                    return None
+                self.log.warning(
+                    "Keeping saved captions where a picture "
+                    "could not be read in %s.",
+                    file_path,
+                )
+                captions = _caption_blocks(text)
+                metadata["vlm_pages"] = len(captions)
+                metadata["total_images"] = sum(
+                    len(_picture_numbers(block)) for block in captions.values()
+                )
+            return text, metadata, self._split_text_into_chunks(text)
+        except Exception as e:  # pylint: disable=broad-except
+            stop = _stop_behind(e)
+            if stop is not None:
+                raise stop from e
+            if repairing_pdf:
+                raise
+            self._warn_older_text_kept(str(e))
+            return None
+
+    def _first_incomplete_read(self, cache_path: str, file_type: str) -> bool:
+        """Allow a partial decode or empty answer one retry on the next open.
+
+        Keep just the reader version beside the unchanged signed cache. A new
+        document has a different cache key. A model failure never consumes this
+        retry, and a successful refresh removes the marker.
+        """
+        marker = Path(cache_path + ".image-retry")
+        version = str(_READER_VERSIONS[file_type]).encode("ascii")
+        try:
+            with file_lock(_cache_lock_target(cache_path)):
+                if marker.is_file():
+                    with marker.open("rb") as saved:
+                        if saved.read(len(version) + 1) == version:
+                            return False
+                write_bytes_atomic(marker, version)
+        except (FileLockError, OSError) as exc:
+            self.log.warning("Could not record the image retry: %s", exc)
+        return True
+
     def _left_images_unread(self, file_path: str) -> bool:
         """Whether *file_path*'s indexed text skipped images the vision model should read.
 
         Call with ``_state_lock`` held.
         """
         metadata = self.file_metadata.get(file_path, {})
-        return _images_skipped(metadata) or bool(metadata.get("failed_image_pages"))
+        return (
+            _images_skipped(metadata)
+            or bool(metadata.get("failed_image_page_numbers"))
+            or self._waiting_for_images(metadata)
+        )
 
     def unread_images_readable(self, file_path: str) -> bool:
         """Whether indexing *file_path* again would read images it left unread."""
@@ -1568,7 +1985,7 @@ class RAGSDK:
         if self._hmac_key is not None:
             return self._hmac_key
 
-        key_dir = gaia_config.gaia_home() / "cache"
+        key_dir = self._gaia_home / "cache"
         key_path = key_dir / "hmac.key"
 
         # Locked so two first-run processes cannot each mint a key and leave
@@ -1584,7 +2001,13 @@ class RAGSDK:
         self._hmac_key = key
         return self._hmac_key
 
-    def _save_cache(self, cache_path: str, cache_data: dict):
+    def _save_cache(
+        self,
+        cache_path: str,
+        cache_data: dict,
+        *,
+        unchanged_since: Optional[os.stat_result] = None,
+    ):
         """
         Save cache data as JSON with HMAC-SHA256 integrity signature.
 
@@ -1595,15 +2018,25 @@ class RAGSDK:
         Args:
             cache_path: Path to the cache file (should end in .json)
             cache_data: Dictionary with 'chunks', 'full_text', and 'metadata' keys
+            unchanged_since: Skip a metadata-only update if a newer cache replaced this one.
         """
-        json_bytes = json.dumps(cache_data, ensure_ascii=False).encode("utf-8")
+        json_bytes = b"".join(cache_json.dump_pieces(cache_data))
         key = self._get_hmac_key()
         signature = hmac.new(key, json_bytes, hashlib.sha256).hexdigest()
 
         # One lock over both files, so a reader never pairs new JSON with an old .sig.
         with file_lock(_cache_lock_target(cache_path)):
+            if unchanged_since is not None and not os.path.samestat(
+                unchanged_since, os.stat(cache_path)
+            ):
+                return
             write_bytes_atomic(cache_path, json_bytes)
             write_bytes_atomic(cache_path + ".sig", signature.encode("utf-8"))
+            if cache_data.get("metadata", {}).get("reader_version") is not None:
+                try:
+                    Path(cache_path + ".image-retry").unlink(missing_ok=True)
+                except OSError as exc:
+                    self.log.warning("Could not remove the image retry marker: %s", exc)
 
         self.log.debug(f"Saved signed cache: {cache_path}")
 
@@ -1646,13 +2079,13 @@ class RAGSDK:
                 "Cache integrity check failed — file may have been tampered with"
             )
 
-        return json.loads(json_bytes)
+        return cache_json.load(json_bytes)
 
     def _chunking_fingerprint(self) -> str:
         """Short hash of the settings that shape the chunks a cache entry holds.
 
-        The embedder is deliberately absent: the cache stores text and chunks,
-        never vectors, and every load re-embeds with the configured model.
+        The chunk key excludes the embedder. A separate vector file is keyed
+        by the embedding model and the normalized text of the chunks.
         ``EMBED_MAX_CHARS`` is in it because it caps how long a chunk is cut.
         """
         spec = json.dumps(
@@ -2187,7 +2620,9 @@ class RAGSDK:
             return text, header
         return tables_as_rows(text, layout, header)
 
-    def _extract_text_from_pdf(self, pdf_path: str) -> tuple:
+    def _extract_text_from_pdf(
+        self, pdf_path: str, *, previous=None, expected_pages=None
+    ) -> tuple:
         """:meth:`_read_pdf_text` under :func:`pdf_parse_limits`.
 
         pypdf parses lazily, so the whole read, not just the open, runs under them.
@@ -2201,7 +2636,11 @@ class RAGSDK:
 
         try:
             with pdf_parse_limits():
-                return self._read_pdf_text(pdf_path)
+                if previous is None:
+                    return self._read_pdf_text(pdf_path)
+                return self._read_pdf_text(
+                    pdf_path, previous=previous, expected_pages=expected_pages
+                )
         except LimitReachedError as e:
             file_name = Path(pdf_path).name
             self.log.error(f"PDF past GAIA's parsing limits {pdf_path}: {e}")
@@ -2215,7 +2654,9 @@ class RAGSDK:
                 "  2. Or split it into smaller PDFs and index those"
             ) from e
 
-    def _read_pdf_text(self, pdf_path: str) -> tuple:
+    def _read_pdf_text(
+        self, pdf_path: str, *, previous=None, expected_pages=None
+    ) -> tuple:
         """
         Extract text from PDF file with VLM for images (always enabled if available).
 
@@ -2231,6 +2672,10 @@ class RAGSDK:
             - degraded_pages: list[int], present only when pdf_status is
               "degraded"
             - page_warnings: dict[int, str], why each degraded page is listed
+            - damaged_pages: list[int], the degraded pages whose text could not
+              be read at all; present only when there are any
+            - partly_read_pages: list[int], the degraded pages that lost some of
+              their text; present only when there are any
 
         Raises:
             EncryptedPDFError: PDF needs a password to open.
@@ -2247,9 +2692,11 @@ class RAGSDK:
         # actionable guidance instead of a generic stack trace.
         try:
             from pypdf.errors import (  # pylint: disable=import-outside-toplevel
+                LimitReachedError,
                 PdfReadError,
             )
         except ImportError:  # pragma: no cover - pypdf is required for PDFs
+            LimitReachedError = ()  # type: ignore[assignment,misc]
             PdfReadError = Exception  # type: ignore[assignment,misc]
 
         try:
@@ -2277,7 +2724,14 @@ class RAGSDK:
 
         try:
             extract_start = time_module.time()
-            total_pages = len(reader.pages)
+            lost_pages = set(take_out_lost_pages(reader))
+            total_pages = len(reader.pages) + len(lost_pages)
+            if previous and lost_pages and expected_pages is None:
+                previous = _captions_after_lost_pages(previous, lost_pages, total_pages)
+            if expected_pages is not None and total_pages != expected_pages:
+                # A hidden slide can shift all subsequent captions. Fall back
+                # before asking the model to describe any pages twice.
+                raise ValueError("Converted page count differs from the slide count")
             self.log.info(f"📄 Extracting text from {total_pages} pages...")
 
             # Initialize VLM client (auto-enabled if available)
@@ -2345,24 +2799,61 @@ class RAGSDK:
 
             pages_data = []
             vlm_pages_count = 0
+            restored_image_pages = 0
             total_images_processed = 0
             image_pages_skipped = 0
             # Pages whose images the vision model would have read, had it been up.
             unread_image_pages = 0
+            failed_image_pages = set()
             unavailable = self._vision_unavailable(vlm_available)
             degraded_pages = []
+            damaged_pages = []
+            partly_read_pages = []
             page_warnings = {}
             table_header = None
             page_images = _PageImages(
                 file_name, vlm.vlm_model if vlm else self.config.vlm_model
             )
 
-            for i, page in enumerate(reader.pages, 1):
+            readable_pages = iter(reader.pages)
+            for i in range(1, total_pages + 1):
                 _beat()
                 page_start = time_module.time()
 
+                if i in lost_pages:
+                    damaged_pages.append(i)
+                    degraded_pages.append(i)
+                    page_warnings[i] = f"page {i} is damaged, its entry can't be read"
+                    pages_data.append({"page": i, "text": ""})
+                    continue
+                page = next(readable_pages)
+
                 # Step 1: Extract text with pypdf
-                pypdf_text = normalize_arabic_pdf_text(extract_pdf_page_text(page))
+                text_warning = None
+                try:
+                    damage = check_page_content(page)
+                    pypdf_text = normalize_arabic_pdf_text(
+                        extract_pdf_page_text(page, damage)
+                    )
+                    lost = damage.lost
+                    if lost and not pypdf_text.strip():
+                        raise ValueError(lost)
+                    if lost:
+                        text_warning = (
+                            f"page {i} is damaged, only part was read: {lost}"
+                        )
+                        self.log.warning("%s: %s", file_name, text_warning)
+                        partly_read_pages.append(i)
+                except LimitReachedError:
+                    raise
+                except MemoryError:
+                    raise
+                except Exception as e:  # pylint: disable=broad-exception-caught
+                    # pypdf raises many types on a damaged page; the others still read.
+                    pypdf_text = ""
+                    text_warning = f"page {i} is damaged, its text was not read: {e}"
+                    self.log.warning("%s: %s", file_name, text_warning)
+                    damaged_pages.append(i)
                 if looks_tabular(pypdf_text):
                     pypdf_text, table_header = self._page_tables_as_rows(
                         page, i, pypdf_text, table_header
@@ -2415,25 +2906,42 @@ class RAGSDK:
                             page_images.failed.add(i)
                             images = e.images
                         if images:
+                            failures_before = page_images.failures
                             image_texts, problem = page_images.read(vlm, images, i)
                             if problem:
                                 page_warning = (
                                     f"image extraction failed on page {i}: {problem}"
                                 )
                                 self.log.warning(page_warning)
+                                if (
+                                    page_images.failures > failures_before
+                                    and previous
+                                    and num_imgs
+                                ):
+                                    saved = previous.get(str(i), "")
+                                    if len(_picture_numbers(saved)) == num_imgs:
+                                        restored_image_pages += 1
+                        # PDFium may have returned only the images it could decode.
+                        if page_warning or _missing_image_text(
+                            image_texts, len(images)
+                        ):
+                            failed_image_pages.add(i)
                     except ImageNotAllowedError as withheld:
                         # As if withheld from the start, so a later index reads it.
                         unread_image_pages += 1
                         withheld_from = withheld.withheld_from
                         image_left_unread()
                         vlm_available, unavailable = False, True
+                # A photo can have no words. The model still answered, but only
+                # captions add searchable text to the PDF.
+                image_texts = [item for item in image_texts if item["text"].strip()]
                 if image_texts:
                     vlm_pages_count += 1
                     total_images_processed += len(image_texts)
 
                 # Step 4: Merge
-                merged_text = self._merge_page_texts(
-                    pypdf_text, image_texts, page_num=i
+                merged_text = self._page_with_captions(
+                    pypdf_text, image_texts, i, previous, failed_image_pages
                 )
 
                 page_record = {
@@ -2443,6 +2951,7 @@ class RAGSDK:
                     "num_images": num_imgs,
                     "vlm_used": len(image_texts) > 0,
                 }
+                page_warning = "; ".join(filter(None, (text_warning, page_warning)))
                 if page_warning:
                     # Into the metadata, which is what leaves this function.
                     # pages_data is local — a key written here would be a
@@ -2511,6 +3020,16 @@ class RAGSDK:
             # blank pages (see the join above), so we can't just check
             # full_text.strip(). Inspect the per-page content instead.
             has_any_content = any((p["text"] or "").strip() for p in pages_data)
+            if not has_any_content and damaged_pages:
+                self.log.error(f"Corrupted PDF {pdf_path}: {page_warnings}")
+                raise CorruptedPDFError(
+                    f"Could not read PDF: {file_name}\n"
+                    f"Reason: {len(damaged_pages)} of its {total_pages} page(s) are "
+                    f"damaged and no other page has text ({page_warnings[damaged_pages[0]]}).\n"
+                    "Suggestions:\n"
+                    "  1. Re-download or re-export the PDF from the original source\n"
+                    "  2. Try opening the file in a PDF viewer to confirm it is readable"
+                )
             if not has_any_content:
                 page_images.raise_if_failed()
                 msg = (
@@ -2540,9 +3059,19 @@ class RAGSDK:
                 "pdf_status": "degraded" if degraded_pages else "readable",
                 **page_images.record(),
             }
+            if page_images.failures:
+                metadata["vision_errors"] = page_images.failures
+            if restored_image_pages:
+                metadata["restored_image_pages"] = restored_image_pages
+            if failed_image_pages:
+                metadata["failed_image_pages"] = len(failed_image_pages)
             if degraded_pages:
                 metadata["degraded_pages"] = degraded_pages
                 metadata["page_warnings"] = page_warnings
+                if damaged_pages:
+                    metadata["damaged_pages"] = damaged_pages
+                if partly_read_pages:
+                    metadata["partly_read_pages"] = partly_read_pages
                 self.log.warning(
                     "%s: %d of %d page(s) may be incomplete: %s",
                     file_name,
@@ -2560,7 +3089,7 @@ class RAGSDK:
             self.log.error(f"Error reading PDF {pdf_path}: {e}")
             raise
 
-    def _extract_text_from_pptx(self, pptx_path: str) -> tuple:
+    def _extract_text_from_pptx(self, pptx_path: str, *, previous=None) -> tuple:
         """
         Extract text from PowerPoint (.pptx) file with VLM for embedded images.
 
@@ -2680,8 +3209,11 @@ class RAGSDK:
                             "  📊 Using PowerPoint→PDF conversion for full-fidelity extraction"
                         )
                     self.log.info("Using PowerPoint→PDF conversion for %s", file_name)
+                    refresh = {}
+                    if previous is not None:
+                        refresh = {"previous": previous, "expected_pages": total_slides}
                     pdf_text, pdf_pages, pdf_metadata = self._extract_text_from_pdf(
-                        pdf_conversion_path
+                        pdf_conversion_path, **refresh
                     )
 
                     # Append speaker notes (not in PDF render)
@@ -2705,25 +3237,28 @@ class RAGSDK:
                         "images_withheld_from": pdf_metadata.get(
                             "images_withheld_from"
                         ),
+                        "failed_image_pages": pdf_metadata.get("failed_image_pages", 0),
                         "pptx_status": "readable",
                         "conversion": "powerpoint_com",
                         **{
                             key: pdf_metadata[key]
                             for key in (
-                                "failed_image_pages",
+                                "failed_image_page_numbers",
                                 "image_readers_failed",
                                 "read_images",
                             )
                             if key in pdf_metadata
                         },
                     }
+                    if pdf_metadata.get("vision_errors"):
+                        metadata["vision_errors"] = pdf_metadata["vision_errors"]
 
                     extract_duration = time_module.time() - extract_start
                     self.log.info(
                         f"📝 Extracted {len(pdf_text):,} characters via PDF conversion in {extract_duration:.2f}s"
                     )
                     return pdf_text, pdf_pages, metadata
-                except (IndexingStopped, VisionModelFailedError):
+                except (IndexingStopped, LeaseWaitCancelled, VisionModelFailedError):
                     # The fallback would ask the same broken model again.
                     raise
                 except Exception as pdf_err:
@@ -2806,8 +3341,10 @@ class RAGSDK:
 
             pages_data = []
             vlm_slides_count = 0
+            skipped_vectors = set()
             # Slides whose images the vision model would have read, had it been up.
             unread_image_pages = 0
+            failed_image_pages = set()
             unavailable = self._vision_unavailable(vlm_available)
             total_images_processed = 0
             page_images = _PageImages(
@@ -2837,6 +3374,7 @@ class RAGSDK:
                     try:
                         has_imgs, num_imgs = count_images_in_slide(slide)
                     except Exception as e:  # pylint: disable=broad-except
+                        failed_image_pages.add(i)
                         self.log.debug(
                             "count_images_in_slide failed on slide %d: %s", i, e
                         )
@@ -2859,14 +3397,21 @@ class RAGSDK:
                     image_texts = finished
                 elif has_imgs and vlm_available:
                     try:
-                        images = extract_images_from_slide(slide, slide_num=i)
+                        unsupported = []
+                        images = extract_images_from_slide(
+                            slide, slide_num=i, skipped_vectors=unsupported
+                        )
                         if images:
                             image_texts, problem = page_images.read(vlm, images, i)
                             if problem:
                                 self.log.warning(
                                     f"Image extraction failed on slide {i}: {problem}"
                                 )
-                    except LeaseWaitCancelled:
+                        if unsupported and not _missing_image_text(
+                            image_texts, num_imgs - len(unsupported)
+                        ):
+                            skipped_vectors.add(i)
+                    except (IndexingStopped, LeaseWaitCancelled):
                         raise
                     except ImageNotAllowedError as withheld:
                         # As if withheld from the start, so a later index reads it.
@@ -2879,13 +3424,17 @@ class RAGSDK:
                             f"Image extraction failed on slide {i}: {img_error}"
                         )
                         page_images.failed.add(i)
+                    # The model numbers only the pictures that reached it.
+                    # A skipped picture can shift every later number on the slide.
+                    if _missing_image_text(image_texts, num_imgs):
+                        failed_image_pages.add(i)
                 if image_texts:
                     vlm_slides_count += 1
                     total_images_processed += len(image_texts)
 
                 # Step 5: Merge native text + VLM image texts
-                merged_text = self._merge_page_texts(
-                    slide_text, image_texts, page_num=i
+                merged_text = self._page_with_captions(
+                    slide_text, image_texts, i, previous, failed_image_pages
                 )
 
                 pages_data.append(
@@ -2970,6 +3519,7 @@ class RAGSDK:
                 "vlm_slides": vlm_slides_count,
                 "total_images": total_images_processed,
                 "unread_image_pages": unread_image_pages,
+                "failed_image_pages": len(failed_image_pages),
                 "vlm_checked": True,
                 "vlm_available": vlm_available,
                 "images_withheld_from": withheld_from,
@@ -2977,12 +3527,39 @@ class RAGSDK:
                 **page_images.record(),
             }
 
+            if page_images.failures:
+                metadata["vision_errors"] = page_images.failures
+            if failed_image_pages and failed_image_pages.issubset(skipped_vectors):
+                metadata["only_unsupported_vectors"] = True
             return full_text, total_slides, metadata
         except (ValueError, IndexingStopped):
             raise
         except Exception as e:
             self.log.error(f"Error reading PPTX {pptx_path}: {e}")
             raise
+
+    def _page_with_captions(
+        self,
+        native: str,
+        images: list,
+        number: int,
+        previous: Optional[dict],
+        incomplete: set,
+    ) -> str:
+        """Keep all the saved captions on a slide if a picture was lost.
+
+        The model numbers only the pictures it received. A missing picture
+        can shift every later number, even when a caption still has that number.
+        """
+        if previous is not None:
+            images = [image for image in images if image["text"].strip()]
+            saved = previous.get(str(number))
+            if saved:
+                current = {str(image["image_num"]) for image in images}
+                if number in incomplete or not _picture_numbers(saved) <= current:
+                    incomplete.add(number)
+                    return f"{native.strip()}\n\n---\n\n{saved}"
+        return self._merge_page_texts(native, images, number)
 
     def _merge_page_texts(
         self, pypdf_text: str, image_texts: list, page_num: int
@@ -3216,7 +3793,7 @@ These positions indicate where to split the text."""
                 raise ValueError(f"{fmt} file is empty")
 
             text_parts.append(
-                _one_line(f"{_CSV_HEADER_PREFIX}{', '.join(header)}") + "\n"
+                one_line(f"{_CSV_HEADER_PREFIX}{', '.join(header)}") + "\n"
             )
 
             # Convert rows to readable text
@@ -3228,7 +3805,7 @@ These positions indicate where to split the text."""
                         row_text.append(f"{header[i]}: {cell}")
                     else:
                         row_text.append(cell)
-                text_parts.append(_one_line(" | ".join(row_text)))
+                text_parts.append(one_line(" | ".join(row_text)))
 
             text = "\n".join(text_parts)
 
@@ -3381,7 +3958,7 @@ These positions indicate where to split the text."""
                 max_chars = row_chars
                 if line_tokens > row_tokens:
                     max_chars = min(max_chars, row_tokens * len(line) // line_tokens)
-                for piece in _cut_at_whitespace(line, max(1, max_chars)):
+                for piece in _cut_long_line(line, max(1, max_chars)):
                     emit([piece])
                 continue
             rows.append(line)
@@ -3434,8 +4011,9 @@ These positions indicate where to split the text."""
             if magic == _OLE2_MAGIC or Path(xlsx_path).suffix.lower() == ".xls":
                 raise legacy
             try:
-                _check_xlsx_size(xlsx_path, name)
+                uncalculated = _check_xlsx_size(xlsx_path, name)
                 wb = openpyxl.load_workbook(xlsx_path, data_only=True)
+                formulas = openpyxl.load_workbook(xlsx_path) if uncalculated else None
             except InvalidFileException as e:
                 raise legacy from e
             # KeyError: the zip lacks a part every workbook has (xl/workbook.xml).
@@ -3451,6 +4029,8 @@ These positions indicate where to split the text."""
             has_values = False
 
             def _numeric(cell: str) -> bool:
+                if isinstance(cell, UncalculatedFormula):
+                    return True
                 return cell.strip().replace(".", "").replace("-", "").isdigit()
 
             for sheet in wb.worksheets:
@@ -3466,8 +4046,19 @@ These positions indicate where to split the text."""
                 # Collect rows, skipping entirely blank rows
                 rows = []
                 row_numbers = []
-                for number, row in enumerate(sheet.iter_rows(values_only=True), 1):
-                    cells = [str(c) if c is not None else "" for c in row]
+                source = formulas[sheet.title] if formulas else None
+                for number, row in enumerate(sheet.iter_rows(), 1):
+                    cells = [
+                        one_line(str(c.value)) if c.value is not None else ""
+                        for c in row
+                    ]
+                    if source:
+                        for i, c in enumerate(row):
+                            if c.value is not None:
+                                continue
+                            text = uncalculated_formula(c, source.cell(c.row, c.column))
+                            if text is not None:
+                                cells[i] = text
                     if any(c.strip() for c in cells):
                         rows.append(cells)
                         row_numbers.append(number)
@@ -3796,7 +4387,7 @@ These positions indicate where to split the text."""
             new_chunks = self._split_text_into_chunks(text)
         return text, file_metadata, new_chunks
 
-    def _extract_text_from_file(self, file_path: str) -> tuple:
+    def _extract_text_from_file(self, file_path: str, *, previous=None) -> tuple:
         """
         Extract text from file based on type.
 
@@ -3808,10 +4399,14 @@ These positions indicate where to split the text."""
         """
         file_type = self._get_file_type(file_path)
         metadata = {"num_pages": None, "vlm_pages": None, "total_images": None}
+        if file_type in _READER_VERSIONS:
+            metadata["reader_version"] = _READER_VERSIONS[file_type]
 
         # PDF files
         if file_type == ".pdf":
-            text, num_pages, pdf_metadata = self._extract_text_from_pdf(file_path)
+            text, num_pages, pdf_metadata = self._extract_text_from_pdf(
+                file_path, previous=previous
+            )
             metadata["num_pages"] = num_pages
             metadata["vlm_pages"] = pdf_metadata.get("vlm_pages", 0)
             metadata["total_images"] = pdf_metadata.get("total_images", 0)
@@ -3822,11 +4417,17 @@ These positions indicate where to split the text."""
             if pdf_metadata.get("degraded_pages"):
                 metadata["degraded_pages"] = pdf_metadata["degraded_pages"]
                 metadata["page_warnings"] = pdf_metadata.get("page_warnings", {})
+            if pdf_metadata.get("damaged_pages"):
+                metadata["damaged_pages"] = pdf_metadata["damaged_pages"]
+            if pdf_metadata.get("partly_read_pages"):
+                metadata["partly_read_pages"] = pdf_metadata["partly_read_pages"]
             return text, metadata
 
         # PowerPoint files
         elif file_type == ".pptx":
-            text, num_slides, pptx_metadata = self._extract_text_from_pptx(file_path)
+            text, num_slides, pptx_metadata = self._extract_text_from_pptx(
+                file_path, previous=previous
+            )
             metadata["num_pages"] = num_slides
             metadata["vlm_pages"] = pptx_metadata.get("vlm_slides", 0)
             metadata["total_images"] = pptx_metadata.get("total_images", 0)
@@ -3874,6 +4475,11 @@ These positions indicate where to split the text."""
         elif file_type in HTML_EXTENSIONS:
             metadata["html_text"] = True
             return self._extract_text_from_html(file_path), metadata
+
+        elif file_type in SETTINGS_EXTENSIONS:
+            metadata["secrets_masked"] = _SETTINGS_MASK
+            text = self._extract_text_from_text_file(file_path)
+            return redact_config_secrets(text), metadata
 
         # Code files (treat as text for Q&A purposes)
         elif file_type in CODE_EXTENSIONS:
@@ -4063,7 +4669,9 @@ These positions indicate where to split the text."""
                 sentences = self._split_long_paragraph(para)
 
                 for sentence in sentences:
-                    sentence_tokens = estimate_tokens(sentence)
+                    # Even a one-character cut must use some of the budget.
+                    # Otherwise gluing the pieces can rebuild the entire line.
+                    sentence_tokens = max(1, estimate_tokens(sentence))
 
                     # If adding this sentence exceeds chunk size, save current chunk
                     if (
@@ -4085,7 +4693,10 @@ These positions indicate where to split the text."""
                             current_chunk = []
                             current_size = 0
 
-                    current_chunk.append(sentence)
+                    if isinstance(sentence, _Glued) and current_chunk:
+                        current_chunk[-1] += sentence
+                    else:
+                        current_chunk.append(str(sentence))
                     current_size += sentence_tokens
             else:
                 # Small paragraph - try to keep intact
@@ -4173,14 +4784,28 @@ These positions indicate where to split the text."""
     def _split_long_paragraph(self, para: str) -> List[str]:
         """Pieces of a paragraph longer than a chunk: sentences, or line groups.
 
+        A sentence holding a line longer than a chunk is cut up like the rest.
+
         A paragraph with no sentence break, or too long to scan whole, is cut
         into groups of lines first, so the sentence splitter only ever sees a
         bounded slice.
         """
-        if len(para) <= _SENTENCE_SCAN_MAX_CHARS and SENTENCE_BREAK.search(para):
-            return self._split_into_sentences(para)
-
         budget = max(1, self.config.chunk_size - self.config.chunk_overlap)
+        if len(para) <= _SENTENCE_SCAN_MAX_CHARS and SENTENCE_BREAK.search(para):
+            pieces = []
+            for sentence in self._split_into_sentences(para):
+                if any(
+                    estimate_tokens(line) > self.config.chunk_size
+                    for line in sentence.split("\n")
+                ):
+                    pieces.extend(self._group_lines(sentence, budget))
+                else:
+                    pieces.append(sentence)
+            return pieces
+        return self._group_lines(para, budget)
+
+    def _group_lines(self, para: str, budget: int) -> List[str]:
+        """The lines of ``para`` in groups of ``budget`` tokens, longer lines cut."""
         pieces: List[str] = []
         group: List[str] = []
         group_tokens = 0
@@ -4202,9 +4827,10 @@ These positions indicate where to split the text."""
         return pieces
 
     def _split_long_line(self, line: str, budget: int) -> List[str]:
-        """A line longer than ``budget`` tokens cut into sentences or word-boundary parts."""
+        """A line longer than ``budget`` tokens cut into sentences or shorter parts."""
         pieces: List[str] = []
-        for part in _cut_at_whitespace(line, _SENTENCE_SCAN_MAX_CHARS):
+        for part in _cut_long_line(line, _SENTENCE_SCAN_MAX_CHARS):
+            first = len(pieces)
             units = (
                 self._split_into_sentences(part)
                 if SENTENCE_BREAK.search(part)
@@ -4214,10 +4840,13 @@ These positions indicate where to split the text."""
                 unit_tokens = estimate_tokens(unit)
                 if unit_tokens > budget:
                     # Scale by the unit's own chars per token: CJK runs ~1, Latin ~4.
-                    max_chars = max(1, budget * len(unit) // unit_tokens)
-                    pieces.extend(_cut_at_whitespace(unit, max_chars))
+                    # Less the space that joins it to the overlap, so a chunk keeps to its size.
+                    max_chars = max(1, budget * len(unit) // unit_tokens - 3)
+                    pieces.extend(_cut_long_line(unit, max_chars))
                 else:
                     pieces.append(unit)
+            if isinstance(part, _Glued):
+                pieces[first] = _Glued(pieces[first])
         return pieces
 
     def _split_into_sentences(self, text: str) -> List[str]:
@@ -5040,6 +5669,7 @@ These positions indicate where to split the text."""
                 stats["num_chunks"] = len(self.file_to_chunk_indices.get(file_path, []))
                 stats["total_indexed_files"] = len(self.indexed_files)
                 stats["total_chunks"] = len(self.chunks)
+                self._note_unread_pages(stats, self.file_metadata.get(file_path, {}))
                 return stats
 
             # Pre-flight: check capacity before investing in indexing
@@ -5075,11 +5705,13 @@ These positions indicate where to split the text."""
         )
         md_cache_path = self._extracted_markdown_path(content_key)
 
+        reread = None
         if os.path.exists(cache_path):
             if self.config.show_stats:
                 print(f"💾 Loading from cache: {Path(file_path).name}")
             self.log.info(f"📦 Loading cached index for: {file_path}")
             try:
+                pdf_generation = os.stat(cache_path) if file_type == ".pdf" else None
                 cached_data = self._verify_and_load_cache(cache_path)
                 if _any_image_unread(cached_data.get("metadata", {})):
                     with_images = self._cache_with_images(content_key)
@@ -5090,13 +5722,63 @@ These positions indicate where to split the text."""
                 cached_full_text = cached_data.get("full_text", "")
                 cached_metadata = cached_data.get("metadata", {})
 
-                if self._images_readable_now(cached_metadata):
-                    earlier = cached_metadata
-                    raise _ImagesReadableNow()
+                # Check old PDFs before the general image retry. A model coming
+                # back online must not bypass the saved text if the read fails.
+                check_pdf = (
+                    pdf_generation is not None
+                    and _READER_VERSIONS[".pdf"] == 1
+                    and cached_metadata.get("reader_version") in (None, 0)
+                )
+                before_pdf = (
+                    cached_metadata.copy() if pdf_generation is not None else None
+                )
+                if check_pdf:
+                    reread = self._refresh_saved_pdf(file_path, cache_path, cached_data)
+                    if reread is not None:
+                        raise ValueError(
+                            "replacing saved PDF text to repair page numbers"
+                        )
+                if not cached_metadata.get(
+                    "pdf_page_repair"
+                ) and self._images_readable_now(cached_metadata):
+                    if file_type == ".pdf":
+                        with _reading_after(cached_metadata):
+                            reread = self._retry_pdf_images(
+                                file_path, cache_path, cached_data
+                            )
+                    if file_type != ".pdf" or reread is not None:
+                        earlier = cached_metadata
+                        raise _ImagesReadableNow()
+                if before_pdf is not None and cached_metadata != before_pdf:
+                    # Keep the original text, captions and embeddings. A newer
+                    # read from another session wins over a metadata-only update.
+                    try:
+                        self._save_cache(
+                            cache_path, cached_data, unchanged_since=pdf_generation
+                        )
+                    except (OSError, FileLockError) as exc:
+                        self.log.warning("Could not record the PDF page check: %s", exc)
                 if file_type in HTML_EXTENSIONS and not cached_metadata.get(
                     "html_text"
                 ):
                     raise ValueError("cached HTML was indexed as raw markup")
+                if (
+                    file_type in SETTINGS_EXTENSIONS
+                    and cached_metadata.get("secrets_masked") != _SETTINGS_MASK
+                ):
+                    raise ValueError("cached settings file may hold secret values")
+                if not check_pdf and self._read_by_older_reader(
+                    file_type, cached_metadata
+                ):
+                    has_image_text = bool(cached_metadata.get("vlm_pages"))
+                    if has_image_text:
+                        reread = self._read_images_again(
+                            file_path, file_type, cached_data, cache_path
+                        )
+                    if reread is not None or not has_image_text:
+                        raise ValueError(
+                            f"cached {file_type} text is from an older reader"
+                        )
 
                 # Check if cache might be missing VLM content
                 # If metadata doesn't have VLM info, it's an old cache
@@ -5139,6 +5821,7 @@ These positions indicate where to split the text."""
                         )
                         stats["total_indexed_files"] = len(self.indexed_files)
                         stats["total_chunks"] = len(self.chunks)
+                        self._note_unread_pages(stats, cached_metadata)
                         return stats
                     # Re-check capacity under the lock because another writer
                     # may have indexed or evicted documents while we were
@@ -5273,10 +5956,13 @@ These positions indicate where to split the text."""
         try:
             # Extract text based on file type, and cut it into chunks
             try:
-                with _reading_after(earlier):
-                    text, file_metadata, new_chunks = self._extract_and_chunk(
-                        file_path, file_type
-                    )
+                if reread is not None:
+                    text, file_metadata, new_chunks = reread
+                else:
+                    with _reading_after(earlier):
+                        text, file_metadata, new_chunks = self._extract_and_chunk(
+                            file_path, file_type
+                        )
             except Exception as e:
                 stop = _stop_behind(e)
                 if stop is not None:
@@ -6137,19 +6823,32 @@ Answer:"""
     def clear_cache(self):
         """Delete the files this cache wrote from ``config.cache_dir``.
 
-        Only signed chunk caches, their ``.sig`` files and ``*_extracted.md``
-        are removed; anything else in the directory is left alone.
+        Removes chunk caches, signatures, image retry markers, extracted
+        Markdown and saved embedding vectors (``vectors_*.npy``). A relative
+        path follows the current working directory.
 
         Raises:
-            ValueError: If ``cache_dir`` resolves to ``$HOME`` or the GAIA home
-                directory, which hold far more than the RAG cache.
+            ValueError: If the path refers to the user home, GAIA home
+                or GAIA config directory.
         """
-        cache_dir = Path(self.config.cache_dir).expanduser().resolve()
+        # An expanded profile variable can introduce a literal tilde.
+        configured = Path(self.config.cache_dir)
+        cache_dir = configured.resolve()
+        profile = Path(gaia_config.GAIA_CONFIG_DIR)
         protected = {
             Path.home().resolve(),
-            Path(gaia_config.GAIA_CONFIG_DIR).expanduser().resolve(),
+            gaia_config.default_gaia_home().resolve(),
+            gaia_config.gaia_home().resolve(),
+            profile.resolve(),
+            self._config_dir.resolve(),
+            self._gaia_home.resolve(),
+            Path(os.path.expanduser(profile)).resolve(),
         }
-        if cache_dir in protected:
+        # Keep refusing home aliases without using them as deletion targets.
+        if (
+            cache_dir in protected
+            or Path(os.path.expanduser(configured)).resolve() in protected
+        ):
             raise ValueError(
                 f"Refusing to clear RAG cache_dir {cache_dir}: it is your home or "
                 "GAIA home directory, not a dedicated cache. Point "

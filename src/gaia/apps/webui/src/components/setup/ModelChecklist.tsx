@@ -6,13 +6,14 @@ import { AlertTriangle, HardDrive, HelpCircle, Loader2 } from 'lucide-react';
 import { useT, type Translate } from '../../i18n/useT';
 import type { Say } from '../../i18n/registry';
 import type { SetupCatalogEntry, SetupModelProgress, SetupPlan } from '../../types';
-import { driveName, formatBytes, formatFitGb, formatSize } from './format';
+import { diskShortText, driveName } from './diskSpace';
+import { formatBytes, formatFitGb, formatSize } from './format';
 import { useDebounced, useTweened } from './motion';
 import { Reveal } from './Reveal';
 import { ExperimentalTag, ExperimentalWarning } from '../ExperimentalTag';
 import { UntestedBackendTag } from '../UntestedBackendTag';
 import {
-    catalogOf, chatCandidates, installedOnlyRows, isEmbedding, isNpu, isVision, mainRows, moreRows,
+    catalogOf, chatCandidates, installedOnlyRows, isEmbedding, isNpu, isVision, mainRows, moreRows, withModelBudget,
     roundTotal, shortfall, totals, type Selection,
 } from './selection';
 
@@ -55,7 +56,7 @@ export function statusText(e: SetupCatalogEntry, t: Translate, remote = false): 
 
 /** The memory note, with the backend's numbers and nothing invented. */
 function fitLine(e: SetupCatalogEntry, t: Say): string | null {
-    if (e.fits !== true || e.need_gb == null || e.capacity_gb == null) return null;
+    if (e.fits !== true || e.tight || e.need_gb == null || e.capacity_gb == null) return null;
     return t('setup.models.fit.ok', { need: formatFitGb(e.need_gb), have: formatFitGb(e.capacity_gb) });
 }
 
@@ -131,7 +132,7 @@ function ModelRow({ entry: e, ticked, onToggle, disabled, progress, actions, pla
                         </span>
                         <span className="mc-status" id={`${id}-status`}>
                             {downloading ? t('setup.models.status.downloading', { done: formatBytes(progress.bytes_done), total: formatBytes(progress.bytes_total) }) : statusText(e, t, remote)}
-                            {e.recommended && <span className="mc-pill">{t('setup.models.recommended')}</span>}
+                            {e.recommended && !tight && !big && <span className="mc-pill">{t('setup.models.recommended')}</span>}
                             {e.fits === null && (
                                 <span className="mc-chip is-unknown"><HelpCircle size={11} aria-hidden="true" /> {t('setup.models.fitUnknown')}</span>
                             )}
@@ -210,9 +211,7 @@ export function SelectionSummary({ plan, selection, agentGb = 0 }: SummaryProps)
                     <p className="mc-disk-warn" role="note">
                         <AlertTriangle size={13} aria-hidden="true" />
                         <span>
-                            {short.drop
-                                ? t('setup.summary.shortDrop', { need: formatSize(short.needGb), free: formatSize(short.freeGb), drive: drive ?? t('setup.summary.theDrive'), freeUp: formatSize(short.freeUpGb), name: short.drop.name, saves: formatSize(short.drop.size_gb ?? 0) })
-                                : t('setup.summary.short', { need: formatSize(short.needGb), free: formatSize(short.freeGb), drive: drive ?? t('setup.summary.theDrive'), freeUp: formatSize(short.freeUpGb) })}
+                            {diskShortText(short, t, { drive, drop: short.drop, otherwise: 'untick' })}
                         </span>
                     </p>
                 )}
@@ -265,7 +264,7 @@ export function ModelChecklist({ plan, selection, onToggle, onDefaultChat, label
     const row = (e: SetupCatalogEntry) => (
         <ModelRow
             key={e.id}
-            entry={e}
+            entry={withModelBudget(e, plan)}
             ticked={selection.ticked.has(e.id)}
             onToggle={(on) => onToggle(e.id, on)}
             disabled={disabled}

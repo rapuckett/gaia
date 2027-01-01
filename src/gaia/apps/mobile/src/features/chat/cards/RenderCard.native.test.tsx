@@ -59,4 +59,5 @@ describeNative('answer cards', () => {
         expect(screen.getByText('The answer text.')).toBeTruthy();
         error.mockRestore();
     });
+
 });

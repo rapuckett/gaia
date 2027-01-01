@@ -43,7 +43,9 @@ struct FileSearchScope {
     bool singleFile = false;      ///< `target` is one file named without wildcards.
     std::string error;            ///< Set when the pattern names a folder rather than files.
 };
-GAIA_API FileSearchScope fileSearchScope(const std::string& path, std::string pattern);
+/// A pattern naming a place `outsideShare` is true for is taken as one file, without looking.
+GAIA_API FileSearchScope fileSearchScope(const std::string& path, std::string pattern,
+                                         const std::function<bool(const std::string&)>& outsideShare = nullptr);
 
 /// A path as a comparable key: the filesystem's own spelling, case-folded on Windows.
 GAIA_API std::string pathKey(const std::filesystem::path& p);
@@ -61,8 +63,12 @@ GAIA_API std::string programExtensions();
 GAIA_API bool shadowsAProgram(const std::filesystem::path& target, const std::string& pathList,
                               const std::string& pathext);
 
-/// Writing `resolved` can change what runs with no approval: a .git part, a folder on PATH,
-/// or on Windows a file that shadows a program on PATH. The one rule for "always" folder
+/// Whether `path` names a folder's own MCP server list, however Windows may spell the name: GAIA starts the
+/// programs it lists.
+GAIA_API bool listsMcpServers(const std::filesystem::path& path);
+
+/// Writing `resolved` can change what runs with no approval: a .git part, a folder on PATH, an MCP
+/// server list, or on Windows a file that shadows a program on PATH. The one rule for "always" folder
 /// grants and for accept-edits.
 GAIA_API bool landsWhereCodeRuns(const std::filesystem::path& resolved);
 
@@ -72,12 +78,14 @@ GAIA_API bool landsWhereCodeRuns(const std::filesystem::path& resolved);
 /// GAIA_CONFIG_DIR) outside its documents, chat, screenshots and eval folders, gaiacpp's settings
 /// file, or a system folder on the Python agent's list (Windows, Program Files, /etc, /usr/bin,
 /// ~/.ssh and the like). Judged as written and once links are resolved. No approval or Full
-/// access lifts it.
-GAIA_API std::string protectedWriteReason(const std::string& path);
+/// access lifts it. A path `outsideShare` is true for is judged as written only, and never opened.
+GAIA_API std::string protectedWriteReason(const std::string& path,
+                                          const std::function<bool(const std::string&)>& outsideShare = nullptr);
 
 /// The folder of GAIA's own or of the system that `path` lies in, links followed: the folder
 /// part of the write guard above. "" when it is in neither.
-GAIA_API std::string protectedFolderOf(const std::string& path);
+GAIA_API std::string protectedFolderOf(const std::string& path,
+                                       const std::function<bool(const std::string&)>& outsideShare = nullptr);
 
 /// Tracks the content hash of every file an agent has read, so a later write
 /// can tell "the model is editing what it saw" from "the file moved under it".
@@ -228,6 +236,9 @@ public:
     /// The returned content_hash anchors later edits; see FileStateTracker.
     /// On error: {"error": string}
     static ToolInfo fileRead();
+    /// `otherReader` takes the lower-case extension (".pdf" for a PDF header regardless of name)
+    /// and says how the host reads that format. Empty when it has no tool for it.
+    static ToolInfo fileRead(std::function<std::string(const std::string& ext)> otherReader);
 
     /// file_write: Write content to a file (creates parent dirs).
     /// Args: {"path": string, "content": string, "append"?: bool, "new_line"?: bool}
@@ -239,6 +250,8 @@ public:
     /// since it was read.
     /// On error: {"error": string}
     static ToolInfo fileWrite();
+    /// The host can require atomic creation even when another process writes during approval.
+    static ToolInfo fileWrite(std::function<bool()> createOnly);
 
     /// file_edit: Surgical string replacement in a file.
     /// Args: {"path": string, "old_string": string, "new_string": string}
@@ -257,19 +270,26 @@ public:
     /// file_search: Search for files by glob pattern and/or content pattern.
     /// Args: {"pattern": string, "path"?: string, "content_pattern"?: string, "max_results"?: int}
     /// Returns: {"matches": [{"path": string, "line"?: int, "context"?: string}],
-    ///           "total": int, "ignored_skipped": int, "credential_files_skipped"?: int,
-    ///           "incomplete"?: true, "note"?: string}
-    /// Paths excluded by `.gitignore` (and `.git/` itself) are skipped and
-    /// counted in ignored_skipped, so a thin result set is explained rather
-    /// than mysterious.
+    ///           "searched": string, "total": int, "ignored_skipped": int, "credential_files_skipped"?: int,
+    ///           "incomplete"?: true, "unreadable_folders"?: int, "unreadable_files"?: int,
+    ///           "metadata_unavailable"?: int, "note"?: string, "other_case"?: string}
+    /// A content search returns only exact matches if it finds any. Otherwise, "other_case" marks
+    /// lines that match when case is ignored.
+    /// ignored_skipped counts entries excluded by ignore rules. The walk also skips .git itself.
     /// Stop (a CommandCancelScope on the calling thread) or `timeLimit` ends the walk; the
     /// matches found so far come back with "incomplete" and a note saying which ended it.
+    /// "searched" names the file or folder targeted, including on a miss or partial result.
+    /// Listing, metadata and content read failures also mark the result incomplete.
+    /// When the folder contains the user's home, its branch is searched first.
     /// The walk runs on absolute paths after a WorkingFolderHandoff::release().
+    /// With "largest": true it adds up sizes instead, for at most kDiskUsageTimeLimit: {"folder", "size",
+    /// "files", "largest_folders"/"largest_files": [{"path", "size", "at_least"?}], "note", "incomplete"?}.
     /// On error: {"error": string}
     static ToolInfo fileSearch(std::chrono::milliseconds timeLimit = kFileSearchTimeLimit);
 
     /// How long one file_search may walk before it returns what it found.
     static constexpr std::chrono::milliseconds kFileSearchTimeLimit{60000};
+    static constexpr std::chrono::milliseconds kDiskUsageTimeLimit{20000};
 
     /// The grant family file_write and file_edit share: "always" on one covers the other.
     static constexpr const char* kFileChangeFamily = "file_change";
@@ -308,8 +328,8 @@ public:
 
 private:
     // Implementation callbacks
-    static json doFileRead(const json& args);
-    static json doFileWrite(const json& args);
+    static json doFileRead(const json& args, const std::function<std::string(const std::string&)>& otherReader);
+    static json doFileWrite(const json& args, bool createOnly);
     static json doFileEdit(const json& args);
     static json doFileSearch(const json& args, std::chrono::milliseconds timeLimit);
 };

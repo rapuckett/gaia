@@ -111,7 +111,9 @@ export function AddCloudProvider({ taken, onAdded, startOn }: {
                 onChange={(e) => setKey(e.target.value)}
                 placeholder={t('settings.key.paste')}
                 {...needProps('add-provider-key', keyNeed)}
+                aria-describedby={keyNeed ? 'add-provider-key-hint add-provider-key-need' : 'add-provider-key-hint'}
             />
+            <p className="settings-hint" id="add-provider-key-hint">{t('settings.providers.keyHint')}</p>
             <NeedLine id="add-provider-key" message={keyNeed} />
             <div className="settings-row">
                 <button type="submit" className="btn-primary" disabled={busy}>
