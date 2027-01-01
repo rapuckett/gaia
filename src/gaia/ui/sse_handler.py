@@ -29,6 +29,7 @@ from gaia.agents.base.call_risk import (
     RERUN_QUESTION_ARG,
     call_risk,
     script_cut,
+    script_refusal,
 )
 from gaia.agents.base.console import (
     Denial,
@@ -806,12 +807,9 @@ class SSEOutputHandler(OutputHandler):
     blocking_confirmation = True
     asks_past_preapproval = True
 
-    #: How long to wait for a decision. A host that can actually deliver one
-    #: raises this — a person reading a prompt routinely takes longer than a
-    #: minute — but must not set it to ``None``: an unanswerable question with
-    #: no bound is a turn that never ends, which reads as a hang rather than as
-    #: the refusal it effectively is. See ``gaiapy.stdio.PermissionState``,
-    #: whose backstop deliberately outlasts its client's own bound.
+    #: Keep a finite deadline so an unanswered prompt cannot stall a turn
+    #: indefinitely. The sidecar relay also uses this value to tell the UI
+    #: when a pending confirmation expires.
     #:
     #: Class-level so a handler built with ``__new__`` — which callers that only
     #: need the confirmation gate do, to skip the queue setup — still has a
@@ -989,6 +987,7 @@ class SSEOutputHandler(OutputHandler):
         self._relay_changes_scope = None
         self._relay_warned = False
         self._relay_deny_only = False
+        self._relay_refusal: Optional[str] = None
         # A relayed needs_input question the sidecar run is parked on.
         self._relay_question_id: Optional[str] = None
         # What the sidecar measured fills its context, from its ``final`` event.
@@ -1683,7 +1682,10 @@ class SSEOutputHandler(OutputHandler):
         # Media-producing tools return a verified local path.  The client gets
         # it through a typed card rather than scraping a model-written path out
         # of prose, so opening it cannot become an agent-output execution sink.
+        "generate_3d_model": "media",
         "generate_image": "media",
+        "edit_image": "media",
+        "upscale_image": "media",
         "generate_music": "media",
         "generate_sound_effect": "media",
         "text_to_speech": "media",
@@ -3586,6 +3588,7 @@ class SSEOutputHandler(OutputHandler):
             self._relay_changes_scope = changes_scope if confirm_id else None
             self._relay_warned = warned if confirm_id else False
             self._relay_deny_only = False
+            self._relay_refusal = None
             if self._relay_confirm_timer is not None:
                 self._relay_confirm_timer.cancel()
                 self._relay_confirm_timer = None
@@ -3652,11 +3655,19 @@ class SSEOutputHandler(OutputHandler):
                 return tool, scope, changes_label(scope)
             return tool, scope, self._relay_always_label or scope
 
-    def mark_relay_deny_only(self, confirm_id: str) -> None:
-        """The pending prompt *confirm_id* shows only part of its call: deny it or nothing."""
+    def mark_relay_deny_only(self, confirm_id: str, why: Optional[str] = None) -> None:
+        """The pending prompt *confirm_id* can only be denied; *why*, when its script says so."""
         with self._confirm_lock:
             if confirm_id and confirm_id == self._relay_confirm_id:
                 self._relay_deny_only = True
+                self._relay_refusal = why
+
+    def deny_only_reason(self, confirm_id: Optional[str]) -> Optional[str]:
+        """Why the script of the live prompt *confirm_id* can't be allowed, when that is the reason."""
+        if self.relay_deny_only(confirm_id):
+            return self._relay_refusal
+        prompt = self.waiting_prompt(confirm_id)
+        return script_refusal(prompt.args) if prompt is not None else None
 
     def relay_deny_only(self, confirm_id: Optional[str]) -> bool:
         """Whether the pending prompt *confirm_id* can only be denied."""
@@ -3995,7 +4006,7 @@ def _truncate_summary(text: str, limit: int = 200) -> str:
 
 
 def _seen_text_summary(data: Dict[str, Any]) -> Optional[str]:
-    """What an image tool read: ``answer`` (gaiacpp) or ``description`` (gaiapy)."""
+    """Read the native image tool's ``answer`` or a legacy ``description``."""
     for key in ("answer", "description"):
         value = data.get(key)
         if isinstance(value, str) and value.strip():

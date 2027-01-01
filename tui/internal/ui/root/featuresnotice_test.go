@@ -18,7 +18,7 @@ import (
 
 const (
 	lightNoticeNative = "GAIA is running in Light on this PC to save memory: memory, document search, image reading, " +
-		"skills, picture creation and helper agents are off. Type /features full to use everything, or /features to see the parts."
+		"skills, picture creation, sound creation, email and calendar and helper agents are off. Type /features full to use everything, or /features to see the parts."
 	lightNoticePython = "GAIA is running in Light on this PC to save memory: memory, document search, image reading, " +
 		"skills, picture creation, sound creation and email and calendar are off. Type /features full to use everything, or /features to see the parts."
 	noticeOpening = "GAIA is running in "

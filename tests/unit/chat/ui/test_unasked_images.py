@@ -2,10 +2,9 @@
 # SPDX-License-Identifier: MIT
 """A run nobody is asked about sends images only to a reader the user picked.
 
-Schedules, automations and goals share these paths: the PC relays the run to
-the agent's own program, or runs the agent in this process. Either way images go
-to a model on this PC or the image model picked in Settings, and the run's
-result names every image that was left out.
+Schedules, automations and goals share this path: the PC relays the run to the
+agent's own program. Images go to a model on this PC or the image model picked in
+Settings, and the run's result names every image that was left out.
 """
 
 from __future__ import annotations
@@ -13,10 +12,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-import sys
 import threading
 import time
-import types
 from types import SimpleNamespace
 
 import pytest
@@ -28,7 +25,6 @@ from gaia.agents.base.agent import Agent
 from gaia.agents.base.goal_store import GoalStore
 from gaia.automations.runner import is_silent
 from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME, LemonadeServerDownError
-from gaia.llm.library_files import LibraryFiles
 from gaia.ui import agent_loop as agent_loop_mod
 from gaia.ui import followups
 from gaia.ui import permissions as session_permissions
@@ -104,8 +100,8 @@ REPORTS = {**ASKS, "unattended": True}
 FINAL = [{"type": "final", "answer": "Here is your summary."}]
 
 
-def _relay(monkeypatch, capabilities, *, contract="2.27", events=None):
-    proxy = _Proxy(capabilities, FINAL if events is None else events)
+def _relay(monkeypatch, capabilities, *, contract="2.27", events=None, proxy=None):
+    proxy = proxy or _Proxy(capabilities, FINAL if events is None else events)
     program = "gaiacpp" if contract == "2.27" else "gaiapy"
     handle = SimpleNamespace(api_version=contract, program=program, proxy=lambda: proxy)
     monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
@@ -385,10 +381,17 @@ def _unread(*items):
     ]
 
 
-def test_a_document_read_without_its_images_is_named_too(monkeypatch, run):
-    _configure(flagship_agent="gaiapy")
+@pytest.mark.parametrize(
+    "agent, capabilities, contract",
+    [("gaiacpp", REPORTS, "2.27"), ("gaiapy", {}, "2.38")],
+)
+def test_a_document_read_without_its_images_is_named_too(
+    monkeypatch, run, agent, capabilities, contract
+):
+    """Also one the agent read as it started, before any tool."""
+    _configure(flagship_agent=agent)
     events = _unread(("not_picked", "/docs/r.pdf", "Fireworks AI"))
-    _relay(monkeypatch, {}, contract="2.38", events=events + FINAL)
+    _relay(monkeypatch, capabilities, contract=contract, events=events + FINAL)
     assert "Images GAIA didn't read: r.pdf. When GAIA works on its own" in run()
 
 
@@ -571,9 +574,18 @@ def test_an_alert_with_an_unread_image_is_not_silent(monkeypatch, db, answer):
     assert not is_silent(result)
 
 
-def test_a_question_about_an_image_does_not_end_the_run(monkeypatch, db):
+def test_a_question_about_an_image_reaches_nobody_and_does_not_end_the_run(
+    monkeypatch, run
+):
     """gaiacpp asks when it can't confirm the reader is on this PC."""
     _configure()
+    shown = []
+    emit = SSEOutputHandler._emit
+    monkeypatch.setattr(
+        SSEOutputHandler,
+        "_emit",
+        lambda self, event: shown.append(event["type"]) or emit(self, event),
+    )
     asked = {
         "type": "needs_confirmation",
         "action": "send_image_to_cloud",
@@ -583,106 +595,117 @@ def test_a_question_about_an_image_does_not_end_the_run(monkeypatch, db):
         "needs_person": True,
     }
     proxy = _relay(monkeypatch, ASKS, events=[asked] + FINAL)
-    assert _schedule(db) == "Here is your summary."
+    assert "Here is your summary." in run()
     assert [decision for _, decision, _ in proxy.decisions] == ["timeout"]
+    assert "answer" in shown and "permission_request" not in shown
 
 
-# ── In this process ────────────────────────────────────────────────────────
+# ── A program that does as its query says ──────────────────────────────────
 
 
-class _Agent(in_process._Agent):
-    def __init__(self, config, image):
-        super().__init__(image)
-        self.config = config
+class _Program(relayed._Proxy):
+    """gaiacpp's side of a run: it reads its picture twice, each time only if the
+    query lets it, then goes on with *then*."""
 
-    def process_query(self, _message, **_kwargs):
-        self._read()
-        for result in self.results:
-            self.console.print_tool_usage("analyze_image")
-            self.console.pretty_print_json(
-                {"image_path": self.picture}, title="Arguments"
-            )
-            self.console.pretty_print_json(result, title="Tool Result")
-        return {"result": "Here is your summary."}
+    def __init__(self, image):
+        super().__init__(REPORTS)
+        self.picture = image
+        self.then = lambda: iter(FINAL)
+        self.sent = 0
+        self.cancelled = []
+        #: The PC closed the reply this program was still writing.
+        self.closed = threading.Event()
+
+    def query_stream(self, body, read_timeout, on_response):
+        self.bodies.append(body)
+        on_response(SimpleNamespace(close=self.closed.set))
+        for _ in range(2):
+            yield {
+                "type": "tool_call",
+                "tool": "analyze_image",
+                "args": {"path": self.picture},
+            }
+            yield {
+                "type": "tool_result",
+                "tool": "analyze_image",
+                "data": self._read(body),
+            }
+        yield from self.then()
+
+    def cancel_query(self, run_id):
+        self.cancelled.append(run_id)
+
+    def _read(self, body):
+        kind = self._held_by(body)
+        if kind is None:
+            self.sent += 1
+            return {"status": "success", "answer": "APPLE"}
+        return {
+            "status": "error",
+            "error": "This image was not read.",
+            "images_unread": kind,
+            "image_path": self.picture,
+        }
+
+    def _held_by(self, body):
+        assert body["unattended"] is True
+        assert body["image_consent"]["required"] is True
+        if "vision_unavailable" in body:
+            return "not_picked"
+        if body["vision_model"] == DEFAULT_MODEL_NAME:
+            return None  # listed as running on this PC
+        with open(self.picture, "rb") as file:
+            sha256 = hashlib.sha256(file.read()).hexdigest()
+        if {"path": self.picture, "sha256": sha256} in body.get("images_kept", []):
+            return "file_rule"
+        allowed = body["image_consent"]["allowed_model"]
+        return None if body["vision_model"] == allowed else "not_picked"
 
 
 @pytest.fixture
-def agents(monkeypatch, picture):  # noqa: F811
-    """Every flagship built in this process, each reading with a cloud model."""
-    built = []
-
-    def build(config):
-        built.append(_Agent(config, picture))
-        return built[-1]
-
-    module = types.ModuleType("gaiapy.agent")
-    module.GaiaAgent = build
-    module.GaiaAgentConfig = SimpleNamespace
-    monkeypatch.setitem(sys.modules, "gaiapy", types.ModuleType("gaiapy"))
-    monkeypatch.setitem(sys.modules, "gaiapy.agent", module)
-    monkeypatch.setattr("gaia.llm.image_gate._runs_here", lambda *_a: False)
-    monkeypatch.setattr(helpers, "_native_flagship_chosen", lambda: False)
-    for step in ("_restore_model_history", "_register_agent_memory_ops"):
-        monkeypatch.setattr(helpers, step, lambda *a, **k: None)
-    entry = SimpleNamespace(is_sidecar=False, id="gaia", name="GAIA")
-    monkeypatch.setattr(
-        helpers,
-        "_agent_registry",
-        SimpleNamespace(
-            get=lambda _id: entry,
-            get_load_error=lambda _id: None,
-            canonical_id=lambda agent_id: agent_id,
-            resolve_model=lambda _id: None,
-        ),
-    )
-    return built
+def program(monkeypatch, picture):  # noqa: F811
+    """The program every run here is relayed to."""
+    return _relay(monkeypatch, REPORTS, proxy=_Program(picture))
 
 
-def test_in_process_an_unpicked_cloud_reader_gets_no_image(agents, run):
-    _configure(flagship_agent="gaiapy")
+@pytest.fixture
+def unpicked(db):
+    """A chat model in the cloud that nobody picked to read images."""
+    _configure()
+    db.set_setting("custom_model", CLOUD_READER)
+
+
+def test_an_unpicked_cloud_reader_gets_no_image(program, unpicked, run):
     result = run()
-    [agent] = agents
-    assert agent.sent == 0
-    assert all("Nobody allowed" in r["error"] for r in agent.results)
+    assert program.sent == 0 and len(program.bodies) == 1
     assert "Images GAIA didn't read: a.png. When GAIA works on its own" in result
 
 
-def test_in_process_the_picked_cloud_reader_reads(agents, run):
-    _configure(flagship_agent="gaiapy", vision_model=in_process.CLOUD)
+def test_the_picked_cloud_reader_reads(program, run):
+    _configure(vision_model=CLOUD_READER)
     assert "Images GAIA didn't read" not in run()
-    [agent] = agents
-    assert agent.sent == 2
+    assert program.sent == 2
 
 
-def test_in_process_a_reader_on_this_pc_reads(monkeypatch, agents, run):
-    _configure(flagship_agent="gaiapy")
-    monkeypatch.setattr("gaia.llm.image_gate._runs_here", lambda *_a: True)
-    run()
-    [agent] = agents
-    assert agent.sent == 2
+def test_a_reader_on_this_pc_reads(program, run):
+    _configure()
+    assert "Images GAIA didn't read" not in run()
+    assert program.sent == 2
 
 
 @pytest.mark.parametrize("reader, sent", [("this_pc", 0), ("fireworks", 2)])
-def test_in_process_a_library_pictures_own_rule_holds_beside_the_runs(
-    monkeypatch, agents, picture, run, reader, sent  # noqa: F811
+def test_a_library_pictures_own_rule_holds_beside_the_runs(
+    monkeypatch, program, run, reader, sent
 ):
-    _configure(flagship_agent="gaiapy", vision_model=in_process.CLOUD)
-    with open(picture, "rb") as file:
+    _configure(vision_model=CLOUD_READER)
+    with open(program.picture, "rb") as file:
         sha256 = hashlib.sha256(file.read()).hexdigest()
-    told = {
-        "complete": True,
-        "files": [{"path": picture, "image_reader": reader, "sha256": sha256}],
-    }
-    read = _Agent.process_query
-
-    def with_library(self, message, **kwargs):
-        self.library_files = LibraryFiles(told)
-        return read(self, message, **kwargs)
-
-    monkeypatch.setattr(_Agent, "process_query", with_library)
+    _library(
+        monkeypatch,
+        {"path": program.picture, "image_reader": reader, "sha256": sha256},
+    )
     result = run()
-    [agent] = agents
-    assert agent.sent == sent
+    assert program.sent == sent
     kept = "Images GAIA didn't read: a.png. It was added for a different model"
     assert (kept in result) is (sent == 0)
 
@@ -690,90 +713,72 @@ def test_in_process_a_library_pictures_own_rule_holds_beside_the_runs(
 # ── Runs that end early ────────────────────────────────────────────────────
 
 
-def _breaks(monkeypatch):
-    read = _Agent.process_query
-
-    def fail(self, message, **kwargs):
-        read(self, message, **kwargs)
-        raise ValueError("The model stopped.")
-
-    monkeypatch.setattr(_Agent, "process_query", fail)
+def _reports_failure():
+    yield {"type": "final", "answer": "The model stopped.", "failed": True}
 
 
-def test_in_process_a_schedule_that_raises_says_what_it_left_out(
-    monkeypatch, db, agents
-):
-    _configure(flagship_agent="gaiapy")
-    _breaks(monkeypatch)
+def _reports_error():
+    yield {"type": "error", "detail": "The model stopped.", "status": 500}
+
+
+def _breaks_off():
+    raise ConnectionError("The model stopped.")
+    yield  # pylint: disable=unreachable
+
+
+@pytest.mark.parametrize("ends", [_reports_failure, _reports_error, _breaks_off])
+def test_a_schedule_that_fails_says_what_it_left_out(program, unpicked, db, ends):
+    program.then = ends
     with pytest.raises(RuntimeError) as failure:
         _schedule(db)
-    assert str(failure.value).startswith("The model stopped.")
     assert notice_of(failure.value)["items"][0]["files"] == ["a.png"]
+    assert str(failure.value).endswith(notice_of(failure.value)["text"])
+    assert ends is _breaks_off or "The model stopped." in str(failure.value)
 
 
-def test_in_process_a_goal_that_raises_says_what_it_left_out(monkeypatch, db, agents):
-    _configure(flagship_agent="gaiapy")
-    _breaks(monkeypatch)
+@pytest.mark.parametrize("ends", [_reports_failure, _reports_error, _breaks_off])
+def test_a_goal_that_fails_says_what_it_left_out(program, unpicked, db, ends):
+    program.then = ends
     note = _goal(db)
-    assert "The model stopped." in note and "Images GAIA didn't read: a.png." in note
+    assert note.startswith("The background run failed: ")
+    assert "Images GAIA didn't read: a.png." in note
+    assert ends is _breaks_off or "The model stopped." in note
 
 
-def test_images_left_out_while_the_agent_is_built_are_named(monkeypatch, db, agents):
-    _configure(flagship_agent="gaiapy")
-    module = sys.modules["gaiapy.agent"]
-    build = module.GaiaAgent
-
-    def building(config):
-        agent = build(config)
-        agent._analyze_image(agent.picture)
-        return agent
-
-    module.GaiaAgent = building
-    monkeypatch.setattr(_Agent, "_read", lambda self: None)
-    assert "Images GAIA didn't read: a.png." in _schedule(db)
-
-
-def _hangs(monkeypatch):
-    """The agent reads its picture, then sits in a tool until told."""
+@pytest.fixture(params=["ends when closed", "stuck"])
+def hangs(request, program, unpicked):
+    """The program reads its picture, then sits in a tool: until the PC closes its
+    reply, or past that too."""
     unstick = threading.Event()
-    read = _Agent.process_query
 
-    def hang(self, message, **kwargs):
-        read(self, message, **kwargs)
-        self.console.print_tool_usage("run_shell_command")
-        unstick.wait(30)
-        return {"result": "late"}
+    def hang():
+        yield {
+            "type": "tool_call",
+            "tool": "run_shell_command",
+            "args": {"command": "make"},
+        }
+        (program.closed if request.param == "ends when closed" else unstick).wait(30)
+        yield {"type": "final", "answer": "late"}
 
-    monkeypatch.setattr(_Agent, "process_query", hang)
-    return unstick
+    program.then = hang
+    yield program
+    unstick.set()
 
 
-def test_a_schedule_that_runs_out_of_time_says_what_it_left_out(
-    monkeypatch, db, agents
-):
-    _configure(flagship_agent="gaiapy")
-    unstick = _hangs(monkeypatch)
-    try:
-        with pytest.raises(asyncio.TimeoutError) as late:
-            asyncio.run(server._ScheduledRuns(db, timeout=1).run("Look"))
-    finally:
-        unstick.set()
+def test_a_schedule_that_runs_out_of_time_says_what_it_left_out(hangs, db):
+    with pytest.raises(asyncio.TimeoutError) as late:
+        asyncio.run(server._ScheduledRuns(db, timeout=1).run("Look"))
     assert "took longer than 1 seconds" in str(late.value)
     assert notice_of(late.value)["items"][0]["files"] == ["a.png"]
+    assert hangs.closed.is_set()
 
 
-def test_a_goal_whose_thread_outlives_its_limit_says_what_it_left_out(
-    monkeypatch, db, agents
-):
-    _configure(flagship_agent="gaiapy")
+def test_a_goal_that_runs_out_of_time_says_what_it_left_out(monkeypatch, hangs, db):
     monkeypatch.setattr(agent_loop_mod, "_TICK_TIMEOUT", 1)
-    unstick = _hangs(monkeypatch)
-    try:
-        note = _goal(db)
-    finally:
-        unstick.set()
+    note = _goal(db)
     assert "The run timed out" in note
     assert "Images GAIA didn't read: a.png." in note
+    assert hangs.closed.is_set(), "the program was left running"
 
 
 # ── Kept as a field of its own ─────────────────────────────────────────────
@@ -829,35 +834,25 @@ def test_a_schedule_keeps_the_notice_beside_its_result(db):
     assert answers[0]["content"].endswith(notice["text"])
 
 
-def test_a_goal_keeps_the_notice_beside_its_note(monkeypatch, db, agents):
-    _configure(flagship_agent="gaiapy")
+def test_a_goal_keeps_the_notice_beside_its_note(program, unpicked, db):
     note = _goal(db)
     goal = max(GoalStore().list_goals(), key=lambda g: g.created_at)
     assert goal.unread_images["items"][0]["files"] == ["a.png"]
     assert note.endswith(goal.unread_images["text"])
 
 
-def test_a_goal_that_gives_its_own_reason_still_names_the_images(
-    monkeypatch, db, agents
-):
-    _configure(flagship_agent="gaiapy")
-    read = _Agent.process_query
-
-    def finish(self, message, **kwargs):
-        self.console.loop_state_directive = {
-            "directive": "idle",
-            "reason": "Sorted.",
-            "goal_outcome": "done",
-        }
-        return read(self, message, **kwargs)
-
-    monkeypatch.setattr(_Agent, "process_query", finish)
+def test_a_goal_that_gives_its_own_reason_still_names_the_images(program, unpicked, db):
+    said = {"state": "idle", "reason": "Sorted.", "goal_outcome": "done"}
+    program.then = lambda: iter(
+        [{"type": "tool_call", "tool": "set_loop_state", "args": said}, *FINAL]
+    )
     note = _goal(db)
     assert note.startswith("Sorted.")
     assert "Images GAIA didn't read: a.png." in note
 
 
 # ── A phone message joining a reply started on the PC ──────────────────────
+# For an agent the user added, which this server runs. A relayed reply is below.
 
 
 class _Joined(in_process._Agent):
@@ -916,7 +911,7 @@ def _answered(monkeypatch, chat, answer, client=None, images_allowed=None):
     body = {
         "session_id": chat.sid,
         "message": "hi",
-        "agent_type": "gaia",
+        "agent_type": chat.agent_type,
         "stream": True,
     }
     if images_allowed is not None:

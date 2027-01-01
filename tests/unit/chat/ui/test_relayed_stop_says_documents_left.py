@@ -108,12 +108,16 @@ def test_a_stop_with_nothing_left_to_load_adds_no_step_result(left):
 
 
 class _FakeProxy:
+    def capabilities(self):
+        return {}
+
     def init(self):
         return 200, {}
 
 
 class _FakeHandle:
     api_version = "2.12"
+    program = "gaiacpp"
 
     def proxy(self):
         return _FakeProxy()

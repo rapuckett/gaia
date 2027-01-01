@@ -167,7 +167,7 @@ std::string GaiaAgent::ownFilesReadNote(const std::string& command,
     const bool posix = !BashTools::detectShell().empty();
     const bool plainRead = isReadOnlyShellCommand(command, posix, session.cwd());
     if (!plainRead &&
-        !(posix && onlyLooks(command, session.cwd(), session.environment(), *workspace_->forReading()))) {
+        !(posix && onlyLooks(command, session.cwd(), session.environmentForChecks(), *workspace_->forReading()))) {
         return "";
     }
     const std::string asked = outsidePlace();
@@ -194,6 +194,8 @@ bool GaiaAgent::settlesOutsideFile(const ToolInfo& tool, const json& args) {
     const bool reads = tool.name == "file_read";
     const bool writes = tool.name == "file_write";
     if (!workspace_ || !askPathAccess_ || !fileCards_.shown) return false;
+    // A folder grant only covers the destination. Exporting private passages needs its own card.
+    if (writes && args.contains("from_document")) return false;
     if (tool.name == "file_search") {
         const std::string folder =
             workspace_->forReading()->judgePath(fileSearchScope(argOf(args, "path"), argOf(args, "pattern")).target).askPath;
@@ -247,6 +249,10 @@ bool GaiaAgent::settlesOutsideFile(const ToolInfo& tool, const json& args) {
 std::string GaiaAgent::outsideFileNote(const std::string& tool) const {
     if (!outsideFile_ || outsideFile_->reads || (tool != "file_write" && tool != "file_edit")) return "";
     return outsideFile_->gaiasOnly ? kOutsideNewNote : kOutsideExistingNote;
+}
+
+bool GaiaAgent::noteKeepsFolderGrant(const std::string& note) const {
+    return fileCard_.outside && (note == kOutsideNewNote || note == kOutsideExistingNote);
 }
 
 // Asks about every file this step still reads in the folder; false leaves `target` to the folder card.

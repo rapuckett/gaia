@@ -58,6 +58,8 @@ _NOT_IN_THE_HOME = {
     ".claude": "Claude Code's own folder",
     "gaiacpp-no-folders": "a folder that is never made: it stands for no access",
     "git": "the git program, looked up in each folder on PATH",
+    ".local": "the user's own Python packages, in their home folder; only read",
+    "Library": "the user's own Python packages on macOS, in their home folder; only read",
 }
 
 

@@ -71,10 +71,16 @@ std::filesystem::path gaiaLemonadeDir();
 /// GAIA's config.json: GAIA_CONFIG_FILE, then GAIA_CONFIG_DIR, then GAIA_HOME, then ~/.gaia.
 std::filesystem::path gaiaConfigFile();
 
+/// What GAIA's config.json holds, empty when there is none. Throws when it can't be read.
+json savedSettings();
+
 /// Whether a long chat's older turns are summarized instead of dropped, as the Python
 /// agent decides it: GAIA_HISTORY_COMPACTION (on or off) wins, else `history_compaction`
 /// in GAIA's config.json, on by default. Throws on any other value, naming its source.
 bool historyCompactionEnabled();
+
+/// Machine document search model from embedding_device, defaulting to GPU.
+std::string savedEmbeddingModel();
 
 /// The thinking level saved for `modelId` in GAIA's config.json (`thinking_levels`), or "".
 /// Throws when the entry is not a one-word level, naming the file.

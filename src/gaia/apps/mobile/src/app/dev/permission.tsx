@@ -4,7 +4,7 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 
 import type { GaiaNotification } from '@webui/types/agent';
 import { PATH_ACCESS_TOOL, PROJECT_TRUST_TOOL } from '@webui/utils/permissionPrompts.core';
@@ -309,6 +309,23 @@ function useFixtures(now: number): Fixture[] {
                 label: label as string,
                 props: { prompt: prompt(id as string, { tool: 'run_shell_command', toolArgs: { command: 'de^l /q notes^.txt' } }), windowsPc: windowsPc as boolean },
             })),
+            ...[
+                ['script-command', 'A command and the Python file it runs', 'python3 build_report.py', { text: "import csv\n\nwith open('sales.csv') as f:\n    rows = list(csv.DictReader(f))\n\ntotal = sum(float(r['amount']) for r in rows)\nprint(f'{len(rows)} sales, {total:.2f} in all')", hidden_lines: 0 }],
+                ['script-unsure', 'A command whose Python file GAIA cannot tell', 'cd reports && python3 build_report.py; python3 send_report.py', { unreadable: 'unreadable', unsure: true, unsure_reason: 'file' }],
+                ['script-unchecked', 'A Python file beside which other code may load', 'python3 build_report.py', { text: "import csv\n\nwith open('sales.csv') as f:\n    print(sum(float(r['amount']) for r in csv.DictReader(f)))", hidden_lines: 0, unsure: true, unsure_reason: 'environment' }],
+                ['script-reach', 'The same file, with where the command may reach', 'python3 build_report.py', { text: "print('High water 06:12')", hidden_lines: 0, unsure: true, unsure_reason: 'environment' }, "GAIA can't check where this command reads or writes: python3 runs a script file, which GAIA does not read. It can reach files outside the folders this chat may use, and GAIA can't tell whether it goes online."],
+                ['command-unchecked', 'A Python command that names no file', 'python3 -m pytest', { unsure: true, unsure_reason: 'environment' }],
+            ].map(([id, label, command, script, note]) => ({
+                id: id as string,
+                label: label as string,
+                props: {
+                    prompt: prompt(id as string, {
+                        tool: 'run_shell_command',
+                        ...(id === 'script-command' ? {} : { argsTruncated: true }),
+                        toolArgs: { command, working_directory: '/Users/Shared/Projects', _script: script, ...(note ? { _risk_note: note } : {}) },
+                    }),
+                },
+            })),
             {
                 id: 'script',
                 label: 'Python file that cannot be read',
@@ -481,7 +498,11 @@ function useFixtures(now: number): Fixture[] {
     );
 }
 
+/** About the share of the window a chat leaves a card between its header and the composer. */
+const CHAT_SHARE = 0.66;
+
 export default function PermissionGalleryRoute() {
+    const { height } = useWindowDimensions();
     const { only } = useLocalSearchParams<{ only?: string }>();
     // Bumping it remounts every card, so each one's arm wait starts over.
     const [round, setRound] = useState(0);
@@ -511,6 +532,7 @@ export default function PermissionGalleryRoute() {
                                 const card = (expiresAt?: number) => (
                                     <PermissionPrompt
                                         key={round}
+                                        maxHeight={Math.round(height * CHAT_SHARE)}
                                         {...f.props}
                                         prompt={expiresAt === undefined ? f.props.prompt : { ...f.props.prompt, expiresAt }}
                                         everywhere={everywhere[f.id] ?? f.props.everywhere ?? false}

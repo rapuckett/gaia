@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { approvalCardCovered, approvalCardHidden, spokenAllowCounts, uncoveredApprovalCard, watchCovers } from '../approvalCover';
+import { approvalCardCovered, approvalCardHidden, cutLineCover, noticeRead, spokenAllowCounts, uncoveredApprovalCard, watchCovers } from '../approvalCover';
 
 function card(id: string, { armed = true, allow = true, into = document.body }: { armed?: boolean; allow?: boolean; into?: Element } = {}): HTMLElement {
     const section = document.createElement('section');
@@ -17,6 +17,95 @@ function card(id: string, { armed = true, allow = true, into = document.body }: 
 afterEach(() => {
     document.body.innerHTML = '';
     vi.unstubAllGlobals();
+});
+
+describe('the line of text a pinned refusal cuts', () => {
+    /** A card whose refusal starts 60 down, over text lines at the given heights, under a heading that ends at `heading`. */
+    function pinned(lines: Array<[number, number]>, heading = 20, scrolls = true) {
+        const el = card('c1');
+        if (scrolls) el.setAttribute('data-scrolls', 'true');
+        el.innerHTML = '<div class="perm-card-head"><h2 class="perm-card-title">Run this?</h2><p>Warning</p></div><p class="perm-card-down">Zoom out</p>';
+        const box = (top: number, bottom: number) => ({ left: 0, right: 100, width: 100, top, bottom, height: bottom - top }) as DOMRect;
+        const hint = el.querySelector('.perm-card-down')!;
+        hint.getBoundingClientRect = () => box(60, 80);
+        el.querySelector('h2')!.getBoundingClientRect = () => box(heading - 20, heading);
+        vi.spyOn(document, 'createRange').mockImplementation(() => {
+            let of: Node | null = null;
+            return { selectNodeContents: (node: Node) => { of = node; }, getClientRects: () => (of?.textContent === 'Warning' ? lines : [[50, 70]]).map(([a, b]) => box(a, b)) } as unknown as Range;
+        });
+        return cutLineCover(el, hint);
+    }
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('is covered whole, with room to fade', () => expect(pinned([[30, 46], [48, 64]])).toBe(15));
+    it('is nothing where every line shows whole', () => expect(pinned([[28, 44], [44, 60], [62, 78]])).toBe(0));
+    it('leaves the heading clear', () => expect(pinned([[48, 64]], 50)).toBe(10));
+    it('is nothing on a card that keeps its answers pinned', () => expect(pinned([[48, 64]], 20, false)).toBe(0));
+});
+
+describe('the warnings of a script card', () => {
+    /** A body showing 0 to 100 under a heading of 20, with the warnings `at` a distance down what it scrolls. */
+    function scrolling(at: number, height: number, content = 400) {
+        const el = card('c1');
+        const body = el.querySelector<HTMLElement>('.perm-card-head')!;
+        body.innerHTML = '<h2 class="perm-card-title"></h2><div class="perm-card-notice"></div>';
+        const box = (top: number, tall: number) => ({ left: 0, right: 100, top, bottom: top + tall, height: tall, width: 100 }) as DOMRect;
+        el.getBoundingClientRect = () => box(0, 140);
+        body.getBoundingClientRect = () => box(0, 100);
+        body.querySelector('h2')!.getBoundingClientRect = () => box(0, 20);
+        body.querySelector('.perm-card-notice')!.getBoundingClientRect = () => box(at - body.scrollTop, height);
+        Object.defineProperty(body, 'clientHeight', { value: 100 });
+        Object.defineProperty(body, 'scrollHeight', { value: content });
+        return { el, body };
+    }
+
+    it('are read once they were whole in view, and stay read', () => {
+        const { el, body } = scrolling(300, 40);
+        expect(noticeRead(el)).toBe(false);
+        body.scrollTop = 200;
+        expect(noticeRead(el)).toBe(false);
+        body.scrollTop = 250;
+        expect(noticeRead(el)).toBe(true);
+        body.scrollTop = 0;
+        expect(noticeRead(el)).toBe(true);
+    });
+
+    it.each([['from above', 0, 300, 40], ['from below, under the heading', 295, 300, 40]])('are brought into view %s', (_, from, at, height) => {
+        const { el, body } = scrolling(at, height);
+        body.scrollTop = from;
+        expect(noticeRead(el, true)).toBe(false);
+        expect(noticeRead(el)).toBe(true);
+    });
+
+    it('are read part by part when too tall to show whole', () => {
+        const { el, body } = scrolling(200, 150);
+        expect(noticeRead(el, true)).toBe(false);
+        expect(body.scrollTop).toBe(180);
+        expect(noticeRead(el, true)).toBe(false);
+        expect(body.scrollTop).toBe(260);
+        expect(noticeRead(el)).toBe(true);
+    });
+
+    it('are not read by their end alone when too tall to show whole', () => {
+        const { el, body } = scrolling(200, 150);
+        body.scrollTop = 260;
+        expect(noticeRead(el)).toBe(false);
+        expect(noticeRead(el, true)).toBe(false);
+        expect(body.scrollTop).toBe(180);
+    });
+
+    it('are read before a spoken yes counts', () => {
+        const { body } = scrolling(300, 40);
+        expect(spokenAllowCounts('c1')).toBe(false);
+        body.scrollTop = 250;
+        expect(spokenAllowCounts('c1')).toBe(true);
+    });
+
+    it('hold back nothing where they stay in place above the answers', () => {
+        const el = card('c1');
+        el.insertBefore(Object.assign(document.createElement('div'), { className: 'perm-card-notice' }), el.querySelector('.perm-card-actions'));
+        expect(noticeRead(el)).toBe(true);
+    });
 });
 
 describe('a spoken yes counts only as a click on Allow would', () => {
@@ -159,6 +248,21 @@ describe('the cover check looks at the corners, not only the middles', () => {
         const modal = document.createElement('div');
         modal.setAttribute('aria-modal', 'true');
         document.body.appendChild(modal);
+        expect(approvalCardHidden(section)).toBe('covered');
+    });
+
+    it('tells the menu button, which nobody can close, from something that can be closed', () => {
+        const section = laidOut(null);
+        section.getBoundingClientRect = () => ({ left: 0, top: 0, right: 320, bottom: 260, width: 320, height: 260 }) as DOMRect;
+        const button = document.createElement('button');
+        button.className = 'sidebar-toggle';
+        const cover = document.createElement('div');
+        document.body.append(button, cover);
+        const over = (corner: Element, rest: Element = section) => { document.elementFromPoint = (x, y) => (x < 40 && y < 40 ? corner : y > 200 ? rest : section); };
+        over(button);
+        expect(approvalCardHidden(section)).toBe('menu');
+        expect(approvalCardCovered(section)).toBe(true);
+        over(button, cover);
         expect(approvalCardHidden(section)).toBe('covered');
     });
 

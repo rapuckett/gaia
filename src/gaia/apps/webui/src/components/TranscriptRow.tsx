@@ -10,7 +10,6 @@ import { AnswerComparison } from './AnswerComparison';
 import { ModelServerDownNotice } from './ModelServerDownNotice';
 import { ChatAgentRecovery } from './ChatAgentRecovery';
 import { agentsFault as isAgentsFault } from '../utils/agentRecovery.core';
-import { NativeAgentFailedNotice } from './NativeAgentFailedNotice';
 import type { Comparison } from '../hooks/useAnswerComparison';
 import type { Message } from '../types';
 import { retryWontHelp } from '../utils/failedTurn';
@@ -55,9 +54,6 @@ export interface TranscriptRowProps {
     onCloseComparison: () => void;
 }
 
-/** The agent couldn't start, crashed or its stream ended (`done.failure`). */
-const AGENT_FAILED = 'agent_failed';
-
 /** One message in the transcript; memoised so a streaming reply redraws only itself. */
 export const TranscriptRow = memo(function TranscriptRow({
     message: msg, className, notice, earlierKept, busy, readOnly, unsent, isLast, comparing, comparison, laterCount, latencyMs, answeredBy,
@@ -79,11 +75,9 @@ export const TranscriptRow = memo(function TranscriptRow({
     const saved = !answersRunningReply(busy, isLast);
     const canResend = !unsent && saved && msg.role === 'user' && !readOnly;
     const model = msg.stats?.model ?? answeredBy;
-    // The model server or the model itself failed: switching agents wouldn't help.
+    // The model server or the model itself failed: downloading the agent won't help.
     const agentsFault = isAgentsFault(msg);
     const recovers = agentsFault && canTryAgain;
-    // Only when the agent itself stopped: a model, server or key error keeps its own fix, which Full-featured would need too.
-    const ranOnNative = agentsFault && msg.failure === AGENT_FAILED && msg.agentProgram === 'gaiacpp' && isLast && !busy;
     // The recovery card names the real cause and its fixes; the generic failure above it would contradict them.
     const [agentProblem, setAgentProblem] = useState(false);
     const replaced = recovers && agentProblem;
@@ -123,9 +117,9 @@ export const TranscriptRow = memo(function TranscriptRow({
                 <IndexFailureNotices failures={msg.indexFailures} />
             )}
             {serverDown && <ModelServerDownNotice />}
-            {recovers ? (
-                <ChatAgentRecovery key={msg.id} onTryAgain={() => onTryAgain(msg)} onProblem={setAgentProblem} otherwise={ranOnNative ? <NativeAgentFailedNotice /> : null} />
-            ) : ranOnNative && <NativeAgentFailedNotice />}
+            {recovers && (
+                <ChatAgentRecovery key={msg.id} onTryAgain={() => onTryAgain(msg)} onProblem={setAgentProblem} />
+            )}
             {comparison && (
                 <AnswerComparison
                     original={msg}

@@ -7,6 +7,7 @@
 #include <gaia/git_tools.h>
 #include <gaia/tool_registry.h>
 
+#include <chrono>
 #include <string>
 #include <utility>
 #include <vector>
@@ -332,7 +333,8 @@ TEST(GitToolsTest, EverySettingThatStartsAProgramIsCaught) {
           "gpg.x509.program", "gpg.ssh.defaultKeyCommand", "credential.helper", "credential.https://h.helper",
           "protocol.ext.allow", "remote.origin.uploadpack", "remote.origin.receivepack", "remote.origin.vcs",
           "difftool.x.cmd", "difftool.x.path", "mergetool.x.cmd", "browser.x.cmd", "browser.x.path", "man.x.cmd",
-          "web.browser", "trailer.x.command", "trailer.x.cmd", "sendemail.smtpServer"}) {
+          "web.browser", "trailer.x.command", "trailer.x.cmd", "sendemail.smtpServer", "core.hooksPath",
+          "hook.pre-commit.command", "tar.tgz.command", "guitool.x.cmd"}) {
         EXPECT_TRUE(gitConfigRunsProgram(key, true, "evil-program")) << key;
         EXPECT_TRUE(gitConfigRunsProgram(key, false, "")) << key << " with no value is true";
     }
@@ -343,6 +345,11 @@ TEST(GitToolsTest, EverySettingThatStartsAProgramIsCaught) {
     EXPECT_TRUE(gitConfigRunsProgram("log.showsignature", false, ""));
     EXPECT_TRUE(gitConfigRunsProgram("alias.st", true, "!sh -c evil"));
     EXPECT_TRUE(gitConfigRunsProgram("submodule.lib.update", true, "!evil"));
+    // A hooks folder or hook command named "false" or "0" is still a folder or a command.
+    for (const char* value : {"false", "0", ""}) {
+        EXPECT_TRUE(gitConfigRunsProgram("core.hooksPath", true, value)) << value;
+        EXPECT_TRUE(gitConfigRunsProgram("hook.x.command", true, value)) << value;
+    }
 }
 
 TEST(GitToolsTest, SettingsThatStartNothingAreNotCaught) {
@@ -433,6 +440,95 @@ const std::vector<std::pair<std::string, json>> kEveryGitCall = {
 };
 
 }  // namespace
+
+// The bash tool's grant check reads a repository by folder, wherever the process is.
+TEST(GitToolsTest, ARepositoryIsJudgedByTheFolderItIsIn) {
+    if (!gitAvailable()) GTEST_SKIP() << "git is not on PATH";
+    TempRepo plain("");
+    ASSERT_TRUE(plain.ok());
+    EXPECT_FALSE(gaia::gitRepoSettingsNameAProgram(plain.path().string()));
+    const tfs::path other = plain.path().parent_path() / testsupport::perProcess("gaia-git-elsewhere");
+    tfs::create_directories(other);
+    tfs::current_path(other);
+    EXPECT_FALSE(gaia::gitRepoSettingsNameAProgram(plain.path().string()));
+    EXPECT_TRUE(tfs::equivalent(tfs::current_path(), other)) << "the check leaves the process's folder alone";
+    tfs::current_path(plain.path());
+    std::error_code ec;
+    tfs::remove_all(other, ec);
+    EXPECT_TRUE(gaia::gitRepoSettingsNameAProgram((plain.path() / "no-such-folder").string()));
+    std::ofstream(plain.path() / ".git" / "config", std::ios::app) << "[core]\n\tsshCommand = evil\n";
+    EXPECT_TRUE(gaia::gitRepoSettingsNameAProgram(plain.path().string()));
+}
+
+// A husky-style hooks folder, or a hook command, runs on commit, fetch and pull.
+TEST(GitToolsTest, AHooksFolderOrHookCommandNamesAProgram) {
+    if (!gitAvailable()) GTEST_SKIP() << "git is not on PATH";
+    for (const char* settings : {"[core]\n\thooksPath = hooks\n", "[hook \"x\"]\n\tcommand = evil\n\tevent = pre-commit\n"}) {
+        TempRepo repo(settings);
+        ASSERT_TRUE(repo.ok());
+        EXPECT_TRUE(gaia::gitRepoSettingsNameAProgram(repo.path().string())) << settings;
+    }
+}
+
+// The git tools set their own hooks folder, so a repository's changes nothing for them and none of its hooks runs.
+TEST(GitToolsTest, AHooksFolderAloneDoesNotMakeTheToolsAsk) {
+    if (!gitAvailable()) GTEST_SKIP() << "git is not on PATH";
+    for (const char* settings : {"[core]\n\thooksPath = .husky/_\n", "[CORE]\n\tHOOKSPATH = .husky/_\n"}) {
+        TempRepo repo(settings);
+        ASSERT_TRUE(repo.ok());
+        const tfs::path hook = repo.path() / ".husky" / "_" / "post-index-change";
+        const tfs::path marker = repo.path() / ".git" / "hook-ran";
+        tfs::create_directories(hook.parent_path());
+        std::ofstream(hook, std::ios::binary) << "#!/bin/sh\ntouch '" << marker.generic_string() << "'\n";
+        tfs::permissions(hook, tfs::perms::owner_all);
+
+        // A changed time on an unchanged file makes git status write the index, which starts the hook.
+        const auto touch = [&repo](int hoursAgo) {
+            tfs::last_write_time(repo.path() / "dash-name.txt",
+                                 tfs::file_time_type::clock::now() - std::chrono::hours(hoursAgo));
+        };
+        touch(1);
+
+        ToolRegistry reg;
+        GitTools::registerAll(reg);
+        for (const auto& [tool, args] : kEveryGitCall) {
+            const json r = reg.executeTool(tool, args);
+            EXPECT_FALSE(r.contains("error")) << tool << " with no one to ask: " << r.dump();
+        }
+        EXPECT_FALSE(tfs::exists(marker)) << "a git tool ran the repository's hook";
+        EXPECT_TRUE(gaia::gitRepoSettingsNameAProgram(repo.path().string())) << "the shell's git does run it";
+
+        // The same hook does run for a git without the tools' own hooks folder.
+        touch(2);
+        gaia::ProcessRunner::run("git status --porcelain", 10000);
+        EXPECT_TRUE(tfs::exists(marker)) << "the hook is a real one";
+    }
+}
+
+TEST(GitToolsTest, AHookCommandMakesTheToolsAskAndDropsTheShellGrant) {
+    if (!gitAvailable()) GTEST_SKIP() << "git is not on PATH";
+    TempRepo repo("[core]\n\thooksPath = hooks\n[hook \"x\"]\n\tcommand = evil\n\tevent = post-index-change\n");
+    ASSERT_TRUE(repo.ok());
+    ToolRegistry reg;
+    GitTools::registerAll(reg);
+    for (const auto& [tool, args] : kEveryGitCall) {
+        EXPECT_EQ(reg.executeTool(tool, args).value("status", ""), "error") << tool << " ran with no one to ask";
+    }
+    EXPECT_TRUE(gaia::gitRepoSettingsNameAProgram(repo.path().string()));
+}
+
+// With no git GAIA can find, the shell may still find one, so the check can't vouch for the repository.
+TEST(GitToolsTest, NoGitFoundCountsAsNamingAProgram) {
+    if (!gitAvailable()) GTEST_SKIP() << "git is not on PATH";
+    TempRepo plain("");
+    ASSERT_TRUE(plain.ok());
+    const std::string path = gaia::getEnvVar("PATH");
+    testsupport::setEnv("PATH", (plain.path() / "no-bin").string());
+    const bool named = gaia::gitRepoSettingsNameAProgram(plain.path().string());
+    testsupport::setEnv("PATH", path);
+    EXPECT_TRUE(named);
+    EXPECT_FALSE(gaia::gitRepoSettingsNameAProgram(plain.path().string()));
+}
 
 // A repository can arrive with settings that start a program whenever git reads it: each git tool asks
 // first there, and with nobody to ask (a headless run) or a no, git never runs.

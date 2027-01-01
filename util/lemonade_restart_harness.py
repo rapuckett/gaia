@@ -846,7 +846,7 @@ EMBED_REQUEST = FIRST_REQUEST.replace(
 MODEL_SWITCH_SETUP = """
 from types import SimpleNamespace
 from gaia.llm.providers.lemonade import LemonadeProvider
-from gaiapy import stdio
+from gaia_reference import stdio
 provider = LemonadeProvider(model=None)
 provider._backend.model_load_listener = client.model_load_listener
 chat = SimpleNamespace(llm_client=provider, config=SimpleNamespace(

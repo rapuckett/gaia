@@ -16,6 +16,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from gaia.agents.base import call_risk
 from gaia.agents.base.call_risk import RERUN_QUESTION_ARG, SCRIPT_ARG, script_cut
 from gaia.ui import _chat_helpers as helpers
 from gaia.ui.database import ChatDatabase
@@ -112,6 +113,8 @@ class _Waiting:
 
 OVER_CAP = {"file_path": "big.py", SCRIPT_ARG: {"text": "a = 1", "hidden_lines": 9}}
 UNREADABLE = {"file_path": "gone.py", SCRIPT_ARG: {"unreadable": "missing"}}
+FILE_IN_DOUBT = {"unreadable": "unreadable", "unsure": True, "unsure_reason": "file"}
+TOO_LONG = REQUEST_CUT_SHORT["message"]
 
 
 class TestScriptCut:
@@ -131,21 +134,28 @@ class TestScriptCut:
 
 class TestRelayedCutRequest:
     @pytest.mark.parametrize(
-        "extra",
+        "extra, why",
         [
-            {"args_truncated": True},
-            {"prompt_context": {"script": OVER_CAP[SCRIPT_ARG]}},
-            {"prompt_context": {"script": UNREADABLE[SCRIPT_ARG]}},
+            ({"args_truncated": True}, TOO_LONG),
+            ({"prompt_context": {"script": OVER_CAP[SCRIPT_ARG]}}, TOO_LONG),
+            (
+                {"prompt_context": {"script": UNREADABLE[SCRIPT_ARG]}},
+                call_risk.SCRIPT_CANT_READ,
+            ),
+            (
+                {"args_truncated": True, "prompt_context": {"script": FILE_IN_DOUBT}},
+                call_risk.SCRIPT_UNSURE,
+            ),
         ],
-        ids=["args cut", "script over cap", "script unreadable"],
+        ids=["args cut", "script over cap", "script unreadable", "file in doubt"],
     )
-    def test_allow_is_a_409_and_reaches_nothing(self, client, registered, extra):
+    def test_allow_is_a_409_and_reaches_nothing(self, client, registered, extra, why):
         handler, proxy = _relayed(extra)
         registered(handler)
         for always in (False, True):
             resp = _confirm(client, approved=True, always=always, confirm_id="c-1")
             assert resp.status_code == 409, resp.text
-            assert resp.json()["detail"] == REQUEST_CUT_SHORT
+            assert resp.json()["detail"] == {**REQUEST_CUT_SHORT, "message": why}
         assert proxy.decisions == []
         assert handler.relay_confirmation_pending("c-1")
 
@@ -171,17 +181,19 @@ class TestRelayedCutRequest:
 
 class TestInProcessCutScript:
     @pytest.mark.parametrize(
-        "args", [OVER_CAP, UNREADABLE], ids=["over cap", "unreadable"]
+        "args, why",
+        [(OVER_CAP, TOO_LONG), (UNREADABLE, call_risk.SCRIPT_CANT_READ)],
+        ids=["over cap", "unreadable"],
     )
     def test_allow_is_a_409_and_the_prompt_keeps_waiting(
-        self, client, registered, args
+        self, client, registered, args, why
     ):
         waiting = _Waiting("execute_python_file", args)
         registered(waiting.handler)
         try:
             resp = _confirm(client, approved=True, confirm_id=waiting.confirm_id)
             assert resp.status_code == 409, resp.text
-            assert resp.json()["detail"] == REQUEST_CUT_SHORT
+            assert resp.json()["detail"] == {**REQUEST_CUT_SHORT, "message": why}
             assert waiting.thread.is_alive()
             assert waiting.handler.resolve_tool_confirmation(True) is False
         finally:

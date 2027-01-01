@@ -513,12 +513,12 @@ describe('PermissionPrompt shows what code and commands really do', () => {
         expect(shown()).not.toContain('Show all');
     });
 
-    it("says why a script can't be shown, keeps it out of the raw arguments, and notes the code risk", async () => {
+    it("says why a script can't be shown, keeps it out of the raw arguments, and leaves out the note for an Allow it doesn't offer", async () => {
         const { shown } = await mount(
             prompt({ tool: 'execute_python_file', toolLabel: undefined, alwaysScope: undefined, toolArgs: { file_path: '/home/u/run.py', _script: { unreadable: 'not_text' } } }),
         );
         expect(shown()).toContain("This file isn't text, so its code can't be shown.");
-        expect(shown()).toContain('perm-code-risk');
+        expect(shown()).not.toContain('perm-code-risk');
         expect(shown()).not.toContain('_script');
     });
 

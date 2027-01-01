@@ -206,6 +206,15 @@ inline constexpr char kFlagshipAgentId[] = "installed:gaia";
 /// A catalog MCP server stays off for an agent until it is activated for it.
 GAIA_API const std::vector<std::string>& connectorCatalogIds();
 
+/// The catalog's display name for connector `serverId` ("GitHub" for `mcp-github`);
+/// nullopt for a server the user added by hand, which has only its config name.
+GAIA_API std::optional<std::string> connectorCatalogName(const std::string& serverId);
+
+/// The catalog's display name for server `serverId` when its `config` launches the catalog's
+/// own package (command and arguments up to the package, any version); nullopt otherwise, so a
+/// server added by hand under a catalog id is never named as the catalog's.
+GAIA_API std::optional<std::string> connectorCatalogLabel(const std::string& serverId, const json& config);
+
 /// Where GAIA keeps the per-agent activations ledger:
 /// `<GAIA home>/connectors/activations.json`, the GAIA home resolved as
 /// configDir() resolves it.

@@ -109,7 +109,7 @@ def saved():
 
 
 def _turn(monkeypatch, proxy):
-    handle = SimpleNamespace(api_version="2.27", proxy=lambda: proxy)
+    handle = SimpleNamespace(api_version="2.27", program="gaiacpp", proxy=lambda: proxy)
     monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
     monkeypatch.setattr(helpers, "_replay_cloud_key_for_relay", lambda *_a: True)
     handler = SSEOutputHandler()
@@ -181,14 +181,12 @@ def test_a_gaiacpp_that_does_not_list_it_is_sent_no_reading_model(monkeypatch, s
     assert proxy.asked == 1
 
 
-def test_the_python_agent_is_never_sent_one(monkeypatch, saved):
-    saved(flagship_agent="gaiapy")
+def test_saved_python_alias_uses_the_native_vision_reader(monkeypatch, saved):
+    saved(flagship_agent="gaiapy", vision_model="Qwen3-VL-4B-Instruct-GGUF")
     proxy = _Proxy({"vision_model": True})
     [body], _ = _turn(monkeypatch, proxy)
-    assert "vision_model" not in body
-    assert (
-        proxy.asked == 0
-    ), "the Python agent picks its own and refuses fields it lacks"
+    assert body["vision_model"] == "Qwen3-VL-4B-Instruct-GGUF"
+    assert proxy.asked == 1
 
 
 def test_a_gaiacpp_that_cannot_say_stops_the_turn_with_a_reason(monkeypatch, saved):

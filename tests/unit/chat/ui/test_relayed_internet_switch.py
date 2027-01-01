@@ -55,6 +55,9 @@ class _Proxy:
     def __init__(self):
         self.bodies: list = []
 
+    def capabilities(self):
+        return {}
+
     def init(self):
         return 200, {}
 
@@ -78,7 +81,9 @@ def _events(handler):
 
 def _dispatch(monkeypatch, version, internet_off, agent_type="gaia"):
     proxy = _Proxy()
-    handle = SimpleNamespace(api_version=version, proxy=lambda: proxy)
+    handle = SimpleNamespace(
+        api_version=version, program="gaiacpp", proxy=lambda: proxy
+    )
     monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
     monkeypatch.setattr(helpers, "_replay_cloud_key_for_relay", lambda *_a: True)
     handler = SSEOutputHandler()
@@ -610,9 +615,9 @@ def live_flagship(monkeypatch):
     """The real flagship sidecar app on a local port, with a parked web agent."""
     uvicorn = pytest.importorskip("uvicorn")
     pytest.importorskip("gaiapy")
+    from gaia_reference import server as server_mod
+    from gaia_reference import session_registry as sr
     from gaiapy import caller_auth
-    from gaiapy import server as server_mod
-    from gaiapy import session_registry as sr
 
     from gaia.daemon.sidecars.manager import find_free_port
 
@@ -723,8 +728,8 @@ def test_switching_off_mid_turn_stops_the_flagships_next_web_search(
 def test_switching_off_while_a_turn_starts_stops_the_flagships_web_search(
     relayed_db, running_relays, live_flagship, monkeypatch, flip_when
 ):
-    from gaiapy import server as server_mod
-    from gaiapy import session_registry as sr
+    from gaia_reference import server as server_mod
+    from gaia_reference import session_registry as sr
 
     proxy, gate, agents = live_flagship
     session = relayed_db.create_session(agent_type="gaia")
@@ -811,7 +816,9 @@ class _FlipDuringTurn(_Proxy):
 
 
 def _dispatch_old_agent(monkeypatch, relayed_db, proxy, session_id, version="2.22"):
-    handle = SimpleNamespace(api_version=version, proxy=lambda: proxy)
+    handle = SimpleNamespace(
+        api_version=version, program="gaiacpp", proxy=lambda: proxy
+    )
     monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
     monkeypatch.setattr(helpers, "_replay_cloud_key_for_relay", lambda *_a: True)
     handler = SSEOutputHandler()
