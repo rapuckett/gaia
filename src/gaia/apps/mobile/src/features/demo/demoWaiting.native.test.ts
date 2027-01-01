@@ -102,7 +102,7 @@ describe('messages that wait for a PC', () => {
         writeUnsent(PC.pcId, { undecided: {}, held: {}, box: 'demo' });
         writeNewChatDraft(PC.pcId, 'demo');
         markPcReached(PC.pcId);
-        useAgentPickStore.getState().remember({ id: 'gaiapy', download: false, current: 'gaiacpp' });
+        useAgentPickStore.getState().remember({ id: 'gaiacpp', download: true, current: 'gaiapy' });
         await settle();
         expect(await saved()).toEqual({});
     });

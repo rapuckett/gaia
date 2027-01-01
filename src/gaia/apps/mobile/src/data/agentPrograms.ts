@@ -23,13 +23,17 @@ export function useAgentProgramsRefused(): boolean {
     return useDeviceRefused('GET', ENDPOINTS.agentPrograms);
 }
 
-/** Both agent programs (gaiapy, gaiacpp): the one saved, whether each is on the PC, and any download running. */
-export function useAgentPrograms() {
+/**
+ * The agent programs the PC has (gaiacpp, and gaiapy on an older GAIA): the one saved, whether each is on the PC, and
+ * any download running. With `enabled` false nothing is asked, and a listing already read still comes back.
+ */
+export function useAgentPrograms({ enabled = true, staleTime }: { enabled?: boolean; staleTime?: number } = {}) {
     const client = useGaiaClient();
     const refused = useAgentProgramsRefused();
     return useQuery<AgentPrograms>({
         queryKey: agentProgramKeys.list,
-        enabled: client !== null && !refused,
+        enabled: enabled && client !== null && !refused,
+        staleTime,
         retry: false,
         queryFn: ({ signal }) => requireClient(client).getAgentPrograms({ signal }),
     });

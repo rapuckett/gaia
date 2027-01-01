@@ -98,7 +98,7 @@ function MemoryScreenPage({ onBack, onOpenChat, onOpenUnreadImages, initialTab =
         })),
     ];
     const Pane = MEMORY_TABS.find((entry) => entry.key === tab)!.Pane;
-    // Only Full-featured runs goals, so Fast and light's Goals tab says so instead of asking the PC.
+    // An older PC's Fast and light keeps no goals, so its Goals tab says so instead of asking the PC.
     const onlyNote = supports && tab === 'goals' && !supports.goals ? 'mem.store.pythonOnly.goals' : null;
     const storeUnknown = gate.error instanceof GaiaError && gate.error.messageKey === 'mem.store.unknown';
     const storeFailure = gate.phase === 'failed' ? plainFailure(t, 'mem.store.loadFailed', {}, gate.error) : null;
