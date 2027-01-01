@@ -2750,6 +2750,7 @@ const messages: Messages = {
     'prompt.title.pause_automation': '¿Pausar esta automatización?',
     'prompt.title.resume_automation': '¿Reanudar esta automatización?',
     'prompt.title.send_now': '¿Enviar este correo ahora?',
+    'prompt.title.create_draft': '¿Guardar este borrador?',
     'prompt.title.discard_draft': '¿Eliminar este borrador?',
     'prompt.title.update_draft': '¿Cambiar este borrador?',
     'prompt.title.calendar_create': '¿Agregar este evento a tu calendario?',

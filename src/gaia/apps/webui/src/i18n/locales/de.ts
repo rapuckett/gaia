@@ -2764,6 +2764,7 @@ const messages: Messages = {
     'prompt.title.pause_automation': 'Diese Au\u00ADto\u00ADma\u00ADti\u00ADsie\u00ADrung pausieren?',
     'prompt.title.resume_automation': 'Diese Au\u00ADto\u00ADma\u00ADti\u00ADsie\u00ADrung fortsetzen?',
     'prompt.title.send_now': 'Diese E-Mail jetzt senden?',
+    'prompt.title.create_draft': 'Diesen Entwurf speichern?',
     'prompt.title.discard_draft': 'Diesen Entwurf löschen?',
     'prompt.title.update_draft': 'Diesen Entwurf ändern?',
     'prompt.title.calendar_create': 'Diesen Termin zu deinem Kalender hinzufügen?',

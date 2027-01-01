@@ -3005,6 +3005,7 @@ export const enMessages = {
     'prompt.title.pause_automation': 'Pause this automation?',
     'prompt.title.resume_automation': 'Resume this automation?',
     'prompt.title.send_now': 'Send this email now?',
+    'prompt.title.create_draft': 'Save this draft?',
     'prompt.title.discard_draft': 'Delete this draft?',
     'prompt.title.update_draft': 'Change this draft?',
     'prompt.title.calendar_create': 'Add this event to your calendar?',

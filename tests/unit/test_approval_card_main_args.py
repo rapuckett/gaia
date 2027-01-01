@@ -31,11 +31,12 @@ def _python_tools():
     for folder in ("src/gaia", "hub/agents/gaia/python/gaia_reference"):
         for path in (ROOT / folder).rglob("*.py"):
             text = path.read_text(encoding="utf-8")
-            if "@tool" not in text:
+            if "@tool" not in text and "@file_tool" not in text:
                 continue
             for node in ast.walk(ast.parse(text)):
+                # file_tool registers through tool; see file_registration.py.
                 if isinstance(node, ast.FunctionDef) and any(
-                    getattr(getattr(d, "func", d), "id", "") == "tool"
+                    getattr(getattr(d, "func", d), "id", "") in ("tool", "file_tool")
                     for d in node.decorator_list
                 ):
                     tools[node.name] = {a.arg for a in node.args.args}

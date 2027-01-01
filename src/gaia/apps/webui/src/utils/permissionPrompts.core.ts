@@ -142,6 +142,7 @@ export const PLAIN_TITLES: Record<string, MessageKey> = {
   'send-email/send_draft': 'prompt.title.send_now',
   'send-email/reply_to_message': 'prompt.title.send_now',
   'send-email/forward_message': 'prompt.title.send_now',
+  'send-email/create_draft': 'prompt.title.create_draft',
   'send-email/discard_draft': 'prompt.title.discard_draft',
   'send-email/update_draft': 'prompt.title.update_draft',
   'calendar/create_calendar_event': 'prompt.title.calendar_create',

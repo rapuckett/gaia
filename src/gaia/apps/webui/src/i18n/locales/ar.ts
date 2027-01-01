@@ -3003,6 +3003,7 @@ const messages: Messages = {
     'prompt.title.pause_automation': 'هل تريد إيقاف هذه الأتمتة مؤقتًا؟',
     'prompt.title.resume_automation': 'هل تريد استئناف هذه الأتمتة؟',
     'prompt.title.send_now': 'هل تريد إرسال هذا البريد الإلكتروني الآن؟',
+    'prompt.title.create_draft': 'هل تريد حفظ هذه المسودة؟',
     'prompt.title.discard_draft': 'هل تريد حذف هذه المسودة؟',
     'prompt.title.update_draft': 'هل تريد تغيير هذه المسودة؟',
     'prompt.title.calendar_create': 'هل تريد إضافة هذا الحدث إلى التقويم؟',
