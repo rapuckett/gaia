@@ -7742,7 +7742,7 @@ const messages: Messages = {
     'mobileApp.agent.refused.updateChatBusy': 'O GAIA está respondendo em uma conversa, e atualizar o agente GAIA agora cortaria essa resposta. Deixe-a terminar ou interrompa-a e depois atualize.',
     'mobileApp.agent.refused.updateSetupBusy': 'O GAIA ainda está configurando e testando o agente. Atualize-o quando a configuração terminar.',
     'mobileApp.settings.developer.needsFull': 'Ativado, mas sem efeito: o Rápido e leve não consegue trabalhar no código do GAIA. O modo desenvolvedor precisa do agente “Com todos os recursos”.',
-    'mobileApp.settings.developer.blockedUnknown': 'Ativado, mas sem efeito. No seu PC, Configurações › Desenvolvedor mostra o motivo.',
+    'mobileApp.settings.developer.blockedUnknown': 'Ativado, mas sem efeito. No seu PC, Configurações › Avançado › Desenvolvedor mostra o motivo.',
     'mobileApp.yourPc.settings.developer.blockedHarness': 'Ativado, mas sem efeito. No seu PC, defina GAIA_ENGINEERING_PYTHON com o caminho absoluto de um interpretador Python com amd-gaia instalado e reinicie o GAIA.',
     'mobileApp.yourPc.setup.test.titleNative': 'O GAIA não respondeu',
     'mobileApp.yourPc.setup.test.why.noRelease': 'Esta versão do GAIA não inclui o agente, então ele não pôde ser baixado. Atualize o GAIA no seu PC.',
