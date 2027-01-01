@@ -72,6 +72,13 @@ GAIA_API bool listsMcpServers(const std::filesystem::path& path);
 /// grants and for accept-edits.
 GAIA_API bool landsWhereCodeRuns(const std::filesystem::path& resolved);
 
+/// Whether `resolved` is a file a granted command runs the next time without asking: a build or test
+/// runner's own file (package.json, Makefile, CMakeLists.txt, conftest.py, setup.py, pyproject.toml,
+/// tox.ini, noxfile.py, build.rs, justfile and the like) or anything inside a Python virtual environment.
+/// Accept edits asks before writing one, so an earlier "always" for `npm test` can't run what it adds.
+/// Git's hooks folder is judged by the caller (gitHooksFolder()), since finding it runs git.
+GAIA_API bool feedsACommandGrant(const std::filesystem::path& resolved);
+
 /// Why the agent may never write `path`, or "" when it may: a file that runs on its own later
 /// (a shell or PowerShell profile, .gitconfig, crontab, anything in a .git folder, an autostart,
 /// systemd user, LaunchAgents or Startup folder), anything in GAIA's home (~/.gaia, GAIA_HOME,

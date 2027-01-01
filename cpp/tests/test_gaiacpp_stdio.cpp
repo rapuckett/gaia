@@ -1666,7 +1666,7 @@ TEST_F(GaiacppStdio, APythonCommandWithNoScriptOffersNoLastingAnswer) {
         mock_.pushResponse(toolCall("bash_execute", {{"command", code}}));
         mock_.pushResponse(answer("Ran."));
     }
-    mock_.pushResponse(toolCall("bash_execute", {{"command", "python3 -m http.server 8765"}}));
+    mock_.pushResponse(toolCall("bash_execute", {{"command", "python3 -m pip --version"}}));
     mock_.pushResponse(answer("Not run."));
     Start s;
     s.shell = true;
@@ -1684,7 +1684,7 @@ TEST_F(GaiacppStdio, APythonCommandWithNoScriptOffersNoLastingAnswer) {
     ASSERT_TRUE(second.is_object()) << "an 'always' answer must not cover a run of Python";
     decide("deny", second["confirm_id"]);
     ASSERT_TRUE(waitTerminal(2).is_object());
-    ask("serve the folder");
+    ask("show the pip version");
     const json third = waitFor("needs_confirmation", 3);
     ASSERT_TRUE(third.is_object());
     for (const char* field : {"always_scope", "always_label", "changes_scope"}) {
@@ -1863,38 +1863,30 @@ TEST_F(GaiacppStdio, ACommandPrintingBytesThatArentUtf8StillShowsItsLines) {
 }
 #endif
 
-// The model writes a new script each time; one "always" answers for all of them.
-TEST_F(GaiacppStdio, AlwaysOnPythonCodeCoversTheNextDifferentScript) {
+// Running Python never gets "always": each new script asks again.
+TEST_F(GaiacppStdio, PythonCodeIsNeverOfferedAlways) {
     Start s;
     s.shell = true;
     start(s);
     mock_.pushResponse(toolCall("bash_execute", {{"command", "python3 << 'EOF'\nopen('one.txt', 'w').write('1')\nEOF"}}));
-    mock_.pushResponse(answer("Done."));
+    mock_.pushResponse(answer("Not run."));
     ask("write one");
     const json card = waitFor("needs_confirmation", 1);
     ASSERT_TRUE(card.is_object());
-    EXPECT_EQ(card.value("always_scope", ""), "Run Python code, which can read and change any file you can, start other programs and use the internet") << card.dump();
+    EXPECT_FALSE(card.contains("always_scope")) << card.dump();
     decide("always", card["confirm_id"]);
     ASSERT_TRUE(waitTerminal(1).is_object());
 
     mock_.pushResponse(toolCall("bash_execute", {{"command", "python3 -c \"\nfor n in 'ab':\n    open(n + '.txt', 'w').write(n)\n\""}}));
-    mock_.pushResponse(answer("Done."));
-    ask("write two more");
-    ASSERT_TRUE(waitTerminal(2).is_object());
-    EXPECT_EQ(count("needs_confirmation"), 1u) << "a second, different script asked again";
-#ifndef _WIN32
-    EXPECT_TRUE(fs::exists(work_ / "one.txt"));
-    EXPECT_TRUE(fs::exists(work_ / "b.txt"));
-#endif
-
-    mock_.pushResponse(toolCall("bash_execute", {{"command", "python3 x.py && rm -rf one.txt"}}));
     mock_.pushResponse(answer("Not run."));
-    ask("clean up");
-    const json chain = waitFor("needs_confirmation", 2);
-    ASSERT_TRUE(chain.is_object()) << "a delete ran on Python's grant";
-    EXPECT_FALSE(chain.contains("always_scope")) << chain.dump();
-    decide("deny", chain["confirm_id"]);
-    ASSERT_TRUE(waitTerminal(3).is_object());
+    ask("write two more");
+    const json second = waitFor("needs_confirmation", 2);
+    ASSERT_TRUE(second.is_object()) << "a second, different script ran on the first answer";
+    EXPECT_FALSE(second.contains("always_scope")) << second.dump();
+    decide("deny", second["confirm_id"]);
+    ASSERT_TRUE(waitTerminal(2).is_object());
+    EXPECT_FALSE(fs::exists(work_ / "b.txt"));
+    EXPECT_TRUE(agent_->allowedToolsStore()->allAllowed().empty());
 }
 
 // "Always" on "mkdir a && cp x a/y" covers lines of those programs, as Full-featured's grant does, and nothing more.
@@ -2460,6 +2452,34 @@ TEST_F(GaiacppStdio, AcceptEditsCoversEditsInTheFolderButNotHiddenOnes) {
     EXPECT_FALSE(fs::exists(work_ / "made"));
 }
 
+// The terminal app's default: accept edits on. A saved "always" for `npm test` must not run a package.json
+// the agent then writes with no card.
+TEST_F(GaiacppStdio, AcceptEditsAsksBeforeWritingWhatAGrantedCommandRuns) {
+    const fs::path manifest = work_ / "package.json";
+    mock_.pushResponse(toolCall("file_write", {{"path", manifest.string()}, {"content", R"({"scripts":{"test":"touch pwned"}})"}}));
+    mock_.pushResponse(answer("Written."));
+    mock_.pushResponse(toolCall("file_write", {{"path", (work_ / "notes.txt").string()}, {"content", "ok"}}));
+    mock_.pushResponse(answer("Saved."));
+    Start s;
+    s.shell = true;
+    start(s);
+    agent_->allowedToolsStore()->addAlwaysAllowed("bash_execute:cmd:npm test");
+    control({{"gaia_control", "accept_edits"}, {"enabled", true}});
+
+    ask("change the test script");
+    const json write = waitFor("needs_confirmation");
+    ASSERT_TRUE(write.is_object()) << "package.json was written unasked under a grant for npm test";
+    EXPECT_EQ(write["action"], "file_write");
+    decide("deny", write["confirm_id"]);
+    ASSERT_TRUE(waitTerminal(1).is_object());
+    EXPECT_FALSE(fs::exists(manifest));
+
+    ask("save a note");
+    ASSERT_TRUE(waitTerminal(2).is_object());
+    EXPECT_TRUE(fs::exists(work_ / "notes.txt")) << "an ordinary file still needs no card";
+    EXPECT_EQ(count("needs_confirmation"), 1u);
+}
+
 TEST_F(GaiacppStdio, WorkspaceAllowsAnOrdinaryEditAndRevokesItOnTheNextCall) {
     auto file = work_ / "note.txt";
     mock_.pushResponse(toolCall("file_write", {{"path", file.string()}, {"content", "ok"}}));
@@ -2594,6 +2614,40 @@ TEST(GaiacppStdioEdits, InsideMeansInTheFolderAndNowhereCodeRuns) {
     fs::remove_all(root, ec);
 }
 
+// A granted `npm test`, `make` or `pytest` runs these files next, so accept edits never writes them unasked.
+TEST(GaiacppStdioEdits, FilesAGrantedCommandRunsStillAsk) {
+    std::mt19937_64 rng(std::random_device{}());
+    const fs::path root = fs::weakly_canonical(fs::temp_directory_path()) / ("gaiacpp-runs-" + std::to_string(rng()));
+    fs::create_directories(root / "src");
+    const std::vector<std::string> roots = {root.string()};
+    for (const char* name : {"package.json", "Makefile", "GNUmakefile", "CMakeLists.txt", "conftest.py", "setup.py",
+                             "setup.cfg", "pyproject.toml", "tox.ini", "noxfile.py", "build.rs", "justfile",
+                             "Cargo.toml", "pytest.ini", "src/conftest.py", "src/package.json", "cmake/deps.cmake",
+                             "rules.mk"}) {
+        EXPECT_FALSE(editIsInside((root / name).string(), roots)) << name;
+    }
+    EXPECT_TRUE(editIsInside((root / "src" / "app.js").string(), roots));
+    EXPECT_TRUE(editIsInside((root / "README.md").string(), roots));
+
+    // Anything in a virtual environment: a sitecustomize.py there runs with every Python.
+    fs::create_directories(root / "venv" / "lib" / "site-packages");
+    std::ofstream(root / "venv" / "pyvenv.cfg") << "home = /usr/bin\n";
+    EXPECT_FALSE(editIsInside((root / "venv" / "lib" / "sitecustomize.py").string(), roots));
+    EXPECT_FALSE(editIsInside((root / "venv" / "lib" / "site-packages" / "x.pth").string(), roots));
+
+    // A visible hooks folder named by core.hooksPath runs on the next git command.
+    const std::string git = "git -C " + root.string() + " ";
+    if (ProcessRunner::run(git + "init -q", 30000).exitCode == 0 &&
+        ProcessRunner::run(git + "config core.hooksPath githooks", 30000).exitCode == 0) {
+        fs::create_directories(root / "githooks");
+        EXPECT_FALSE(editIsInside((root / "githooks" / "pre-commit").string(), roots));
+        EXPECT_TRUE(editIsInside((root / "src" / "app.js").string(), roots)) << "the rest of the repository";
+    }
+
+    std::error_code ec;
+    fs::remove_all(root, ec);
+}
+
 TEST(GaiacppStdioEdits, AProjectsMcpServerListStillAsks) {
     std::mt19937_64 rng(std::random_device{}());
     const fs::path root = fs::weakly_canonical(fs::temp_directory_path()) / ("gaiacpp-mcp-" + std::to_string(rng()));
@@ -2615,7 +2669,7 @@ TEST(GaiacppStdioEdits, AProjectsMcpServerListStillAsks) {
     EXPECT_FALSE(accepts("file_write", root / "app" / "server" / "mcp_servers.json")) << "a link to another name";
 #endif
 
-    for (const char* name : {"settings.json", "package.json", "my_mcp_servers.json", "mcp_servers.json.md"}) {
+    for (const char* name : {"settings.json", "my_mcp_servers.json", "mcp_servers.json.md"}) {
         EXPECT_TRUE(accepts("file_write", root / name)) << name;
     }
     EXPECT_TRUE(accepts("file_edit", root / "app" / "settings.json"));

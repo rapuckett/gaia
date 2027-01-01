@@ -3276,14 +3276,10 @@ constexpr SectionEntry kSections[] = {
          "A line of several commands (`mkdir out && cp a out`) does get **Always allow**,\n"
          "for the programs it names (*Always allow running mkdir, cp commands*).\n"
          "\n"
-         "For a script or inline code, the button names the language (*Always allow running\n"
-         "Python code in this chat*), so the next script runs without a question even though\n"
-         "it is a different one. That lets GAIA read and change any file you can, not only\n"
-         "this chat's folders, start other programs and use the internet, and the card says\n"
-         "so. It lasts for this chat only: **Keep for\n"
-         "every chat** isn't offered. It covers only that language: a line that also deletes\n"
-         "something, prints a password or key, or runs a program GAIA can't name still asks,\n"
-         "and a module such as `python -m pip install` has its own answer.\n"
+         "A script or inline code has no **Always allow**: Python, `node`, `perl`, `ruby`,\n"
+         "`php` and `Rscript`, a module run with `python -m`, and package runners such as\n"
+         "`uv run` and `npx`. The next script is different code that can read and change any\n"
+         "file you can, so GAIA asks about each run.\n"
          "\n"
          "Trusting a project folder asks once per folder: GAIA saves the answer, and\n"
          "`gaia trust list` and `gaia trust forget` show and undo it.",
@@ -6390,11 +6386,14 @@ constexpr SectionEntry kSections[] = {
      "| Mode | What asks first |\n"
          "|---|---|\n"
          "| `ask` | Every shell command except plain reads inside the allowed folders, every Python run and file write |\n"
-         "| `accept edits` (default) | Shell commands and Python still ask. File edits inside the folder you started GAIA in, and a starter skill's new files such as a deck, run without asking. Hidden files and folders (`.git/`, `.bashrc`, `.github/`), folders on your `PATH`, a project's `mcp_servers.json`, and a file that would stand in for a real program on Windows (`git.bat`) still ask. So do `.py` files and pytest config files while a loaded skill lets GAIA run `python` or `pytest` unasked, unless your message names the file. Started from your home folder or a drive root, nothing is auto-accepted |\n"
+         "| `accept edits` (default) | Shell commands and Python still ask. File edits inside the folder you started GAIA in, and a starter skill's new files such as a deck, run without asking. Hidden files and folders (`.git/`, `.bashrc`, `.github/`), folders on your `PATH`, a project's `mcp_servers.json`, build and test files a granted command runs (`package.json`, `Makefile`, `CMakeLists.txt`, `conftest.py`, `setup.py`, `pyproject.toml`, `tox.ini`, `noxfile.py`, `build.rs`, a `justfile` and the like), anything in a Python virtual environment, and git's hooks folder (`core.hooksPath`), and a file that would stand in for a real program on Windows (`git.bat`) still ask, so an earlier \"always\" for `npm test` or `make` can't run what an edit adds. So do `.py` files and pytest config files while a loaded skill lets GAIA run `python` or `pytest` unasked, unless your message names the file. Started from your home folder or a drive root, nothing is auto-accepted |\n"
          "| `workspace` | Allow the same edits as `accept edits` and optionally remember the folder. See Workspace mode |\n"
-         "| `full access` | A local `gaiacpp` session skips most prompts but still asks about files outside the chat\342\200\231s folders and commands it cannot check, such as scripts |\n"
-         "\n"
-         "Full access is never switched on by a stray keypress. The first time `Shift+Tab`\n"
+         "| `full access` | A local `gaiacpp` session skips most prompts but still asks about files outside the chat\342\200\231s folders and commands it cannot check, such as scripts |",
+     "",
+     ""},
+    {"tui",
+     "Terminal UI \342\200\272 The boot sequence \342\200\272 When the agent asks first \342\200\272 Permission modes",
+     "Full access is never switched on by a stray keypress. The first time `Shift+Tab`\n"
          "reaches it in a session, GAIA explains what it does and stays in `ask`; type\n"
          "`/full-access confirm` to turn it on. After that, or in a session launched with\n"
          "`--full-access` or with `full_access` saved in your config, `Shift+Tab` switches\n"

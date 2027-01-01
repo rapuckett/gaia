@@ -29,6 +29,7 @@ from gaia.agents.base.tool_grants import (
 )
 from gaia.agents.base.tools import get_tool_display_name
 from gaia.agents.base.write_safety import (
+    feeds_a_command_grant,
     has_hidden_part,
     is_too_broad_folder,
     lands_where_code_runs,
@@ -284,7 +285,9 @@ def edit_is_inside(target: str, roots: Tuple[str, ...]) -> bool:
     (``.bashrc``, ``.envrc``, ``.github/workflows`` run code on their own), a
     file in a folder on ``PATH``, a project's ``mcp_servers.json`` (GAIA starts
     the programs it names), on Windows a file cmd.exe would run in place of
-    a real program (``git.bat`` in the folder a command runs from).
+    a real program (``git.bat`` in the folder a command runs from), and a file
+    an earlier "always" for a build or test command would run
+    (:func:`~gaia.agents.base.write_safety.feeds_a_command_grant`).
     A home folder or drive root is never a workspace: started there, every
     file the user owns would be "inside".
     """
@@ -296,6 +299,9 @@ def edit_is_inside(target: str, roots: Tuple[str, ...]) -> bool:
     except (OSError, ValueError):
         return False
     if lands_where_code_runs(target) or lands_where_code_runs(resolved):
+        return False
+    # What a granted `npm test` or `make` runs next, and git's hooks, ask each time.
+    if feeds_a_command_grant(target) or feeds_a_command_grant(resolved):
         return False
     for root in roots:
         real_root = os.path.realpath(root)

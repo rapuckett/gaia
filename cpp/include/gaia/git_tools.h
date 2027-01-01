@@ -29,6 +29,10 @@ GAIA_API bool gitConfigRunsProgram(const std::string& key, bool hasValue, const 
 /// does finding no git, since the shell may still find one.
 GAIA_API bool gitRepoSettingsNameAProgram(const std::string& folder);
 
+/// The absolute folder git runs hooks from for the repository holding `folder` (core.hooksPath in any
+/// scope, else .git/hooks), or "" when `folder` is in no repository or no git is found.
+GAIA_API std::string gitHooksFolder(const std::string& folder);
+
 /// Pre-built read-only git tool callbacks for agents.
 /// They run without asking, except in a repository whose own settings name a
 /// program for git to start (CONFIRM, never an "always" grant). They never run

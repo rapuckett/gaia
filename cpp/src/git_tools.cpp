@@ -197,6 +197,20 @@ gaia::ToolParameter makeParam(const std::string& name, gaia::ToolParamType type,
 
 namespace gaia {
 
+std::string gitHooksFolder(const std::string& folder) {
+    std::string git, close, failure;
+    if (!gitCommandLine(git, close, failure)) return "";
+    if (folder.empty() || folder.find_first_of("\r\n%\"") != std::string::npos) return "";
+    const auto found = gaia::ProcessRunner::run(git + " -C " + gaia::detail::shellQuote(folder) +
+                                                    " -c core.fsmonitor=false rev-parse --path-format=absolute "
+                                                    "--git-path hooks" + close,
+                                                30000, "", {}, 64 * 1024);
+    if (found.timedOut || found.exitCode != 0) return "";  // not in a repository
+    std::string path = found.stdout_output;
+    while (!path.empty() && (path.back() == '\n' || path.back() == '\r')) path.pop_back();
+    return path;
+}
+
 bool gitRepoSettingsNameAProgram(const std::string& folder) {
     // The shell may find a git GAIA can't (Git Bash adds its own), so no git here proves nothing.
     return repoSettingsNameAProgram(GitStartedBy::Shell, folder);

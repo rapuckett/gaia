@@ -23,6 +23,7 @@
 #include <gaia/approval_text.h>
 #include <gaia/console.h>
 #include <gaia/file_tools.h>
+#include <gaia/git_tools.h>
 #include <gaia/history_summary.h>
 #include <gaia/http_client.h>
 #include <gaia/json_event_handler.h>
@@ -177,6 +178,8 @@ bool editIsInside(const std::string& target, const std::vector<std::string>& roo
     const fs::path resolved = fs::u8path(landing);
     // The name as given too: a server list may be a link to a file with another name.
     if (landsWhereCodeRuns(resolved) || listsMcpServers(fs::u8path(target))) return false;
+    // What a granted `npm test` or `make` runs next, and git's hooks, are asked about each time.
+    if (feedsACommandGrant(resolved) || feedsACommandGrant(fs::u8path(target))) return false;
     const std::string key = pathKey(resolved);
     for (const auto& r : roots) {
         const fs::path root = fs::u8path(r);
@@ -188,7 +191,15 @@ bool editIsInside(const std::string& target, const std::vector<std::string>& roo
             continue;
         }
         const std::vector<std::string> parts = splitList(key.substr(rootKey.size() + 1), '/');
-        return std::none_of(parts.begin(), parts.end(), isHidden);
+        if (std::any_of(parts.begin(), parts.end(), isHidden)) return false;
+        std::error_code ec;
+        fs::path folder = resolved.parent_path();
+        while (!folder.empty() && !fs::is_directory(folder, ec) && folder != folder.parent_path()) folder = folder.parent_path();
+        const std::string hooks = gitHooksFolder(folder.u8string());
+        if (hooks.empty()) return true;
+        const std::string hooksKey = pathKey(fs::weakly_canonical(fs::u8path(hooks), ec));
+        return !(key.size() > hooksKey.size() && key.compare(0, hooksKey.size(), hooksKey) == 0 &&
+                 key[hooksKey.size()] == '/');
     }
     return false;
 }

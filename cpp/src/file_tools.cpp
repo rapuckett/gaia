@@ -1995,6 +1995,23 @@ bool listsMcpServers(const fs::path& path) {
     return gaia::detail::lowerAscii(detail::windowsOpenedName(path.filename().u8string())) == "mcp_servers.json";
 }
 
+bool feedsACommandGrant(const fs::path& resolved) {
+    static const std::set<std::string> runnerFiles = {
+        "package.json", "makefile",   "gnumakefile", "cmakelists.txt", "conftest.py", "setup.py",
+        "setup.cfg",    "pyproject.toml", "tox.ini", "noxfile.py",     "build.rs",    "justfile",
+        "cargo.toml",   "pytest.ini"};
+    const std::string name = gaia::detail::lowerAscii(detail::windowsOpenedName(resolved.filename().u8string()));
+    const std::string ext = gaia::detail::lowerAscii(resolved.extension().u8string());
+    if (runnerFiles.count(name) || ext == ".cmake" || ext == ".mk") return true;
+    std::error_code ec;
+    for (fs::path dir = resolved.parent_path(); !dir.empty(); dir = dir.parent_path()) {
+        const std::string part = gaia::detail::lowerAscii(dir.filename().u8string());
+        if (part == "site-packages" || fs::exists(dir / "pyvenv.cfg", ec)) return true;
+        if (dir == dir.parent_path()) break;
+    }
+    return false;
+}
+
 bool landsWhereCodeRuns(const fs::path& resolved) {
     if (listsMcpServers(resolved)) return true;
     for (const auto& part : resolved) {

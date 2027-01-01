@@ -10,6 +10,7 @@ it, never under Full access, and not when the user's own message asked for it.
 
 from __future__ import annotations
 
+import os
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -337,15 +338,9 @@ def test_a_reserved_argument_name_is_refused_unasked(workspace, name):
     "rel",
     [
         "tests/test_new.py",
-        "conftest.py",
-        "Conftest.PY",
         "pkg/sub/deep/mod.py",
         "pkg/../other.py",
         "tool.pyw",
-        "pyproject.toml",
-        "TOX.INI",
-        "setup.cfg",
-        "pytest.ini",
     ],
 )
 def test_a_file_the_grant_would_run_asks_under_accept_edits(workspace, rel):
@@ -355,6 +350,75 @@ def test_a_file_the_grant_would_run_asks_under_accept_edits(workspace, rel):
     assert console.asked == ["write_file"]
     assert agent.wrote == []
     assert "Accept edits" in console.args[0][RISK_NOTE_ARG]
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "package.json",
+        "web/package.json",
+        "Makefile",
+        "GNUmakefile",
+        "CMakeLists.txt",
+        "cmake/deps.cmake",
+        "rules.mk",
+        "conftest.py",
+        "Conftest.PY",
+        "setup.py",
+        "setup.cfg",
+        "pyproject.toml",
+        "TOX.INI",
+        "noxfile.py",
+        "pytest.ini",
+        "build.rs",
+        "Cargo.toml",
+        "justfile",
+    ],
+)
+def test_a_file_a_granted_command_runs_asks_under_accept_edits(workspace, rel):
+    """A granted `npm test`, `make` or `pytest` runs it next, skill grant or not."""
+    console = _AcceptEdits(workspace)
+    agent = _edit_agent(console, grants=())
+    _write(agent, workspace / rel)
+    assert console.asked == ["write_file"]
+    assert agent.wrote == []
+    assert not edit_is_inside(str(workspace / rel), (str(workspace),))
+
+
+def test_a_file_in_a_virtual_environment_asks_under_accept_edits(workspace):
+    (workspace / "venv" / "lib" / "site-packages").mkdir(parents=True)
+    (workspace / "venv" / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    roots = (str(workspace),)
+    assert not edit_is_inside(str(workspace / "venv" / "lib" / "sitecustomize.py"), roots)
+    assert not edit_is_inside(
+        str(workspace / "venv" / "lib" / "site-packages" / "x.pth"), roots
+    )
+    assert edit_is_inside(str(workspace / "src" / "app.js"), roots)
+
+
+def test_a_visible_hooks_folder_asks_under_accept_edits(workspace):
+    import shutil
+    import subprocess
+
+    git = shutil.which("git")
+    if not git:
+        pytest.skip("git is not installed")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    subprocess.run([git, "init", "-q", str(workspace)], check=True, env=env)
+    subprocess.run(
+        [git, "-C", str(workspace), "config", "core.hooksPath", "githooks"],
+        check=True,
+        env=env,
+    )
+    (workspace / "githooks").mkdir()
+    roots = (str(workspace),)
+    assert not edit_is_inside(str(workspace / "githooks" / "pre-commit"), roots)
+    assert edit_is_inside(str(workspace / "src" / "app.js"), roots)
+
+
+@pytest.mark.parametrize("name", ["_new_files", "_grant", "_shown", "_image_reader"])
+def test_gaiacpps_prompt_only_names_are_reserved_here_too(name):
+    assert name in PROMPT_ONLY_ARGS
 
 
 @pytest.mark.parametrize("rel", ["README.md", "data/table.csv", "notes.txt"])

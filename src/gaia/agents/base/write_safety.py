@@ -15,10 +15,12 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import subprocess
 from functools import lru_cache
 from typing import Dict, Iterable, Iterator, List, Optional
 
 from gaia.canonical_path import is_off_this_pc
+from gaia.env import child_env
 
 
 def is_too_broad_folder(folder: str) -> bool:
@@ -66,6 +68,88 @@ def lands_where_code_runs(path: str) -> bool:
     if lists_mcp_servers(path):
         return True
     return shadows_a_program(path)
+
+
+#: Files a build or test runner reads each run: a granted ``npm test``, ``make``,
+#: ``pytest``, ``cmake``, ``cargo`` or ``tox`` runs what they say next time.
+_RUNNER_FILES = frozenset(
+    {
+        "package.json",
+        "makefile",
+        "gnumakefile",
+        "cmakelists.txt",
+        "conftest.py",
+        "setup.py",
+        "setup.cfg",
+        "pyproject.toml",
+        "tox.ini",
+        "noxfile.py",
+        "build.rs",
+        "justfile",
+        "cargo.toml",
+        "pytest.ini",
+    }
+)
+
+
+def git_hooks_folder(folder: str) -> Optional[str]:
+    """The folder git runs hooks from for the repository holding *folder*
+    (``core.hooksPath`` in any scope, else ``.git/hooks``), or None outside one."""
+    git = shutil.which("git")
+    while folder and not os.path.isdir(folder):
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return None
+        folder = parent
+    if not git or not folder:
+        return None
+    try:
+        found = subprocess.run(
+            [git, "-C", folder, "-c", "core.fsmonitor=false", "rev-parse",
+             "--path-format=absolute", "--git-path", "hooks"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=child_env(),
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if found.returncode != 0:
+        return None  # not in a repository
+    return found.stdout.strip() or None
+
+
+def feeds_a_command_grant(path: str) -> bool:
+    """True when *path* is a file an earlier "always" for a build or test command
+    would run without asking: a runner's own file (package.json, Makefile,
+    conftest.py, ...), anything in a Python virtual environment, or a git hook.
+
+    Accept edits asks before writing one. Checks *path* as given; resolve it
+    first to check where a write really lands.
+    """
+    name = os.path.basename(path).lower().rstrip(" .")
+    if name in _RUNNER_FILES or name.endswith((".cmake", ".mk")):
+        return True
+    folder = os.path.dirname(os.path.abspath(path))
+    while True:
+        if os.path.basename(folder).lower() == "site-packages" or os.path.isfile(
+            os.path.join(folder, "pyvenv.cfg")
+        ):
+            return True
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            break
+        folder = parent
+    hooks = git_hooks_folder(os.path.dirname(os.path.abspath(path)))
+    if hooks:
+        real_hooks = os.path.normcase(os.path.realpath(hooks))
+        real = os.path.normcase(os.path.realpath(path))
+        try:
+            return os.path.commonpath([real_hooks, real]) == real_hooks
+        except ValueError:
+            return False  # different drives on Windows
+    return False
 
 
 def shadows_a_program(path: str) -> bool:
