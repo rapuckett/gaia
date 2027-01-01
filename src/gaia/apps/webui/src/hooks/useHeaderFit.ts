@@ -9,11 +9,15 @@ export type HeaderFit = 'full' | 'icons' | 'menu';
 
 const NEXT: Record<HeaderFit, HeaderFit | null> = { full: 'icons', icons: 'menu', menu: null };
 
+/** Whether *row* reaches past *box*'s content into its padding, where the window's edge is a pixel away. */
 function spills(row: Element | null, box: Element): boolean {
     if (!row) return false;
     const inner = row.getBoundingClientRect();
     const outer = box.getBoundingClientRect();
-    return inner.left < outer.left - 1 || inner.right > outer.right + 1;
+    const style = getComputedStyle(box);
+    const start = outer.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+    const end = outer.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+    return inner.left < start - 0.5 || inner.right > end + 0.5;
 }
 
 /**
