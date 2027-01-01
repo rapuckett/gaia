@@ -3186,9 +3186,10 @@ def test_a_paired_device_sees_no_key_or_pc_internals_on_failure(
         gone = device_client.delete("/api/providers/fireworks/key")
         assert gone.status_code == 503
         assert gone.json()["detail"] == providers._AWAY_STORE_DETAIL
-        # The PC keeps the detail it can act on, but never the key itself.
+        # The PC gets the remedy and its log the OS's reason, never the key itself.
         on_pc = client.post("/api/providers/fireworks/connect", json={"api_key": KEY})
-        assert PC_PATH in on_pc.json()["remember_error"]
+        assert "LEMONADE_FIREWORKS_API_KEY" in on_pc.json()["remember_error"]
+        assert PC_PATH in caplog.text
     for text in (resp.text, gone.text, on_pc.text, caplog.text):
         assert KEY not in text
     assert PC_PATH not in resp.text + gone.text

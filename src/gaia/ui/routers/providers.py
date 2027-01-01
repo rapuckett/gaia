@@ -3279,7 +3279,11 @@ def _connect_registered(
                     remembered = True
                 except CloudKeyError as e:
                     # The reason can carry the OS's own error text.
-                    logger.warning("Could not keep the %s key: %s", provider, e)
+                    logger.warning(
+                        "Could not keep the %s key: %s",
+                        provider,
+                        _caller_detail(e, str(e), None, key),
+                    )
                     remember_error = _caller_detail(
                         e,
                         "The OS credential store did not keep the key. GAIA's log "
@@ -3803,7 +3807,7 @@ def _connect_with_lemonades_key(
         if existing is None:
             # Lemonade reports an environment key only for a registered provider.
             _require_loopback(_base_url())
-            _install(provider, ConnectRequest())
+            _install(provider, _registration(provider, ConnectRequest()))
             existing = _cloud_entry(provider)
             _check_lemonades_key(entry, existing)
     except ProviderError as e:
