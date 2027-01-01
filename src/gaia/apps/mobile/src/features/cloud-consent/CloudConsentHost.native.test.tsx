@@ -3,7 +3,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { AccessibilityInfo, Platform } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet } from 'react-native';
 import * as reanimated from 'react-native-reanimated';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
@@ -13,7 +13,7 @@ import { useLocaleStore } from '@/state/locale';
 import { setAppActivity } from '@/state/appActivity';
 import { askConsent, cancelConsentAsks, type ConsentAsk } from '@/state/cloudConsentPrompt';
 import { useConnectionStore } from '@/state/connection';
-import { Sheet, Text, ThemeProvider } from '@/ui';
+import { AWAY_OPACITY, Sheet, Text, ThemeProvider } from '@/ui';
 import { ARRIVED_MARGIN_MS, SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 import { motion } from '@/ui/tokens/generated';
@@ -520,6 +520,37 @@ describeNative('the cloud question', () => {
         await fireEvent.press(screen.getAllByTestId('cloud-consent-cancel', HIDDEN).at(-1)!);
         expect(answers).toEqual({ first: true, second: false });
         announce.mockRestore();
+    });
+
+    it('dims the yes until its tap counts, and never calls it disabled', async () => {
+        jest.useFakeTimers();
+        // Jest's reanimated draws no animated style; this reads the button's as it stands.
+        const drawn = jest.spyOn(reanimated, 'useAnimatedStyle').mockImplementation(((style: () => { opacity?: number }) => ({
+            get opacity() {
+                return style().opacity;
+            },
+        })) as unknown as typeof reanimated.useAnimatedStyle);
+        const button = () => screen.getByTestId('cloud-consent-continue', HIDDEN);
+        // What shows through: every layer's own opacity, multiplied.
+        const opacity = () => {
+            let seen = 1;
+            for (let node: ReturnType<typeof button> | null = button(); node; node = node.parent) seen *= Number(StyleSheet.flatten(node.props.style)?.opacity ?? 1);
+            return seen;
+        };
+        await mount();
+        let go: boolean | undefined;
+        await act(async () => void askConsent(FIREWORKS).then((v) => (go = v)));
+        expect(opacity()).toBe(AWAY_OPACITY);
+        expect(button()).toBeEnabled();
+        await fireEvent.press(button());
+        expect(go).toBeUndefined();
+        expect(saysWait()).toBe(true);
+        expect(opacity()).toBe(AWAY_OPACITY);
+        await armed();
+        expect(opacity()).toBe(1);
+        await fireEvent.press(button());
+        expect(go).toBe(true);
+        drawn.mockRestore();
     });
 
     it('a finger that came down before the wait was over answers nothing, however late the app hears of it', async () => {
