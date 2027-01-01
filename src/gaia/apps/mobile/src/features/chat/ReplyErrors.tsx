@@ -12,6 +12,7 @@ import { splitReplyCut } from '@webui/utils/replyCut.core';
 import type { Message } from '@/api/client.types';
 import { useHasAgentChoice, useSession } from '@/data';
 import { SaveReportAction } from '@/features/logs/SaveReportAction';
+import { AgentRecovery } from '@/features/new-chat/AgentRecovery';
 import { openPolicyReceipts } from '@/features/notifications/openPolicyReceipts';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
@@ -20,10 +21,11 @@ import { Button, Icon, Notice, Presence, Row, Stack, Text, FirstLine } from '@/u
 import { Archive, Info, RotateCcw, ScrollText } from '@/ui/icons';
 
 import { savedActivity } from './activity/savedActivity';
-import { ChatAgentRecovery } from './ChatAgentRecovery';
+import { useAgentCard } from './useAgentCard';
 import { NativeAgentFailedNotice } from './NativeAgentFailedNotice';
 import { ranOnNative } from './nativeFailure';
 import { FailedLead, OpenSettingsButtons, causeTitleKey, failedTurnOf } from './FailedTurnCard';
+import { failedTurnDetails } from '@webui/utils/failedTurn';
 import { useMessageActionsContext } from './messages/MessageActionsContext';
 import { chatErrorInfo, namesFailureRecord, reportTitle } from './chatErrors';
 import { phoneBugReportUrl } from './bugReport';
@@ -89,7 +91,6 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
     const t = useT();
     const { retry, busy, readOnly } = useMessageActionsContext();
     const [retryFailure, setRetryFailure] = useState<{ text: string; detail?: string } | null>(null);
-    const [cardStandsIn, setCardStandsIn] = useState(false);
     const ranNative = !fixShownBelow && agentsFault(message) && ranOnNative(message, latest, busy);
     const native = useHasAgentChoice(ranNative) && ranNative;
     const isError = message.failed === true || isErrorContent(message.content);
@@ -100,18 +101,39 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
     const showLog = local && isError && !agentLog;
     const showReport = failureRecordId(message.content) !== null;
     const turn = useMemo(() => (isError && !fixShownBelow ? failedTurnOf(splitReplyCut(message.content, message.failure)?.note ?? message.content) : null), [isError, fixShownBelow, message]);
+    const ownsRetry = ownsTryAgain(message, { fixShownBelow, latest, busy, readOnly });
+    const offersCard = offersAgentRecovery(message, ownsRetry);
+    const agent = useAgentCard(offersCard);
     if (!isError && !showLog && !agentLog && !showReport) return null;
     const titleKey = turn ? causeTitleKey(turn) : null;
     const tryAgain = () => {
         setRetryFailure(null);
         retry?.(message.id).catch((err: unknown) => setRetryFailure(describeHttpFailure(err, t)));
     };
-    const ownsRetry = ownsTryAgain(message, { fixShownBelow, latest, busy, readOnly });
+    // With no cause of its own, the reply is explained by the agent that can't start: the card takes the generic words' place.
+    const merged = agent.card !== null && (!turn || turn.kind === 'unknown');
+    const cardStandsIn = agent.card !== null && (merged || agent.lineup !== 'two');
+    const card = agent.card ? (
+        <AgentRecovery
+            problem={agent.card}
+            answeredAt={agent.answeredAt}
+            onRetry={() => {
+                void agent.refetch();
+                tryAgain();
+            }}
+            underReply={merged ? { reported: turn?.raw ? failedTurnDetails(message.content) : null } : undefined}
+        />
+    ) : null;
     return (
         <Stack gap="sm">
             {isError && !fixShownBelow ? <ErrorBanner title={titleKey ? t(titleKey) : undefined} /> : null}
             {body}
-            {turn?.raw ? <FailedLead turn={turn} content={message.content} retryable={failedRetryable(message)} /> : null}
+            <Presence show={!!turn?.raw && !merged} kind="height">
+                {turn?.raw ? <FailedLead turn={turn} content={message.content} retryable={failedRetryable(message)} /> : null}
+            </Presence>
+            <Presence show={merged} kind="height">
+                {card}
+            </Presence>
             {retryFailure ? <Notice tone="danger" message={retryFailure.text} detail={retryFailure.detail} testID="failed-retry-error" /> : null}
             <Presence show={ownsRetry && !cardStandsIn} kind="height">
                 <Row gap="sm" wrap stack>
@@ -130,9 +152,10 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
                 </Row>
             ) : null}
             <PcOnlyFailureLines showLog={false} showReport={showReport} />
-            {offersAgentRecovery(message, ownsRetry) ? (
-                <ChatAgentRecovery onTryAgain={tryAgain} onStandIn={setCardStandsIn} otherwise={native ? <NativeAgentFailedNotice /> : null} />
-            ) : native ? <NativeAgentFailedNotice /> : null}
+            <Presence show={!merged && card !== null} kind="height">
+                {card}
+            </Presence>
+            {native && (!offersCard || (agent.answered && !agent.problem)) ? <NativeAgentFailedNotice /> : null}
         </Stack>
     );
 }

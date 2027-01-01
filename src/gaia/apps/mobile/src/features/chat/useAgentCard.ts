@@ -1,36 +1,30 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, type ReactNode } from 'react';
+import { useState } from 'react';
 
-import { useAgentLineup, useStartScreen } from '@/data';
-import { AgentRecovery } from '@/features/new-chat/AgentRecovery';
+import { useAgentLineup, useAgentLineupFailed, useStartScreen } from '@/data';
 
-export interface ChatAgentRecoveryProps {
-    onTryAgain: () => void;
-    otherwise?: ReactNode;
-    /** Told whether the card shows a way on that stands in for the reply's own Try again: on a PC with one agent. */
-    onStandIn?: (standsIn: boolean) => void;
-}
-
-/** Under a failed reply: when the agent can't start, the same fix a new chat offers. Otherwise `otherwise`, once the check has answered. */
-export function ChatAgentRecovery({ onTryAgain, otherwise = null, onStandIn }: ChatAgentRecoveryProps) {
-    const { data, dataUpdatedAt, errorUpdatedAt, refetch, isError } = useStartScreen();
-    const problem = data?.agent_problem ?? null;
-    const standsIn = useAgentLineup(problem !== null) === 'one' && problem !== null;
-    useEffect(() => {
-        onStandIn?.(standsIn);
-        return () => onStandIn?.(false);
-    }, [onStandIn, standsIn]);
-    if (!problem) return data !== undefined || isError ? <>{otherwise}</> : null;
-    return (
-        <AgentRecovery
-            problem={problem}
-            answeredAt={Math.max(dataUpdatedAt, errorUpdatedAt)}
-            onRetry={() => {
-                void refetch();
-                onTryAgain();
-            }}
-        />
-    );
+/**
+ * Whether the card for an agent that can't start belongs under a failed reply. It waits until the PC has said which agents
+ * it has (or wouldn't), so the card arrives with its final buttons. With `enabled` false nothing is asked.
+ */
+export function useAgentCard(enabled: boolean) {
+    const { data, dataUpdatedAt, errorUpdatedAt, refetch, isError } = useStartScreen({ enabled });
+    const problem = enabled ? (data?.agent_problem ?? null) : null;
+    const lineup = useAgentLineup(problem !== null);
+    const failed = useAgentLineupFailed();
+    const known = problem !== null && (lineup !== 'unknown' || failed);
+    // Latched: asking the PC again must not take the card away while it waits.
+    const [settled, setSettled] = useState(false);
+    if (known && !settled) setSettled(true);
+    return {
+        problem,
+        card: known || settled ? problem : null,
+        lineup,
+        /** The start screen has answered, so a missing problem means there is none. */
+        answered: enabled && (data !== undefined || isError),
+        answeredAt: Math.max(dataUpdatedAt, errorUpdatedAt),
+        refetch,
+    };
 }
