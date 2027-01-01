@@ -272,6 +272,14 @@ export function expirePendingPrompts(sessionId: string): void {
     if (turn?.pendingQuestion) markPromptResolved(sessionId, turn.pendingQuestion.request_id, { state: 'expired' });
 }
 
+/** The PC asks for this approval (again), so it still waits on it, though this phone had given it up. An answer stays. */
+export function permissionAsked(sessionId: string, confirmId: string): void {
+    useChatStreamStore.setState((state) => {
+        const { [confirmId]: was, ...others } = state.resolved[sessionId] ?? {};
+        return was?.state === 'expired' ? { resolved: { ...state.resolved, [sessionId]: others } } : state;
+    });
+}
+
 export function useResolvedPrompt(sessionId: string, promptId: string): ResolvedPrompt | undefined {
     return useChatStreamStore((state) => state.resolved[sessionId]?.[promptId]);
 }

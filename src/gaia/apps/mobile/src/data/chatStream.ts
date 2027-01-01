@@ -30,6 +30,7 @@ import {
     expirePendingPrompts,
     IDLE_TURN,
     openTurn,
+    permissionAsked,
     readTurn,
     unconfirmPrompts,
     writeTurn,
@@ -568,6 +569,8 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
             // A re-attach replays the turn from its start; the tap saw those events already.
             run.tapSeen += 1;
             if (run.tapSeen > run.tapSkip) run.tap?.(event);
+            // After the turn holds this ask, so the one given up on never shows again.
+            if (event.type === 'permission_request' && event.confirm_id) permissionAsked(sessionId, event.confirm_id);
         }
     } catch (err) {
         if (!isCurrent(sessionId, run)) return;
