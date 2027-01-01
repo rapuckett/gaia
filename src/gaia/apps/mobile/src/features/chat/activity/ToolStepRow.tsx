@@ -18,6 +18,7 @@ import { Ban, CircleAlert } from '@/ui/icons';
 import { LiveEyes } from '../eyes/Eyes';
 import { CodeBlock } from '../markdown/CodeBlock';
 import { ChunksView, FileListView } from './SourceLists';
+import { keepStepNames } from './stepNames';
 import { TerminalOutput } from './TerminalOutput';
 
 /** The desktop's small-caps section label (mono, uppercase). */
@@ -177,6 +178,9 @@ export function ToolStepRow({ step, awaitingUser = false, now, testID, thoughtTe
         ) : step.success === false ? (
             <Icon icon={CircleAlert} size="sm" tone="danger" />
         ) : null;
+
+    // After every toolRowText call: writing the line again would drop the marks.
+    keepStepNames(line, step);
 
     return (
         <Stack>

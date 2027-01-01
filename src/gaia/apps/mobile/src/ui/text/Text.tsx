@@ -357,7 +357,7 @@ export function Text({
         const scale = Math.min(fontScale, cap ?? fontScale);
         const heavy = !!weight && weight !== 'regular';
         const held = fitBreaks(soft, room.width, { size: baseSize * scale, heavy }, { size: Math.max(baseSize * 0.8, GLOSS_MIN_SIZE) * scale, heavy: false });
-        namesKept = held.includes('\u2011') || held.split('\u00A0').length > unmarked(soft).split('\u00A0').length;
+        namesKept = /[\u2011\u2060\u200B]/.test(held) || held.split('\u00A0').length > unmarked(soft).split('\u00A0').length;
         shown = held;
     }
     const body = verbatim ? shown : withGlosses(shown, baseSize, glossColor, blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined, webScale);
