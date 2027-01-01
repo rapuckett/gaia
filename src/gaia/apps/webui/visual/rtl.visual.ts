@@ -16566,9 +16566,59 @@ for (const locale of ['en', 'de', 'ar'] as const) {
                 return r.left < 0 || r.right > innerWidth;
             }).map((el) => el.getAttribute('aria-label')));
             expect(outside).toEqual([]);
+            expect(await buttonsInPadding(header)).toEqual([]);
         });
     }
 }
+
+/** The header's buttons that reach into its padding, toward the window's edge. */
+const buttonsInPadding = (header: Locator) => header.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const start = box.left + parseFloat(style.paddingLeft);
+    const end = box.right - parseFloat(style.paddingRight);
+    return [...el.querySelectorAll('.task-header-right button')].filter((b) => {
+        const r = b.getBoundingClientRect();
+        return r.width > 0 && (r.left < start - 0.5 || r.right > end + 0.5);
+    }).map((b) => `${b.getAttribute('aria-label')} ${r2(b.getBoundingClientRect().left)}..${r2(b.getBoundingClientRect().right)} outside ${r2(start)}..${r2(end)}`);
+    function r2(n: number) { return Math.round(n * 10) / 10; }
+});
+
+// A platform font sets the Private label's width. Whatever it comes to, the row steps down before a button
+// reaches the window's edge: the widths put the labelled row's end inside the header's padding, and a half pixel past the window.
+test("on a phone the header's buttons keep clear of the window's edge whatever width the Private label takes", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await open(page, `#${ANSWER_SESSION}`, 'de', async (p) => { await withDocument(p); });
+    const header = page.locator('.task-header');
+    await expect(header.locator('.task-header-private')).toHaveCount(1);
+    await nextFrames(page);
+    // The header's content width, and the row's width without the Private button.
+    const room = await header.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const content = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const row = el.querySelector('.task-header-right')!;
+        const others = row.getBoundingClientRect().width - row.querySelector('.task-header-private')!.getBoundingClientRect().width;
+        const visible = [...row.querySelectorAll('button')].some((b) => b.closest('.more-menu') && b.getBoundingClientRect().width > 0);
+        return { content, others, padding: parseFloat(style.paddingRight), folded: visible };
+    });
+    expect(room.folded, 'the Export and Browse buttons are still in the row at this width').toBe(false);
+    for (const past of [4, room.padding / 2, room.padding + 0.5]) {
+        const width = room.content - room.others + past;
+        await page.addInitScript((w) => {
+            document.addEventListener('DOMContentLoaded', () => {
+                document.getElementById('label-width')?.remove();
+                const style = document.createElement('style');
+                style.id = 'label-width';
+                style.textContent = `.task-header-right .task-header-private.has-label { width: ${w}px; }`;
+                document.head.append(style);
+            });
+        }, width);
+        await page.reload();
+        await expect(header.locator('.task-header-private')).toHaveCount(1);
+        await nextFrames(page);
+        expect.soft(await buttonsInPadding(header), `a label ${past}px too wide`).toEqual([]);
+    }
+});
 
 for (const locale of ['en', 'ar'] as const) {
     test(`document tabs show no scrollbar, fade where more tabs wait, and move with the wheel (${locale})`, async ({ page }) => {
