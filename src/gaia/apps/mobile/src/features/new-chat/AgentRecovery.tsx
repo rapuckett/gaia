@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, Platform, View, type ViewStyle } from 'react-native';
+import { useEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
+import { AccessibilityInfo, Platform, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
 import { AGENT_WHY } from '@webui/components/setup/agentPrograms';
@@ -48,7 +48,7 @@ function Line({ line }: { line: AgentLine }) {
     );
 }
 
-function RecoveryBox({ tone, nested, pulse, children }: { tone: AgentAlertTone; nested: boolean; pulse: ViewStyle; children: ReactNode }) {
+function RecoveryBox({ tone, nested, pulse, children }: { tone: AgentAlertTone; nested: boolean; pulse: ComponentProps<typeof Animated.View>['style']; children: ReactNode }) {
     const { colors, radius } = useTheme();
     if (nested) return <View testID="agent-recovery">{children}</View>;
     return (

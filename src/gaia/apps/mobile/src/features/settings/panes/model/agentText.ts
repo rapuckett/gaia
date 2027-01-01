@@ -120,7 +120,7 @@ export function blockedLine(cpp: AgentProgram, t: Translate): AgentLine {
 /** What Update does for a gaiacpp from another GAIA release; null when it is this release's, or can't be had. `choice` is false where the PC has no second agent. */
 export function updateNote(cpp: AgentProgram | undefined, t: Translate, choice = true): string | null {
     if (!cpp?.installed || cpp.update_available !== true || !cpp.can_download) return null;
-    const name = choice ? { name: agentName('gaiacpp') } : {};
+    const name: Params = choice ? { name: agentName('gaiacpp') } : {};
     return cpp.version && cpp.release_version
         ? t(choice ? 'setup.agent.outdated' : 'mobileApp.agent.outdated', { ...name, found: isolate(cpp.version, 'ltr'), expected: isolate(cpp.release_version, 'ltr') })
         : t(choice ? 'setup.agent.outdatedNoVersion' : 'mobileApp.agent.outdatedNoVersion', name);
