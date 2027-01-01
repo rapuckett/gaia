@@ -32,7 +32,7 @@ export interface WindowReport {
 
 export interface WindowControlsNative {
     report(): WindowReport;
-    addListener(event: 'onChange', listener: (event: WindowReport) => void): EventSubscription;
+    addListener(event: 'onWindowControlsChange', listener: (event: WindowReport) => void): EventSubscription;
 }
 
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<WindowControlsNative>('GaiaWindowControls') : null;

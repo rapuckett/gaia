@@ -67,6 +67,8 @@ const NO_MESSAGES: never[] = [];
 export const APPROVAL_MAX_FRACTION = 0.4;
 /** About one status row: the card leaves the transcript's "Waiting for you" showing when it can. */
 const WAITING_ROW_HEIGHT = 56;
+/** By when a layout caused by a card leaving has arrived. */
+const CARD_GONE_MS = 100;
 
 interface ChatScreenProps {
     sessionId: string;
@@ -102,12 +104,13 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
     // a cap made from the card's height would change with every layout it causes. It leaves the transcript a point, so a
     // transcript at 0 means the footer overflowed.
     const [composerMin, setComposerMin] = useState(0);
-    const [space, setSpace] = useState({ roomGave: 0, room: 0, above: 0, below: 0, undo: 0, notices: 0, intro: 0, chips: 0, title: 0, body: -1, bodyGave: 0, docsCount: 0, docsPills: 0, docsPill: 0, docsNext: 0 });
+    const [space, setSpace] = useState({ roomGave: 0, room: 0, above: 0, below: 0, undo: 0, notices: 0, intro: 0, chips: 0, title: 0, body: -1, bodyGave: 0, docsCount: 0, docsPills: 0, docsPill: 0, docsNext: 0, docsError: 0 });
     const spaceIs = (part: keyof typeof space, height: number) => setSpace((s) => (s[part] === height ? s : { ...s, [part]: height }));
     const onDocsHeight = useCallback((part: DocsPart, height: number) => {
         const key = ({ count: 'docsCount', pills: 'docsPills', pill: 'docsPill', next: 'docsNext' } as const)[part];
         setSpace((s) => (s[key] === height ? s : { ...s, [key]: height }));
     }, []);
+    const onDocsErrorHeight = useCallback((height: number) => setSpace((s) => (s.docsError === height ? s : { ...s, docsError: height })), []);
     const onChipsHeight = useCallback((height: number) => setSpace((s) => (s.chips === height ? s : { ...s, chips: height })), []);
     // Each measurement keeps the keyboard state it was taken in: one from before the keyboard moved is only a guess.
     const keyboardUp = useKeyboardUp();
@@ -137,7 +140,9 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
         space.intro + docs + space.below + space.undo + queueRoom + (aside.title ? space.title : 0) + (aside.chips ? space.above + space.chips : Math.max(space.above, space.chips));
     const noteCrowded = space.intro > 0 && space.room > 0 && needed > space.room;
     // At large text the title has a line of its own, and nothing is decided before its height is known.
-    const measured = listed && !permission && space.docsPill > 0 && space.body >= 0 && (!largeText || space.title > 0);
+    // What had stepped aside or was capped stays so until a card is gone: the card gets the room, not them.
+    const held = !!permission;
+    const measured = listed && !held && space.docsPill > 0 && space.body >= 0 && (!largeText || space.title > 0);
     const docsFit = measured
         ? docsRoom(
               {
@@ -150,7 +155,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                   pill: space.docsPill,
                   next: space.docsNext,
                   readable: pillFirstLine,
-                  below: theme.space.sm,
+                  below: largeText ? theme.space.md : theme.space.sm,
                   around: aroundDocs,
                   gap: theme.space.xs,
                   fade: SCROLL_FADE_WIDTH,
@@ -159,20 +164,37 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
               keyboardUp,
               aside.docs,
           )
-        : AMPLE_ROOM;
+        : held
+          ? aside.docs
+          : AMPLE_ROOM;
     // The message box with a file showing outranks the title.
-    const composerCrowded =
-        !permission && space.title > 0 && composerMin > 0 && space.room > 0 && space.room - space.roomGave - space.notices - space.undo - queueRoom < composerMin + (aside.composer ? theme.space.sm : 0);
-    const titleAway = noteCrowded || docsFit.titleAway || composerCrowded;
-    const chipsAway = noteCrowded || docsFit.misses;
-    if (titleAway !== aside.title || chipsAway !== aside.chips || composerCrowded !== aside.composer || (['misses', 'titleAway', 'countAway', 'clipped'] as const).some((k) => docsFit[k] !== aside.docs[k])) {
+    const composerCrowded = held
+        ? aside.composer
+        : space.title > 0 && composerMin > 0 && space.room > 0 && space.room - space.roomGave - space.notices - space.undo - queueRoom < composerMin + (aside.composer ? theme.space.sm : 0);
+    const titleAway = held ? aside.title : noteCrowded || docsFit.titleAway || composerCrowded;
+    const chipsAway = held ? aside.chips : noteCrowded || docsFit.misses;
+    // The whole fit is kept, its cap and space too: it is what a card holds.
+    if (titleAway !== aside.title || chipsAway !== aside.chips || composerCrowded !== aside.composer || (Object.keys(AMPLE_ROOM).concat('maxHeight') as (keyof typeof docsFit)[]).some((k) => docsFit[k] !== aside.docs[k])) {
         setAside({ title: titleAway, chips: chipsAway, composer: composerCrowded, docs: docsFit });
     }
     // At normal text the title shares the buttons' row, so only the demo's note takes it away.
-    const titleAside = demo || (docsInBody && largeText) ? aside.title && (space.intro > 0 || space.title > 0) : undefined;
+    // Under the keyboard at large text, the title would push the card's buttons off the screen.
+    const titleForCard = held && keyboardUp && docsInBody && largeText;
+    const titleAside = demo || (docsInBody && largeText) ? (titleForCard || aside.title) && (space.intro > 0 || space.title > 0) : undefined;
     // What the footer leaves with no card in it: the demo's note, the documents, the transcript and a card share it.
-    const free = space.room > 0 ? space.room - docs - space.above - space.below - space.undo - queueRoom : undefined;
+    const free = space.room > 0 ? space.room - docs - (listed ? docsFit.gap : 0) - (docsInBody ? space.docsError : 0) - space.above - space.below - space.undo - queueRoom : undefined;
     const approvalMax = free !== undefined ? Math.floor(free - space.intro) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
+    // No layout follows a card that took nothing from the body: what was last laid out under it is the body then.
+    const underCard = useRef<{ body: number; bodyGave: number } | null>(null);
+    useEffect(() => {
+        if (held) return undefined;
+        const later = setTimeout(() => {
+            const last = underCard.current;
+            underCard.current = null;
+            if (last) setSpace((s) => ({ ...s, ...last }));
+        }, CARD_GONE_MS);
+        return () => clearTimeout(later);
+    }, [held]);
     const answer = useAnswerQuestion();
     const followUps = useFollowUpEvents(sessionId, stream.events);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(null);
@@ -481,7 +503,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                             // The box leaves at least one whole document above it.
                             room={space.room > 0 ? space.room - (listed ? Math.min(docs, aroundDocs + onePill) : 0) - space.above - space.undo - space.notices - queueRoom : undefined}
                             running={working}
-                            holdChips={!!permission}
+                            cardWaiting={permission ? (keyboardUp ? 'keyboard' : 'open') : undefined}
                             onMinHeight={setComposerMin}
                             attachments={attachments}
                             wrap={research.wrap}
@@ -524,12 +546,15 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                 onLayout={(e) => {
                     const body = Math.round(e.nativeEvent.layout.height);
                     const bodyGave = (titleAside ? space.title : 0) + (aside.chips ? space.chips : 0);
+                    // A card squeezes the body: kept aside, so the next card isn't decided on that.
+                    underCard.current = permission ? { body, bodyGave } : null;
+                    if (permission) return;
                     setSpace((s) => (s.body === body && s.bodyGave === bodyGave ? s : { ...s, body, bodyGave }));
                 }}
                 testID="chat-body"
             >
                 {docsInBody ? (
-                    <ChatDocs sessionId={sessionId} onManage={onManageDocuments} aside={docsFit.countAway} oneLine={docsFit.oneLine} maxHeight={docsFit.maxHeight} gapBelow={docsFit.gap} onHeight={onDocsHeight} />
+                    <ChatDocs sessionId={sessionId} onManage={onManageDocuments} aside={docsFit.countAway} oneLine={docsFit.oneLine} maxHeight={docsFit.maxHeight} gapBelow={docsFit.gap} onHeight={onDocsHeight} onErrorHeight={onDocsErrorHeight} />
                 ) : null}
                 {/* In the body, not the header, so a tall note never pushes the message box off the screen. */}
                 <DemoIntro onHeight={(height) => spaceIs('intro', height)} />
@@ -559,6 +584,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
                             continueShownId={tail && !tail.live && tail.canContinue ? tail.replyId : null}
                             live={live}
                             waiting={starting && queue.held.length > 0}
+                            underDocs={listed && !keyboardUp}
                         />
                     )}
                 </View>
