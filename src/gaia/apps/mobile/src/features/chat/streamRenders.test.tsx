@@ -29,7 +29,7 @@ import { ResourceStrip } from './header/ResourceStrip';
 import { PanelBody } from './session-panel/SessionPanel';
 
 // One call of each spied hook is one render of the component that owns it.
-const mockCalls = { bubble: 0, strip: 0, panel: 0, block: 0, parse: 0, steps: 0 };
+const mockCalls = { bubble: 0, strip: 0, panel: 0, block: 0, parse: 0, parsed: 0, steps: 0 };
 jest.mock('./activity/stepsFromEvents', () => {
     const actual = jest.requireActual('./activity/stepsFromEvents');
     return { ...actual, stepsFromEvents: (...args: unknown[]) => (mockCalls.steps++, actual.stepsFromEvents(...args)) };
@@ -43,6 +43,7 @@ jest.mock('remark-parse', () => {
             const parse = this.parser;
             this.parser = (doc, file) => {
                 mockCalls.parse += 1;
+                mockCalls.parsed += String(doc).length;
                 return parse(doc, file);
             };
         },
@@ -227,7 +228,7 @@ async function longChat(inTurn: number, earlier: number) {
     await task();
     send([{ type: 'chunk', content: `Start.${LONG_REPLY.repeat(inTurn)}` }]);
     await pass(3000);
-    mockCalls.block = mockCalls.parse = mockCalls.steps = 0;
+    mockCalls.block = mockCalls.parse = mockCalls.parsed = mockCalls.steps = 0;
     let writes = 0;
     const unsubscribe = useChatStreamStore.subscribe(() => void (writes += 1));
     return {
@@ -275,6 +276,20 @@ describe('a long, fast reply', () => {
             expect(redrawn).toEqual([redrawn[0], redrawn[0], redrawn[0]]);
         }, 120_000);
     });
+
+    it('parses no more of the turn under two long replies than under one', async () => {
+        const parsed: number[] = [];
+        for (const replies of [1, 2]) {
+            const chat = await longChat(replies, 0);
+            chat.flood('text', 100);
+            await pass(1000);
+            expect(chat.seen().pieces).toBe(100);
+            parsed.push(mockCalls.parsed);
+            await chat.close();
+        }
+        expect(parsed[0]).toBeGreaterThan(0);
+        expect(parsed[1]).toBe(parsed[0]);
+    }, 60_000);
 
     it.each(KINDS)('handles a tap on Stop after a few store writes, however much %s is queued', async (kind) => {
         for (const queued of QUEUED) {
@@ -351,6 +366,17 @@ describe('the finished blocks of a streaming reply', () => {
         await screen.findByText(/And more/);
         expect(mockCalls.block).toBe(1);
         close();
+    });
+
+    it('stay as they are when the parser starts at a later block', async () => {
+        const { Wrap, queryClient } = wrapper(createFakeClient({ sessions: [SESSION] }));
+        const list = (last: string) => <Markdown text={`One.\n\n- a\n- b\n\n${last}`} streaming />;
+        const view = await render(list('And'), { wrapper: Wrap });
+        mockCalls.block = 0;
+        await view.rerender(list('And more'));
+        await screen.findByText(/And more/);
+        expect(mockCalls.block).toBe(1);
+        queryClient.clear();
     });
 
     it.each<[string, (view: Awaited<ReturnType<typeof render>>) => unknown]>([
