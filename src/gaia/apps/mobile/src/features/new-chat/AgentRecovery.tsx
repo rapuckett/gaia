@@ -197,7 +197,7 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
                 {cantDownload && !pcOnly ? <Line line={cantDownload} /> : null}
                 {checkFailed ? <Line line={checkFailed} /> : null}
                 {job && job.state !== 'idle' ? (
-                    <AgentDownloadRow job={job} name={NAME} onRetry={() => void download.start()} interrupted={download.interrupted} failure={download.failure} detailsElsewhere={!!underReply} />
+                    <AgentDownloadRow job={job} name={NAME} onRetry={() => void download.start()} interrupted={download.interrupted} failure={download.failure} detailsElsewhere={!!underReply} retryLabel={t('mobileApp.agent.downloadAgain')} />
                 ) : null}
                 {showStarting ? (
                     <Row gap="sm" align="start">
@@ -221,8 +221,7 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
                         <Row gap="sm" wrap stack>
                             {canGetIt ? (
                                 <Button
-                                    label={twoAgents ? t.bare('newChat.agent.downloadAgain', { name }) : t('mobileApp.agent.downloadAgain')}
-                                    accessibilityLabel={twoAgents ? t('newChat.agent.downloadAgain', { name }) : t('mobileApp.agent.downloadAgain')}
+                                    label={t('mobileApp.agent.downloadAgain')}
                                     icon={Download}
                                     variant="secondary"
                                     size="sm"

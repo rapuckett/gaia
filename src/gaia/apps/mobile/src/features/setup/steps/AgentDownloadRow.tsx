@@ -27,6 +27,8 @@ export interface AgentDownloadRowProps {
     busy?: boolean;
     /** The host's own Details carries `agentDownloadDetail`, so the row has none. */
     detailsElsewhere?: boolean;
+    /** Says what Retry does where the host has a Try again of its own. */
+    retryLabel?: string;
 }
 
 /** What the PC said about a failed download: its error, else the failed start or read. A refusal with its own words has none. */
@@ -35,7 +37,7 @@ export function agentDownloadDetail(job: AgentDownload, failure: unknown, choice
 }
 
 /** The gaiacpp download in the model rows' look: name, state, a bar, bytes done of total, and Retry once it failed. */
-export function AgentDownloadRow({ job, name: id, onRetry, failedNote, interrupted = false, failure, busy = false, detailsElsewhere = false }: AgentDownloadRowProps) {
+export function AgentDownloadRow({ job, name: id, onRetry, failedNote, interrupted = false, failure, busy = false, detailsElsewhere = false, retryLabel }: AgentDownloadRowProps) {
     const t = useT();
     const pc = useNeedsPc();
     const known = id === 'gaiacpp' || id === 'gaiapy';
@@ -77,7 +79,7 @@ export function AgentDownloadRow({ job, name: id, onRetry, failedNote, interrupt
                     {failedNote ? <Text role="caption" tone="secondary">{failedNote}</Text> : null}
                     {details ? <Details text={details} /> : null}
                     <Row gap="sm">
-                        <Button locked={pc} label={t('setup.progress.retry')} icon={RotateCw} variant="primary" size="sm" disabled={busy} onPress={onRetry} testID="agent-download-retry" />
+                        <Button locked={pc} label={retryLabel ?? t('setup.progress.retry')} icon={RotateCw} variant="primary" size="sm" disabled={busy} onPress={onRetry} testID="agent-download-retry" />
                     </Row>
                 </Stack>
             ) : null}
