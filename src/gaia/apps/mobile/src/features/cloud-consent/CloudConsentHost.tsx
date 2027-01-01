@@ -82,7 +82,7 @@ function YesButton({ label, full, onPress }: { label: string; full: string; onPr
                     <Text role="caption">{early ? t('prompt.armingWaitSpoken') : ''}</Text>
                 </View>
             ) : null}
-            <Button full quiet={!arm.ready} variant="primary" label={label} accessibilityLabel={full} onPressIn={(e) => (began.current = arm.pressIn(e, began.current))} onPress={press} testID="cloud-consent-continue" />
+            <Button full held={!arm.ready} quiet={!arm.ready} variant="primary" label={label} accessibilityLabel={full} onPressIn={(e) => (began.current = arm.pressIn(e, began.current))} onPress={press} testID="cloud-consent-continue" />
         </Stack>
     );
 }

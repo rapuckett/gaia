@@ -20,19 +20,21 @@ export interface ContentSpan extends Span {
     role: 'caption' | 'label';
     /** Lines left out here; the text that says so is GAIA's own and isn't one of them. */
     left?: number;
+    /** How tall each text in it was drawn, from the top down with nothing between them. Unset, it is one text. */
+    heights?: readonly number[];
 }
 /** Collects the lines of what is approved, each placed in the view that listens; null when they are gone. Unset where nothing counts them. */
 export const ContentContext = createContext<((id: string, at: ContentSpan | null) => void) | null>(null);
 
 /** Marks lines of what is approved, for the count of those still below. Everything unmarked is GAIA's own. */
-export function Content({ role = 'caption', left, name, children, ...view }: Omit<ViewProps, 'onLayout' | 'role'> & Pick<Partial<ContentSpan>, 'role' | 'left'> & { name?: string; children: ReactNode }) {
+export function Content({ role = 'caption', left, heights, name, children, ...view }: Omit<ViewProps, 'onLayout' | 'role'> & Pick<Partial<ContentSpan>, 'role' | 'left' | 'heights'> & { name?: string; children: ReactNode }) {
     const report = useContext(ContentContext);
     const own = useId();
     const id = name ?? own;
     const at = useRef<Span | null>(null);
     const tell = useCallback(() => {
-        if (at.current) report?.(id, { ...at.current, role, left });
-    }, [report, id, role, left]);
+        if (at.current) report?.(id, { ...at.current, role, left, heights });
+    }, [report, id, role, left, heights]);
     useLayoutEffect(() => {
         tell();
         return () => report?.(id, null);

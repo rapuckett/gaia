@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { PhrasingContent, Root, RootContent } from 'mdast';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 
 import { buildCitationIndex, type LibraryDoc } from '@webui/utils/citations';
@@ -20,7 +20,7 @@ import { CodeBlock } from './CodeBlock';
 import { Caret, plainText, renderInline, spokenParts, type InlineContext, type SpokenLink } from './inline';
 import { BlockFormula, lineHeightForFormulas, MATH_SCALE, splitOwnLineFormulas, type MathContext } from './math/MathFormula';
 import { hasMath, mathRenderer } from './math/mathRenderer';
-import { parseAnswer, parseFormatting } from './parse';
+import { createStreamParser, parseAnswer, parseFormatting } from './parse';
 import { useThrottledText } from './useStreamingText';
 
 const STREAM_PARSE_MS = 80;
@@ -228,10 +228,29 @@ function renderBlock(node: RootContent, ctx: RenderContext, key: string, caret =
     }
 }
 
+interface BlockProps {
+    node: RootContent;
+    ctx: RenderContext;
+    id: string;
+    caret: boolean;
+}
+
+/** A node's content; its position only says where its part of the text was cut. */
+const contentOf = (node: RootContent) => JSON.stringify(node, (key, value: unknown) => (key === 'position' ? undefined : value));
+
+/** Each parse makes new nodes, so a block is compared by content: a growing answer redraws only the blocks that changed. */
+const Block = memo(
+    function Block({ node, ctx, id, caret }: BlockProps) {
+        return renderBlock(node, ctx, id, caret);
+    },
+    (a, b) => a.ctx === b.ctx && a.id === b.id && a.caret === b.caret && (a.node === b.node || contentOf(a.node) === contentOf(b.node)),
+);
+
 function renderBlocks(nodes: RootContent[], ctx: RenderContext, keyBase: string, caretOnLast = false): ReactNode[] {
-    return nodes.map((node, i) =>
-        renderBlock(node, ctx, `${keyBase}b${i}`, caretOnLast && i === nodes.length - 1 && (node.type === 'paragraph' || node.type === 'heading')),
-    );
+    return nodes.map((node, i) => {
+        const id = `${keyBase}b${i}`;
+        return <Block key={id} node={node} ctx={ctx} id={id} caret={caretOnLast && i === nodes.length - 1 && (node.type === 'paragraph' || node.type === 'heading')} />;
+    });
 }
 
 function endsInline(tree: Root): boolean {
@@ -250,25 +269,38 @@ function useOpenCitation(sessionId: string | null): (doc: LibraryDoc, page?: num
 }
 
 /** An assistant answer as native Markdown: the same parser and rules as the web UI's answer. */
-export function Markdown({ text, variant = 'answer', streaming: streamingProp = false, file = false, documents = NO_DOCS as LibraryDoc[], notes, onOpenCitation }: MarkdownProps) {
-    const formatting = variant === 'formatting';
+export function Markdown({ text, ...rest }: MarkdownProps) {
     // The formatting variant ignores streaming, documents, notes and onOpenCitation.
-    const streaming = streamingProp && !formatting;
+    const streaming = !!rest.streaming && rest.variant !== 'formatting';
+    return <MarkdownText {...rest} streaming={streaming} shown={useThrottledText(text, streaming, STREAM_PARSE_MS)} />;
+}
+
+/** Skips its render while `shown` stands still, however often new text arrives. */
+const MarkdownText = memo(function MarkdownText({ shown, variant = 'answer', streaming = false, file = false, documents = NO_DOCS as LibraryDoc[], notes, onOpenCitation }: Omit<MarkdownProps, 'text'> & { shown: string }) {
+    const formatting = variant === 'formatting';
     const t = useT();
     const sessionId = useFileScope();
     const openCitation = useOpenCitation(sessionId);
     const uiDir = useDirection();
-    const shown = useThrottledText(text, streaming, STREAM_PARSE_MS);
-    const tree = useMemo(() => (formatting ? parseFormatting(shown) : parseAnswer(shown, streaming, true, file)), [shown, streaming, formatting, file]);
+    const [parseStream] = useState(createStreamParser);
+    const tree = useMemo(() => {
+        if (formatting) return parseFormatting(shown);
+        // The ended answer is parsed whole.
+        return streaming && !file ? parseStream(shown) : parseAnswer(shown, streaming, true, file);
+    }, [shown, streaming, formatting, file, parseStream]);
     const index = useMemo(() => buildCitationIndex(formatting ? NO_DOCS : documents), [documents, formatting]);
     const needsMath = useMemo(() => hasMath(tree), [tree]);
     const renderer = mathRenderer(needsMath);
     const { colors, type } = useTheme();
     const { fontScale } = useWindowDimensions();
     const [columnWidth, setColumnWidth] = useState(0);
-    const line = { fontSize: type.prose * fontScale, height: lineHeightOf(type.prose, 'prose', uiDir === 'rtl') * fontScale };
-    const math: MathContext = { renderer, size: type.prose * fontScale * MATH_SCALE, color: colors.textPrimary, columnWidth, line };
-    const ctx: RenderContext = { index, t, onOpenCitation: formatting ? undefined : (onOpenCitation ?? (sessionId ? openCitation : undefined)), sessionId: formatting ? null : sessionId, uiDir, streaming, math, fontScale, cardColor: colors.bgCard };
+    const open = formatting ? undefined : (onOpenCitation ?? (sessionId ? openCitation : undefined));
+    const scope = formatting ? null : sessionId;
+    const ctx = useMemo((): RenderContext => {
+        const line = { fontSize: type.prose * fontScale, height: lineHeightOf(type.prose, 'prose', uiDir === 'rtl') * fontScale };
+        const math: MathContext = { renderer, size: type.prose * fontScale * MATH_SCALE, color: colors.textPrimary, columnWidth, line };
+        return { index, t, onOpenCitation: open, sessionId: scope, uiDir, streaming, math, fontScale, cardColor: colors.bgCard };
+    }, [index, t, open, scope, uiDir, streaming, renderer, type.prose, colors.textPrimary, colors.bgCard, columnWidth, fontScale]);
     const caretInline = streaming && endsInline(tree);
 
     const answer = (
@@ -291,4 +323,4 @@ export function Markdown({ text, variant = 'answer', streaming: streamingProp = 
     // Only an answer with formulas measures its column, to know which ones are too wide for a line.
     if (!needsMath) return answer;
     return <View onLayout={(e) => setColumnWidth(e.nativeEvent.layout.width)}>{answer}</View>;
-}
+});
