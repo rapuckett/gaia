@@ -24,7 +24,15 @@ const ANSWERS: [string, string][] = [
     ['underlines', 'One\ntwo\n\nThree\n-\n\nFour\n= \n\n- five\n---\n\n> six\n===\n\nseven\n\n---\n\neight\n-- \n'],
     ['Arabic', 'مرحبا **بك** في `GAIA`.\n\n## العنوان\n\n- أول\n- ثان\n\n١. ثالث\n\n| اسم | عمق |\n|---|---|\n| ا | ٣ |\n\nانتهى'],
     ['emoji', 'Hi 😀 there 👩‍👩‍👧 **x😀**\n\n😀\n\n- 👍🏽 yes\n- 🇩🇪\n\n| 😀 | b |\n|---|---|\n| 1 | 😀 |\n\n```\n😀\n```\n'],
+    ['a formula under a paragraph, then more on its line', 'We get\n$$E=mc^2$$.\n\nend'],
+    ['a bracketed formula under a paragraph', 'We get\n\\[x\\] here\n\nend'],
+    ['a fence under a paragraph', 'Steps:\n```i\nfoo\n```\nmore'],
+    ['a fence under a list', '- a\n```i\nfoo\n```\nmore'],
+    ['a table under a paragraph whose second row turns out too wide', 'Intro\n| a | b |\n|---|---|---|\n| 1 | 2 |\n\nend'],
 ];
+
+/** What ends the samples that stop inside a fence or a formula, which would swallow everything after them. */
+const CLOSERS: Record<string, string> = { code: '\n~~~\n', maths: '\n$$\n', 'a fence in a list, never closed': '```\n' };
 
 /** The same numbers on every run. */
 function numbers(seed: number): () => number {
@@ -47,7 +55,7 @@ describe('the parser of a streaming answer', () => {
     it.each(Array.from({ length: 30 }, (_, i) => i + 1))('reads a long mix of them in pieces cut anywhere (%i)', (seed) => {
         const next = numbers(seed * 7919);
         // Those two are read whole by either parser, and would make the rest of the mix so too.
-        const parts = ANSWERS.filter(([name]) => name !== 'definitions' && name !== 'line ends').map(([, text]) => text);
+        const parts = ANSWERS.filter(([name]) => name !== 'definitions' && name !== 'line ends').map(([name, text]) => text + (CLOSERS[name] ?? ''));
         const answer = Array.from({ length: 12 }, () => parts[Math.floor(next() * parts.length)] + ['\n\n', '\n', ''][Math.floor(next() * 3)]).join('');
         const parse = createStreamParser();
         for (let end = 0; end < answer.length; ) {
@@ -55,6 +63,11 @@ describe('the parser of a streaming answer', () => {
             const text = answer.slice(0, end);
             expect({ text, tree: plain(parse(text)) }).toEqual({ text, tree: plain(parseAnswer(text, true)) });
         }
+    });
+
+    it('starts over when text after the kept blocks is replaced', () => {
+        const parse = createStreamParser();
+        for (const text of ['Here:\n- a\n- b', 'Here:\nwe go']) expect({ text, tree: plain(parse(text)) }).toEqual({ text, tree: plain(parseAnswer(text, true)) });
     });
 
     it('keeps the finished blocks as they are, and starts over for another text', () => {

@@ -44,7 +44,9 @@ function closedBlocks(source: string, blocks: readonly RootContent[]): { count: 
         if (from === undefined || beforeEnd === undefined) return null;
         const end = source.lastIndexOf('\n', from - 1) + 1;
         // A first line still being written can turn into more of the block above it: "#" into "#tag", "2" into "2.".
-        const lineWritten = source.includes('\n', end);
+        const firstLine = source.indexOf('\n', end);
+        // A table is one only once its second row is whole: "|---|" may still get a column too many.
+        const lineWritten = firstLine >= 0 && (blocks[count]!.type !== 'table' || source.includes('\n', firstLine + 1));
         const apart = before.type !== 'list' && /\n[ \t]*\n/.test(source.slice(beforeEnd, end));
         if (lineWritten || apart) return { count, end };
     }
@@ -53,16 +55,19 @@ function closedBlocks(source: string, blocks: readonly RootContent[]): { count: 
 
 /** `parseAnswer` for one answer as it streams in: blocks that later text can't change are parsed once and stay the same objects. */
 export function createStreamParser(): (text: string) => Root {
+    let last = '';
     let closed = '';
     let blocks: RootContent[] = [];
     return (text) => {
         const written = normalizeMathDelimiters(cleanToolCallContent(text, true));
         const source = untangle(written);
         if (source !== written || NEEDS_WHOLE.test(source)) return parseAnswer(text, true);
-        if (!source.startsWith(closed)) {
+        // Cleaning can rewrite lines after the cut, and what they were decided where it is.
+        if (!source.startsWith(last.slice(0, last.lastIndexOf('\n') + 1))) {
             closed = '';
             blocks = [];
         }
+        last = source;
         const rest = source.slice(closed.length);
         const tree = answerProcessor.runSync(answerProcessor.parse(rest), { value: rest }) as Root;
         const children = [...blocks, ...tree.children];

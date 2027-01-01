@@ -235,12 +235,15 @@ interface BlockProps {
     caret: boolean;
 }
 
+/** A node's content; its position only says where its part of the text was cut. */
+const contentOf = (node: RootContent) => JSON.stringify(node, (key, value: unknown) => (key === 'position' ? undefined : value));
+
 /** Each parse makes new nodes, so a block is compared by content: a growing answer redraws only the blocks that changed. */
 const Block = memo(
     function Block({ node, ctx, id, caret }: BlockProps) {
         return renderBlock(node, ctx, id, caret);
     },
-    (a, b) => a.ctx === b.ctx && a.id === b.id && a.caret === b.caret && (a.node === b.node || JSON.stringify(a.node) === JSON.stringify(b.node)),
+    (a, b) => a.ctx === b.ctx && a.id === b.id && a.caret === b.caret && (a.node === b.node || contentOf(a.node) === contentOf(b.node)),
 );
 
 function renderBlocks(nodes: RootContent[], ctx: RenderContext, keyBase: string, caretOnLast = false): ReactNode[] {

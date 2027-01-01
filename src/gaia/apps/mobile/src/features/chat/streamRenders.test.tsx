@@ -368,6 +368,17 @@ describe('the finished blocks of a streaming reply', () => {
         close();
     });
 
+    it('stay as they are when the parser starts at a later block', async () => {
+        const { Wrap, queryClient } = wrapper(createFakeClient({ sessions: [SESSION] }));
+        const list = (last: string) => <Markdown text={`One.\n\n- a\n- b\n\n${last}`} streaming />;
+        const view = await render(list('And'), { wrapper: Wrap });
+        mockCalls.block = 0;
+        await view.rerender(list('And more'));
+        await screen.findByText(/And more/);
+        expect(mockCalls.block).toBe(1);
+        queryClient.clear();
+    });
+
     it.each<[string, (view: Awaited<ReturnType<typeof render>>) => unknown]>([
         ['theme', () => useAppearance.getState().setScheme('dark')],
         ['language', () => useLocaleStore.getState().setLocale('de')],
