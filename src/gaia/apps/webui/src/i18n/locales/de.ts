@@ -7242,7 +7242,7 @@ const messages: Messages = {
     'mobileApp.agent.refused.updateChatBusy': 'GAIA antwortet gerade in einem Chat, und ein Update des GAIA-Agenten würde diese Antwort jetzt abbrechen. Lass sie fertig werden oder stoppe sie und aktualisiere dann.',
     'mobileApp.agent.refused.updateSetupBusy': 'GAIA richtet den Agent noch ein und testet ihn. Aktualisiere ihn, sobald die Einrichtung fertig ist.',
     'mobileApp.settings.developer.needsFull': 'An, aber nicht aktiv: „Schnell und schlank“ kann nicht am Code von GAIA arbeiten. Der Ent\u00ADwick\u00ADler\u00ADmo\u00ADdus braucht den Agent „Voll ausgestattet“.',
-    'mobileApp.settings.developer.blockedUnknown': 'An, aber nicht aktiv. Den Grund siehst du auf deinem PC unter Einstellungen › Ent\u00ADwick\u00ADler.',
+    'mobileApp.settings.developer.blockedUnknown': 'An, aber nicht aktiv. Den Grund siehst du auf deinem PC unter Einstellungen › Erweitert › Ent\u00ADwick\u00ADler.',
     'mobileApp.yourPc.settings.developer.blockedHarness': 'An, aber nicht aktiv. Setze auf deinem PC GAIA_ENGINEERING_PYTHON auf den absoluten Pfad eines Python-Interpreters mit installiertem amd-gaia und starte GAIA neu.',
     'mobileApp.yourPc.setup.test.titleNative': 'GAIA hat nicht geantwortet',
     'mobileApp.yourPc.setup.test.why.noRelease': 'Diese GAIA-Version enthält ihren Agent nicht, daher konnte er nicht he\u00ADrun\u00ADter\u00ADge\u00ADla\u00ADden werden. Aktualisiere GAIA auf deinem PC.',
