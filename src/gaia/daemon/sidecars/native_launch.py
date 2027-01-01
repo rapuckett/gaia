@@ -98,6 +98,9 @@ def settings_flags(
         # no saved mode, leave the native defaults alone. Applying the Python
         # host's automatic low-RAM mode here can disable an SDK's memory.
         cfg = GaiaConfig.load(profile)
+        if cfg.harness_mode is None and not cfg.harness_parts:
+            # A chosen "full" would pass --all-features and lift gaiacpp's own limits.
+            return argv, ()
         setup = harness_modes.resolve(cfg.harness_mode or "full", cfg.harness_parts)
     flags, left_on = harness_modes.gaiacpp_flags(setup), ()
     if flags:
