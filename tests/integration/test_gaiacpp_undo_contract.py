@@ -15,6 +15,7 @@ import os
 import shutil
 import sys
 import uuid
+import venv
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -229,17 +230,14 @@ def test_undo_after_rereading_a_script_rewrite(world, chat, original):
     path = folder / "notes.txt"
     if original is not None:
         path.write_bytes(b"original")
-    (folder / "fix.py").write_bytes(
-        b"from pathlib import Path\nname = 'notes' + '.txt'\nPath(name).write_bytes(b'formatted')\n"
-    )
+    # GAIA reads the script: it follows a variable set there, not an argument.
+    (folder / "fix.sh").write_bytes(b'printf formatted > "$1.txt"\n')
     turn = _turn(
         world,
         session,
         [
             _call("file_write", path=str(path), content="draft"),
-            _call(
-                "bash_execute", command=f'"{Path(sys.executable).as_posix()}" fix.py'
-            ),
+            _call("bash_execute", command="sh fix.sh notes"),
             _call("file_read", path=str(path)),
             _call(
                 "file_edit", path=str(path), old_string="formatted", new_string="done"
@@ -262,17 +260,16 @@ def test_undo_after_rereading_a_script_rewrite(world, chat, original):
             assert path.read_bytes() == b"original"
 
 
-REWRITE = b"import sys\nopen(sys.argv[1], 'wb').write(b'formatted')\n"
+REWRITE = b'printf formatted > "$1"\n'
 
 
 def _rewritten(folder: Path, name: str, reread: bool = True) -> List[Dict[str, Any]]:
     """GAIA writes *name*, a script it can't follow rewrites it, GAIA edits it."""
     path = folder / name
-    (folder / "fix.py").write_bytes(REWRITE)
-    python = Path(sys.executable).as_posix()
+    (folder / "fix.sh").write_bytes(REWRITE)
     return [
         _call("file_write", path=str(path), content="draft"),
-        _call("bash_execute", command=f'"{python}" fix.py {name}'),
+        _call("bash_execute", command=f"sh fix.sh {name}"),
         *([_call("file_read", path=str(path))] if reread else []),
         _call("file_edit", path=str(path), old_string="formatted", new_string="done"),
     ]
@@ -344,7 +341,8 @@ def test_undo_all_goes_back_past_a_formatter_in_a_later_turn(world, chat):
             _call("file_edit", path=str(path), old_string="original", new_string="one"),
         ],
     )
-    _turn(world, session, _rewritten(folder, path.name))
+    later = _turn(world, session, _rewritten(folder, path.name))
+    assert later["incomplete"], "GAIA followed the formatter"
     changes = world.api("GET", f"/api/sessions/{session}/changes/total").json()
     (listed,) = changes["files"]
     assert listed["turn_start"] == "restore"
@@ -393,6 +391,43 @@ def test_a_command_gaia_cannot_follow_says_undo_may_be_incomplete(world, chat):
     )
     assert turn["incomplete"]
     assert [u["kind"] for u in turn["untracked"]] == ["shell"]
+
+
+@needs_posix_shell
+def test_a_script_run_by_a_virtual_environments_python_cannot_be_allowed(world, chat):
+    session, folder = chat
+    path = folder / "notes.txt"
+    path.write_bytes(b"original")
+    (folder / "fix.py").write_bytes(b"open('notes.txt', 'wb').write(b'formatted')\n")
+    windows = sys.platform == "win32"
+    venv.create(folder / ".venv", symlinks=not windows)
+    python = ".venv/Scripts/python.exe" if windows else ".venv/bin/python"
+    turn = _turn(world, session, [_call("file_write", path=str(path), content="draft")])
+    listed = _turns(world, session)
+    refusals = []
+
+    def decide(event):
+        allowed = {
+            "session_id": session,
+            "approved": True,
+            "confirm_id": event.get("confirm_id"),
+        }
+        refusals.append(world.api("POST", "/api/chat/confirm-tool", json=allowed))
+        return False
+
+    said = f"run-script-{uuid.uuid4().hex[:8]}"
+    # Unquoted: a quoted program is refused whichever Python it names.
+    calls = [_call("bash_execute", command=f"{python} fix.py")]
+    world.play([{"when": said, "tool_calls": calls, "then": "Done."}])
+    ask_ui(world, said, session=session, decide=decide)
+    assert len(refusals) == 1
+    refused = refusals[0]
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"]["code"] == "request_cut_short"
+    assert path.read_bytes() == b"draft"
+    assert _turns(world, session) == listed
+    assert _undo(world, session, turn).status_code == 200
+    assert path.read_bytes() == b"original"
 
 
 @pytest.mark.parametrize("allow", [False, True])
