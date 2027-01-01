@@ -14,12 +14,11 @@ from gaia.llm import custom_models_cli
 from gaia.llm.lemonade_client import LemonadeClientError
 from gaia.logger import configure, get_logger
 
-log_manager = configure()
-
 
 @pytest.fixture
-def console(monkeypatch, tmp_path):
+def console(monkeypatch, tmp_path, restore_gaia_logging):
     """The console handler at its starting level, and a log file of the test's own."""
+    log_manager = configure()
     handler, saved_file = log_manager.console_handler, log_manager.log_file
     saved = (handler.stream, handler.level, handler.formatter)
     handler.stream = sys.stderr
