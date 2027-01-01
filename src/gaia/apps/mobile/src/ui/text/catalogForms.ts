@@ -46,9 +46,11 @@ export function joinLines(parts: readonly string[], separator: string): string {
 /** Draws `line` with each of `names` kept whole and left to right; the line itself is unchanged. */
 export function keepInLine(line: string, names: readonly string[]) {
     const own = forms.get(line) ?? { glued: line, broken: line };
-    if (unmarked(own.glued) !== own.glued) return;
+    // An empty pattern would match between every character.
+    const given = names.filter(Boolean);
+    if (!given.length || unmarked(own.glued) !== own.glued) return;
     // Longest first, so a path is marked as one and not again at its last part.
-    const any = [...names].sort((a, b) => b.length - a.length).map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    const any = given.sort((a, b) => b.length - a.length).map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
     const mark = (text: string) => text.replace(new RegExp(any, 'g'), (name) => markName(isolate(name, 'ltr')));
     keep(line, { glued: mark(own.glued), broken: mark(own.broken) });
 }

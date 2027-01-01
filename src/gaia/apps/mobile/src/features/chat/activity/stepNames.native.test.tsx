@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { AgentStep } from '@webui/types';
 import { toolRowText } from '@webui/utils/agentActivity.core';
 import { Text as RNText } from 'react-native';
@@ -54,6 +54,19 @@ describe('a file name in a step’s line', () => {
         await show(step(line));
         expect(screen.getByTestId('row').props.accessibilityLabel).toBe(line);
         expect(screen.getByText(/year/).props.accessibilityLabel).toBe(line);
+    });
+
+    it('puts no drawing characters into text that can be selected or copied', async () => {
+        const path = '~/Documents/last-year.txt';
+        await show({ ...step(line, `path: ${path}`), result: path });
+        await fireEvent.press(screen.getByTestId('row'));
+        await fireEvent.press(screen.getByText(translator('en')('activity.details')));
+        const text = (id: string) => [screen.getByTestId(id).props.children].flat().join('');
+        const args = within(screen.getByTestId('step-arguments')).getByText(/year/).props.children;
+        for (const copied of [text('step-input'), [args].flat().join(''), text('step-result')]) {
+            expect(copied).toContain('last-year.txt');
+            expect(copied).not.toMatch(/[\u2011\u2060\u200B]/);
+        }
     });
 
     it('leaves an ordinary hyphenated word alone', async () => {
