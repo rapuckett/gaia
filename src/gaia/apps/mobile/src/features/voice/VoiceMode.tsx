@@ -388,6 +388,21 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
         return () => sub.remove();
     }, [loop, cover]);
 
+    useEffect(() => {
+        if (target === 'offline') {
+            return useOfflineStore.subscribe((now, before) => {
+                if (before.phase === 'replying' && now.phase !== 'replying') loop.turnEnded(now.messages.at(-1)?.stopped === true);
+            });
+        }
+        return useChatStreamStore.subscribe((now, before) => {
+            const turn = now.turns[chatId];
+            const was = before.turns[chatId];
+            if (!was || was.status === 'idle' || (turn && turn.status !== 'idle')) return;
+            // An unsaved reply's turn is dropped as it ends, its stop with it.
+            loop.turnEnded(!!(turn?.stopState ?? was.stopState));
+        });
+    }, [loop, target, chatId]);
+
     // A typed turn ended, or the offline model finished loading: what was said meanwhile goes now.
     useEffect(() => {
         if (target === 'pc' ? chatStatus === 'idle' : offlinePhase === 'ready') loop.chatIdle();

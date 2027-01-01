@@ -177,7 +177,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     let replacing = false;
     /** Voice mode's own turn has ended here, and the chat is still putting it away. */
     let settling = false;
-    /** A turn voice mode didn't send was told to stop: said once the chat is idle. */
+    /** A turn voice mode didn't send was told to stop: said once it has. */
     let stoppingOther = false;
     let asking = false;
     /** A spoken answer is on its way to GAIA. */
@@ -1061,14 +1061,18 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             set({ captions: on });
         },
 
-        /** The chat finished a typed turn: send what was said meanwhile. */
-        chatIdle(): void {
+        /** A turn of the chat ended, whoever sent it; told at once, since the next may begin before the screen is drawn. */
+        turnEnded(stopped: boolean): void {
             settling = false;
-            if (stoppingOther && pending.length === 0) {
+            if (stoppingOther && stopped && pending.length === 0) {
                 note('voice.stopped');
                 set({ caption: { kind: 'status', text: t('voice.stopped'), lit: Infinity } });
             }
             stoppingOther = false;
+        },
+
+        /** The chat finished a typed turn: send what was said meanwhile. */
+        chatIdle(): void {
             if (get().turnRunning || pending.length === 0) return;
             const next = pending.splice(0).join(' ').trim();
             if (next) startTurn(next);

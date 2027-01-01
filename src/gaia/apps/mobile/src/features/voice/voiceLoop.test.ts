@@ -817,11 +817,12 @@ describe('the voice loop on the phone', () => {
             expect(r.answers).toEqual([]);
             r.request(false);
             over.busy = false;
+            r.loop.turnEnded(true);
             r.loop.chatIdle();
             expect(r.sent).toEqual([]);
             expect(stopNotes()).toHaveLength(1);
             expect(state().caption?.text).toBe(en('voice.stopped'));
-            r.loop.chatIdle();
+            r.loop.turnEnded(true);
             expect(stopNotes()).toHaveLength(1);
         });
 
@@ -851,6 +852,7 @@ describe('the voice loop on the phone', () => {
             expect(r.stops).toBe(1);
             expect(r.sent).toEqual([]);
             over.busy = false;
+            r.loop.turnEnded(true);
             r.loop.chatIdle();
             expect(r.sent).toEqual(['make it a cat']);
             expect(stopNotes()).toEqual([]);
@@ -867,6 +869,7 @@ describe('the voice loop on the phone', () => {
             await hear(r, 'no, make it a cat');
             expect(r.stops).toBe(0);
             over.busy = false;
+            r.loop.turnEnded(false);
             r.loop.chatIdle();
             expect(r.sent).toEqual(['draw a dog', 'no, make it a cat']);
         });
