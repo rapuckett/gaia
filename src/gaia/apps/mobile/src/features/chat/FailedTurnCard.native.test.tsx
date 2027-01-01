@@ -17,6 +17,7 @@ jest.mock('@/data', () => ({
     useSession: () => ({ data: { inference_remote: !mockLocal ? undefined : false } }),
     useStartScreen: () => ({ data: undefined, dataUpdatedAt: 0, errorUpdatedAt: 0, refetch: () => undefined }),
     useAgentLineup: () => 'one',
+    useAgentLineupFailed: () => false,
     useHasAgentChoice: () => false,
     useSaveSetupReport: () => ({ mutate: jest.fn(), reset: jest.fn(), isPending: false, data: undefined, error: null }),
 }));

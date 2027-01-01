@@ -16,7 +16,7 @@ import { AgentAlertBox, type AgentAlertTone } from '@/features/settings/panes/mo
 import { agentName, failureLine, type AgentLine } from '@/features/settings/panes/model/agentText';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { focusNode } from '@/features/setup/setupScroll';
-import { AgentDownloadRow } from '@/features/setup/steps/AgentDownloadRow';
+import { agentDownloadDetail, AgentDownloadRow } from '@/features/setup/steps/AgentDownloadRow';
 import { useT } from '@/i18n/useT';
 import { Button, Disclosure, Row, Spinner, Stack, Swap, Text, useMotion, useTheme, FirstLine } from '@/ui';
 import { Download } from '@/ui/icons';
@@ -37,6 +37,8 @@ export interface AgentRecoveryProps {
     nested?: boolean;
     /** Counts taps that point at this card: each moves screen-reader focus to its main button, and pulses the card unless Reduce Motion is on. */
     attention?: number;
+    /** The card is a failed reply's only explanation: it always has its own way to try again, and its Details takes in `reported`, what the PC said about the reply. */
+    underReply?: { reported: string | null };
 }
 
 function Line({ line }: { line: AgentLine }) {
@@ -64,7 +66,7 @@ function RecoveryBox({ tone, nested, pulse, children }: { tone: AgentAlertTone; 
 }
 
 /** gaiacpp can't start: why, and the way out. Download again when the PC can get it, else Try again; an older PC also offers its other agent. Nothing changes until the person picks one. */
-export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBusy, nested = false, attention = 0 }: AgentRecoveryProps) {
+export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBusy, nested = false, attention = 0, underReply }: AgentRecoveryProps) {
     const t = useT();
     const client = useGaiaClient();
     const queryClient = useQueryClient();
@@ -178,6 +180,11 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
         ? { text: t.compose((say) => say('newChat.agent.switchFailed', { error: say('newChat.agent.pythonMissing', { name: say('setup.agent.gaiacpp') }) })) }
         : switchError ? failureLine('newChat.agent.switchFailed', switchError, t) : null;
 
+    // Download is the way forward where it's offered; on an older PC under a failed reply, asking again is one beside the other agent.
+    const offersTryAgain = !canGetIt && !downloading && (!twoAgents || !!underReply);
+    const downloadSaid = underReply && job?.state === 'failed' ? agentDownloadDetail(job, download.failure, twoAgents) : null;
+    const details = [underReply?.reported, downloadSaid].reduce<string>((all, more) => (more && !all.includes(more) ? `${all}\n\n${more}` : all), problem.detail);
+
     // An agent that fails its check is damaged or altered, even when an update is also on offer.
     const tone = problem.code === 'gaiacpp_missing' ? 'warning' : 'danger';
     return (
@@ -190,7 +197,7 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
                 {cantDownload && !pcOnly ? <Line line={cantDownload} /> : null}
                 {checkFailed ? <Line line={checkFailed} /> : null}
                 {job && job.state !== 'idle' ? (
-                    <AgentDownloadRow job={job} name={NAME} onRetry={() => void download.start()} interrupted={download.interrupted} failure={download.failure} />
+                    <AgentDownloadRow job={job} name={NAME} onRetry={() => void download.start()} interrupted={download.interrupted} failure={download.failure} detailsElsewhere={!!underReply} retryLabel={t('mobileApp.agent.downloadAgain')} />
                 ) : null}
                 {showStarting ? (
                     <Row gap="sm" align="start">
@@ -210,12 +217,11 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
                         </Row>
                     </Stack>
                 ) : (
-                    <Swap keyed={`${canGetIt}-${twoAgents}`}>
+                    <Swap keyed={`${canGetIt}-${twoAgents}-${offersTryAgain}`}>
                         <Row gap="sm" wrap stack>
                             {canGetIt ? (
                                 <Button
-                                    label={twoAgents ? t.bare('newChat.agent.downloadAgain', { name }) : t('mobileApp.agent.downloadAgain')}
-                                    accessibilityLabel={twoAgents ? t('newChat.agent.downloadAgain', { name }) : t('mobileApp.agent.downloadAgain')}
+                                    label={t('mobileApp.agent.downloadAgain')}
                                     icon={Download}
                                     variant="secondary"
                                     size="sm"
@@ -236,23 +242,24 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
                                     ref={primaryRef}
                                     testID="agent-recovery-use-python"
                                 />
-                            ) : canGetIt || downloading ? null : (
+                            ) : null}
+                            {offersTryAgain ? (
                                 <Button
                                     label={t('newChat.tryAgain')}
                                     variant="secondary"
                                     size="sm"
                                     disabled={busy}
                                     onPress={tryAgain}
-                                    ref={primaryRef}
+                                    ref={twoAgents ? undefined : primaryRef}
                                     testID="agent-recovery-try-again"
                                 />
-                            )}
+                            ) : null}
                         </Row>
                     </Swap>
                 )}
                 {switchFailed ? <Line line={switchFailed} /> : null}
                 <Disclosure title={t('newChat.details')} headerTestID="agent-recovery-details" open={open} onToggle={() => setOpen((v) => !v)}>
-                    <Text role="caption" tone="secondary" mono dir="ltr" align="ltr" selectable>{problem.detail}</Text>
+                    <Text role="caption" tone="secondary" mono dir="ltr" align="ltr" selectable testID="agent-recovery-details-text">{details}</Text>
                 </Disclosure>
             </Stack>
         </RecoveryBox>

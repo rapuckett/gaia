@@ -9,10 +9,10 @@ import { router } from 'expo-router';
 import { ArrowUpRight } from 'lucide-react-native';
 import { useState } from 'react';
 
-import { useGpuMemory, useIsFastAgent, useSelectModel, useStartScreen } from '@/data';
+import { useAgentLineup, useGpuMemory, useIsFastAgent, useSelectModel, useStartScreen } from '@/data';
 import { shortModelName } from '@/features/new-chat/warmUp';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
-import { Button, Card, Icon, Notice, Row, Stack, Text, Presence } from '@/ui';
+import { Button, Card, Icon, Notice, Row, Stack, Text, Presence, Swap } from '@/ui';
 
 import { READY_HEAD } from '../heads';
 import { SetupFooter } from '../SetupFooter';
@@ -21,15 +21,17 @@ import type { SetupStepContext } from '../SetupScreen';
 import { readyView, starterCards, summaryRows, type SummaryRow } from './readyView';
 
 /** One summary line's label and what it says; `name` marks plain model names, which keep their own direction. */
-function summaryText(row: SummaryRow, t: ReturnType<typeof useT>, locale: string, fastAgent: boolean): { label: string; value: string; warn?: boolean; name?: boolean } {
+function summaryText(row: SummaryRow, t: ReturnType<typeof useT>, locale: string, fastAgent: boolean, oneAgent: boolean): { label: string; value: string; warn?: boolean; name?: boolean } {
     const gb = (n: number) => ltrIn(locale, formatSize(n));
     switch (row.kind) {
         case 'chat':
             return { label: t('setup.ready.chat'), value: row.npu ? `${row.model} (${t('setup.models.npu')})` : row.model, name: !row.npu };
         case 'vision':
             return { label: t('setup.ready.vision'), value: row.downloaded ? row.model : t('setup.ready.visionOff', { name: row.model }), name: row.downloaded };
-        case 'documents':
-            return { label: t('setup.ready.documents'), value: fastAgent ? `${isolate(row.model, 'ltr')} · ${t('setup.ready.documentsWordsNote')}` : row.model, name: !fastAgent };
+        case 'documents': {
+            const note = oneAgent ? t('setup.ready.documentsSearchNote') : fastAgent ? t('setup.ready.documentsWordsNote') : null;
+            return { label: t('setup.ready.documents'), value: note ? `${isolate(row.model, 'ltr')} · ${note}` : row.model, name: !note };
+        }
         case 'notInstalled':
             return { label: t('setup.ready.notInstalled'), value: row.models.join(', '), name: true };
         case 'gpuRestart':
@@ -50,6 +52,7 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
     const select = useSelectModel();
     const gpu = useGpuMemory().data;
     const fast = useIsFastAgent();
+    const oneAgent = useAgentLineup() === 'one';
     const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
     const view = readyView(ctx.run, ctx.plan);
     const names = new Map((ctx.plan?.catalog ?? []).map((e) => [e.id, e.name]));
@@ -102,11 +105,13 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
             {!view.cloud ? (
                 <Stack gap="md">
                     {summaryRows(ctx.plan, view.answering, gpu).map((row) => {
-                        const { label, value, warn, name } = summaryText(row, t, locale, fast);
+                        const { label, value, warn, name } = summaryText(row, t, locale, fast, oneAgent);
                         return (
                             <Stack key={row.kind} gap="xs">
                                 <Text role="label" tone="secondary">{label}</Text>
-                                <Text tone={warn ? 'warning' : 'primary'} dir={name ? 'ltr' : 'auto'} testID={`ready-row-${row.kind}`}>{value}</Text>
+                                <Swap keyed={value}>
+                                    <Text tone={warn ? 'warning' : 'primary'} dir={name ? 'ltr' : 'auto'} testID={`ready-row-${row.kind}`}>{value}</Text>
+                                </Swap>
                             </Stack>
                         );
                     })}

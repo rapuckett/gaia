@@ -234,7 +234,7 @@ describeNative('AgentRecovery', () => {
         }, onRetry);
         await fireEvent.press(await screen.findByTestId('agent-recovery-download'));
         const again = await screen.findByTestId('agent-recovery-try-again');
-        expect(screen.getByTestId('agent-download-retry')).toBeTruthy();
+        expect(screen.getByTestId('agent-download-retry')).toHaveTextContent('Download the GAIA agent again');
         const listed = jest.spyOn(client, 'getAgentPrograms');
         await fireEvent.press(again);
         expect(onRetry).toHaveBeenCalledTimes(1);
