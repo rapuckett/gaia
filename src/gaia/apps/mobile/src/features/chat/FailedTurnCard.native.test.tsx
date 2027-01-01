@@ -15,7 +15,9 @@ let mockLocal = false;
 jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { push: (...args: unknown[]) => mockPush(...args) } }));
 jest.mock('@/data', () => ({
     useSession: () => ({ data: { inference_remote: !mockLocal ? undefined : false } }),
-    useStartScreen: () => ({ data: undefined, dataUpdatedAt: 0, refetch: () => undefined }),
+    useStartScreen: () => ({ data: undefined, dataUpdatedAt: 0, errorUpdatedAt: 0, refetch: () => undefined }),
+    useAgentLineup: () => 'one',
+    useHasAgentChoice: () => false,
     useSaveSetupReport: () => ({ mutate: jest.fn(), reset: jest.fn(), isPending: false, data: undefined, error: null }),
 }));
 

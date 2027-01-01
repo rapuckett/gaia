@@ -10,7 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AgentProblem, AgentProgram, AgentPrograms, StartScreen, SystemStatus } from '@/api/client.types';
 import { PC_ONLY_REFUSAL } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
-import { createFakeClient, type FakeClientData } from '@/api/fake';
+import { createFakeClient, ONE_AGENT, withAgent, type FakeClientData } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
@@ -61,10 +61,10 @@ function wrapper(data: FakeClientData) {
 
 describeNative('the new chat when the chosen agent cannot start', () => {
     it.each([
-        [MISSING, /the agent you chose, isn't on (this|your) PC/],
-        [INVALID, /your GAIA agent, failed its check/],
+        [MISSING, t('newChat.agent.missing')],
+        [INVALID, t('newChat.agent.invalid')],
     ] as const)('shows the card in place of "assistant unavailable" (%#)', async (problem, title) => {
-        const { wrap } = wrapper({ status: READY, start: { ...START, skills_error: 'agent exited', agent_problem: problem }, agentPrograms: listing({ installed: false }) });
+        const { wrap } = wrapper({ status: READY, start: { ...START, skills_error: 'agent exited', agent_problem: problem }, agentPrograms: withAgent(ONE_AGENT, CPP) });
         await render(<NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} />, { wrapper: wrap });
         expect(await screen.findByText(title)).toBeTruthy();
         expect(screen.queryByText(t('newChat.assistantUnavailable'))).toBeNull();
@@ -165,6 +165,29 @@ describeNative('AgentRecovery', () => {
         await mount({ agentPrograms: listing({}, { can_download: false, unavailable_code: null, unavailable_reason: 'Not built for this platform.' }) });
         expect(await screen.findByText(/can't be downloaded here\.$/)).toBeTruthy();
         expect(screen.getByText('Not built for this platform.')).toBeTruthy();
+    });
+
+    it('with one agent the PC can download offers only Download again', async () => {
+        const client = await mount({ agentPrograms: withAgent(ONE_AGENT, CPP) });
+        await fireEvent.press(await screen.findByTestId('agent-recovery-download'));
+        expect(client.agentDownloadStarts).toBe(1);
+        expect(screen.queryByTestId('agent-recovery-use-python')).toBeNull();
+    });
+
+    it.each([
+        ['one agent it cannot download', withAgent(ONE_AGENT, { ...CPP, can_download: false, unavailable_code: 'no_release' }), 2],
+        ['an agent that is on the PC', ONE_AGENT, 2],
+        ['a list that failed', new GaiaApiError(500, 'unreadable'), 2],
+    ])('with %s offers Try again, which reads the list and asks again', async (_name, agentPrograms, reads) => {
+        const onRetry = jest.fn();
+        const client = await mount({ agentPrograms }, onRetry);
+        const button = await screen.findByTestId('agent-recovery-try-again');
+        const listed = jest.spyOn(client, 'getAgentPrograms');
+        await fireEvent.press(button);
+        expect(onRetry).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(listed.mock.calls.length + 1).toBe(reads));
+        expect(screen.queryByTestId('agent-recovery-use-python')).toBeNull();
+        expect(client.flagshipAgentSets).toEqual([]);
     });
 
     it('on a paired phone the PC refuses, says it is done on the PC and offers only Check again', async () => {

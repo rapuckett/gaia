@@ -10,14 +10,14 @@ import { AGENT_WHY } from '@webui/components/setup/agentPrograms';
 
 import type { AgentProblem } from '@/api/client.types';
 import {
-    agentProgramKeys, requireClient, useAgentDownload, useAgentPrograms, useAgentProgramsRefused, useGaiaClient, useSetFlagshipAgent,
+    agentProgramKeys, requireClient, useAgentDownload, useAgentPrograms, useAgentProgramsRefused, useGaiaClient, useHasAgentChoice, useSetFlagshipAgent,
 } from '@/data';
 import { agentName, failureLine, type AgentLine } from '@/features/settings/panes/model/agentText';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { focusNode } from '@/features/setup/setupScroll';
 import { AgentDownloadRow } from '@/features/setup/steps/AgentDownloadRow';
 import { useT } from '@/i18n/useT';
-import { Button, Disclosure, Row, Spinner, Stack, Text, useMotion, useTheme, FirstLine } from '@/ui';
+import { Button, Disclosure, Row, Spinner, Stack, Swap, Text, useMotion, useTheme, FirstLine } from '@/ui';
 import { Download } from '@/ui/icons';
 
 const NAME = 'gaiacpp';
@@ -47,7 +47,7 @@ function Line({ line }: { line: AgentLine }) {
     );
 }
 
-/** The chosen gaiacpp can't start: why, and the two ways out. Nothing changes until the person picks one. */
+/** gaiacpp can't start: why, and the way out. Download again when the PC can get it, else Try again; an older PC also offers its other agent. Nothing changes until the person picks one. */
 export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBusy, nested = false, attention = 0 }: AgentRecoveryProps) {
     const t = useT();
     const { colors, radius, space } = useTheme();
@@ -55,6 +55,7 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
     const queryClient = useQueryClient();
     const refused = useAgentProgramsRefused();
     const programs = useAgentPrograms();
+    const twoAgents = useHasAgentChoice();
     const save = useSetFlagshipAgent();
     const [open, setOpen] = useState(false);
     const [retrying, setRetrying] = useState(false);
@@ -106,6 +107,11 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
         onRetry();
     };
 
+    const tryAgain = () => {
+        void programs.refetch();
+        askAgain();
+    };
+
     const switchToPython = async () => {
         setSwitching(true);
         setSwitchError(null);
@@ -145,10 +151,12 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
         if (showStarting && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(startingText);
     }, [showStarting, startingText]);
     const program = listing?.programs.find((p) => p.id === NAME) ?? null;
-    const name = agentName(NAME);
+    const name = agentName(NAME, twoAgents);
+    // On a PC with one agent it is offered again after a download that didn't cure it.
+    const canGetIt = program?.can_download === true && (!job || (!twoAgents && job.state === 'done'));
     const code = program && !program.can_download ? program.unavailable_code : null;
     const cantDownload: AgentLine | null = !program || program.can_download ? null
-        : code ? { text: t.compose((say) => say('newChat.agent.cantDownload', { name: say('setup.agent.gaiacpp'), reason: say(AGENT_WHY[code]) })), tone: 'secondary' }
+        : code ? { text: t.compose((say) => say('newChat.agent.cantDownload', { name: say(twoAgents ? 'setup.agent.gaiacpp' : 'mobileApp.agent.name'), reason: say(AGENT_WHY[code]) })), tone: 'secondary' }
             : program.unavailable_reason ? { text: t('mobileApp.newChat.agent.cantDownload', { name }), detail: program.unavailable_reason, tone: 'secondary' } : null;
     const checkFailed = programs.error && !isPcRefusal(programs.error) ? failureLine('newChat.agent.checkFailed', programs.error, t, { name }) : null;
     const switchFailed: AgentLine | null = pythonMissing
@@ -195,30 +203,45 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
                         </Row>
                     </Stack>
                 ) : (
-                    <Row gap="sm" wrap stack>
-                        {program?.can_download && !job ? (
-                            <Button
-                                label={t.bare('newChat.agent.downloadAgain', { name })}
-                                accessibilityLabel={t('newChat.agent.downloadAgain', { name })}
-                                icon={Download}
-                                variant="secondary"
-                                size="sm"
-                                disabled={busy}
-                                onPress={() => void download.start()}
-                                testID="agent-recovery-download"
-                            />
-                        ) : null}
-                        <Button
-                            label={t.bare('newChat.agent.usePython')}
-                            accessibilityLabel={t('newChat.agent.usePython')}
-                            variant="secondary"
-                            size="sm"
-                            disabled={busy}
-                            onPress={() => void switchToPython()}
-                            ref={primaryRef}
-                            testID="agent-recovery-use-python"
-                        />
-                    </Row>
+                    <Swap keyed={`${canGetIt}-${twoAgents}`}>
+                        <Row gap="sm" wrap stack>
+                            {canGetIt ? (
+                                <Button
+                                    label={t.bare('newChat.agent.downloadAgain', { name })}
+                                    accessibilityLabel={t('newChat.agent.downloadAgain', { name })}
+                                    icon={Download}
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={busy}
+                                    onPress={() => void download.start()}
+                                    ref={twoAgents ? undefined : primaryRef}
+                                    testID="agent-recovery-download"
+                                />
+                            ) : null}
+                            {twoAgents ? (
+                                <Button
+                                    label={t.bare('newChat.agent.usePython')}
+                                    accessibilityLabel={t('newChat.agent.usePython')}
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={busy}
+                                    onPress={() => void switchToPython()}
+                                    ref={primaryRef}
+                                    testID="agent-recovery-use-python"
+                                />
+                            ) : canGetIt || downloading || job?.state === 'failed' ? null : (
+                                <Button
+                                    label={t('newChat.tryAgain')}
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={busy}
+                                    onPress={tryAgain}
+                                    ref={primaryRef}
+                                    testID="agent-recovery-try-again"
+                                />
+                            )}
+                        </Row>
+                    </Swap>
                 )}
                 {switchFailed ? <Line line={switchFailed} /> : null}
                 <Disclosure title={t('newChat.details')} headerTestID="agent-recovery-details" open={open} onToggle={() => setOpen((v) => !v)}>

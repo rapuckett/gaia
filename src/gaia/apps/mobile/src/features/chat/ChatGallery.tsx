@@ -7,7 +7,7 @@ import { Platform, View, useWindowDimensions } from 'react-native';
 
 import type { ActiveModel, Message, AgentPrograms, LocalModelStatus, Session, Settings, StartScreen, StreamEvent, SystemStatus } from '@/api/client.types';
 import { GaiaApiError, GaiaConsentDeclinedError, GaiaNetworkError } from '@/api/errors';
-import { createFakeClient, harnessIn } from '@/api/fake';
+import { createFakeClient, harnessIn, ONE_AGENT, TWO_AGENTS, withAgent } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { FAILED_RESTORE } from '@/features/model/devScenes';
 import { LOST_ACTIVE } from '@/features/model/lostScene';
@@ -32,7 +32,8 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `not-sent`: the cloud question was canceled, so the message shows as Not sent. `not-sent-voice`: what was said is back in the box under a line that says so.
  * `queue-starting`: GAIA is still starting, so two messages wait for it and the box stays open; `-one` and `-three` have that many.
  * `env-offline` (SP-17): the chat's internet is off and the session panel is closed, so the offline notice shows above the composer.
- * `agent-fast`, `agent-recovery` (CMP-32): gaiacpp is the agent, so the box shows Fast and light; the second adds a failed reply whose agent can't start, with the two fixes under it.
+ * `one-agent`, `one-agent-recovery`, `one-agent-try-again`, `one-agent-native-failed`: a PC with one agent, so no agent chip; a failed reply whose agent can't start, with Download again, or Try again where the PC can't get it; and one the agent stopped on, with only its Try again.
+ * `agent-fast`, `agent-recovery` (CMP-32): an older PC on gaiacpp, so the box shows Fast and light; the second adds a failed reply whose agent can't start, with the two fixes under it.
  * `failed-no-retry` (CV-21): a failed reply whose text says asking again won't help, so it shows no Try again.
  * `failed-no-retry-unknown`: a failed reply the PC marked not retryable whose text is a generic failure, so it shows the plain no-retry body and no Try again.
  * `agent-native-failed` (CV-69): a reply Fast and light itself failed on, with the way to Full-featured under it (`#tap=native-failed-use-python` switches); `-model` is a model failure, which gets no suggestion.
@@ -48,7 +49,7 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `moved-model`: a model GAIA moved. `restore-failed`: the same with a restore that failed, which shows alone. `lost-model`: the longest of them, a chosen cloud model that is gone.
  * `?model=none`: the PC reports no model, so the + menu's Runs on row says Not known yet. Otherwise it says your PC · Local.
  */
-export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'queue-starting', 'queue-starting-one', 'queue-starting-three', 'not-sent', 'not-sent-voice', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'ask-command', 'ask-command-short', 'ask-write', 'ask-save', 'ask-save-short', 'ask-folder', 'ask-blanks', 'ask-cleared', 'ask-cut', 'ask-huge', 'ask-longest', 'ask-longest-wrapped', 'ask-event', 'ask-files', 'ask-email', 'ask-image', 'ask-image-unknown', 'ask-encoded', 'ask-tool', 'ask-tool-names', 'ask-tool-bare', 'ask-connector', 'ask-rtl', 'ask-command-keyboard', 'ask-write-keyboard', 'panel-from-meter', 'long-title', 'long-chat', 'moved-model', 'restore-failed', 'lost-model'] as const;
+export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'queue-starting', 'queue-starting-one', 'queue-starting-three', 'not-sent', 'not-sent-voice', 'env-offline', 'one-agent', 'one-agent-recovery', 'one-agent-try-again', 'one-agent-native-failed', 'agent-fast','agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'ask-command', 'ask-command-short', 'ask-write', 'ask-save', 'ask-save-short', 'ask-folder', 'ask-blanks', 'ask-cleared', 'ask-cut', 'ask-huge', 'ask-longest', 'ask-longest-wrapped', 'ask-event', 'ask-files', 'ask-email', 'ask-image', 'ask-image-unknown', 'ask-encoded', 'ask-tool', 'ask-tool-names', 'ask-tool-bare', 'ask-connector', 'ask-rtl', 'ask-command-keyboard', 'ask-write-keyboard', 'panel-from-meter', 'long-title', 'long-chat', 'moved-model', 'restore-failed', 'lost-model'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
 
 /** The web has no soft keyboard, so its scene shrinks the screen by an iPhone's: 336 pt, 260 on one with a home button, 200 in landscape. */
@@ -266,14 +267,15 @@ const FAST_SETTINGS = {
     custom_model: null, model_status: null, dynamic_tools: false, dynamic_tools_locked: false,
     agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiacpp', gaiacpp_available: false,
 } as Settings;
-const FAST_PROGRAMS: AgentPrograms = {
-    current: 'gaiacpp',
-    programs: [
-        { id: 'gaiapy', installed: true, size_bytes: null, can_download: false, unavailable_reason: null },
-        { id: 'gaiacpp', installed: false, size_bytes: 9_400_000, can_download: true, unavailable_reason: null },
-    ],
-    download: { state: 'idle', bytes_done: 0, bytes_total: null, error: null },
+const GETTABLE = { installed: false, size_bytes: 9_400_000, can_download: true };
+const FAST_PROGRAMS = withAgent(TWO_AGENTS, GETTABLE);
+const ONE_PROGRAMS: Record<string, AgentPrograms> = {
+    'one-agent': ONE_AGENT,
+    'one-agent-recovery': withAgent(ONE_AGENT, GETTABLE),
+    'one-agent-try-again': withAgent(ONE_AGENT, { installed: false, unavailable_code: 'unreachable', unavailable_reason: "GAIA couldn't reach the download server." }),
+    'one-agent-native-failed': ONE_AGENT,
 };
+const AGENT_CANT_START = new Set(['agent-recovery', 'one-agent-recovery', 'one-agent-try-again']);
 const FAST_START: StartScreen = {
     cards: [],
     working_folder: { path: '/Users/Shared', name: 'Shared', gaia_folder: false, choosable: false },
@@ -347,8 +349,8 @@ export function ChatGallery({ state, model }: { state: ChatGalleryState; model?:
             ...(WAITING_IN[state] ? { status: STARTING } : {}),
             activeModel: model === 'none' ? undefined : state === 'lost-model' ? { ...LOST_ACTIVE, restore: { status: 'none' as const, message: null } } : state === 'moved-model' || state === 'restore-failed' ? { ...ACTIVE_MODEL, provider: 'fireworks', model: 'accounts/fireworks/models/kimi-k2p6', display_name: 'Kimi K2.6', remote: true, inference_remote: true, restore: { ...(state === 'restore-failed' ? FAILED_RESTORE : { status: 'none' as const, message: null }), moved_from: 'accounts/fireworks/models/kimi-k2-instruct', moved_to: 'accounts/fireworks/models/kimi-k2p6' } } : ACTIVE_MODEL,
             localModel: model === 'none' ? undefined : LOCAL_MODEL,
-            messages: { dev: state.startsWith('permission-') || state === 'long-chat' ? [...MANY_MESSAGES] : state === 'agent-recovery' ? [FIXTURES.short.messages[0]!, FAILED_REPLY] : state === 'agent-native-failed' ? [FIXTURES.short.messages[0]!, NATIVE_FAILED_REPLY] : state === 'agent-native-failed-model' ? [FIXTURES.short.messages[0]!, { ...NATIVE_FAILED_REPLY, failure: 'model_unavailable' }] : state === 'failed-no-retry' ? [FIXTURES.short.messages[0]!, NO_RETRY_REPLY] : state === 'failed-no-retry-unknown' ? [FIXTURES.short.messages[0]!, NO_RETRY_UNKNOWN_REPLY] : state.startsWith('empty') ? [] : [FIXTURES.short.messages[0]!] },
-            ...(state.startsWith('agent-') ? { settings: FAST_SETTINGS, agentPrograms: FAST_PROGRAMS, ...(state === 'agent-recovery' ? { start: FAST_START } : { start: { ...FAST_START, agent_problem: undefined } }) } : {}),
+            messages: { dev: state.startsWith('permission-') || state === 'long-chat' ? [...MANY_MESSAGES] : AGENT_CANT_START.has(state) ? [FIXTURES.short.messages[0]!, FAILED_REPLY] : state === 'agent-native-failed' || state === 'one-agent-native-failed' ? [FIXTURES.short.messages[0]!, NATIVE_FAILED_REPLY] : state === 'agent-native-failed-model' ? [FIXTURES.short.messages[0]!, { ...NATIVE_FAILED_REPLY, failure: 'model_unavailable' }] : state === 'failed-no-retry' ? [FIXTURES.short.messages[0]!, NO_RETRY_REPLY] : state === 'failed-no-retry-unknown' ? [FIXTURES.short.messages[0]!, NO_RETRY_UNKNOWN_REPLY] : state.startsWith('empty') ? [] : [FIXTURES.short.messages[0]!] },
+            ...(state.startsWith('agent-') || ONE_PROGRAMS[state] ? { settings: FAST_SETTINGS, agentPrograms: ONE_PROGRAMS[state] ?? FAST_PROGRAMS, ...(AGENT_CANT_START.has(state) ?{ start: FAST_START } : { start: { ...FAST_START, agent_problem: undefined } }) } : {}),
             ...(state.startsWith('pinned-') || CARD_PERMISSIONS[state]
                 ? { harness: harnessIn('balanced', { notice: true }), resources: RESOURCE_SCENES.hint!.usage }
                 : {}),

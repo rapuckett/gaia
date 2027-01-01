@@ -67,5 +67,5 @@ export function useAssistantNotice() {
         }, START_RETRY_MS);
         return () => clearInterval(timer);
     }, [showing, refetch]);
-    return { problem, agentProblem: agent, answeredAt: query.dataUpdatedAt, retry: () => void refetch() };
+    return { problem, agentProblem: agent, answeredAt: Math.max(query.dataUpdatedAt, query.errorUpdatedAt), retry: () => void refetch() };
 }
