@@ -851,7 +851,7 @@ json ToolRegistry::executeTool(const std::string& name, const json& args) {
         effectiveArgs = coerceArgsToSchema(tool->parameters, effectiveArgs);
         std::string validationError = validateArgsAgainstSchema(tool->parameters, effectiveArgs);
         // A connector's own server decides what it accepts.
-        if (validationError.empty() && !tool->mcpServer) unknown = unknownArgs(*tool, effectiveArgs);
+        if (validationError.empty() && !tool->mcpServer && !tool->takesOtherArgs) unknown = unknownArgs(*tool, effectiveArgs);
         if (!validationError.empty()) {
             return json{{"status", "error"}, {"error", "Invalid arguments for '" + resolvedName + "': " + validationError}};
         }

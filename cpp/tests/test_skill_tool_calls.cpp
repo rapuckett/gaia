@@ -35,12 +35,14 @@ ToolInfo plainTool(const std::string& name) {
     ToolInfo info;
     info.name = name;
     info.callback = [name](const json&) { return json{{"status", "success"}, {"ran", name}}; };
+    info.takesOtherArgs = true;  // undeclared names would be refused, and these tools declare none
     return info;
 }
 
 /// run_skill_tool with a card and a saved permission per skill tool, as the real one has.
 ToolInfo runSkillTool(std::vector<json>* ran = nullptr) {
     ToolInfo info = plainTool(kSkillTool);
+    info.takesOtherArgs = false;
     info.parameters = {{"skill", ToolParamType::STRING, true, ""},
                        {"tool", ToolParamType::STRING, true, ""},
                        {"arguments", ToolParamType::OBJECT, true, ""}};

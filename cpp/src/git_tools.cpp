@@ -198,12 +198,18 @@ gaia::ToolParameter makeParam(const std::string& name, gaia::ToolParamType type,
 namespace gaia {
 
 std::string gitHooksFolder(const std::string& folder) {
+    // Outside a repository git says so on stderr, which a running command's live output would show.
+#ifdef _WIN32
+    static const std::string kQuiet = " 2>NUL";
+#else
+    static const std::string kQuiet = " 2>/dev/null";
+#endif
     std::string git, close, failure;
     if (!gitCommandLine(git, close, failure)) return "";
     if (folder.empty() || folder.find_first_of("\r\n%\"") != std::string::npos) return "";
     const auto found = gaia::ProcessRunner::run(git + " -C " + gaia::detail::shellQuote(folder) +
                                                     " -c core.fsmonitor=false rev-parse --path-format=absolute "
-                                                    "--git-path hooks" + close,
+                                                    "--git-path hooks" + kQuiet + close,
                                                 30000, "", {}, 64 * 1024);
     if (found.timedOut || found.exitCode != 0) return "";  // not in a repository
     std::string path = found.stdout_output;
