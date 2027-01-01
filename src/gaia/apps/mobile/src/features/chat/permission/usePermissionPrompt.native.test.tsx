@@ -10,11 +10,13 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import type { StreamEvent } from '@/api/client.types';
+import { GaiaNetworkError, GaiaStreamDroppedError, GaiaUnreachableError } from '@/api/errors';
+import { createFakeClient } from '@/api/fake';
 import { createHttpClient } from '@/api/http';
-import { GaiaClientProvider } from '@/data';
+import { attachTurn, detachTurn, GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { useAlwaysEverywhere } from '@/state/alwaysEverywhere';
-import { applyEvent, IDLE_TURN, readTurn, useChatStreamStore } from '@/state/chatStreams';
+import { applyEvent, IDLE_TURN, markPromptResolved, readTurn, useChatStreamStore } from '@/state/chatStreams';
 import { createRecordingFetch, jsonResponse } from '@/test-support/fakeFetch';
 import { ThemeProvider } from '@/ui';
 
@@ -95,6 +97,104 @@ describeNative('what an answer sends to the PC', () => {
         await answer(choice);
         expect(bodies()).toEqual([body]);
         expect(pending()).toBeNull();
+    });
+});
+
+describeNative('a request the PC asks again once the phone had given up on the connection', () => {
+    const TEXT: StreamEvent = { type: 'chunk', content: 'Let me look.' };
+    const asks = (id: string, path: string) => ({ type: 'permission_request', tool: 'write_file', confirm_id: id, timeout_seconds: 600, args: { file_path: path, content: 'Berth 4' } }) as unknown as StreamEvent;
+    const mark = (id: string) => useChatStreamStore.getState().resolved[CHAT]?.[id]?.state;
+    const pass = async (ms: number) => {
+        // In steps, so the screen draws in between: one long jump never returns.
+        for (let left = ms; left > 0; left -= 250) await act(async () => { await jest.advanceTimersByTimeAsync(Math.min(left, 250)); });
+    };
+
+    /** Shows `c1`, then loses the PC until every try is used up. `back` has it answer again, with `events`. */
+    async function lose() {
+        let events: StreamEvent[] | null = [TEXT, asks('c1', '/srv/old.txt')];
+        const client = createFakeClient();
+        client.attachToRun = async function* () {
+            if (!events) throw new GaiaNetworkError('/api/chat/attach', new Error('unreachable'));
+            yield* events;
+            if (events.length) await new Promise<void>((resolve) => { drop = resolve; });
+            throw new GaiaStreamDroppedError(new Error('reset'));
+        };
+        let drop = () => {};
+        const deps = { client, queryClient: new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } }) };
+        await render(
+            <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                <QueryClientProvider client={deps.queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <ThemeProvider>
+                            <Card />
+                        </ThemeProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            </SafeAreaProvider>,
+        );
+        await act(async () => attachTurn(deps, CHAT));
+        await armed();
+        expect(state?.prompt.id).toBe('c1');
+        events = null;
+        await act(async () => drop());
+        await pass(20_000);
+        expect(state).toBeNull();
+        expect(readTurn(CHAT).error).toBeInstanceOf(GaiaUnreachableError);
+        expect(mark('c1')).toBe('expired');
+        return {
+            back: async (...again: StreamEvent[]) => {
+                events = again;
+                await act(async () => attachTurn(deps, CHAT));
+                await pass(20);
+            },
+            sent: () => client.confirmations.map(({ confirm_id, approved }) => [confirm_id, approved]),
+        };
+    }
+    afterEach(() => detachTurn(CHAT));
+
+    it('comes back as the PC now asks it, and is waited for from the start', async () => {
+        const { back, sent } = await lose();
+        await back(TEXT, asks('c1', '/srv/new.txt'));
+        expect(state?.prompt.toolArgs).toMatchObject({ file_path: '/srv/new.txt' });
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        await pass(APPROVAL_ARM_MS - 70);
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        expect(sent()).toEqual([]);
+        await pass(100);
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        await pass(20);
+        expect(sent()).toEqual([['c1', true]]);
+        expect(state).toBeNull();
+        expect(mark('c1')).toBe('answered');
+    });
+
+    it.each<[string, StreamEvent[]]>([
+        ['only the turn goes on', [TEXT]],
+        ['another is asked', [TEXT, asks('c2', '/srv/other.txt')]],
+        ['one without an id is asked', [TEXT, { ...asks('c1', '/srv/other.txt'), confirm_id: undefined } as StreamEvent]],
+    ])('stays given up on when %s', async (_, events) => {
+        const { back } = await lose();
+        await back(...events);
+        expect(mark('c1')).toBe('expired');
+        expect(state?.prompt.confirmId).not.toBe('c1');
+    });
+
+    it('stays closed once answered, though the PC asks again', async () => {
+        const { back, sent } = await lose();
+        markPromptResolved(CHAT, 'c1', { state: 'answered' });
+        await back(TEXT, asks('c1', '/srv/new.txt'));
+        expect(state).toBeNull();
+        expect(mark('c1')).toBe('answered');
+        expect(sent()).toEqual([]);
+    });
+
+    it('closes by itself, with nothing sent, when its time is over', async () => {
+        const { back, sent } = await lose();
+        await pass(600_000);
+        await back(TEXT, asks('c1', '/srv/new.txt'));
+        expect(state).toBeNull();
+        expect(mark('c1')).toBe('expired');
+        expect(sent()).toEqual([]);
     });
 });
 

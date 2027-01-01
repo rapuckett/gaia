@@ -91,11 +91,68 @@ describeNative('the count of lines still below', () => {
         await wait();
         await wait();
         const code = drawn.filter(({ text }) => /berth \d/.test(text));
-        // A line is still below once less than a quarter of it shows; what an excerpt leaves out is below too.
-        const below = code.reduce((sum, { top, bottom }) => sum + Math.max(0, Math.ceil((bottom - Math.max(top, USUAL.view)) / LINE - 0.25)), 0);
+        // A line is still below until all of it shows; what an excerpt leaves out is below too.
+        const below = code.reduce((sum, { top, bottom }) => sum + Math.max(0, Math.ceil((bottom - Math.max(top, USUAL.view)) / LINE)), 0);
         const leftOut = all - code.reduce((sum, { top, bottom }) => sum + (bottom - top) / LINE, 0);
         expect(below).toBeGreaterThan(0);
         expect(count()).toBe(below + leftOut);
+    });
+
+    /** The command's rows, wrapped ones too, whose bottom is past `edge`: a point may be cut, as by rounding. */
+    const rowsPast = (drawn: Awaited<ReturnType<typeof layOut>>['drawn'], edge: number) =>
+        drawn
+            .filter(({ text }) => /berth \d/.test(text))
+            .reduce((sum, { top, bottom }) => {
+                const rows = Math.round((bottom - top) / LINE);
+                return sum + Array.from({ length: rows }, (_, k) => top + ((k + 1) * (bottom - top)) / rows).filter((end) => end > edge + 1).length;
+            }, 0);
+    /** Lays out a text drawn in parts until all of it is there. */
+    const layOutAll = async (phone: typeof PHONE & { extra: number }) => {
+        for (let drawn = 0; ; ) {
+            const now = await layOut(phone, true);
+            if (now.drawn.length === drawn) return now;
+            drawn = now.drawn.length;
+        }
+    };
+    const WRAPPED = (n: number) => prompt('run_shell_command', { command: Array.from({ length: n }, (_, i) => `echo berth ${i + 1}`.padEnd(PHONE.columns + 5, '.')).join('\n') });
+
+    it.each([
+        // iOS adds half a point to a text, not to each of its rows.
+        ['a text', 60, { extra: 0.5 }],
+        ['a text', 400, { extra: 0.5 }],
+        // Android rounds each row up to its own pixels.
+        ['a row', 60, { extra: 0, line: LINE + 0.19 }],
+        ['a row', 400, { extra: 0, line: LINE + 0.19 }],
+    ])('is right where the phone draws %s a little taller, however long the command: %i lines on two rows each', async (_, n, taller) => {
+        await mount(WRAPPED(n), 560);
+        const { drawn, content } = await layOutAll({ ...PHONE, ...taller });
+        await wait();
+        await wait();
+        expect(rowsPast(drawn, 0)).toBe(2 * n);
+        for (const y of [0, 97, content / 2, content - USUAL.view - 60]) {
+            await fireEvent.scroll(screen.getByTestId('perm-preview-scroll'), { nativeEvent: { contentOffset: { x: 0, y } } });
+            expect([y, count()]).toEqual([y, rowsPast(drawn, y + USUAL.view)]);
+        }
+    });
+
+    it('has a row until all of it is in view, at every place the box is scrolled to', async () => {
+        await mount(WRAPPED(60), 560);
+        const { drawn } = await layOutAll({ ...PHONE, extra: 0.5 });
+        await wait();
+        await wait();
+        for (let y = 0; y < 3 * LINE; y += 1) {
+            await fireEvent.scroll(screen.getByTestId('perm-preview-scroll'), { nativeEvent: { contentOffset: { x: 0, y } } });
+            expect([y, count()]).toEqual([y, rowsPast(drawn, y + USUAL.view)]);
+        }
+    });
+
+    it('is right for one line on very many rows', async () => {
+        await mount(prompt('run_shell_command', { command: `echo berth 1${'.'.repeat(200 * PHONE.columns - 12)}` }), 560);
+        const { drawn } = await layOutAll({ ...PHONE, extra: 0.5 });
+        await wait();
+        await wait();
+        expect(rowsPast(drawn, 0)).toBe(200);
+        expect(count()).toBe(rowsPast(drawn, USUAL.view));
     });
 
     const Box = ({ children }: { children: ReactNode }) => (
