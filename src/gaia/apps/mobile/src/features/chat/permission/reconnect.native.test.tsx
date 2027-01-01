@@ -16,7 +16,7 @@ import { GaiaStreamDroppedError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider, useChatStream } from '@/data';
 import { REPLAY_ASKS_MS } from '@/data/chatStream';
-import { readTurn, useChatStreamStore } from '@/state/chatStreams';
+import { isUnconfirmed, readTurn, useChatStreamStore } from '@/state/chatStreams';
 import { ThemeProvider } from '@/ui';
 
 import { PermissionPrompt } from './PermissionPrompt';
@@ -238,6 +238,63 @@ describeNative('a request waiting as the person comes back to the app', () => {
         expect(state).toBeNull();
     });
 
+    it('sends no yes for a request another has replaced, or that is gone', async () => {
+        const { line, sent } = await open();
+        const first = state!;
+        const told = jest.fn();
+        await leaveAndReturn();
+        await act(async () => line(1).send(TEXT, STEP, ask('c2', 'rm -r berth')));
+        await armed();
+        await act(async () => first.onAnswer('once', told));
+        await act(async () => line(1).send({ type: 'permission_resolved', confirm_id: 'c2', approved: false } as unknown as StreamEvent));
+        await act(async () => first.onAnswer('once', told));
+        await settle();
+        expect(sent()).toEqual([]);
+        expect(told.mock.calls).toEqual([[{ line: 'mobileApp.voice.notYet', open: true }], [{ line: 'notifications.answerExpired', open: false }]]);
+    });
+
+    it('keeps one the PC asked again, however long it goes on waiting, though the event is the very same object', async () => {
+        const { line, sent } = await open();
+        const again = ask('c1');
+        await act(async () => line(0).send(again));
+        await leaveAndReturn();
+        await act(async () => line(1).send(TEXT, STEP, again));
+        await allow();
+        expect(sent()).toEqual([]);
+        await pass(3 * REPLAY_ASKS_MS);
+        expect(state?.prompt.id).toBe('c1');
+        expect(up).not.toContain(false);
+        await allow();
+        await settle();
+        expect(sent()).toEqual([['c1', true]]);
+    });
+
+    it('stays through leaving twice, whatever the first return had heard', async () => {
+        const { line, sent } = await open();
+        await leaveAndReturn();
+        await act(async () => line(1).send(TEXT));
+        await pass(REPLAY_ASKS_MS / 2);
+        await act(async () => setAppState('background'));
+        // The phone may stop the app here, with the first return's wait for the PC running out.
+        await pass(REPLAY_ASKS_MS);
+        expect(state?.prompt.id).toBe('c1');
+        await act(async () => setAppState('active'));
+        // The first return's connection says nothing any more.
+        await act(async () => line(1).send(ask('c1')));
+        await armed();
+        await allow();
+        expect(sent()).toEqual([]);
+        await act(async () => line(2).send(TEXT, STEP, ask('c1')));
+        await pass(APPROVAL_ARM_MS - 50);
+        await allow();
+        expect(sent()).toEqual([]);
+        await pass(REPLAY_ASKS_MS);
+        expect(up).not.toContain(false);
+        await allow();
+        await settle();
+        expect(sent()).toEqual([['c1', true]]);
+    });
+
     it('gives way to another request, which has its own wait', async () => {
         const { line, sent } = await open();
         await leaveAndReturn();
@@ -250,6 +307,74 @@ describeNative('a request waiting as the person comes back to the app', () => {
         await allow();
         await settle();
         expect(sent()).toEqual([['c2', true]]);
+    });
+});
+
+/** Two chats followed at once, `s1` and `s2`, each with its own connections: what each turn waits for as the person comes back. */
+async function openTwo(first: StreamEvent, second: StreamEvent) {
+    const lines: Record<string, ReturnType<typeof connection>[]> = { s1: [], s2: [] };
+    const base = createFakeClient();
+    const client = {
+        ...base,
+        attachToRun: (id: string) => {
+            const line = connection();
+            lines[id].push(line);
+            return line.events();
+        },
+    } as GaiaClient & typeof base;
+    const Both = () => {
+        useChatStream('s1');
+        useChatStream('s2');
+        return null;
+    };
+    await render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}>
+            <GaiaClientProvider client={client}>
+                <Both />
+            </GaiaClientProvider>
+        </QueryClientProvider>,
+    );
+    await act(async () => {
+        lines.s1[0].send(TEXT, STEP, first);
+        lines.s2[0].send(TEXT, STEP, second);
+    });
+    await leaveAndReturn();
+    return { s1: lines.s1[1], s2: lines.s2[1] };
+}
+
+describeNative('two chats waiting as the person comes back', () => {
+    it('are each kept or dropped by what the PC says of that chat alone', async () => {
+        const { s1, s2 } = await openTwo(ask('c1'), ask('c2'));
+        expect(['s1', 's2'].map((id) => isUnconfirmed(readTurn(id)))).toEqual([true, true]);
+        await act(async () => {
+            s1.send(TEXT, STEP, ask('c1'));
+            s2.send(TEXT);
+        });
+        expect(['s1', 's2'].map((id) => isUnconfirmed(readTurn(id)))).toEqual([false, true]);
+        await pass(REPLAY_ASKS_MS + 50);
+        expect(readTurn('s1').pendingPermission?.confirm_id).toBe('c1');
+        expect(readTurn('s2').pendingPermission).toBeNull();
+    });
+});
+
+describeNative('a question waiting as the person comes back', () => {
+    const question = (id: string) => ({ type: 'needs_input', request_id: id, question: 'Which berth?' }) as unknown as StreamEvent;
+
+    it('stays while the PC sends the turn again, and goes when it is not asked again or the turn went on', async () => {
+        const { s1, s2 } = await openTwo(question('q1'), question('q2'));
+        const seen: (string | undefined)[] = [];
+        const stop = useChatStreamStore.subscribe((now) => seen.push(now.turns.s1?.pendingQuestion?.request_id));
+        await act(async () => {
+            s1.send(TEXT, STEP, question('q1'));
+            s2.send(TEXT, STEP);
+        });
+        expect(readTurn('s2').pendingQuestion?.request_id).toBe('q2');
+        await pass(REPLAY_ASKS_MS + 50);
+        stop();
+        expect(new Set(seen)).toEqual(new Set(['q1']));
+        expect(readTurn('s2').pendingQuestion).toBeNull();
+        await act(async () => s1.send(STEP));
+        expect(readTurn('s1').pendingQuestion).toBeNull();
     });
 });
 
@@ -267,9 +392,11 @@ describeNative('a request waiting as the connection drops with the app open', ()
         await allow();
         expect(sent()).toEqual([]);
         await pass(100);
+        expect(up).toContain(true);
+        expect(up).not.toContain(false);
         await allow();
         await settle();
         expect(sent()).toEqual([['c1', true]]);
-        expect(up.slice(0, up.indexOf(false) === -1 ? undefined : -1)).not.toContain(false);
+        expect(state).toBeNull();
     });
 });

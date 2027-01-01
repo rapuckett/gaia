@@ -23,7 +23,8 @@ export function ChatPrompts({
     if (!data && !card) return null;
     return (
         <Stack paddingX="gutter" gap="md">
-            {data ? <QuestionCard data={data} /> : null}
+            {/* What was typed or went wrong belongs to one question. */}
+            {data ? <QuestionCard key={data.requestId} data={data} /> : null}
             {card ? <ConfirmationCard {...card} /> : null}
         </Stack>
     );

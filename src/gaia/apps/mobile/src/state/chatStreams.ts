@@ -37,8 +37,8 @@ export interface ChatTurn {
     /** The agent's activity in order; back-to-back `thinking` pieces are joined into one event. */
     events: readonly StreamEvent[];
     pendingPermission: PermissionRequest | null;
-    /** The pending request while the phone reconnects and can't know whether it still waits; any other object here says nothing. */
-    unconfirmed?: PermissionRequest;
+    /** Those of the pending two the phone can't know still wait, as it reconnects; one no longer pending says nothing here. */
+    unconfirmed?: readonly StreamEvent[];
     pendingQuestion: QuestionRequest | null;
     // Outlives the turn on purpose: the card is informational and often arrives after the run.
     pendingConfirmation: ConfirmationRequest | null;
@@ -81,26 +81,46 @@ export function beginTurn(asked?: ChatTurn['asked']): ChatTurn {
     return { ...IDLE_TURN, status: 'connecting', ...(asked && { asked }) };
 }
 
-/** Whether the pending request is only kept on screen until the PC asks again: it may be denied, never allowed. */
+/** `prompt` when it is only kept on screen until the PC asks again, else null. A request like that may be denied, never allowed. */
+function onlyKept<T extends StreamEvent>(turn: ChatTurn, prompt: T | null): T | null {
+    return prompt && turn.unconfirmed?.includes(prompt) ? prompt : null;
+}
+
 export function isUnconfirmed(turn: ChatTurn): boolean {
-    return !!turn.pendingPermission && turn.unconfirmed === turn.pendingPermission;
+    return onlyKept(turn, turn.pendingPermission) !== null;
 }
 
-/** The connection to the turn is gone: its request may have been answered since. */
-export function unconfirmPermission(turn: ChatTurn): ChatTurn {
-    return turn.pendingPermission && !isUnconfirmed(turn) ? { ...turn, unconfirmed: turn.pendingPermission } : turn;
+/** The connection to the turn is gone: what it waits for may have been answered since. */
+export function unconfirmPrompts(turn: ChatTurn): ChatTurn {
+    const waiting = [turn.pendingPermission, turn.pendingQuestion].filter((prompt) => prompt !== null);
+    return waiting.length ? { ...turn, unconfirmed: waiting } : turn;
 }
 
-/** The PC didn't ask again: the request no longer waits. */
+/** The PC didn't ask again: what was kept no longer waits. */
 export function dropUnconfirmed(turn: ChatTurn): ChatTurn {
-    return isUnconfirmed(turn) ? { ...turn, pendingPermission: null, unconfirmed: undefined } : turn;
+    if (!turn.unconfirmed) return turn;
+    return {
+        ...turn,
+        pendingPermission: isUnconfirmed(turn) ? null : turn.pendingPermission,
+        pendingQuestion: onlyKept(turn, turn.pendingQuestion) ? null : turn.pendingQuestion,
+        unconfirmed: undefined,
+    };
 }
 
-/** The turn's first event arrived. A reattached turn replays from its start, so this starts clean, but for a request the replay may bring again. */
+/** The turn's first event arrived. A reattached turn replays from its start, so this starts clean, but for a request or question the replay may bring again. */
 export function openTurn(turn: ChatTurn): ChatTurn {
-    // One without an id can't be told from another.
-    const kept = isUnconfirmed(turn) && turn.pendingPermission?.confirm_id ? { pendingPermission: turn.pendingPermission, unconfirmed: turn.unconfirmed } : null;
-    return { ...IDLE_TURN, status: turn.status === 'stopping' ? 'stopping' : 'streaming', ...(turn.asked && { asked: turn.asked }), ...kept };
+    const permission = onlyKept(turn, turn.pendingPermission);
+    return {
+        ...IDLE_TURN,
+        status: turn.status === 'stopping' ? 'stopping' : 'streaming',
+        ...(turn.asked && { asked: turn.asked }),
+        ...(turn.unconfirmed && {
+            // One without an id can't be told from another.
+            pendingPermission: permission?.confirm_id ? permission : null,
+            pendingQuestion: onlyKept(turn, turn.pendingQuestion),
+            unconfirmed: turn.unconfirmed,
+        }),
+    };
 }
 
 function withoutPrompts(turn: ChatTurn): ChatTurn {
@@ -108,10 +128,11 @@ function withoutPrompts(turn: ChatTurn): ChatTurn {
     return { ...turn, pendingPermission: null, pendingQuestion: null };
 }
 
-/** The turn went on, so what it waited for is over. A replay goes through what came before the request, which says nothing about it. */
+/** The turn went on, so what it waited for is over. A replay goes through what came before a prompt, which says nothing about it. */
 function wentOn(turn: ChatTurn): ChatTurn {
-    if (!isUnconfirmed(turn)) return withoutPrompts(turn);
-    return turn.pendingQuestion ? { ...turn, pendingQuestion: null } : turn;
+    const pendingPermission = onlyKept(turn, turn.pendingPermission);
+    const pendingQuestion = onlyKept(turn, turn.pendingQuestion);
+    return pendingPermission || pendingQuestion ? { ...turn, pendingPermission, pendingQuestion } : withoutPrompts(turn);
 }
 
 function appendEvent(events: readonly StreamEvent[], event: StreamEvent): readonly StreamEvent[] {
@@ -125,12 +146,13 @@ function appendEvent(events: readonly StreamEvent[], event: StreamEvent): readon
 
 function applyAgentEvent(turn: ChatTurn, event: StreamEvent): ChatTurn {
     let next = RESOLVES_PROMPTS.has(event.type) ? wentOn(turn) : turn;
+    // A copy, so each time the PC asks is another object, even for an event sent again as the very same one.
     if (event.type === 'permission_request') {
-        next = { ...next, pendingPermission: event as PermissionRequest };
+        next = { ...next, pendingPermission: { ...event } as PermissionRequest };
     }
     // A question without an id can't be answered; it stays visible in `events`.
     if (event.type === 'needs_input' && event.request_id) {
-        next = { ...next, pendingQuestion: event as QuestionRequest };
+        next = { ...next, pendingQuestion: { ...event } as QuestionRequest };
     }
     if (event.type === 'needs_confirmation') {
         next = { ...next, pendingConfirmation: event as ConfirmationRequest };

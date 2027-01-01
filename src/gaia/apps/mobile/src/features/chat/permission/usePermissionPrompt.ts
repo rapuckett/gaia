@@ -148,7 +148,7 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
         prompt,
         request: event,
         unconfirmed,
-        repeats:repeatedAllowCount([...history], prompt),
+        repeats: repeatedAllowCount([...history], prompt),
         busy: confirm.isPending,
         error: failed && !pcOnly ? describeHttpFailure(confirm.error, t).text : null,
         errorDetail: failed && !pcOnly && !wordless(confirm.error) ? (describeHttpFailure(confirm.error, t).detail ?? null) : null,
