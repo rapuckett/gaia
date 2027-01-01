@@ -6739,6 +6739,7 @@ const messages: Messages = {
     'mobileApp.newChat.agentFallback.ready': '{name} جاهز.',
     'mobileApp.newChat.agentFallback.placeholder': 'اختر وكيلاً أعلاه للإرسال',
     'mobileApp.newChat.notPrivate': 'لم يؤكد الكمبيوتر لديك أن هذه المحادثة خاصة، لذلك لم تُرسل الرسالة.',
+    'mobileApp.newChat.modeChanged': 'لم تُرسل الرسالة لأن وضع الأذونات أو الكمبيوتر الخاص بهذه المحادثة تغيّر للتو. تحقق من الوضع، ثم أرسلها مرة أخرى.',
     'mobileApp.error.featuredLibrariesFailed': 'تعذّر تحميل المكتبات المقترحة.',
     'mobileApp.error.modelListFailed': 'تعذّرت قراءة قائمة النماذج من خادم النماذج.',
     'mobileApp.error.pricesFailed': 'تعذّر تحميل الأسعار.',

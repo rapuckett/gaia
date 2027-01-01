@@ -6337,6 +6337,7 @@ const messages: Messages = {
     'mobileApp.newChat.agentFallback.ready': '{name} ist bereit.',
     'mobileApp.newChat.agentFallback.placeholder': 'Wähle oben einen Agenten, um zu senden',
     'mobileApp.newChat.notPrivate': 'Dein PC hat nicht bestätigt, dass dieser Chat privat ist. Die Nachricht wurde deshalb nicht gesendet.',
+    'mobileApp.newChat.modeChanged': 'Die Nachricht wurde nicht gesendet, weil sich der Berechtigungsmodus oder der PC für diesen Chat gerade geändert hat. Prüfe den Modus und sende sie dann erneut.',
     'mobileApp.error.featuredLibrariesFailed': 'Die vorgeschlagenen Bibliotheken konnten nicht geladen werden.',
     'mobileApp.error.modelListFailed': 'Die Modellliste konnte nicht vom Modellserver gelesen werden.',
     'mobileApp.error.pricesFailed': 'Die Preise konnten nicht geladen werden.',

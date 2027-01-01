@@ -47,8 +47,8 @@ describe('useForgetPc', () => {
         writeNewChatDraft('pc-a', 'for A');
         writeNewChatDraft('pc-b', 'for B');
         await act(async () => { await result.current.mutateAsync(pc('pc-a', 'https://192.168.1.20:4243')); });
-        expect(await readNewChatDraft('pc-a')).toBe('');
-        expect(await readNewChatDraft('pc-b')).toBe('for B');
+        expect((await readNewChatDraft('pc-a')).text).toBe('');
+        expect((await readNewChatDraft('pc-b')).text).toBe('for B');
     });
 
     it('still clears the draft when what was allowed for the PC could not be saved', async () => {
@@ -59,7 +59,7 @@ describe('useForgetPc', () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
         jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('disk full'));
         await forgetPc('pc-a');
-        expect(await readNewChatDraft('pc-a')).toBe('');
+        expect((await readNewChatDraft('pc-a')).text).toBe('');
     });
 
     it("removes the forgotten PC's last-reached time and keeps the others'", async () => {

@@ -116,6 +116,15 @@ describe('messages that wait for a PC', () => {
         leave();
         expect(useNewChatLine.getState().making).toEqual([]);
     });
+
+    it('bring no mode of their texts to the other side', () => {
+        useNewChatLine.setState({ returnedMode: 'full_access' });
+        enter();
+        expect(useNewChatLine.getState().returnedMode).toBeNull();
+        useNewChatLine.setState({ returnedMode: 'full_access' });
+        leave();
+        expect(useNewChatLine.getState().returnedMode).toBeNull();
+    });
 });
 
 describe.each([

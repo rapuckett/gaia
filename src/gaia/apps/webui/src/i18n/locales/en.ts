@@ -6744,6 +6744,7 @@ export const enMessages = {
     'mobileApp.newChat.agentFallback.ready': '{name} is ready.',
     'mobileApp.newChat.agentFallback.placeholder': 'Choose an agent above to send',
     'mobileApp.newChat.notPrivate': "Your PC didn't confirm that this chat is private, so the message wasn't sent.",
+    'mobileApp.newChat.modeChanged': "The message wasn't sent, because this chat's permission mode or PC just changed. Check the mode, then send again.",
     'mobileApp.error.featuredLibrariesFailed': 'Could not load suggested libraries.',
     'mobileApp.error.modelListFailed': 'Couldn’t read the model list from the model server.',
     'mobileApp.error.pricesFailed': 'Prices could not be loaded.',

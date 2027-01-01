@@ -6,7 +6,7 @@ import { withStarter } from '@webui/components/tryChips.core';
 import { bracketParts } from '@webui/i18n/registry';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, useWindowDimensions, View, type ScrollView, TextInput } from 'react-native';
+import { AccessibilityInfo, Keyboard, Platform, useWindowDimensions, View, type ScrollView, TextInput } from 'react-native';
 
 import type { PermissionMode } from '@/api/client.types';
 import { isStarting, useAgentDownload, useAgentPrograms, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useSetFlagshipAgent, useStartScreen, useSystemStatus } from '@/data';
@@ -17,7 +17,8 @@ import { ModelNotices } from '@/features/model/ModelNotices';
 import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { draftWithEdited, NEW_CHAT, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
 import { carryCursorTo } from '@/features/composer/keepKeyboard';
-import { useNewChatLine } from '@/features/composer/newChatLine';
+import { parseSavedMode } from '@/features/composer/newChatChoices';
+import { takeReturnedMode, useNewChatLine } from '@/features/composer/newChatLine';
 import { useNextChatDocs } from '@/features/documents';
 import { useKeyboardUp } from '@/features/chat/header/useKeyboardUp';
 import { QUEUE_ROOM, QueuedMessages, showsCards } from '@/features/composer/QueuedMessages';
@@ -84,11 +85,15 @@ export interface NewChatScreenProps {
     initialPicking?: boolean;
     /** Starts with the Internet chip off (developer gallery). */
     initialInternetOff?: boolean;
+    /** Starts in this mode, as picked by hand (developer gallery). */
+    initialMode?: PermissionMode;
+    /** Starts with the line a turned-down Send leaves (developer gallery). */
+    initialSendRefused?: boolean;
     /** With no PC, starts with the pair line shown, as after one Send press (developer gallery). */
     initialAskedToPair?: boolean;
 }
 
-export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText = '', prompt, initialPicking, initialInternetOff, initialAskedToPair }: NewChatScreenProps) {
+export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText = '', prompt, initialPicking, initialInternetOff, initialMode, initialSendRefused, initialAskedToPair }: NewChatScreenProps) {
     const t = useT();
     const statusRead = useSystemStatus();
     const status = statusRead.data;
@@ -137,11 +142,16 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
     // The chat doesn't exist yet: these are applied as it is made.
     const queue = useComposerQueue(null);
     const inLine = queue.held.length > 0;
-    const { switches, change, claim, takeBack, isOurs, begin, sent } = usePageSwitches(inLine, { internet: !initialInternetOff });
+    const { switches, ownMode, change, press, setCountingDown, setOpening, settleMode, claim, takeBack, isOurs, begin, made, sent } = usePageSwitches(inLine, { internet: !initialInternetOff, ...(initialMode && { mode: initialMode }) });
     const { private: isPrivate, internet, mode } = switches;
     const setPrivate = (on: boolean) => change({ private: on });
     const setInternet = (on: boolean) => change({ internet: on });
-    const setMode = (next: PermissionMode) => change({ mode: next });
+    // A Send the page turned down, said beside the box until the person does something about it.
+    const [sendRefused, setSendRefused] = useState(!!initialSendRefused);
+    const setMode = (next: PermissionMode) => {
+        setSendRefused(false);
+        change({ mode: next });
+    };
     const memory = useMemorySettings();
     // What the PC adds to this screen comes in together, once, so the greeting moves at most once.
     const documentsQuery = useDocuments();
@@ -199,6 +209,7 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
     const { state, setText, submit, sendWaiting, settled } = useFirstSend(
         {
             ...sender,
+            createSession: () => sender.createSession().finally(made),
             takeHeld: () => {
                 // What the other page put in line stays there, for a chat of its own.
                 if (!isOurs()) return [];
@@ -217,6 +228,7 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
     );
     // The chat is made and its screen is coming: this page stays as it is until that shows.
     const opened = state.open !== null;
+    useEffect(() => setOpening(opened), [opened, setOpening]);
     // What the footer may take, and the parts of it that never shrink.
     const [footerSpace, setFooterSpace] = useState({ room: 0, footer: 0, undo: 0, lede: 0, greeting: 0, notices: 0 });
     const spaceIs = (part: keyof typeof footerSpace, height: number) => setFooterSpace((s) => (s[part] === height ? s : { ...s, [part]: height }));
@@ -288,6 +300,10 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
         showCard();
         setAttention((n) => n + 1);
     }, [showCard]);
+    const edit = (text: string) => {
+        setSendRefused(false);
+        setText(text);
+    };
     const send = useCallback(
         (message: string) => {
             // Held until Use Full-featured is tapped: the text stays and the line points at the button.
@@ -316,11 +332,19 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
                 startPhoneChat(router, phoneModel, message);
                 return;
             }
+            // The text stays in the box: what the chip said when Send was pressed no longer holds.
+            const refused = !opened && !press();
+            setSendRefused(refused);
+            if (refused) {
+                // Android reads the notice by itself; spoken here so a second refusal is heard too.
+                if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(t('mobileApp.newChat.modeChanged'));
+                return false;
+            }
             useNextChatPlace.getState().clear();
             if (waits && !opened) holdForStart(message);
             else void submit(message, hold);
         },
-        [agentProblem, fallback, handled, showCard, waits, opened, submit, hold, holdForStart, phoneModel, router, setText],
+        [agentProblem, fallback, handled, showCard, waits, opened, press, submit, hold, holdForStart, phoneModel, router, setText, t],
     );
     // A held Send moves screen-reader focus to the button; sighted people get the button's re-fade.
     useEffect(() => {
@@ -354,28 +378,39 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
         if (!keepDraft) return undefined;
         let live = true;
         void readNewChatDraft(pcId).then((saved) => {
-            if (live && saved) setText((current) => current || saved);
-            if (live) setDraftRead(true);
+            if (!live) return;
+            let taken = false;
+            setText((current) => {
+                taken = !current;
+                return current || saved.text;
+            });
+            const writtenIn = taken ? parseSavedMode(saved.mode) : null;
+            if (writtenIn) settleMode(writtenIn);
+            setDraftRead(true);
         });
         return () => {
             live = false;
         };
-    }, [keepDraft, pcId, setText]);
+    }, [keepDraft, pcId, setText, settleMode]);
     // A message whose chat is still being made is in no other place yet, so quitting now must bring it back.
     const draftText = state.unplaced === null ? state.text : draftWithEdited(state.unplaced, state.text);
+    // Text only typed follows the PC's setting unless a mode was picked for it; a message already sent goes with the mode it was sent in.
+    const draftMode = state.unplaced === null ? ownMode : mode;
     useEffect(() => {
-        if (keepDraft && draftRead) writeNewChatDraft(pcId, draftText);
-    }, [keepDraft, draftRead, pcId, draftText]);
+        if (keepDraft && draftRead) writeNewChatDraft(pcId, draftText, draftMode);
+    }, [keepDraft, draftRead, pcId, draftText, draftMode]);
     // Texts that can't wait in line any more come back to the box.
     const { draft: returned, setDraft: setReturned } = queue;
     useEffect(() => {
         // The other start page may have taken them just now.
         if (!keepDraft || !draftRead || !returned || !useComposerQueueStore.getState().drafts[NEW_CHAT]) return;
         // Saved here before it is dropped there, so quitting in between loses nothing.
-        writeNewChatDraft(pcId, draftWithEdited(returned, draftText));
+        const writtenIn = takeReturnedMode();
+        writeNewChatDraft(pcId, draftWithEdited(returned, draftText), draftMode ?? writtenIn);
         setText((current) => draftWithEdited(returned, current));
+        if (writtenIn) settleMode(writtenIn);
         setReturned('');
-    }, [keepDraft, draftRead, returned, pcId, draftText, setText, setReturned]);
+    }, [keepDraft, draftRead, returned, pcId, draftText, draftMode, setText, setReturned, settleMode]);
 
     useEffect(() => {
         if (!state.open) return undefined;
@@ -385,7 +420,7 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
         if (!stop) settled();
         return stop;
     }, [state.open, onOpen, onLeft, settled]);
-    // The next new chat starts with the defaults again.
+    // The next new chat starts with the defaults again, and in the PC's start mode.
     const [openedChat, setOpenedChat] = useState<string | null>(null);
     if (state.open && state.open !== openedChat) {
         setOpenedChat(state.open);
@@ -498,13 +533,19 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
                             </Stack>
                         </Presence>
                     ) : null}
+                    <Presence show={sendRefused && !onPhone} kind="height">
+                        <Stack paddingX="gutter" paddingY="xs">
+                            <Notice tone="warning" message={t('mobileApp.newChat.modeChanged')} testID="new-chat-send-refused" />
+                        </Stack>
+                    </Presence>
                     </View>
                     <Composer
                         room={footerSpace.room > 0 ? footerSpace.room - footerSpace.undo - footerSpace.lede - (showsCards(shown.held) ? QUEUE_ROOM : 0) : undefined}
                         value={state.text}
                         inputRef={inputRef}
-                        onChange={setText}
+                        onChange={edit}
                         onSend={send}
+                        onCountdown={setCountingDown}
                         starting={starting && !away && !onPhone && agentProblem === null}
                         disabledReason={onPhone ? undefined : agentProblem !== null ? t('mobileApp.composer.agentUnavailable') : undefined}
                         onDisabledPress={!onPhone && agentProblem !== null ? attendToCard : undefined}

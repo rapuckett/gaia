@@ -115,6 +115,7 @@ export function PermissionChip({ mode, readFailed = false, commandsAsk = null, o
                 menu
                 expanded={open}
                 warning={view.warning}
+                faceKey={view.state}
                 disabled={disabled}
                 onPress={() => {
                     setConfirming(false);
