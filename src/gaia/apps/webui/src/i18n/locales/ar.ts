@@ -7634,6 +7634,7 @@ const messages: Messages = {
     'mobileApp.yourPc.msg.reportNote': "حفظ GAIA على الكمبيوتر لديك ما رآه عند حدوث هذا الخطأ. يضيف التقرير سجلات GAIA وتفاصيل الكمبيوتر لديك لإرفاقه ببلاغ عن خطأ، ولا يُرسَل شيء ما لم تشاركه بنفسك.",
     'mobileApp.agent.name': 'وكيل GAIA',
     'mobileApp.settings.developer.needsFull': "مفعَّل لكنه لا يعمل: لا يستطيع «سريع وخفيف» العمل على شيفرة GAIA. يحتاج وضع المطوّر إلى وكيل «كامل الميزات».",
+    'mobileApp.settings.developer.blockedUnknown': 'مفعَّل لكنه لا يعمل. ستجد السبب على الكمبيوتر لديك في الإعدادات › المطوّر.',
     'mobileApp.yourPc.settings.developer.blockedHarness': 'مفعَّل لكنه لا يعمل. على الكمبيوتر لديك، اضبط GAIA_ENGINEERING_PYTHON على المسار المطلق لمفسّر Python المثبّت عليه amd-gaia، ثم أعد تشغيل GAIA.',
     'mobileApp.yourPc.setup.test.titleNative': 'لم يُجب GAIA',
     'mobileApp.yourPc.setup.test.why.noRelease': 'هذا الإصدار من GAIA لا يتضمّن وكيله، لذا تعذّر تنزيله. حدّث GAIA على الكمبيوتر لديك.',

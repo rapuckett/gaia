@@ -190,6 +190,21 @@ describeNative('AgentRecovery', () => {
         expect(client.flagshipAgentSets).toEqual([]);
     });
 
+    it('with one agent installed at the PC meanwhile, a refused download still leaves Try again beside Retry', async () => {
+        const onRetry = jest.fn();
+        const client = await mount({
+            agentPrograms: withAgent(ONE_AGENT, CPP),
+            agentDownloadStart: new GaiaApiError(409, 'installed', undefined, undefined, { reason: 'gaiacpp_already_installed' }),
+        }, onRetry);
+        await fireEvent.press(await screen.findByTestId('agent-recovery-download'));
+        const again = await screen.findByTestId('agent-recovery-try-again');
+        expect(screen.getByTestId('agent-download-retry')).toBeTruthy();
+        const listed = jest.spyOn(client, 'getAgentPrograms');
+        await fireEvent.press(again);
+        expect(onRetry).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(listed).toHaveBeenCalledTimes(1));
+    });
+
     it('on a paired phone the PC refuses, says it is done on the PC and offers only Check again', async () => {
         useConnectionStore.setState({ connection: { baseUrl: 'https://pc.local:4443', pcId: 'pc-1', pinned: true } });
         const onRetry = jest.fn();

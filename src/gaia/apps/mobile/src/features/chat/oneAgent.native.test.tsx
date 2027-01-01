@@ -106,6 +106,17 @@ async function wordsOf(scene: () => ReactNode): Promise<string> {
     return plain(said.filter((s) => typeof s === 'string' && s !== '').join('\n'));
 }
 
+describeNative('a failed reply on a PC with one agent', () => {
+    it.each([
+        ['one-agent-recovery', 'agent-recovery-download'],
+        ['one-agent-try-again', 'agent-recovery-try-again'],
+    ] as const)('%s shows the card with its one button, in place of the reply\'s own', async (state, button) => {
+        await wordsOf(() => <ChatGallery state={state} />);
+        expect(screen.getByTestId(button)).toBeTruthy();
+        expect(screen.queryByTestId('try-again')).toBeNull();
+    });
+});
+
 describeNative.each(LOCALES.map((l) => l.meta.code))('the two agent names in %s', (code) => {
     beforeEach(() => useLocaleStore.setState({ locale: code }));
     afterEach(async () => {

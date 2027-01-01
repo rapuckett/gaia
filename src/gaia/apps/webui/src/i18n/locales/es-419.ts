@@ -7733,6 +7733,7 @@ const messages: Messages = {
     'mobileApp.yourPc.msg.reportNote': 'GAIA guardó, en tu PC, lo que vio cuando esto falló. El informe agrega los registros de GAIA y los detalles de tu PC, para adjuntarlo a un reporte de error; no se envía nada a menos que lo compartas.',
     'mobileApp.agent.name': 'Agente de GAIA',
     'mobileApp.settings.developer.needsFull': 'Activado, pero sin funcionar: Rápido y ligero no puede trabajar en el código de GAIA. El modo desarrollador necesita el agente “Con todas las funciones”.',
+    'mobileApp.settings.developer.blockedUnknown': 'Activado, pero sin funcionar. En tu PC, Configuración › Desarrollador indica el motivo.',
     'mobileApp.yourPc.settings.developer.blockedHarness': 'Activado, pero sin funcionar. En tu PC, configura GAIA_ENGINEERING_PYTHON con la ruta absoluta de un intérprete de Python que tenga amd-gaia instalado y reinicia GAIA.',
     'mobileApp.yourPc.setup.test.titleNative': 'GAIA no respondió',
     'mobileApp.yourPc.setup.test.why.noRelease': 'Esta versión de GAIA no incluye su agente, así que no se pudo descargar. Actualiza GAIA en tu PC.',

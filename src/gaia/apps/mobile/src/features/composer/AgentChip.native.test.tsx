@@ -64,6 +64,17 @@ describeNative('the Fast and light chip', () => {
         await waitFor(() => expect(screen.queryByTestId('agent-chip')).toBeNull());
     });
 
+    it('goes away when the PC was updated to one agent since the list was read, and a switch is stored as that agent', async () => {
+        const updateSettings = jest.fn().mockResolvedValue({ ...SETTINGS, flagship_agent: 'gaiacpp' });
+        const getAgentPrograms = jest.fn().mockResolvedValue(ONE_AGENT).mockResolvedValueOnce(TWO_AGENTS);
+        await show('gaiacpp', false, { updateSettings, getAgentPrograms });
+        await fireEvent.press(await screen.findByTestId('agent-chip'));
+        await fireEvent.press(await screen.findByTestId('agent-menu-gaiapy', opts));
+        await waitFor(() => expect(screen.queryByTestId('agent-chip', opts)).toBeNull());
+        expect(getAgentPrograms).toHaveBeenCalledTimes(2);
+        expect(updateSettings).toHaveBeenCalledWith({ flagship_agent: 'gaiapy' });
+    });
+
     it('while a switch saves, the chosen row shows busy and the other row is dimmed and not pressable', async () => {
         const updateSettings = jest.fn(() => new Promise<never>(() => undefined));
         await show('gaiacpp', false, { updateSettings });

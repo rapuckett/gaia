@@ -229,7 +229,7 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
                                     ref={primaryRef}
                                     testID="agent-recovery-use-python"
                                 />
-                            ) : canGetIt || downloading || job?.state === 'failed' ? null : (
+                            ) : canGetIt || downloading ? null : (
                                 <Button
                                     label={t('newChat.tryAgain')}
                                     variant="secondary"

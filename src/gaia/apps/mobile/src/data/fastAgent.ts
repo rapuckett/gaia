@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useAgentPrograms } from './agentPrograms';
+import { useAgentPrograms, useAgentProgramsRefused } from './agentPrograms';
 import { useSettings } from './privacy';
 
 /** Which agents a PC has changes only with its GAIA version, and a fresh listing makes the PC ask the download server. */
@@ -15,6 +15,13 @@ export function useAgentLineup(ask = true): 'unknown' | 'one' | 'two' {
     const listing = useAgentPrograms({ enabled: ask, staleTime: LINEUP_STALE_MS }).data;
     if (!listing) return 'unknown';
     return listing.programs.some((p) => p.id === 'gaiapy') ? 'two' : 'one';
+}
+
+/** True once asking which agents the PC has failed or was refused, so an `unknown` lineup isn't merely loading. Asks nothing itself. */
+export function useAgentLineupFailed(): boolean {
+    const refused = useAgentProgramsRefused();
+    const { isError } = useAgentPrograms({ enabled: false });
+    return refused || isError;
 }
 
 /** True only when the PC is known to offer a choice of agents. */

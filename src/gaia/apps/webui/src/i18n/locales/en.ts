@@ -7639,6 +7639,7 @@ export const enMessages = {
     'mobileApp.yourPc.msg.reportNote': "GAIA saved, on your PC, what it saw when this failed. The report adds GAIA's logs and your PC's details, to attach to a bug report; nothing is sent unless you share it.",
     'mobileApp.agent.name': 'GAIA agent',
     'mobileApp.settings.developer.needsFull': "On, but not running: Fast and light can't work on GAIA's code. Developer mode needs the Full\u2011featured agent.",
+    'mobileApp.settings.developer.blockedUnknown': "On, but not running. Settings › Developer on your PC says why.",
     'mobileApp.yourPc.settings.developer.blockedHarness': 'On, but not running. On your PC, set GAIA_ENGINEERING_PYTHON to the absolute path of a Python interpreter with amd-gaia installed, then restart GAIA.',
     'mobileApp.yourPc.setup.test.titleNative': "GAIA didn't answer",
     'mobileApp.yourPc.setup.test.why.noRelease': "This GAIA release doesn't include its agent, so it couldn't be downloaded. Update GAIA on your PC.",
