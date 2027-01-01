@@ -4,7 +4,7 @@
 import type { SetupCatalogEntry, SetupModelProgress, SetupRole, SetupTest } from '@webui/types';
 
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
-import { createFakeClient, type FakeClientData } from '@/api/fake';
+import { createFakeClient, ONE_AGENT, TWO_AGENTS, withAgent, type FakeClientData } from '@/api/fake';
 import type { AgentPrograms, GaiaClient, GpuMemoryStatus, PreflightReport, SetupPlan, SetupRunStatus } from '@/api/client.types';
 
 import type { SetupStage } from './flow';
@@ -322,18 +322,11 @@ const providers = (localOnly: boolean): NonNullable<FakeClientData['providers']>
     };
 };
 
-/** Python in use, and gaiacpp not on the PC but offered for download. */
-export const AGENT_PROGRAMS: AgentPrograms = {
-    current: 'gaiapy',
-    programs: [
-        { id: 'gaiapy', installed: true, size_bytes: 412_000_000, can_download: false, unavailable_reason: null, unavailable_code: null },
-        { id: 'gaiacpp', installed: false, size_bytes: 9_400_000, can_download: true, unavailable_reason: null, unavailable_code: null },
-    ],
-    download: { state: 'idle', bytes_done: 0, bytes_total: null, error: null },
-};
+const GETTABLE = { installed: false, size_bytes: 9_400_000, can_download: true };
+/** An older PC with Full-featured in use, and gaiacpp not on it but offered for download. */
+export const OLD_PC_AGENTS: AgentPrograms = { ...withAgent(TWO_AGENTS, GETTABLE), current: 'gaiapy' };
 
 export const COMMON: FakeClientData = {
-    agentPrograms: AGENT_PROGRAMS,
     setupPlan: PLAN,
     setupStatus: { state: 'idle' },
     gpuMemory: NO_GPU,
@@ -440,17 +433,19 @@ export const SETUP_SCENES: Record<string, SetupScene> = {
     'gpu/keep': scene('gpu', { gpuMemory: GPU_KEEP }),
     'key/default': scene('key'),
     'key/no-key': scene('key', { lemonadeTarget: { ...COMMON.lemonadeTarget!, source: 'gaia' } }),
-    // FR-AGENT-01: gaiacpp that this release can't download: dimmed, Not installed, and why under it.
+    // FR-AGENT-01, an older PC: gaiacpp that its release can't download: dimmed, Not installed, and why under it.
     'models/agent-blocked': scene('models', {
-        agentPrograms: { ...AGENT_PROGRAMS, programs: AGENT_PROGRAMS.programs.map((p) => (p.id === 'gaiacpp' ? { ...p, can_download: false, size_bytes: null, unavailable_reason: 'No gaiacpp build for this GAIA release.', unavailable_code: 'no_release' as const } : p)) },
+        agentPrograms: withAgent(OLD_PC_AGENTS, { can_download: false, size_bytes: null, unavailable_reason: 'No gaiacpp build for this GAIA release.', unavailable_code: 'no_release' }),
     }),
-    // FR-AGENT-02: "Compare the two" open under the agent rows; gaiacpp is not downloaded yet, so its note says it downloads after Continue.
-    'models/agent-compare': scene('models', {}, { agentCompareOpen: true }),
+    // FR-AGENT-02, an older PC: "Compare the two" open under the agent rows; gaiacpp is not downloaded yet, so its note says it downloads after Continue.
+    'models/agent-compare': scene('models', { agentPrograms: OLD_PC_AGENTS }, { agentCompareOpen: true }),
     'models/all-present': scene('models', { setupPlan: PLAN_PRESENT }),
     'models/default': scene('models'),
-    // FR-AGENT-03: after Continue with gaiacpp picked, its download failed (Details, Retry, Carry on with gaiapy) or the PC restarted and dropped it.
-    'plan/agent-failed': scene('plan', {}, { agentWait: 'failed' }),
-    'plan/agent-interrupted': scene('plan', {}, { agentWait: 'interrupted' }),
+    // An older PC: the plan names the agent, with a way to change it.
+    'plan/old-pc': scene('plan', { agentPrograms: OLD_PC_AGENTS }),
+    // FR-AGENT-03, an older PC: after Continue with gaiacpp picked, its download failed (Details, Retry, Carry on with gaiapy) or the PC restarted and dropped it.
+    'plan/agent-failed': scene('plan', { agentPrograms: OLD_PC_AGENTS }, { agentWait: 'failed' }),
+    'plan/agent-interrupted': scene('plan', { agentPrograms: OLD_PC_AGENTS }, { agentWait: 'interrupted' }),
     // FR-MODELS-16: models another Lemonade on this PC already holds read "On this PC, checked during setup"; the folder itself is chosen under the checks (`check/models-folder`).
     'models/found': scene('models', { setupPlan: PLAN_FOUND }),
     'models/disk-short': scene('models', { setupPlan: PLAN_SHORT }),
@@ -469,9 +464,12 @@ export const SETUP_SCENES: Record<string, SetupScene> = {
     'plan/long': scene('plan', { setupPlan: PLAN_LONG }),
     'ready/cards': scene('ready', { setupStatus: RUN_READY, setupPlan: PLAN_DONE, start: START_CARDS }),
     'ready/default': scene('ready', { setupStatus: RUN_READY, setupPlan: PLAN_DONE }),
-    'agent/cloud': scene('agent', {}),
+    'agent/cloud': scene('agent', { agentPrograms: OLD_PC_AGENTS }),
+    // The agent's own test failed: Test again. Where the program is missing, Download again. On an older PC both also offer Full-featured.
     'test/failed-native': scene('test', { setupStatus: RUN_NATIVE_FAILED }),
-    'test/failed-native-missing': scene('test', { setupStatus: RUN_NATIVE_MISSING, agentPrograms: { ...AGENT_PROGRAMS, current: 'gaiacpp', programs: AGENT_PROGRAMS.programs.map((p) => (p.id === 'gaiacpp' ? { ...p, installed: false, can_download: true } : p)) } }),
+    'test/failed-native-missing': scene('test', { setupStatus: RUN_NATIVE_MISSING, agentPrograms: withAgent(ONE_AGENT, GETTABLE) }),
+    'test/failed-native-old-pc': scene('test', { setupStatus: RUN_NATIVE_FAILED, agentPrograms: TWO_AGENTS }),
+    'test/failed-native-missing-old-pc': scene('test', { setupStatus: RUN_NATIVE_MISSING, agentPrograms: withAgent(TWO_AGENTS, GETTABLE) }),
     'test/failed-agent': scene('test', { setupStatus: RUN_AGENT_FAILED }),
     'test/failed-broken': scene('test', { setupStatus: failedTests('broken', 'The model file looks damaged.') }),
     'test/failed-memory': scene('test', { setupStatus: failedTests('memory', 'Not enough free memory to load the model.') }),
