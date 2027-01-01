@@ -43,7 +43,7 @@ import { NewChatScreen } from './NewChatScreen';
  * `new-chat-agent-fallback`: on an older PC gaiacpp isn't there but Full-featured is, so the chat uses it and a line above the composer says so.
  * `new-chat-agent-fallback-download`: the same, and gaiacpp can be downloaded, so the line offers Download beside Use Full-featured.
  * NC-15 `new-chat-agent-ready`: the same, with a draft in the box and a download that finishes; `#tap=agent-fallback-download` shows "{name} is ready.", then `#tap=composer-send` starts the chat.
- * The PC's "New chats start in": `new-chat-mode-ask`, `new-chat-mode-auto`, `new-chat-mode-full`, `new-chat-mode-unreadable` (its read
+ * The PC's "New chats start in": `new-chat-mode-ask`, `new-chat-mode-auto`, `new-chat-mode-full` (the chip says Ask), `new-chat-mode-unreadable` (its read
  * fails, so the chip says Ask) and `new-chat-mode-picked` (the setting is Auto, and Workspace was picked by hand).
  * `new-chat-mode-refused`: Send was turned down because the mode had just changed, so the text is still in the box.
  */

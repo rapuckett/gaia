@@ -828,6 +828,8 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'perm-saved-pc-only': { section: 'permissions', gpuMemory: GPU, data: { sessions: [], defaultPermissionMode: 'ask', savedGrants: SAVED_GRANTS, savedGrantsPcOnly: true } },
     // PRM-32: new chats start in Auto (three-way picker with Auto chosen); a chat in Auto in the list, with its Turn off Auto button.
     'perm-default-auto': { section: 'permissions', gpuMemory: GPU, data: { ...PERM_CHATS, permissions: { a: 'auto', b: 'ask', c: 'full_access' }, defaultPermissionMode: 'auto' } },
+    // New chats start in Full access: the line under it says chats started on a phone start in Ask.
+    'perm-default-full': { section: 'permissions', gpuMemory: GPU, data: { sessions: [], defaultPermissionMode: 'full_access' } },
     // PRM-34: a chat in Workspace in the list, with its Turn off Workspace button (`#tap=perm-chat-menu-a,perm-chat-turn-off-workspace` from its menu); New chats start in keeps its three modes, as on the PC.
     'perm-workspace': { section: 'permissions', gpuMemory: GPU, data: { ...PERM_CHATS, permissions: { a: 'workspace', b: 'ask', c: 'full_access' }, workspaceFolders: { a: ['/Users/Shared/GAIA demo/Documents/Quarterly reports'] } } },
     // SET-IMAGE-01: the normal pane; the chat model can't make images; no image model; the saved one gone (with others, and with none).

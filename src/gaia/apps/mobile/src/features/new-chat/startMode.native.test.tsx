@@ -175,7 +175,7 @@ describeNative('the mode a new chat starts in', () => {
     });
 
     describe("is the PC's setting", () => {
-        it.each(['ask', 'auto', 'full_access'] as const)('%s, shown before anything is sent, and the chat runs in it', async (mode) => {
+        it.each(['ask', 'auto'] as const)('%s, shown before anything is sent, and the chat runs in it', async (mode) => {
             const { order } = await start({ setting: mode });
             expect(chip()).toBe(says(mode));
             expect(screen.queryByTestId('permission-confirm', opts)).toBeNull();
@@ -231,6 +231,53 @@ describeNative('the mode a new chat starts in', () => {
         });
     });
 
+    describe('is Ask when the setting is Full access', () => {
+        it('from the first time it is drawn', async () => {
+            const read = gate<AllPermissions>();
+            const { order } = await start({ setting: read.wait, own: 'full_access' });
+            expect(chip()).toBe(says('ask'));
+            await act(async () => read.open(answer('full_access')));
+            for (const ms of [0, DRAWN_MS, MODE_SEEN_MS]) {
+                await advance(ms);
+                expect(chip()).toBe(says('ask'));
+            }
+            await type('First');
+            await advance(2_000);
+            expect(order).toEqual(['create', 'mode:ask', 'send:First:ask']);
+        });
+
+        it('at once, when the setting changes to it with the page open', async () => {
+            const { order, change } = await start({ setting: 'auto' });
+            await change('full_access');
+            expect(chip()).toBe(says('ask'));
+            await type('First');
+            await advance(2_000);
+            expect(order).toEqual(['create', 'mode:ask', 'send:First:ask']);
+        });
+
+        it('until the setting changes to Auto', async () => {
+            const { order, change } = await start({ setting: 'full_access' });
+            expect(chip()).toBe(says('ask'));
+            await change('auto');
+            expect(chip()).toBe(says('auto'));
+            await advance(MODE_SEEN_MS);
+            await type('First');
+            await advance(2_000);
+            expect(order).toEqual(['create', 'send:First:auto']);
+        });
+
+        it('unless Full access is picked for that chat, which then runs in it', async () => {
+            const { order } = await start({ setting: 'full_access' });
+            await pick('full_access');
+            expect(chip()).toBe(says('full_access'));
+            await type('First');
+            await advance(2_000);
+            expect(order).toEqual(['create', 'send:First:full_access']);
+            await go('new');
+            expect(chip()).toBe(says('ask'));
+        });
+    });
+
     describe('is the one shown when Send was pressed', () => {
         it('when the setting arrives while the chat is being made', async () => {
             const read = gate<AllPermissions>();
@@ -238,7 +285,7 @@ describeNative('the mode a new chat starts in', () => {
             const making = gate();
             pc.making = making.wait;
             await type('First');
-            await act(async () => read.open(answer('full_access')));
+            await act(async () => read.open(answer('auto')));
             await advance(100);
             expect(chip()).toBe(says('ask'));
             await act(async () => making.open());
@@ -248,7 +295,8 @@ describeNative('the mode a new chat starts in', () => {
 
         it.each([
             ['auto', 'full_access'],
-            ['full_access', 'ask'],
+            ['auto', 'ask'],
+            ['ask', 'auto'],
         ] as const)('when the setting goes from %s to %s while the chat is being made', async (shown, next) => {
             const { pc, order, change } = await start({ setting: shown });
             const making = gate();
@@ -274,43 +322,35 @@ describeNative('the mode a new chat starts in', () => {
     });
 
     describe('while the chip is still changing', () => {
-        it.each([
-            ['ask', 'auto'],
-            ['ask', 'full_access'],
-            ['auto', 'full_access'],
-        ] as const)('from %s to %s, is the one before, and the chip goes back to it', async (before, after) => {
+        it.each(['ask', 'full_access'] as const)('from %s to auto, is Ask, and the chip goes back to it', async (before) => {
             const { pc, order, change } = await start({ setting: before });
-            await change(after);
-            expect(chip()).toBe(says(after));
+            await change('auto');
+            expect(chip()).toBe(says('auto'));
             const making = gate();
             pc.making = making.wait;
             await type('First');
-            expect(chip()).toBe(says(before));
+            expect(chip()).toBe(says('ask'));
             await advance(2_000);
-            expect(chip()).toBe(says(before));
+            expect(chip()).toBe(says('ask'));
             await act(async () => making.open());
             await advance(2_000);
-            expect(order).toEqual(['create', `mode:${before}`, `send:First:${before}`]);
+            expect(order).toEqual(['create', 'mode:ask', 'send:First:ask']);
         });
 
-        it.each([
-            ['auto', 'ask'],
-            ['full_access', 'auto'],
-            ['full_access', 'ask'],
-        ] as const)('from %s to %s, is the new one at once', async (before, after) => {
-            const { order, change } = await start({ setting: before });
-            await change(after);
+        it('from auto to ask, is the new one at once', async () => {
+            const { order, change } = await start({ setting: 'auto' });
+            await change('ask');
             await type('First');
             await advance(2_000);
-            expect(order).toEqual(['create', `send:First:${after}`]);
+            expect(order).toEqual(['create', 'send:First:ask']);
         });
 
         it('on its first read, is Ask', async () => {
             const read = gate<AllPermissions>();
             const { order } = await start({ setting: read.wait, own: 'full_access' });
-            await act(async () => read.open(answer('full_access')));
+            await act(async () => read.open(answer('auto')));
             await advance(DRAWN_MS);
-            expect(chip()).toBe(says('full_access'));
+            expect(chip()).toBe(says('auto'));
             await type('First');
             await advance(2_000);
             expect(order).toEqual(['create', 'mode:ask', 'send:First:ask']);
@@ -332,7 +372,8 @@ describeNative('the mode a new chat starts in', () => {
             const { order, change } = await start({ setting: 'ask' });
             await change('auto');
             await advance(MODE_SEEN_MS - 3 * DRAWN_MS);
-            await change('full_access');
+            await change('ask');
+            await change('auto');
             await advance(2 * DRAWN_MS);
             await type('First');
             await advance(2_000);
@@ -365,16 +406,16 @@ describeNative('the mode a new chat starts in', () => {
         it('is the one shown when its countdown began, though the setting loosens long before its end', async () => {
             const { order, change } = await start({ setting: 'ask' });
             await dictate();
-            await change('full_access');
+            await change('auto');
             await advance(AUTO_SEND_MS - 2 * DRAWN_MS);
-            expect(chip()).toBe(says('full_access'));
+            expect(chip()).toBe(says('auto'));
             expect(order).toEqual([]);
             await advance(3_000);
             expect(order).toEqual(['create', 'mode:ask', 'send:buy milk now:ask']);
         });
 
         it('is the new one when the setting tightens', async () => {
-            const { order, change } = await start({ setting: 'full_access' });
+            const { order, change } = await start({ setting: 'auto' });
             await dictate();
             await change('ask');
             await advance(AUTO_SEND_MS + 2_000);
@@ -479,7 +520,7 @@ describeNative('the mode a new chat starts in', () => {
 
         it.each([
             ['a mode picked by hand', 'auto', 'ask', 'auto'],
-            ["the PC's mode then", 'ask', null, 'full_access'],
+            ["the PC's mode then", 'ask', null, 'auto'],
         ] as const)('whose chat was still being made, in %s', async (_name, setting, picked, later) => {
             const made = await start({ setting });
             if (picked) await pick(picked);
@@ -517,7 +558,7 @@ describeNative('the mode a new chat starts in', () => {
             writeUnsent('pc-a', { undecided: {}, held: {}, box: 'Second', boxMode: returned });
             const saves = jest.mocked(AsyncStorage.setItem).mock.calls;
             const before = saves.length;
-            await start({ setting: 'full_access' });
+            await start({ setting: 'auto' });
             const saved = saves.slice(before).filter(([key, value]) => key === DRAFT_KEY && value.includes('Second')).map(([, value]) => JSON.parse(value).mode);
             expect(box()).toContain('First');
             expect(box()).toContain('Second');
@@ -526,10 +567,12 @@ describeNative('the mode a new chat starts in', () => {
         });
 
         it.each([
-            ['in the mode picked for it', 'ask', 'ask'],
-            ["in the PC's mode when none was picked", null, 'auto'],
-        ] as const)('that was only typed, %s', async (_name, picked, mode) => {
-            const made = await start({ setting: 'auto' });
+            ['in the mode picked for it', 'auto', 'ask', 'ask'],
+            ['in Full access when that was picked for it', 'full_access', 'full_access', 'full_access'],
+            ["in the PC's mode when none was picked", 'auto', null, 'auto'],
+            ["in Ask when none was picked and the PC's is Full access", 'full_access', null, 'ask'],
+        ] as const)('that was only typed, %s', async (_name, setting, picked, mode) => {
+            const made = await start({ setting });
             if (picked) await pick(picked);
             await fireEvent.changeText(screen.getByTestId('composer-input'), 'First');
             await again(made);
@@ -549,11 +592,11 @@ describeNative('the mode a new chat starts in', () => {
         });
 
         it.each([
-            ['its mode', { boxMode: 'auto' }, 'auto'],
-            ['none, as an older app saved it', {}, 'ask'],
-        ] as const)('that was on its way back to the box with %s', async (_name, extra, mode) => {
+            ['its mode', { boxMode: 'auto' }, 'ask', 'auto'],
+            ['none, as an older app saved it', {}, 'auto', 'ask'],
+        ] as const)('that was on its way back to the box with %s', async (_name, extra, setting, mode) => {
             writeUnsent('pc-a', { undecided: {}, held: {}, box: 'First', ...extra });
-            await start({ setting: 'full_access' });
+            await start({ setting });
             expect(box()).toBe('First');
             expect(chip()).toBe(says(mode));
         });
@@ -573,8 +616,9 @@ describeNative('the mode a new chat starts in', () => {
         });
 
         it.each([
-            ['ask', 'auto', 'full_access'],
+            ['ask', 'ask', 'auto'],
             ['auto', 'auto', 'ask'],
+            ['auto', 'auto', 'full_access'],
             ['workspace', 'ask', 'full_access'],
             ['full_access', 'auto', 'ask'],
         ] as const)('%s, when the setting goes from %s to %s', async (mode, before, after) => {
@@ -674,7 +718,8 @@ describeNative('the mode a new chat starts in', () => {
             await quit();
             writeUnsent('pc-a', { ...(await readUnsent('pc-a')), newChat });
             setNewChatChoices();
-            pc.setting = pc.own = 'full_access';
+            pc.setting = 'auto';
+            pc.own = 'full_access';
             pc.status = READY;
             await show();
             await advance(POLLED_MS);
@@ -729,7 +774,7 @@ describeNative('the mode a new chat starts in', () => {
     });
 
     it('is the one picked while a later message waited behind it, also once that message is removed on the other page', async () => {
-        const { pc, order } = await start({ setting: 'full_access' });
+        const { pc, order } = await start({ setting: 'auto' });
         const making = gate();
         pc.making = making.wait;
         await type('First');
@@ -745,17 +790,17 @@ describeNative('the mode a new chat starts in', () => {
         await advance(2_000);
         expect(order).toEqual(['create', 'mode:ask', 'send:First:ask']);
         // The next chat follows the setting.
-        expect(shown()).toBe(says('full_access'));
+        expect(shown()).toBe(says('auto'));
     });
 
     describe('is never the last PC\'s', () => {
         it.each([
             ['the setting', null],
-            ['a mode picked by hand', 'auto'],
+            ['a mode picked by hand', 'full_access'],
         ] as const)('%s', async (_name, picked) => {
-            const { pc, order } = await start({ setting: 'full_access' });
+            const { pc, order } = await start({ setting: 'auto' });
             if (picked) await pick(picked);
-            expect(chip()).toBe(says(picked ?? 'full_access'));
+            expect(chip()).toBe(says(picked ?? 'auto'));
             const read = gate<AllPermissions>();
             pc.setting = read.wait;
             await connect('pc-b');
@@ -770,13 +815,13 @@ describeNative('the mode a new chat starts in', () => {
             const { pc } = await start({ setting: old.wait });
             pc.setting = 'ask';
             await connect('pc-b');
-            await act(async () => old.open(answer('full_access')));
+            await act(async () => old.open(answer('auto')));
             await advance(1_000);
             expect(chip()).toBe(says('ask'));
         });
 
         it('after signing out and pairing another', async () => {
-            const { pc } = await start({ setting: 'full_access' });
+            const { pc } = await start({ setting: 'auto' });
             await connect(null);
             await advance(100);
             pc.setting = new Promise(() => undefined);
@@ -787,7 +832,7 @@ describeNative('the mode a new chat starts in', () => {
 
         it("but the new PC's own, in Ask until the chip has shown it", async () => {
             const other = pcWith({ setting: 'auto' });
-            const { order } = await start({ setting: 'full_access' }, { 'pc-b': other });
+            const { order } = await start({ setting: 'auto' }, { 'pc-b': other });
             await connect('pc-b');
             await advance(DRAWN_MS);
             expect(chip()).toBe(says('auto'));
@@ -798,8 +843,8 @@ describeNative('the mode a new chat starts in', () => {
         });
 
         it('and a chat being made on one PC reaches neither once the other is picked', async () => {
-            const other = pcWith({ setting: 'full_access' });
-            const { pc, order } = await start({ setting: 'auto', own: 'full_access' }, { 'pc-b': other });
+            const other = pcWith({ setting: 'auto' });
+            const { pc, order } = await start({ setting: 'ask', own: 'full_access' }, { 'pc-b': other });
             const making = gate();
             pc.making = making.wait;
             await type('First');
@@ -809,7 +854,7 @@ describeNative('the mode a new chat starts in', () => {
             await advance(2_000);
             expect(order).toEqual(['create']);
             expect(other.order).toEqual([]);
-            expect(chip()).toBe(says('full_access'));
+            expect(chip()).toBe(says('auto'));
         });
 
         it('and a chat being made at the switch gets no mode and no message', async () => {
