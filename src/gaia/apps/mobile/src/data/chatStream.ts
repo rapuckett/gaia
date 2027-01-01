@@ -26,10 +26,13 @@ import {
 import {
     applyEvent,
     beginTurn,
+    dropUnconfirmed,
     expirePendingPrompts,
     IDLE_TURN,
     openTurn,
+    permissionAsked,
     readTurn,
+    unconfirmPrompts,
     writeTurn,
     type ChatStreamStatus,
     type ChatTurn,
@@ -73,6 +76,8 @@ interface Run {
     waitingText?: StreamEvent;
     /** Runs for `TEXT_WRITE_MS` after text was written; text arriving meanwhile waits for it. */
     textTimer?: ReturnType<typeof setTimeout>;
+    /** Takes a request or question the PC didn't ask again off the screen. */
+    replayTimer?: ReturnType<typeof setTimeout>;
     /** The id GAIA saved the reply under, from the turn's `done`. */
     replyId?: number;
     /** The stream closed and the turn only waits on its transcript, so leaving the screen must not drop it. */
@@ -185,6 +190,9 @@ const REPLY_REREAD_DELAYS_MS = [250, 500, 1000, 2000];
 /** Reply and reasoning text is written to the store at most this often: a fast model sends 60 to 100 pieces a second. */
 export const TEXT_WRITE_MS = 50;
 
+/** How long after a re-attach's first event the PC has to ask again for what was kept on screen: it leaves out a request that was answered, and doesn't say where its replay ends. */
+export const REPLAY_ASKS_MS = 1000;
+
 function isCurrent(sessionId: string, run: Run): boolean {
     return runs.get(sessionId) === run;
 }
@@ -206,7 +214,7 @@ function takeText(sessionId: string, run: Run, event: StreamEvent): void {
     if (run.waitingText && run.waitingText.type !== event.type) writeWaitingText(sessionId, run);
     const turn = readTurn(sessionId);
     const next = turn.pendingPermission || turn.pendingQuestion ? applyEvent(turn, event) : turn;
-    run.waitingText =run.waitingText ? { ...event, content: (run.waitingText.content ?? '') + (event.content ?? '') } : event;
+    run.waitingText = run.waitingText ? { ...event, content: (run.waitingText.content ?? '') + (event.content ?? '') } : event;
     // Text that closes a prompt never waits: the prompt must not stay open.
     const closesPrompt = next.pendingPermission !== turn.pendingPermission || next.pendingQuestion !== turn.pendingQuestion;
     if (run.textTimer === undefined || closesPrompt) writeWaitingText(sessionId, run);
@@ -235,6 +243,7 @@ function finishRun(sessionId: string): void {
     clearTimeout(run?.textTimer);
     clearTimeout(run?.graceTimer);
     clearTimeout(run?.retryTimer);
+    clearTimeout(run?.replayTimer);
     runs.delete(sessionId);
     // A queued send that ends before GAIA said whether it took it may not have gone out.
     if (!run) return;
@@ -564,8 +573,9 @@ function requestStop(deps: ChatStreamDeps, sessionId: string, run: Run): void {
 function reconnect(deps: ChatStreamDeps, sessionId: string, old: Run): void {
     const attempt = old.reconnects + 1;
     const run = newRun('attach', attempt, false, old);
+    clearTimeout(old.replayTimer);
     runs.set(sessionId, run);
-    writeTurn(sessionId, { ...readTurn(sessionId), reconnecting: attempt });
+    writeTurn(sessionId, { ...unconfirmPrompts(readTurn(sessionId)), reconnecting: attempt });
     const start = () => {
         if (isCurrent(sessionId, run)) void follow(deps, sessionId, run, deps.client.attachToRun(sessionId, { signal: run.view.signal }));
     };
@@ -585,6 +595,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
                 settleQueued(sessionId, run, { taken: true });
                 stopAwaitingReply(sessionId);
                 update(sessionId, run, openTurn);
+                if (readTurn(sessionId).unconfirmed) run.replayTimer = setTimeout(() => update(sessionId, run, dropUnconfirmed), REPLAY_ASKS_MS);
                 if (run.stopRequested) requestStop(deps, sessionId, run);
                 if (run.left && !subscribers.has(sessionId)) {
                     detachTurn(sessionId);
@@ -605,6 +616,8 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
             // A re-attach replays the turn from its start; the tap saw those events already.
             run.tapSeen += 1;
             if (run.tapSeen > run.tapSkip) run.tap?.(event);
+            // After the turn holds this ask, so the one given up on never shows again.
+            if (event.type === 'permission_request' && event.confirm_id) permissionAsked(sessionId, event.confirm_id);
         }
     } catch (err) {
         if (!isCurrent(sessionId, run)) return;
@@ -1012,8 +1025,10 @@ function resumeTurn(deps: ChatStreamDeps, sessionId: string): void {
     clearTimeout(old.textTimer);
     clearTimeout(old.retryTimer);
     clearTimeout(old.graceTimer);
+    clearTimeout(old.replayTimer);
     const run: Run = { ...newRun('attach', 0, true, old), queued: old.queued };
     runs.set(sessionId, run);
+    update(sessionId, run, unconfirmPrompts);
     // A stop already asked for goes out again with the replay; GAIA ignores a repeat.
     if (old.stopRequested) {
         run.stopRequested = true;
@@ -1055,7 +1070,11 @@ function subscribe(deps: ChatStreamDeps, sessionId: string): () => void {
                 // Timers stop in the background.
                 const run = runs.get(sessionId);
                 if (state !== 'active' && run) writeWaitingText(sessionId, run);
-                if (state === 'background') wasBackgrounded = true;
+                if (state === 'background') {
+                    wasBackgrounded = true;
+                    // A stopped app hears nothing, yet this could run out as it wakes, before it asks the PC anew.
+                    clearTimeout(run?.replayTimer);
+                }
                 if (state !== 'active' || !wasBackgrounded) return;
                 wasBackgrounded = false;
                 resumeTurn(deps, sessionId);
