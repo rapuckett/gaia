@@ -43,7 +43,7 @@ export function Disclosure({ title, open, onToggle, children, leading, trailing,
     const titleCap = maxScale ?? (boxed ? TITLE_MAX_FONT_SCALE : undefined);
     const header = (
         <Pressable onPress={onToggle} accessibilityLabel={accessibilityLabel ?? title} aria-expanded={open} testID={headerTestID}>
-            <View style={boxed ? { paddingHorizontal: space.md, paddingVertical: space.sm } : undefined}>
+            <View style={boxed ? { paddingHorizontal: space.md, paddingVertical: space.sm } : { paddingVertical: space.sm }}>
                 <Row gap="sm" align="start">
                     <FirstLine role="ui" maxScale={titleCap}>
                         <Icon icon={open ? ChevronDown : ChevronRight} size="sm" tone="secondary" />

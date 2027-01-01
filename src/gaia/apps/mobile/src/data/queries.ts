@@ -252,11 +252,11 @@ export async function fetchStatus(client: GaiaClient, signal: AbortSignal, track
 }
 
 /** The new-chat screen's cards and working folder; refetch it to ask again while the assistant is down. */
-export function useStartScreen() {
+export function useStartScreen({ enabled = true }: { enabled?: boolean } = {}) {
     const client = useGaiaClient();
     return useQuery<StartScreen>({
         queryKey: queryKeys.startScreen,
-        enabled: client !== null,
+        enabled: enabled && client !== null,
         queryFn: ({ signal }) => requireClient(client).getStartScreen({ signal }),
     });
 }

@@ -2,17 +2,19 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { isolate } from '@webui/i18n/registry';
 import type { Settings, StartCard } from '@webui/types';
 
 import type { SetupPlan, SetupRunStatus } from '@/api/client.types';
 import { createFakeClient, ONE_AGENT, TWO_AGENTS, type FakeClientData } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
 
 import type { SetupStepContext } from '../SetupScreen';
@@ -67,9 +69,28 @@ describe('ReadyStep', () => {
     it('sets a model name in its own left-to-right run so it never splits mid-word', async () => {
         const entry = { id: 'e', name: 'EmbeddingGemma 300M', roles: ['embedding'], recipe: null, downloaded: true, gaia_model: true, planned: true, skipped: false };
         const chat = { ...entry, id: 'Gemma-4-E4B-it-GGUF', name: 'Gemma 4 E4B', roles: ['chat'] };
-        await mount(jest.fn(), { catalog: [chat, entry], vision_model: null } as unknown as SetupPlan);
+        await mount(jest.fn(), { catalog: [chat, entry], vision_model: null } as unknown as SetupPlan, [], { agentPrograms: TWO_AGENTS });
         const style = StyleSheet.flatten((await screen.findByTestId('ready-row-documents')).props.style);
         expect(style.writingDirection).toBe('ltr');
+    });
+
+    describe('the documents line', () => {
+        const embed = { id: 'e', name: 'EmbeddingGemma 300M', roles: ['embedding'], recipe: null, downloaded: true, gaia_model: true, planned: true, skipped: false };
+        const plan = { catalog: [embed], vision_model: null } as unknown as SetupPlan;
+        const t = translator('en');
+        const noted = (key: 'setup.ready.documentsSearchNote' | 'setup.ready.documentsWordsNote') => `${isolate(embed.name, 'ltr')} · ${t(key)}`;
+        const onFast = { settings: { flagship_agent: 'gaiacpp' } as Settings };
+
+        it.each([
+            ['says how chats search on a PC with one agent', { agentPrograms: ONE_AGENT }, noted('setup.ready.documentsSearchNote')],
+            ['says words only on an older PC running Fast and light', { ...onFast, agentPrograms: { ...TWO_AGENTS, current: 'gaiacpp' as const } }, noted('setup.ready.documentsWordsNote')],
+            ['is only the name on an older PC running Full-featured', { settings: { flagship_agent: 'gaiapy' } as Settings, agentPrograms: TWO_AGENTS }, embed.name],
+            ['is only the name while the PC has not said which agents it has', { ...onFast, agentPrograms: new Error('unreadable') }, embed.name],
+        ])('%s', async (_name, pc, line) => {
+            await mount(jest.fn(), plan, [], pc);
+            await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+            expect(screen.getByTestId('ready-row-documents')).toHaveTextContent(line, { exact: true });
+        });
     });
 
     describe('the inbox-triage starter card', () => {
