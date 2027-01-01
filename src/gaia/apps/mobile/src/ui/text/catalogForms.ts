@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 // How GAIA's own messages are drawn. Only words from the catalog change: a name, a path or a person's words put into a message stay as they are.
-import { setLineListener } from '@webui/i18n/registry';
+import { isolate, setLineListener } from '@webui/i18n/registry';
 
-import { markName } from './fitBreaks';
+import { markName, unmarked } from './fitBreaks';
 import { englishBreaks, germanBreaks, portugueseBreaks, spanishBreaks } from './wordBreaks';
 
 /** `glued` keeps each › with the step before it; `broken` also lets a long word break. Both mark names, for `fitBreaks`. */
@@ -41,6 +41,18 @@ export function joinLines(parts: readonly string[], separator: string): string {
     const of = (form: keyof DrawnForms) => parts.map((part) => forms.get(part)?.[form] ?? part).join(separator);
     keep(line, { glued: of('glued'), broken: of('broken') });
     return line;
+}
+
+/** Draws `line` with each of `names` kept whole and left to right; the line itself is unchanged. */
+export function keepInLine(line: string, names: readonly string[]) {
+    const own = forms.get(line) ?? { glued: line, broken: line };
+    // An empty pattern would match between every character.
+    const given = names.filter(Boolean);
+    if (!given.length || unmarked(own.glued) !== own.glued) return;
+    // Longest first, so a path is marked as one and not again at its last part.
+    const any = given.sort((a, b) => b.length - a.length).map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    const mark = (text: string) => text.replace(new RegExp(any, 'g'), (name) => markName(isolate(name, 'ltr')));
+    keep(line, { glued: mark(own.glued), broken: mark(own.broken) });
 }
 
 /** The drawn forms of `line`, when it is one of GAIA's messages that has any. */

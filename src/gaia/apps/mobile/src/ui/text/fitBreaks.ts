@@ -41,11 +41,16 @@ export const markName = (name: string) => `${OPEN}${name}${CLOSE}`;
 
 export const unmarked = (text: string) => text.replace(MARKS, '');
 
-/** Each marked name that fits `room` with its punctuation, with its spaces and hyphens made unbreakable; a wider one stays as it is. */
+const glued = (text: string) => text.replace(/ /g, '\u00A0').replace(/-/g, '\u2011');
+
+/** Each marked name that fits `room` with its punctuation, made unbreakable; a wider path breaks between folders first. */
 function keepNames(text: string, room: number, font: WordFont): string {
+    const fits = (part: string) => wordWidth(part, font) <= room - 1;
     return text.replace(NAMED, (run) => {
         const unit = unmarked(run);
-        return wordWidth(unit, font) <= room - 1 ? unit.replace(/ /g, '\u00A0').replace(/-/g, '\u2011') : unit;
+        if (fits(unit)) return glued(unit).replace(/([\\/])(?=[^\\/])/g, '$1\u2060');
+        const parts = unit.match(/[\\/]*[^\\/]+[\\/]*/g);
+        return parts && parts.length > 1 ? parts.map((part) => (fits(part) ? glued(part) : part)).join('\u200B') : unit;
     });
 }
 

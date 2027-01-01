@@ -48,7 +48,8 @@ describeNative('VoiceWorkSheet tool steps', () => {
 
     it('a step you declined is only the plain sentence, with a muted cross', async () => {
         await show(ran('You declined: Deleting notes.txt', 'denied: declined by the user', { declined: true }));
-        expect(screen.getByText('You declined: Deleting notes.txt')).toBeTruthy();
+        // The name is drawn left to right, between invisible marks.
+        expect(screen.getByText('You declined: Deleting \u2066notes.txt\u2069')).toBeTruthy();
         expect(screen.queryByText('denied: declined by the user')).toBeNull();
         expect(cross()).not.toBe(failedCross);
         expect(screen.queryByLabelText(/failed/i)).toBeNull();
