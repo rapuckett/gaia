@@ -43,20 +43,24 @@ protected:
 
 TEST_F(ToolRegistryTest, AnArgumentTheToolDoesNotHaveIsNamedNotDropped) {
     int ran = 0;
-    registry.registerTool("read", "Read", [&](const json&) { ++ran; return json{{"content", "page one"}}; },
-                          {makeParam("path", ToolParamType::STRING, true, "File"),
-                           makeParam("start_line", ToolParamType::INTEGER, false, "First line")});
+    ToolInfo read;
+    read.name = "read";
+    read.callback = [&](const json&) { ++ran; return json{{"content", "page one"}}; };
+    read.parameters = {makeParam("path", ToolParamType::STRING, true, "File"),
+                       makeParam("start_line", ToolParamType::INTEGER, false, "First line")};
+    read.withheldArgs = {"scope"};
+    registry.registerTool(std::move(read));
     const json refused = registry.executeTool("read", {{"path", "a.txt"}, {"offset", 900}});
     EXPECT_EQ(ran, 0);
     const std::string said = refused.value("error", "");
-    EXPECT_NE(said.find("unexpected argument(s): offset"), std::string::npos) << said;
-    EXPECT_NE(said.find("Accepted: path, start_line"), std::string::npos) << said;
+    EXPECT_NE(said.find("Unexpected argument(s) for read: offset"), std::string::npos) << said;
+    EXPECT_NE(said.find("Accepted argument(s): path, scope, start_line"), std::string::npos) << said;
 
     // A null is a model leaving the argument out, and a missing one is still said first.
     EXPECT_EQ(registry.executeTool("read", {{"path", "a.txt"}, {"offset", nullptr}}).value("content", ""), "page one");
     EXPECT_NE(registry.executeTool("read", {{"file", "a.txt"}}).value("error", "").find("'path'"), std::string::npos);
 
-    // A check that knows why the argument is not offered right now is heard first.
+    // A check that knows why a withheld argument is not offered right now is heard first.
     registry.setPreCheck([](const ToolInfo&, const json& args) -> std::optional<json> {
         if (!args.contains("scope")) return std::nullopt;
         return json{{"status", "error"}, {"error", "Saved tables need memory enabled"}};
@@ -71,7 +75,7 @@ TEST_F(ToolRegistryTest, WebSearchStillTakesMaxResults) {
     tool.callback = [](const json& args) { return args; };
     registry.registerTool(tool);
     const json ran = registry.executeTool("web_search", {{"query", "tea"}, {"max_results", 3}});
-    EXPECT_EQ(ran.value("max_results", 0), 3) << ran.dump();
+    EXPECT_EQ(ran.value("num_results", 0), 3) << "max_results is its other name: " << ran.dump();
 }
 
 TEST_F(ToolRegistryTest, AConnectorsServerDecidesWhatItAccepts) {
@@ -79,6 +83,7 @@ TEST_F(ToolRegistryTest, AConnectorsServerDecidesWhatItAccepts) {
     tool.name = "mcp_files_read";
     tool.mcpServer = "files";
     tool.mcpToolName = "read";
+    tool.takesOtherArgs = true;  // as mcp_client sets it for a schema that isn't closed
     tool.parameters = {makeParam("path", ToolParamType::STRING, true, "File")};
     tool.callback = [](const json& args) { return args; };
     registry.registerTool(tool);
@@ -233,7 +238,10 @@ TEST_F(ToolRegistryTest, AGuessedNameNeverDropsWhatTheModelSent) {
     EXPECT_EQ(listed, 0);
 
     EXPECT_EQ(registry.executeTool("automations", json::object())["count"], 0) << "nothing sent, nothing lost";
-    EXPECT_EQ(registry.executeTool("List_Automations", {{"message", "x"}})["count"], 0) << "its own name is no guess";
+    EXPECT_EQ(registry.executeTool("List_Automations", json::object())["count"], 0) << "its own name is no guess";
+    EXPECT_NE(registry.executeTool("List_Automations", {{"message", "x"}}).value("error", "").find("for list_automations: message"),
+              std::string::npos)
+        << "an argument it doesn't take is refused, not dropped";
 }
 
 TEST_F(ToolRegistryTest, ADisabledGuessKeepsTheDisabledNotice) {
@@ -253,6 +261,7 @@ TEST_F(ToolRegistryTest, AConnectorToolStillRunsWithoutItsPrefix) {
     tool.name = "mcp_notes_search";
     tool.mcpServer = "notes";
     tool.mcpToolName = "search";
+    tool.takesOtherArgs = true;
     tool.policy = ToolPolicy::ALLOW;
     tool.callback = [](const json& args) -> json { return json{{"got", args}}; };
     registry.registerTool(std::move(tool));
@@ -1278,7 +1287,7 @@ TEST_F(CallGateTest, SettingsAreCheckedAgainAfterTheYes) {
 
 // ---- Argument names only GAIA sets ----
 
-class ReservedArgsTest : public CallGateTest {
+class ConnectorReservedArgsTest : public CallGateTest {
 protected:
     void registerConnectorTool(ToolPolicy policy = ToolPolicy::CONFIRM, std::vector<ToolParameter> extra = {}) {
         ToolInfo info;
@@ -1286,6 +1295,7 @@ protected:
         info.mcpServer = "notes";
         info.mcpToolName = "send";
         info.policy = policy;
+        info.takesOtherArgs = true;  // as mcp_client sets it for a schema that isn't closed
         info.parameters = {makeParam("text", ToolParamType::STRING, true)};
         info.parameters.insert(info.parameters.end(), extra.begin(), extra.end());
         info.callback = [this](const json& a) -> json {
@@ -1323,7 +1333,7 @@ protected:
     }
 };
 
-TEST_F(ReservedArgsTest, EachReservedNameIsRefusedBeforeTheCard) {
+TEST_F(ConnectorReservedArgsTest, EachReservedNameIsRefusedBeforeTheCard) {
     registerConnectorTool();
     for (const std::string name : {"_risk_note", "_scratch_dir", "_needs_person", "_rerun_question", "_exact_text",
                                    "_resolved_file_path", "_script", "_site", "_shown", "_grant", "_new_files"}) {
@@ -1333,7 +1343,7 @@ TEST_F(ReservedArgsTest, EachReservedNameIsRefusedBeforeTheCard) {
     }
 }
 
-TEST_F(ReservedArgsTest, AnyTypeOfValueIsRefused) {
+TEST_F(ConnectorReservedArgsTest, AnyTypeOfValueIsRefused) {
     registerConnectorTool();
     for (const json& value : std::vector<json>{json(7), json(true), json(nullptr), json{{"a", 1}}, json::array({1, 2})}) {
         json args = {{"text", "hi"}};
@@ -1342,27 +1352,27 @@ TEST_F(ReservedArgsTest, AnyTypeOfValueIsRefused) {
     }
 }
 
-TEST_F(ReservedArgsTest, EveryReservedNameInTheCallIsListed) {
+TEST_F(ConnectorReservedArgsTest, EveryReservedNameInTheCallIsListed) {
     registerConnectorTool();
     expectRefused("mcp_notes_send", {{"text", "hi"}, {"_site", "a"}, {"_risk_note", "b"}}, "_risk_note, _site");
 }
 
-TEST_F(ReservedArgsTest, AShortenedToolNameIsRefusedToo) {
+TEST_F(ConnectorReservedArgsTest, AShortenedToolNameIsRefusedToo) {
     registerConnectorTool();
     expectRefused("send", {{"text", "hi"}, {"_risk_note", "note"}}, "_risk_note");
 }
 
-TEST_F(ReservedArgsTest, AToolThatNeedsNoApprovalIsRefusedToo) {
+TEST_F(ConnectorReservedArgsTest, AToolThatNeedsNoApprovalIsRefusedToo) {
     registerConnectorTool(ToolPolicy::ALLOW);
     expectRefused("mcp_notes_send", {{"text", "hi"}, {"_risk_note", "note"}}, "_risk_note");
 }
 
-TEST_F(ReservedArgsTest, ANameTheServerDeclaresIsStillRefused) {
+TEST_F(ConnectorReservedArgsTest, ANameTheServerDeclaresIsStillRefused) {
     registerConnectorTool(ToolPolicy::CONFIRM, {makeParam("_risk_note", ToolParamType::STRING, false)});
     expectRefused("mcp_notes_send", {{"text", "hi"}, {"_risk_note", "note"}}, "_risk_note");
 }
 
-TEST_F(ReservedArgsTest, OtherArgumentsStillReachTheCardAndTheServer) {
+TEST_F(ConnectorReservedArgsTest, OtherArgumentsStillReachTheCardAndTheServer) {
     registerConnectorTool();
     const json args = {{"text", "hi"}, {"_cursor", "abc"}, {"risk_note", "mine"}};
     EXPECT_EQ(registry.executeTool("mcp_notes_send", args).value("status", ""), "success");
@@ -1371,7 +1381,7 @@ TEST_F(ReservedArgsTest, OtherArgumentsStillReachTheCardAndTheServer) {
     EXPECT_EQ(toolArgs, args);
 }
 
-TEST_F(ReservedArgsTest, GaiasOwnNoteStillShowsOnTheCard) {
+TEST_F(ConnectorReservedArgsTest, GaiasOwnNoteStillShowsOnTheCard) {
     registerConnectorTool();
     registry.setCallGate([](const ToolInfo&, const json&) { return std::string("private text leaves"); });
     EXPECT_EQ(registry.executeTool("mcp_notes_send", json{{"text", "hi"}}).value("status", ""), "success");
@@ -1381,7 +1391,7 @@ TEST_F(ReservedArgsTest, GaiasOwnNoteStillShowsOnTheCard) {
     EXPECT_EQ(toolArgs, (json{{"text", "hi"}}));
 }
 
-TEST_F(ReservedArgsTest, ABuiltInToolRefusesEachReservedNameBeforeTheCard) {
+TEST_F(ConnectorReservedArgsTest, ABuiltInToolRefusesEachReservedNameBeforeTheCard) {
     registerBuiltIn("bash_execute", {makeParam("command", ToolParamType::STRING, true)});
     for (const std::string name : {"_risk_note", "_scratch_dir", "_needs_person", "_rerun_question", "_exact_text",
                                    "_resolved_file_path", "_script", "_site", "_shown", "_grant", "_new_files"}) {
@@ -1391,12 +1401,12 @@ TEST_F(ReservedArgsTest, ABuiltInToolRefusesEachReservedNameBeforeTheCard) {
     }
 }
 
-TEST_F(ReservedArgsTest, AToolWithNoDeclaredParametersIsRefusedToo) {
+TEST_F(ConnectorReservedArgsTest, AToolWithNoDeclaredParametersIsRefusedToo) {
     registerBuiltIn("flush", {});
     expectRefused("flush", json{{"_risk_note", "note"}}, "_risk_note", "flush");
 }
 
-TEST_F(ReservedArgsTest, ABuiltInToolStillAsksAndRuns) {
+TEST_F(ConnectorReservedArgsTest, ABuiltInToolStillAsksAndRuns) {
     registerBuiltIn("bash_execute", {makeParam("command", ToolParamType::STRING, true)});
     const json args = {{"command", "make"}};
     EXPECT_EQ(registry.executeTool("bash_execute", args).value("status", ""), "success");
@@ -1405,7 +1415,7 @@ TEST_F(ReservedArgsTest, ABuiltInToolStillAsksAndRuns) {
     EXPECT_EQ(toolArgs, args);
 }
 
-TEST_F(ReservedArgsTest, GaiasOwnNoteStillShowsOnABuiltInToolsCard) {
+TEST_F(ConnectorReservedArgsTest, GaiasOwnNoteStillShowsOnABuiltInToolsCard) {
     registerBuiltIn("bash_execute", {makeParam("command", ToolParamType::STRING, true)});
     registry.setCallGate([](const ToolInfo&, const json&) { return std::string("private text leaves"); });
     EXPECT_EQ(registry.executeTool("bash_execute", json{{"command", "make"}}).value("status", ""), "success");
@@ -1414,7 +1424,7 @@ TEST_F(ReservedArgsTest, GaiasOwnNoteStillShowsOnABuiltInToolsCard) {
     EXPECT_EQ(toolArgs, (json{{"command", "make"}}));
 }
 
-TEST_F(ReservedArgsTest, ASkillToolsOwnArgumentsAreCheckedToo) {
+TEST_F(ConnectorReservedArgsTest, ASkillToolsOwnArgumentsAreCheckedToo) {
     registerBuiltIn("run_skill_tool", {makeParam("skill", ToolParamType::STRING, true),
                                        makeParam("tool", ToolParamType::STRING, true),
                                        makeParam("arguments", ToolParamType::OBJECT, true)});
@@ -1431,11 +1441,13 @@ TEST_F(ReservedArgsTest, ASkillToolsOwnArgumentsAreCheckedToo) {
     EXPECT_EQ(toolArgs, args);
 }
 
-TEST_F(ReservedArgsTest, WhatASkillsOwnCheckShowsStillReachesTheCard) {
+TEST_F(ConnectorReservedArgsTest, WhatASkillsOwnCheckShowsStillReachesTheCard) {
     ToolPreview preview;
     ToolInfo info;
     info.name = "run_skill_tool";
     info.policy = ToolPolicy::CONFIRM;
+    info.parameters = {makeParam("skill", ToolParamType::STRING, true), makeParam("tool", ToolParamType::STRING, true),
+                       makeParam("arguments", ToolParamType::OBJECT, true)};
     info.preview = [&preview](const json&) { return preview; };
     info.grantScope = [](const json& a) { return a.value("_grant", ""); };
     info.callback = [this](const json& a) -> json {

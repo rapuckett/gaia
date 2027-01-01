@@ -673,7 +673,7 @@ constexpr size_t kMaxNameBytes = 64;
 // The refusal for a call using names the tool doesn't take, worded as on the Python agent.
 std::optional<json> undeclaredRefusal(const ToolInfo& tool, const json& args) {
     if (tool.takesOtherArgs || !args.is_object()) return std::nullopt;
-    std::set<std::string> accepted;
+    std::set<std::string> accepted(tool.withheldArgs.begin(), tool.withheldArgs.end());
     for (const auto& param : tool.parameters) accepted.insert(param.name);
     std::string unexpected;
     size_t count = 0;
@@ -829,6 +829,14 @@ json ToolRegistry::executeTool(const std::string& name, const json& args) {
 
     // 2. Argument validation (runs before confirmation so user sees clean args)
     json effectiveArgs = withoutAliases(*tool, args);
+    // A null is a model leaving an argument out: dropped, so the card and the tool never see it.
+    if (!tool->takesOtherArgs && effectiveArgs.is_object()) {
+        for (auto it = effectiveArgs.begin(); it != effectiveArgs.end();) {
+            const bool declared = std::any_of(tool->parameters.begin(), tool->parameters.end(),
+                                              [&](const auto& p) { return p.name == it.key(); });
+            it = (it.value().is_null() && !declared) ? effectiveArgs.erase(it) : std::next(it);
+        }
+    }
     // Read off what the caller sent: a validator may add names of its own.
     const std::optional<json> undeclared = undeclaredRefusal(*tool, effectiveArgs);
     std::string unknown;
