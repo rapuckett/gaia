@@ -12,8 +12,8 @@ import { useUndecidedStore, type UndecidedSend } from '@/state/undecidedSends';
 import { readUnsent, writeUnsent, type UnsentMessages } from '@/state/unsentMessages';
 
 import { draftWithEdited, NEW_CHAT, useComposerQueueStore, type HeldMessage } from './composerQueue';
-import { forgetNewChatLine } from './newChatLine';
-import { onNewChatChoices, parseNewChatChoices, readNewChatChoices, sameChoices, setNewChatChoices } from './newChatChoices';
+import { forgetNewChatLine, useNewChatLine } from './newChatLine';
+import { onNewChatChoices, parseNewChatChoices, parseSavedMode, readNewChatChoices, sameChoices, setNewChatChoices, stricterMode } from './newChatChoices';
 
 type ByChat<T> = Record<string, readonly T[]>;
 
@@ -29,7 +29,7 @@ function unsentNow(): UnsentMessages {
         );
     const queue = useComposerQueueStore.getState();
     const held = keep(queue.byChat, (m, chat) => m.state !== 'starting' || (chat === NEW_CHAT && !m.handed));
-    return { undecided: keep(byChat, () => true), held, ...(held[NEW_CHAT] && { newChat: readNewChatChoices() }), ...(queue.drafts[NEW_CHAT] && { box: queue.drafts[NEW_CHAT] }) };
+    return { undecided: keep(byChat, () => true), held, ...(held[NEW_CHAT] && { newChat: readNewChatChoices() }), ...(queue.drafts[NEW_CHAT] && { box: queue.drafts[NEW_CHAT], boxMode: useNewChatLine.getState().returnedMode }) };
 }
 
 const isReplaceFrom = (v: unknown) => v === undefined || typeof v === 'number';
@@ -65,7 +65,7 @@ function joined<T>(kept: ByChat<T>, now: ByChat<T>): Record<string, T[]> {
 
 /**
  * The new-chat line comes back only with the choices it was written under. Without them, or when messages written since
- * launch have others, its texts go to the box: sent from there, they get what the page shows.
+ * launch have others, its texts go to the box, with the mode they were written in: sent from there, they get what the page shows.
  */
 function bringBack(saved: UnsentMessages): void {
     const { [NEW_CHAT]: line = [], ...chats } = heldFrom(saved.held);
@@ -73,6 +73,9 @@ function bringBack(saved: UnsentMessages): void {
     const choices = parseNewChatChoices(saved.newChat);
     const fits = choices !== null && (!written || sameChoices(choices, readNewChatChoices()));
     if (line.length && fits) setNewChatChoices(choices);
+    // Written in this mode, or in one an older app didn't keep or this one doesn't know, which counts as Ask.
+    const modes = [...(saved.box ? [parseSavedMode(saved.boxMode) ?? 'ask'] : []), ...(line.length && !fits ? [choices?.mode ?? 'ask'] : [])];
+    if (modes.length) useNewChatLine.setState({ returnedMode: modes.reduce(stricterMode) });
     const box = [saved.box, ...(fits ? [] : line.map((m) => m.text))].filter(Boolean).join('\n\n');
     useComposerQueueStore.setState((s) => ({
         byChat: joined(fits ? { ...chats, [NEW_CHAT]: line } : chats, s.byChat),

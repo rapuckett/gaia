@@ -1,0 +1,19 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import type { AllPermissions, DefaultPermissionMode } from '@/api/client.types';
+import { useAllPermissions } from '@/data';
+
+// Every mode the PC's setting can name; `satisfies` fails the build when it gains one.
+const START_MODES = { ask: true, auto: true, full_access: true } satisfies Record<DefaultPermissionMode, true>;
+
+/**
+ * The PC's "New chats start in", as last read: it stays in use while the PC can't be reached, until a read ends in an error.
+ * Ask before the first answer, after such an error, and for a value this app doesn't know.
+ */
+export function useStartMode(): DefaultPermissionMode {
+    const { data, isSuccess } = useAllPermissions();
+    // What the PC sent: an older or newer one may send nothing, no mode, or another.
+    const mode: unknown = isSuccess ? (data as Partial<AllPermissions> | null)?.default_mode : undefined;
+    return typeof mode === 'string' && Object.hasOwn(START_MODES, mode) ? (mode as DefaultPermissionMode) : 'ask';
+}

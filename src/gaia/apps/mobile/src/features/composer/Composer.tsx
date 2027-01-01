@@ -92,6 +92,8 @@ export interface ComposerProps {
     wrap?(text: string): string;
     /** A promise when this send must first read something (research mode's skill list); a rejection keeps the message in the box. */
     prepare?(text: string): Promise<void> | null;
+    /** True as a dictated message starts counting down to send itself, false once it was sent or stopped. Must be stable. */
+    onCountdown?(running: boolean): void;
     leftControls?: ReactNode;
     rightControls?: ReactNode;
     /** How long dictation runs before it stops itself; five minutes unless the developer gallery shortens it. */
@@ -159,6 +161,7 @@ export function Composer({
     inputRef,
     wrap,
     prepare,
+    onCountdown,
     leftControls,
     rightControls,
     dictationLimitMs,
@@ -312,6 +315,12 @@ export function Composer({
     });
     const mic = useMicAccess({ permission: micPermission });
     const dictating = dictation.state.phase !== 'idle';
+    const countingDown = dictation.state.sending;
+    useEffect(() => {
+        if (!countingDown || !onCountdown) return undefined;
+        onCountdown(true);
+        return () => onCountdown(false);
+    }, [countingDown, onCountdown]);
     // Another chat or page took the screen: the microphone stops, and a start still being prepared never begins.
     const pageShown = usePageShown();
     const onScreen = useRef(true);

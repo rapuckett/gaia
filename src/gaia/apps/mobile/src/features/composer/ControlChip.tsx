@@ -7,7 +7,7 @@ import { View } from 'react-native';
 
 import { isolate, isolateUnit } from '@webui/i18n/registry';
 
-import { Icon, Pressable, Row, Text, useTheme } from '@/ui';
+import { Icon, Pressable, Row, Swap, Text, useTheme } from '@/ui';
 import { ChevronDown } from '@/ui/icons';
 
 import { ChipMeasure, useChipCollapsed, useFolderRoom, useModelRoom } from './ChipFitContext';
@@ -41,6 +41,8 @@ export interface ControlChipProps {
     place?: string | null;
     /** A shorter label the row falls back to, after every other chip has given way, rather than losing the words. */
     shortLabel?: string;
+    /** Names the state the face shows: when it changes, the old face fades into the new one. The button itself stays, with its press and screen-reader focus. */
+    faceKey?: string;
     accessibilityLabel?: string;
     accessibilityHint?: string;
     testID?: string;
@@ -52,7 +54,7 @@ const TRUNCATED_MIN = 64;
 const FOLDER_NAME_MAX = 140;
 
 /** A flat control in the message box's bottom row, as the desktop's composer chips: an icon, a short label and a chevron. */
-export function ControlChip({ label, icon, onPress, menu, expanded, warning, iconColor, active, toggle, chip, disabled, place, shortLabel, accessibilityLabel, accessibilityHint, testID, value, truncate, count }: ControlChipProps) {
+export function ControlChip({ label, icon, onPress, menu, expanded, warning, iconColor, active, toggle, chip, disabled, place, shortLabel, faceKey, accessibilityLabel, accessibilityHint, testID, value, truncate, count }: ControlChipProps) {
     const { colors, radius } = useTheme();
     const tone = warning ? 'warning' : active ? 'accent' : 'secondary';
     const collapsed = useChipCollapsed(chip);
@@ -64,12 +66,14 @@ export function ControlChip({ label, icon, onPress, menu, expanded, warning, ico
     const shortened = useChipCollapsed('internetOffShort') && shortLabel !== undefined;
     // One line, so an ellipsis cuts the place before the name; each stays one island in Arabic.
     const text = (placed: boolean, of: string) => (placed && place ? [value === 'ltr' ? isolate(of, 'ltr') : of, isolateUnit(place)].join(' · ') : of);
-    const faceOf = (face: ReactNode) =>
-        active ? (
-            <View style={{ backgroundColor: colors.accentDim, borderRadius: radius.md, paddingHorizontal: 6, marginHorizontal: -6, paddingVertical: 4 }}>{face}</View>
+    const faceOf = (content: ReactNode) => {
+        const face = active ? (
+            <View style={{ backgroundColor: colors.accentDim, borderRadius: radius.md, paddingHorizontal: 6, marginHorizontal: -6, paddingVertical: 4 }}>{content}</View>
         ) : (
-            face
+            content
         );
+        return faceKey === undefined ? face : <Swap keyed={faceKey}>{face}</Swap>;
+    };
     const content = (compact: boolean, placed = false, of = label) => (
         <Row gap="xs">
             <View style={{ flexShrink: 0 }}>

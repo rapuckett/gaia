@@ -5,9 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render } from '@testing-library/react-native';
 import { useEffect, type ReactNode } from 'react';
 
-import { harnessKeys, memoryKeys, modelMenuKeys, runModeKeys } from '@/data';
+import { harnessKeys, memoryKeys, modelMenuKeys, permissionsKeys, runModeKeys } from '@/data';
 
-import { COMPOSER_FOCUS_KEYS, DOCUMENTS_FOCUS_KEYS, MEMORY_FOCUS_KEYS, SETTINGS_FOCUS_KEYS } from './focusKeys';
+import { COMPOSER_FOCUS_KEYS, DOCUMENTS_FOCUS_KEYS, MEMORY_FOCUS_KEYS, NEW_CHAT_FOCUS_KEYS, SETTINGS_FOCUS_KEYS } from './focusKeys';
 import { useRefetchOnFocus } from './useRefetchOnFocus';
 
 // A focus event the test fires by hand; the screen starts focused, as on mount.
@@ -56,7 +56,8 @@ describe('useRefetchOnFocus', () => {
     });
 
     it.each([
-        ['chat and new chat', COMPOSER_FOCUS_KEYS, [runModeKeys.all, modelMenuKeys.active, harnessKeys.all]],
+        ['chat', COMPOSER_FOCUS_KEYS, [runModeKeys.all, modelMenuKeys.active, harnessKeys.all]],
+        ['new chat', NEW_CHAT_FOCUS_KEYS, [runModeKeys.all, modelMenuKeys.active, harnessKeys.all, permissionsKeys.overview]],
         ['Documents', DOCUMENTS_FOCUS_KEYS, [harnessKeys.all]],
         ['Memory', MEMORY_FOCUS_KEYS, [harnessKeys.all, memoryKeys.all]],
         ['Settings', SETTINGS_FOCUS_KEYS, [harnessKeys.all, runModeKeys.all, modelMenuKeys.active]],

@@ -16,6 +16,8 @@ export interface UnsentMessages {
     newChat?: unknown;
     /** Texts on their way back to the new chat's box. */
     box?: string;
+    /** The permission mode those were written in; the reader checks it. */
+    boxMode?: unknown;
 }
 
 const EMPTY: UnsentMessages = { undecided: {}, held: {} };
@@ -43,7 +45,7 @@ export function readUnsent(pcId: string): Promise<UnsentMessages> {
         if (!raw) return EMPTY;
         try {
             const saved: unknown = JSON.parse(raw);
-            if (isRecord(saved)) return { undecided: isRecord(saved.undecided) ? saved.undecided : {}, held: isRecord(saved.held) ? saved.held : {}, newChat: saved.newChat, box: typeof saved.box === 'string' ? saved.box : undefined };
+            if (isRecord(saved)) return { undecided: isRecord(saved.undecided) ? saved.undecided : {}, held: isRecord(saved.held) ? saved.held : {}, newChat: saved.newChat, box: typeof saved.box === 'string' ? saved.box : undefined, boxMode: saved.boxMode };
         } catch {
             // The parser's own message can quote the text, so it stays out of the log.
         }
