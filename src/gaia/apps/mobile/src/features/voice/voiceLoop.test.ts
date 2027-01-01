@@ -42,6 +42,8 @@ interface Rig {
     haptics: number;
     announced: string[];
     screenReader: boolean;
+    /** Opens or closes the request on screen, without a word to voice mode. */
+    request(open: boolean): void;
     feed(...events: StreamEvent[]): void;
 }
 
@@ -87,6 +89,9 @@ function rig(over: { settings?: Partial<VoiceSettings>; deps?: Partial<VoiceLoop
         ...over.deps,
     };
     r.deps = deps;
+    r.request = (open) => {
+        permissionOpen = open;
+    };
     r.loop = createVoiceLoop(deps);
     r.feed = (...events) => {
         const tap = r.taps.at(-1);
@@ -732,6 +737,82 @@ describe('the voice loop on the phone', () => {
             await hear(r, 'book a table');
             r.feed({ type: 'needs_input', request_id: 'q1' } as unknown as StreamEvent);
             expect(spoken(r)).toEqual([line('voice.needsYou')]);
+        });
+    });
+
+    describe('a request voice mode never asked about', () => {
+        /** One that already waited as voice mode opened, over a turn it didn't send. */
+        const openedOnto = async () => {
+            const over = { busy: true };
+            const r = make(over);
+            r.request(true);
+            await started(r);
+            return { r, over };
+        };
+        /** One that came back with a turn voice mode sent. */
+        const cameBack = async () => {
+            const r = make();
+            await started(r);
+            await hear(r, 'delete the old logs');
+            r.request(true);
+            return r;
+        };
+
+        it.each(['yes', 'and add a summary', 'no'])('that waited as it opened is left to the screen, and "%s" is not sent later', async (words) => {
+            const { r, over } = await openedOnto();
+            await hear(r, words);
+            expect(spoken(r)).toEqual([line('voice.needsYou')]);
+            expect(r.answers).toEqual([]);
+            r.request(false);
+            over.busy = false;
+            r.loop.chatIdle();
+            expect(r.sent).toEqual([]);
+            await quiet(r);
+            await hear(r, 'and now a summary');
+            expect(r.sent).toEqual(['and now a summary']);
+        });
+
+        it.each(['yes', 'and add a summary'])('that came back is left to the screen, and "%s" is not sent after the turn', async (words) => {
+            const r = await cameBack();
+            await hear(r, words);
+            expect(spoken(r)).toEqual([line('voice.needsYou')]);
+            expect(r.answers).toEqual([]);
+            r.feed(chunk('<spoken>Done.</spoken>'), done());
+            expect(r.sent).toEqual(['delete the old logs']);
+        });
+
+        it('leaves a stop word to stop the turn', async () => {
+            const r = await cameBack();
+            await hear(r, 'stop');
+            expect(r.stops).toBe(1);
+            expect(r.answers).toEqual([]);
+        });
+
+        it('never answers its own voice', async () => {
+            const r = await cameBack();
+            await hear(r, 'yes');
+            await hear(r, line('voice.needsYou'));
+            await hear(r, 'some other words');
+            expect(spoken(r)).toEqual([line('voice.needsYou')]);
+        });
+
+        it('says nothing of one whose spoken answer is on its way', async () => {
+            const r = make();
+            r.deps.host.answerPermission = (allow) => {
+                r.answers.push(allow);
+                return true;
+            };
+            await started(r);
+            await hear(r, 'delete the old logs');
+            r.feed({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' } as unknown as StreamEvent);
+            await settle();
+            await hear(r, 'no');
+            expect(r.answers).toEqual([false]);
+            await quiet(r);
+            await hear(r, 'write a summary instead');
+            expect(spoken(r)).toEqual([line('voice.askYesNo')]);
+            r.feed(chunk('<spoken>Done.</spoken>'), done());
+            expect(r.sent).toEqual(['delete the old logs', 'write a summary instead']);
         });
     });
 

@@ -174,6 +174,8 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     let pending: string[] = [];
     let replacing = false;
     let asking = false;
+    /** A spoken answer is on its way to GAIA. */
+    let answering = false;
     /** A sheet needs an answer on screen: the recognizer stays off until it is gone. */
     let held = false;
     /** The request the open question is about. */
@@ -636,6 +638,17 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         return overVoice || !begun || !afterSpeech ? 'mobileApp.voice.answerAgain' : host.notAllowed();
     }
 
+    /** Takes words said while a request waits that GAIA hasn't asked about out loud: they can't answer it, and mustn't be sent once it is over. */
+    function leftToScreen(text: string): boolean {
+        if (asking || answering || host.notAllowed() === false) return false;
+        const verdict = spokenApproval({ text, afterSpeech: false, begunOn: null, now: null, spokenLines: [t.bare('voice.needsYou')] });
+        // Most likely GAIA's own voice: saying it again would answer itself.
+        if (verdict === 'ignore' || (verdict === 'unclear' && overVoice && !pushToTalk())) return true;
+        addRow({ kind: 'user', text });
+        sayLine('voice.needsYou');
+        return true;
+    }
+
     function onFinal(raw: string): void {
         const text = raw.trim();
         set({ heard: text, heardPartial: false });
@@ -669,7 +682,9 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             }
             const answer = verdict === 'allow';
             setAsking(false);
+            answering = true;
             const sent = host.answerPermission(answer, (refusal) => {
+                answering = false;
                 if (!alive) return;
                 if (!refusal) {
                     note(answer ? 'voice.allowed' : 'voice.denied');
@@ -680,9 +695,11 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                 sayLine(refusal.line);
             });
             if (sent) set({ phase: 'thinking' });
+            else answering = false;
             return;
         }
         if (get().turnRunning) {
+            if (afterStopWord(text) === null && leftToScreen(text)) return;
             // "mm-hm" while GAIA works is not a new request.
             if (isBackchannel(text)) return;
             addRow({ kind: 'user', text });
@@ -729,6 +746,10 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                 return;
             }
             said = rest;
+        }
+        if (leftToScreen(said)) {
+            set({ phase: resting() });
+            return;
         }
         addRow({ kind: 'user', text: said });
         startTurn(said);
