@@ -26,6 +26,8 @@ interface Phone {
     page: boolean;
     /** How far each drag goes: a line, unless given. */
     step?: number;
+    /** What the phone adds to the height of each text, however many rows it wraps onto. */
+    extra?: number;
 }
 export const USUAL: Phone = { width: 390, height: 844, fontScale: 1, columns: 40, line: 18, view: 140, page: false };
 export const SMALL_LARGE_TEXT: Phone = { width: 320, height: 568, fontScale: 2, columns: 16, line: 36, view: 170, page: true };
@@ -45,7 +47,7 @@ interface Drawn {
 }
 
 /** Lays the preview out from what it draws, line by line: every part gets the place a phone would give it. `every`: the parts nothing waits for too. */
-export async function layOut({ columns, line, view }: Phone, every = false) {
+export async function layOut({ columns, line, view, extra = 0 }: Phone, every = false) {
     const drawn: Drawn[] = [];
     const leads: { node: Node; y: number; height: number }[] = [];
     const textOf = (node: Node | string): string => (typeof node === 'string' ? node : node.children.map((child) => textOf(child as Node | string)).join(''));
@@ -57,7 +59,7 @@ export async function layOut({ columns, line, view }: Phone, every = false) {
         let height = 0;
         if (node.type === 'Text') {
             const text = textOf(node).replace(/[\u200b\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
-            height = text.split('\n').reduce((sum, part) => sum + Math.max(1, Math.ceil(part.length / columns)), 0) * line;
+            height = text.split('\n').reduce((sum, part) => sum + Math.max(1, Math.ceil(part.length / columns)), 0) * line + extra;
             drawn.push({ text, top, line, bottom: top + height });
         } else {
             // What lies over another part takes no room.
@@ -77,7 +79,7 @@ export async function layOut({ columns, line, view }: Phone, every = false) {
     const content = place(screen.getByTestId('perm-preview-content'), 0, 0);
     const lay = (node: Node, y: number, height: number) => fireEvent(node, 'layout', { nativeEvent: { layout: { x: 0, y, width: 300, height } } });
     for (const { node, y, height } of leads) await lay(node, y, height);
-    await lay(screen.getByTestId('perm-preview-row', { includeHiddenElements: true }), 0, line);
+    await lay(screen.getByTestId('perm-preview-row', { includeHiddenElements: true }), 0, line + extra);
     await lay(screen.getByTestId('perm-preview-content'), 0, content);
     await lay(screen.getByTestId('perm-preview-scroll'), 0, view);
     await fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 300, content);
