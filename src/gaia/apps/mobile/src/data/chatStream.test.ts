@@ -11,7 +11,7 @@ import type { FetchResponseLike } from '@/platform/fetch.types';
 import { readTurn } from '@/state/chatStreams';
 import { bytes, createRecordingFetch, jsonResponse, type RecordedCall } from '@/test-support/fakeFetch';
 
-import { attachTurn, detachTurn, sendTurn, stopTurn, type ChatStreamDeps } from './chatStream';
+import { attachTurn, detachTurn, sendTurn, stopTurn, TEXT_WRITE_MS, type ChatStreamDeps } from './chatStream';
 import { answerQuestion, confirmPermission } from './mutations';
 import { queryKeys } from './queries';
 import { unsavedOf } from '@/state/unsavedReplies';
@@ -56,6 +56,8 @@ const cases: [string, Step[]][] = [
                     { type: 'chunk', content: 'look.' },
                 ],
             },
+            { expect: { status: 'streaming', liveText: 'Let me ', events: ['status'] } },
+            { silence: TEXT_WRITE_MS },
             { expect: { status: 'streaming', liveText: 'Let me look.', events: ['status'] } },
             {
                 events: [
@@ -64,6 +66,7 @@ const cases: [string, Step[]][] = [
                     { type: 'chunk', content: 'It lists groceries.' },
                 ],
             },
+            { silence: TEXT_WRITE_MS },
             { expect: { liveText: 'Let me look.\n\nIt lists groceries.', events: ['status', 'tool_start', 'tool_result'] } },
             { saved: ['What is in notes.txt?', 'Let me look.\n\nIt lists groceries.'] },
             { events: [{ type: 'done', message_id: 2, content: 'Let me look.\n\nIt lists groceries.' }] },
@@ -170,6 +173,8 @@ const cases: [string, Step[]][] = [
                     { type: 'chunk', content: 'Saved it.' },
                 ],
             },
+            { expect: { status: 'streaming', permission: null } },
+            { silence: TEXT_WRITE_MS },
             { expect: { status: 'streaming', liveText: 'Sure.\n\nSaved it.', permission: null } },
             { saved: ['Save a note', 'Sure.\n\nSaved it.'] },
             { events: [{ type: 'done', message_id: 2, content: 'Sure.\n\nSaved it.' }] },
