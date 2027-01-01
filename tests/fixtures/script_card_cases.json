@@ -1,0 +1,218 @@
+{
+  "_doc": "Which script cards may be allowed once. allowed: always, never, or switch (only while ENVIRONMENT_SCRIPT_ALLOWS_ONCE is on). sent: what the PC sends the apps instead, where it changes the script. says: the sentence on the card, and in the PC's refusal of a yes, when it can only be denied. Read by the relay's tests and the apps'.",
+  "cases": [
+    {
+      "name": "shown whole",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0
+      },
+      "allowed": "always"
+    },
+    {
+      "name": "shown whole, with marks that are off",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "unsure": false,
+        "deny_only": null
+      },
+      "allowed": "always"
+    },
+    {
+      "name": "shown whole, Python may load other code",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "unsure": true,
+        "unsure_reason": "environment"
+      },
+      "allowed": "switch",
+      "says": "prompt.scriptUnchecked"
+    },
+    {
+      "name": "empty, Python may load other code",
+      "script": {
+        "text": "",
+        "hidden_lines": 0,
+        "unsure": true,
+        "unsure_reason": "environment"
+      },
+      "allowed": "switch",
+      "says": "prompt.scriptUnchecked"
+    },
+    {
+      "name": "a command with no file, Python may load other code",
+      "script": {
+        "unsure": true,
+        "unsure_reason": "environment"
+      },
+      "allowed": "never",
+      "says": "prompt.commandUnchecked"
+    },
+    {
+      "name": "lines left out, Python may load other code",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 3,
+        "unsure": true,
+        "unsure_reason": "environment"
+      },
+      "allowed": "never",
+      "says": "prompt.cutShort"
+    },
+    {
+      "name": "no count of lines, Python may load other code",
+      "script": {
+        "text": "print(1)",
+        "unsure": true,
+        "unsure_reason": "environment"
+      },
+      "allowed": "never",
+      "says": "prompt.commandUnchecked"
+    },
+    {
+      "name": "deny only, Python may load other code",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "unsure": true,
+        "unsure_reason": "environment",
+        "deny_only": true
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnchecked"
+    },
+    {
+      "name": "a deny-only mark that is off, Python may load other code",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "unsure": true,
+        "unsure_reason": "environment",
+        "deny_only": false
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnchecked"
+    },
+    {
+      "name": "unreadable, Python may load other code",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "unsure": true,
+        "unsure_reason": "environment",
+        "unreadable": "missing"
+      },
+      "allowed": "never",
+      "says": "prompt.commandUnchecked"
+    },
+    {
+      "name": "a field nobody knows, Python may load other code",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "unsure": true,
+        "unsure_reason": "environment",
+        "later": 1
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnchecked"
+    },
+    {
+      "name": "a mark in words, Python may load other code",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "unsure": "true",
+        "unsure_reason": "environment"
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnchecked"
+    },
+    {
+      "name": "the file is in doubt",
+      "script": {
+        "unreadable": "unreadable",
+        "unsure": true,
+        "unsure_reason": "file"
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
+    },
+    {
+      "name": "the file is in doubt, though it has a text",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "unsure": true,
+        "unsure_reason": "file"
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
+    },
+    {
+      "name": "in doubt with no reason",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "unsure": true
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
+    },
+    {
+      "name": "in doubt for a reason nobody knows",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "unsure": true,
+        "unsure_reason": "later"
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
+    },
+    {
+      "name": "compiled",
+      "script": {
+        "unreadable": "not_text"
+      },
+      "allowed": "never",
+      "says": "prompt.scriptCantRead"
+    },
+    {
+      "name": "deny only",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "deny_only": true
+      },
+      "allowed": "never",
+      "says": "prompt.scriptDenyOnly"
+    },
+    {
+      "name": "a count of lines that is no whole number",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0.0
+      },
+      "sent": {
+        "unreadable": "unreadable"
+      },
+      "allowed": "never",
+      "says": "prompt.scriptCantRead"
+    },
+    {
+      "name": "nothing",
+      "script": {},
+      "allowed": "never",
+      "says": "prompt.scriptCantRead"
+    },
+    {
+      "name": "null",
+      "script": null,
+      "allowed": "never",
+      "says": "prompt.scriptCantRead"
+    }
+  ]
+}

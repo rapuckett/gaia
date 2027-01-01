@@ -63,9 +63,9 @@
           },
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › The boot sequence › When the agent asks first › Workspace mode",
+            "title": "Terminal UI › The boot sequence › When the agent asks first › Permission modes",
             "where": [],
-            "text_bytes": 1425
+            "text_bytes": 1386
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -131,7 +131,7 @@
             "where": [
               "Settings › Memory"
             ],
-            "text_bytes": 467
+            "text_bytes": 618
           }
         ],
         "app_card": {
@@ -157,7 +157,7 @@
             "where": [
               "Settings › Abilities › Features"
             ],
-            "text_bytes": 1393
+            "text_bytes": 1496
           },
           {
             "app": "GAIA terminal app",
@@ -167,9 +167,9 @@
           },
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › Which agent program answers › Choosing one",
+            "title": "Terminal UI › Colours (light vs dark terminals) › Motion",
             "where": [],
-            "text_bytes": 1051
+            "text_bytes": 438
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -203,7 +203,7 @@
             "where": [
               "Settings › Memory"
             ],
-            "text_bytes": 467
+            "text_bytes": 618
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -360,6 +360,12 @@
         "sections": [
           {
             "app": "GAIA terminal app",
+            "title": "Terminal UI › The boot sequence › When the agent asks first › Workspace mode",
+            "where": [],
+            "text_bytes": 108
+          },
+          {
+            "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › 2. The readiness gate › First run",
             "where": [],
             "text_bytes": 1522
@@ -370,13 +376,7 @@
             "where": [
               "Settings › Abilities › Skills"
             ],
-            "text_bytes": 1576
-          },
-          {
-            "app": "GAIA terminal app",
-            "title": "Terminal UI › The boot sequence › 2. The readiness gate › Testing everything",
-            "where": [],
-            "text_bytes": 1522
+            "text_bytes": 1521
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -406,9 +406,12 @@
           },
           {
             "app": "GAIA desktop app",
-            "title": "Getting started › Setup in detail › Connect a cloud model › The connect screens, in full",
-            "where": [],
-            "text_bytes": 1101
+            "title": "Models, control and privacy › Choose a model › Cloud providers and keys › Cloud providers and keys, in full",
+            "where": [
+              "Settings › Safety and privacy › Privacy",
+              "Settings › Models › Model provider"
+            ],
+            "text_bytes": 1546
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -430,20 +433,20 @@
           },
           {
             "app": "GAIA desktop app",
+            "title": "Models, control and privacy › Choose where GAIA runs › How switching behaves",
+            "where": [
+              "Settings › Models › Model provider"
+            ],
+            "text_bytes": 1424
+          },
+          {
+            "app": "GAIA desktop app",
             "title": "Models, control and privacy › Choose a model › Cloud providers and keys › No local model server yet",
             "where": [
               "Settings › Models › Model provider",
               "Settings › Advanced"
             ],
             "text_bytes": 338
-          },
-          {
-            "app": "GAIA desktop app",
-            "title": "Models, control and privacy › Choose where GAIA runs › How switching behaves",
-            "where": [
-              "Settings › Models › Model provider"
-            ],
-            "text_bytes": 1424
           }
         ],
         "app_card": {
@@ -465,15 +468,15 @@
         "sections": [
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › The boot sequence › 2. The readiness gate › Choose your models",
-            "where": [],
-            "text_bytes": 1600
-          },
-          {
-            "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › Saying something while the agent is still working",
             "where": [],
             "text_bytes": 1454
+          },
+          {
+            "app": "GAIA terminal app",
+            "title": "Terminal UI › The boot sequence › 2. The readiness gate › Choose your models",
+            "where": [],
+            "text_bytes": 1600
           },
           {
             "app": "GAIA terminal app",
@@ -501,20 +504,20 @@
           },
           {
             "app": "GAIA desktop app",
+            "title": "Models, control and privacy › Choose where GAIA runs › How switching behaves",
+            "where": [
+              "Settings › Models › Model provider"
+            ],
+            "text_bytes": 1424
+          },
+          {
+            "app": "GAIA desktop app",
             "title": "Models, control and privacy › Choose a model › Cloud providers and keys › No local model server yet",
             "where": [
               "Settings › Models › Model provider",
               "Settings › Advanced"
             ],
             "text_bytes": 338
-          },
-          {
-            "app": "GAIA desktop app",
-            "title": "Models, control and privacy › Choose where GAIA runs › How switching behaves",
-            "where": [
-              "Settings › Models › Model provider"
-            ],
-            "text_bytes": 1424
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -566,7 +569,7 @@
             "where": [
               "Settings › Safety and privacy › Privacy"
             ],
-            "text_bytes": 1602
+            "text_bytes": 1591
           },
           {
             "app": "GAIA terminal app",
@@ -618,7 +621,7 @@
             "where": [
               "Settings › Safety and privacy › Permissions"
             ],
-            "text_bytes": 841
+            "text_bytes": 947
           },
           {
             "app": "GAIA desktop app",
@@ -658,7 +661,7 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › Saying something while the agent is still working",
             "where": [],
-            "text_bytes": 1252
+            "text_bytes": 1208
           },
           {
             "app": "GAIA terminal app",
@@ -670,7 +673,7 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › When the agent asks first › Permission modes",
             "where": [],
-            "text_bytes": 1524
+            "text_bytes": 1386
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -688,7 +691,7 @@
             "where": [
               "Settings › Safety and privacy › Permissions"
             ],
-            "text_bytes": 841
+            "text_bytes": 947
           },
           {
             "app": "GAIA desktop app",
@@ -720,7 +723,7 @@
             "app": "GAIA desktop app",
             "title": "Documents, files and history › The document pane › Writing, editing and reopening a document",
             "where": [],
-            "text_bytes": 1444
+            "text_bytes": 1425
           },
           {
             "app": "GAIA desktop app",
@@ -752,11 +755,9 @@
           },
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › Which agent program answers › Getting gaiacpp",
-            "where": [
-              "Settings › Models › Agent"
-            ],
-            "text_bytes": 968
+            "title": "Terminal UI › Which agent program answers",
+            "where": [],
+            "text_bytes": 120
           },
           {
             "app": "GAIA terminal app",
@@ -764,7 +765,7 @@
             "where": [
               "Settings › Safety and privacy › Privacy"
             ],
-            "text_bytes": 1602
+            "text_bytes": 1591
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -786,15 +787,13 @@
             "app": "GAIA desktop app",
             "title": "Documents, files and history › The document pane › Writing, editing and reopening a document",
             "where": [],
-            "text_bytes": 1444
+            "text_bytes": 1425
           },
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › Which agent program answers › Getting gaiacpp",
-            "where": [
-              "Settings › Models › Agent"
-            ],
-            "text_bytes": 968
+            "title": "Terminal UI › Which agent program answers",
+            "where": [],
+            "text_bytes": 120
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -848,7 +847,7 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › Installing",
             "where": [],
-            "text_bytes": 1484
+            "text_bytes": 1274
           },
           {
             "app": "GAIA terminal app",
@@ -950,15 +949,15 @@
           },
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › The boot sequence › 2. The readiness gate › When something is actually broken",
+            "title": "Terminal UI › The boot sequence › 2. The readiness gate › First run",
             "where": [],
-            "text_bytes": 928
+            "text_bytes": 1519
           },
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › The boot sequence › 2. The readiness gate › First run",
+            "title": "Terminal UI › Troubleshooting",
             "where": [],
-            "text_bytes": 1522
+            "text_bytes": 1221
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -1057,8 +1056,10 @@
           {
             "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › Saying something while the agent is still working",
-            "where": [],
-            "text_bytes": 1454
+            "where": [
+              "Settings › Abilities › Skills"
+            ],
+            "text_bytes": 1521
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -1242,15 +1243,15 @@
           },
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › The boot sequence › 2. The readiness gate › Choose your models",
+            "title": "Terminal UI › Reopening a session",
             "where": [],
-            "text_bytes": 914
+            "text_bytes": 410
           },
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › Reopening a session",
+            "title": "Terminal UI › The boot sequence › 2. The readiness gate › Choose your models",
             "where": [],
-            "text_bytes": 526
+            "text_bytes": 914
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."
@@ -1330,13 +1331,13 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › When the agent asks first",
             "where": [],
-            "text_bytes": 1562
+            "text_bytes": 1441
           },
           {
             "app": "GAIA terminal app",
             "title": "Terminal UI › Installing › Building from source",
             "where": [],
-            "text_bytes": 326
+            "text_bytes": 273
           }
         ],
         "note": "Answer from these sections only, and name buttons and settings exactly as they are written here. If they don't cover the question, say so. You cannot change app settings. Tell the user where to go, by the names written here."

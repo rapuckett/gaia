@@ -1,6 +1,6 @@
 # Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
-"""gaiacpp's connector catalog ids mirror Python's REGISTRY.
+"""gaiacpp's connector catalog ids and display names mirror Python's REGISTRY.
 
 gaiacpp turns a server in mcp_servers.json on for the flagship unless its id is
 a catalog connector, exactly as ``is_mcp_server_active`` does. A connector added
@@ -20,19 +20,59 @@ SOURCE = REPO_ROOT / "cpp" / "src" / "mcp_registry.cpp"
 HEADER = REPO_ROOT / "cpp" / "include" / "gaia" / "mcp_registry.h"
 
 
-def _cpp_catalog_ids() -> list[str]:
+def _cpp_catalog() -> dict[str, str]:
     text = SOURCE.read_text(encoding="utf-8")
-    body = text[text.index("kCatalogIds = {") : text.index("return kCatalogIds;")]
-    return re.findall(r'"([^"]+)"', body)
+    body = text[text.index("kCatalog = {") : text.index("return kCatalog;")]
+    return dict(re.findall(r'\{"([^"]+)", "([^"]+)"\}', body))
 
 
-def test_the_cpp_catalog_ids_match_the_python_registry():
-    cpp = _cpp_catalog_ids()
-    assert cpp, f"no ids parsed from {SOURCE}"
-    assert sorted(cpp) == sorted(spec.id for spec in REGISTRY.all()), (
-        "connectorCatalogIds() in cpp/src/mcp_registry.cpp and the connector "
-        "catalog (gaia.connectors.registry.REGISTRY) differ; mirror the change "
-        "in the same commit"
+def test_the_cpp_catalog_matches_the_python_registry():
+    cpp = _cpp_catalog()
+    assert cpp, f"no entries parsed from {SOURCE}"
+    assert cpp == {spec.id: spec.display_name for spec in REGISTRY.all()}, (
+        "catalogEntries() in cpp/src/mcp_registry.cpp and the connector catalog "
+        "(gaia.connectors.registry.REGISTRY) differ in ids or display names; "
+        "mirror the change in the same commit"
+    )
+
+
+def _cpp_launches() -> dict[str, tuple[str, list[str], list[str]]]:
+    text = SOURCE.read_text(encoding="utf-8")
+    body = text[text.index("kLaunches = {") : text.index("return kLaunches;")]
+    return {
+        server: (
+            command,
+            re.findall(r'"([^"]+)"', lead),
+            re.findall(r'"([^"]+)"', env),
+        )
+        for server, command, lead, env in re.findall(
+            r'\{"([^"]+)", "([^"]+)", \{([^}]*)\}, \{([^}]*)\}\}', body
+        )
+    }
+
+
+def _without_version(package: str) -> str:
+    if "==" in package:
+        return package.split("==", 1)[0]
+    at = package.rfind("@")
+    return package[:at] if at > 0 else package
+
+
+def test_the_cpp_catalog_launches_match_the_python_registry():
+    """The card names a server as the catalog's only when it launches the catalog's package."""
+    expected = {}
+    for spec in REGISTRY.all():
+        if spec.type != "mcp_server":
+            continue
+        args = list(spec.mcp_args)
+        package = next(i for i, arg in enumerate(args) if not arg.startswith("-"))
+        lead = args[:package] + [_without_version(args[package])]
+        expected[spec.id] = (spec.mcp_command, lead, list(spec.mcp_env_keys))
+    cpp = _cpp_launches()
+    assert cpp, f"no launches parsed from {SOURCE}"
+    assert cpp == expected, (
+        "catalogLaunches() in cpp/src/mcp_registry.cpp and the catalog's "
+        "mcp_command / mcp_args / mcp_env_keys differ; mirror the change in the same commit"
     )
 
 

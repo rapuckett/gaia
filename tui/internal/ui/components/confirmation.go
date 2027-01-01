@@ -105,6 +105,9 @@ var confirmationRiskTiers = map[string]RiskTier{
 	"share_engineering_context":  RiskWrite,
 	"append_engineering_context": RiskWrite,
 	"approve_engineering_code":   RiskWrite,
+	"start_gaia_fix":             RiskWrite,
+	"open_engineering_app":       RiskWrite,
+	"revoke_engineering_context": RiskWrite,
 	"send_now":                   RiskWrite,
 	"send_draft":                 RiskWrite,
 	"forward_message":            RiskWrite,
@@ -119,22 +122,31 @@ var confirmationRiskTiers = map[string]RiskTier{
 	"send-email/update_draft":     RiskWrite,
 	"send-email/discard_draft":    RiskDestructive,
 
-	"run_shell_command":   RiskDestructive,
-	"wait_for_condition":  RiskDestructive,
-	"run_python":          RiskDestructive,
-	"execute_python_file": RiskDestructive,
-	"install_cli":         RiskWrite,
-	"sign_in_cli":         RiskWrite,
-	"notify_desktop":      RiskWrite,
-	"write_file":          RiskWrite,
-	"write_python_file":   RiskWrite,
-	"edit_file":           RiskWrite,
-	"edit_python_file":    RiskWrite,
-	"write_markdown_file": RiskWrite,
-	"replace_function":    RiskWrite,
-	"update_gaia_md":      RiskWrite,
-	"install_skill":       RiskWrite,
-	"remove_skill":        RiskWrite,
+	"run_shell_command":        RiskDestructive,
+	"wait_for_condition":       RiskDestructive,
+	"run_python":               RiskDestructive,
+	"execute_python_file":      RiskDestructive,
+	"install_cli":              RiskWrite,
+	"sign_in_cli":              RiskWrite,
+	"notify_desktop":           RiskWrite,
+	"write_file":               RiskWrite,
+	"write_python_file":        RiskWrite,
+	"edit_file":                RiskWrite,
+	"edit_python_file":         RiskWrite,
+	"write_markdown_file":      RiskWrite,
+	"replace_function":         RiskWrite,
+	"update_gaia_md":           RiskWrite,
+	"bookmark":                 RiskWrite,
+	"create_table":             RiskWrite,
+	"insert_data":              RiskWrite,
+	"drop_table":               RiskDestructive,
+	"run_skill_tool":           RiskDestructive,
+	"review_skill_suggestion":  RiskWrite,
+	"dismiss_skill_suggestion": RiskWrite,
+	"undo_skill_changes":       RiskWrite,
+	"capture_skill":            RiskWrite,
+	"install_skill":            RiskWrite,
+	"remove_skill":             RiskWrite,
 	// Erases every memory and past conversation; nothing brings them back.
 	"forget_everything": RiskDestructive,
 	// Private data on screen or clipboard, or a page in the user's own browser.
@@ -149,8 +161,22 @@ var confirmationRiskTiers = map[string]RiskTier{
 	"write_files":            RiskWrite,
 	"file_edit":              RiskWrite,
 	"generate_image":         RiskWrite,
+	"edit_image":             RiskWrite,
+	"upscale_image":          RiskWrite,
+	"generate_3d_model":      RiskWrite,
+	"generate_music":         RiskWrite,
+	"text_to_speech":         RiskWrite,
+	"dictate_document":       RiskWrite,
+	"transcribe_media":       RiskWrite,
+	"refine_transcript":      RiskWrite,
+	"analyze_transcript":     RiskWrite,
+	"export_transcript":      RiskWrite,
+	"generate_sound_effect":  RiskWrite,
 	"take_screenshot":        RiskWrite,
+	"add_watch_directory":    RiskRead,
+	"download_file":          RiskWrite,
 	"web_fetch":              RiskWrite,
+	"browser_login":          RiskWrite,
 	"browser_open":           RiskWrite,
 	"browser_snapshot":       RiskWrite,
 	"browser_browse":         RiskWrite,
@@ -187,9 +213,33 @@ var actionTitles = map[string]string{
 	"trust_project_folder":       "Trust this folder's instructions and skills?",
 	"continue_long_turn":         "Keep going?",
 	"write_files":                "Save these new files?",
-	"share_engineering_context":  "Share this with your coding app?",
-	"append_engineering_context": "Add this to your coding app's context?",
-	"approve_engineering_code":   "Approve this code for your coding app?",
+	"share_engineering_context":  "Share this snapshot with the coding app?",
+	"append_engineering_context": "Share this update with the coding app?",
+	"approve_engineering_code":   "Approve coding in this worktree?",
+	"open_engineering_app":       "Open the coding app?",
+	"revoke_engineering_context": "Revoke access to the snapshot?",
+	"start_gaia_fix":             "Start a coding agent in a new worktree?",
+	"bookmark":                   "Read or change saved file and folder paths?",
+	"create_table":               "Create a saved table for future chats?",
+	"insert_data":                "Add rows to a saved table?",
+	"drop_table":                 "Permanently delete a saved table?",
+	"run_skill_tool":             "Run this installed skill's Python code with your account permissions?",
+	"review_skill_suggestion":    "Review this skill correction?",
+	"dismiss_skill_suggestion":   "Dismiss this skill correction?",
+	"undo_skill_changes":         "Undo learned changes to this skill?",
+	"edit_image":                 "Edit a copy of this image?",
+	"upscale_image":              "Upscale a copy of this image?",
+	"generate_3d_model":          "Create and save a 3D model from this image?",
+	"generate_music":             "Create and save this music?",
+	"text_to_speech":             "Record and save this speech?",
+	"dictate_document":           "Read this document and save a recording?",
+	"transcribe_media":           "Transcribe this recording and save the timings?",
+	"refine_transcript":          "Send the transcript to the chat model and save a refined copy?",
+	"analyze_transcript":         "Send the transcript to the chat model and save a report?",
+	"export_transcript":          "Export the transcript?",
+	"generate_sound_effect":      "Create and save this sound effect?",
+	"add_watch_directory":        "Keep this folder indexed?",
+	"browser_login":              "Open a browser window and save your sign-in?",
 
 	// The whole-sentence titles the Agent UI asks with (PLAIN_TITLES in
 	// permissionPrompts.core.ts, worded in en.ts); TestActionTitlesMatchTheAgentUI
@@ -349,6 +399,7 @@ const (
 	// ConfirmationApproved because the two grant different things and the
 	// transcript has to be able to say which one the user chose.
 	ConfirmationAlways
+	ConfirmationAlwaysChanges
 )
 
 // ConfirmationTimeout is how long an UNDELIVERABLE confirmation waits before
@@ -436,6 +487,8 @@ type ConfirmationDecidedMsg struct {
 	// Always is an approval that also stops the asking, for the scope named in
 	// AlwaysScope — never for the whole tool. It implies Approved.
 	Always bool
+	// AlwaysChanges selects the second standing grant instead of the first.
+	AlwaysChanges bool
 	// AlwaysScope is what that grant covers, exactly as the agent described it.
 	AlwaysScope string
 	// TimedOut records that the decision came from the auto-deny rather than
@@ -458,6 +511,7 @@ type ConfirmationDecidedMsg struct {
 // EXACT_SUMMARY_TOOLS in PermissionPrompt.tsx. The flagship runs them from its
 // send-email skill, so they arrive namespaced.
 var wholeTextActions = map[string]bool{
+	"review_skill_suggestion":     true,
 	"send_now":                    true,
 	"send_draft":                  true,
 	"reply_to_message":            true,
@@ -513,8 +567,9 @@ type ConfirmationModel struct {
 	deliverable bool
 	// alwaysScope is what an "always" answer grants, as the AGENT described it
 	// (e.g. `gh issue list`). Empty means no grant is on offer for this call.
-	alwaysScope string
-	tier        RiskTier
+	alwaysScope  string
+	changesScope string
+	tier         RiskTier
 	// calendarAccount is the account a calendar change lands on, shown under
 	// the title: with several accounts connected it is half of the decision.
 	calendarAccount string
@@ -568,8 +623,22 @@ func NewConfirmationModel(runID, action, summary, confirmURL string) Confirmatio
 func (m ConfirmationModel) WithLiveChannel(confirmID, alwaysScope string) ConfirmationModel {
 	m.deliverable = true
 	m.confirmID = confirmID
-	m.alwaysScope = alwaysScope
+	m.alwaysScope = safeGrantLabel(alwaysScope)
 	return m
+}
+
+// WithChangesScope adds the separate folder grant offered by the HTTP sidecar.
+func (m ConfirmationModel) WithChangesScope(scope string) ConfirmationModel {
+	m.changesScope = safeGrantLabel(scope)
+	return m
+}
+
+// Do not rewrite spaces in a path or silently discard invisible controls.
+func safeGrantLabel(scope string) string {
+	if strings.TrimSpace(scope) == "" || strings.ContainsAny(scope, "\t\n") || textutil.SanitizeTerminal(scope) != scope {
+		return ""
+	}
+	return scope
 }
 
 // WithRisk takes the agent's reading of what this call does. An unknown or
@@ -587,7 +656,6 @@ func (m ConfirmationModel) WithRisk(risk string) ConfirmationModel {
 // on offer, whatever arrived, so "always" stays off the prompt.
 func (m ConfirmationModel) WithRerunQuestion(question string) ConfirmationModel {
 	m.rerunQuestion = strings.TrimSpace(question)
-	m.alwaysScope = ""
 	return m
 }
 
@@ -837,8 +905,8 @@ func (m *ConfirmationModel) scrollBy(delta int) {
 }
 
 // Update handles one key while the confirmation is pending. y/Y (approve once)
-// and n/N/Esc (deny) resolve it at once. "Always" is the widest answer, so a/A
-// only highlights it and Enter confirms; Tab walks the highlight through every
+// and n/N/Esc (deny) resolve it at once. Session grants require Enter after
+// a/A or c/C highlights one. Tab walks the highlight through every
 // choice, which is how a prompt is answered without a letter. Every other key
 // is swallowed. Once resolved, further input is a no-op: a decision is made once.
 //
@@ -865,19 +933,20 @@ func (m ConfirmationModel) Update(msg tea.Msg) (ConfirmationModel, tea.Cmd) {
 			return m, nil
 		}
 		return m.decide(ConfirmationApproved, false)
-	case "a", "A":
+	case "a", "A", "c", "C":
 		if m.denyOnly {
 			m.notePressed = true
-		} else if m.allowAlways() && !m.unread() {
-			m.chosen = ConfirmationAlways
+		} else if choice := m.grantChoice(key.String()); choice != ConfirmationPending {
+			m.chosen = choice
 		}
 	case "tab":
 		m.chosen = m.nextChoice()
 	case "enter":
-		if m.chosen == ConfirmationPending || (m.chosen != ConfirmationDenied && (m.denyOnly || m.unread())) {
-			return m, nil
+		for _, choice := range m.choices() {
+			if choice.state == m.chosen {
+				return m.decide(m.chosen, false)
+			}
 		}
-		return m.decide(m.chosen, false)
 	case "down", "j":
 		if m.scrolls() {
 			m.scrollBy(1)
@@ -901,24 +970,21 @@ func (m ConfirmationModel) Update(msg tea.Msg) (ConfirmationModel, tea.Cmd) {
 }
 
 // choices are the answers this prompt offers right now, in the order shown.
-func (m ConfirmationModel) choices() []ConfirmState {
+func (m ConfirmationModel) choices() []confirmChoice {
 	if m.denyOnly || m.unread() {
-		return []ConfirmState{ConfirmationDenied}
+		return []confirmChoice{{ConfirmationDenied, "n/esc", "deny"}}
 	}
-	if m.allowAlways() {
-		return []ConfirmState{ConfirmationApproved, ConfirmationAlways, ConfirmationDenied}
-	}
-	return []ConfirmState{ConfirmationApproved, ConfirmationDenied}
+	return m.keyChoices()
 }
 
 func (m ConfirmationModel) nextChoice() ConfirmState {
 	all := m.choices()
 	for i, c := range all {
-		if c == m.chosen {
-			return all[(i+1)%len(all)]
+		if c.state == m.chosen {
+			return all[(i+1)%len(all)].state
 		}
 	}
-	return all[0]
+	return all[0].state
 }
 
 // Chosen reports whether an answer is highlighted and waiting for Enter.
@@ -945,7 +1011,21 @@ func (m ConfirmationModel) denyNote(inner int) string {
 }
 
 // OffersAlways reports whether a/A does anything on this prompt right now.
-func (m ConfirmationModel) OffersAlways() bool { return m.allowAlways() && !m.unread() }
+func (m ConfirmationModel) OffersAlways() bool { return m.OffersGrant("a") }
+
+func (m ConfirmationModel) grantChoice(key string) ConfirmState {
+	for _, c := range m.choices() {
+		if (c.state == ConfirmationAlways || c.state == ConfirmationAlwaysChanges) && strings.EqualFold(c.key, key) {
+			return c.state
+		}
+	}
+	return ConfirmationPending
+}
+
+// OffersGrant tells the chat whether this letter highlights a grant or starts a draft.
+func (m ConfirmationModel) OffersGrant(key string) bool {
+	return m.grantChoice(key) != ConfirmationPending
+}
 
 // Scrolls reports whether j, k and space move this prompt's text.
 func (m ConfirmationModel) Scrolls() bool { return m.scrolls() }
@@ -959,7 +1039,7 @@ func (m ConfirmationModel) Scrolls() bool { return m.scrolls() }
 // answers y/n each time, which is the correct outcome for a call too open-
 // ended to describe (a bare `bash -c …`, say).
 func (m ConfirmationModel) allowAlways() bool {
-	return m.deliverable && m.alwaysScope != "" && !m.denyOnly
+	return m.deliverable && m.rerunQuestion == "" && m.alwaysScope != "" && !m.denyOnly
 }
 
 // ResolveTimeout applies the auto-deny, but only if this confirmation is still
@@ -980,21 +1060,33 @@ func (m ConfirmationModel) decide(state ConfirmState, timedOut bool) (Confirmati
 		state = ConfirmationTimedOut
 	}
 	m.state = state
-	always := state == ConfirmationAlways
+	scope := m.grantedScope()
+	always := scope != ""
 	decided := ConfirmationDecidedMsg{
-		RunID:       m.runID,
-		Action:      m.action,
-		Seq:         m.seq,
-		ConfirmID:   m.confirmID,
-		ConfirmURL:  m.confirmURL,
-		Approved:    state == ConfirmationApproved || always,
-		Always:      always,
-		AlwaysScope: m.alwaysScope,
-		TimedOut:    timedOut,
-		Timeout:     m.timeout(),
-		Deliverable: m.deliverable,
+		RunID:         m.runID,
+		Action:        m.action,
+		Seq:           m.seq,
+		ConfirmID:     m.confirmID,
+		ConfirmURL:    m.confirmURL,
+		Approved:      state == ConfirmationApproved || always,
+		Always:        always,
+		AlwaysChanges: state == ConfirmationAlwaysChanges,
+		AlwaysScope:   scope,
+		TimedOut:      timedOut,
+		Timeout:       m.timeout(),
+		Deliverable:   m.deliverable,
 	}
 	return m, func() tea.Msg { return decided }
+}
+
+func (m ConfirmationModel) grantedScope() string {
+	switch m.state {
+	case ConfirmationAlways:
+		return m.alwaysScope
+	case ConfirmationAlwaysChanges:
+		return m.changesScope
+	}
+	return ""
 }
 
 var (
@@ -1096,10 +1188,7 @@ func (m ConfirmationModel) positionLine(rows, total int) string {
 // windowKeyHint offers only the keys that work right now: y arrives once the
 // whole text has been on screen.
 func (m ConfirmationModel) windowKeyHint() string {
-	if !m.unread() {
-		return m.styledKeyHint()
-	}
-	return m.renderChoices([]confirmChoice{{ConfirmationDenied, "n/esc", "deny"}})
+	return m.renderChoices(m.choices())
 }
 
 // fullView is the whole prompt, however tall.
@@ -1183,9 +1272,9 @@ func (m ConfirmationModel) resultOrHint(inner int) string {
 	switch m.state {
 	case ConfirmationApproved:
 		return confirmationOkStyle.Render("approved")
-	case ConfirmationAlways:
+	case ConfirmationAlways, ConfirmationAlwaysChanges:
 		return confirmationOkStyle.Render(WrapText(
-			"approved — "+m.alwaysScope+" won't ask again this session", inner))
+			"approved — "+m.grantedScope()+" won't ask again this session", inner))
 	case ConfirmationDenied:
 		return confirmationNoStyle.Render(WrapText("declined by you", inner))
 	case ConfirmationTimedOut:
@@ -1205,8 +1294,12 @@ func (m ConfirmationModel) resultOrHint(inner int) string {
 // the tool: that label is the only account of the grant anyone reads, and an
 // empty scope hides the choice entirely.
 func (m ConfirmationModel) styledKeyHint() string {
+	return m.renderChoices(m.keyChoices())
+}
+
+func (m ConfirmationModel) keyChoices() []confirmChoice {
 	if m.denyOnly {
-		return m.renderChoices([]confirmChoice{{ConfirmationDenied, "n/esc", "deny"}})
+		return []confirmChoice{{ConfirmationDenied, "n/esc", "deny"}}
 	}
 	approve, ok := approveLabels[m.action]
 	if !ok {
@@ -1217,7 +1310,18 @@ func (m ConfirmationModel) styledKeyHint() string {
 		choices = append(choices, confirmChoice{ConfirmationAlways, "a", "always: " + m.alwaysScope + " (this session)"})
 	}
 	choices = append(choices, confirmChoice{ConfirmationDenied, "n/esc", "deny"})
-	return m.renderChoices(choices)
+	// Keep Tab to deny in its usual position.
+	if m.allowAlways() && strings.TrimSpace(m.confirmID) != "" && m.changesScope != "" {
+		choices = append(choices, confirmChoice{ConfirmationAlwaysChanges, "c", "always: " + m.changesScope + " (this session)"})
+		if m.maxRows > 0 {
+			preview := m
+			preview.chosen = ConfirmationAlwaysChanges
+			if lipgloss.Height(WrapText(preview.renderChoices(choices), m.innerWidth())) >= m.maxRows {
+				choices = choices[:len(choices)-1]
+			}
+		}
+	}
+	return choices
 }
 
 type confirmChoice struct {
@@ -1236,6 +1340,10 @@ func (m ConfirmationModel) renderChoices(choices []confirmChoice) string {
 				confirmationTitleStyle.Render("— enter to confirm")
 		}
 		parts = append(parts, part)
+	}
+	// Keep the second folder choice separate from the end of the first path.
+	if len(choices) > 0 && choices[len(choices)-1].state == ConfirmationAlwaysChanges {
+		return strings.Join(parts[:len(parts)-1], confirmationHintStyle.Render(" · ")) + "\n" + parts[len(parts)-1]
 	}
 	return strings.Join(parts, confirmationHintStyle.Render(" · "))
 }

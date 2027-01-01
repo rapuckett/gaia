@@ -274,6 +274,32 @@
     font-weight: var(--fw-text);
 }
 
+/* Where a command may reach: information, above the warnings. */
+.perm-card-reach {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+/* A script card's warnings, together just above its answers. */
+.perm-card-notice {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    gap: 6px;
+}
+
+.perm-card-notice > p {
+    margin: 0;
+}
+
+.perm-card-notice:empty {
+    display: none;
+}
+
+.perm-card-head .perm-card-notice {
+    margin-block: 6px;
+}
+
 .perm-card-actions {
     display: flex;
     flex-wrap: wrap;
@@ -322,6 +348,11 @@
 /* What to do to answer: guidance in the warning tone. */
 .perm-card .is-refused {
     color: var(--accent-yellow);
+}
+
+/* Starts past the menu button that lies over the card. */
+.perm-card-down.is-beside-menu {
+    padding-inline-start: calc(var(--sidebar-toggle-clearance) - 24px);
 }
 
 /* With no countdown line, the early-tap caption sits in the bottom padding, just under the buttons.
@@ -703,6 +734,21 @@
     z-index: 2;
     background: var(--bg-card);
     pointer-events: none;
+}
+
+/* Over the line of text a refusal cuts; the card measures how far as it scrolls. */
+.perm-card-down {
+    --perm-cut: 0px;
+}
+
+.perm-card[data-scrolls] > .perm-card-down.is-refused::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    bottom: 100%;
+    height: var(--perm-cut);
+    background: var(--bg-card);
+    mask-image: linear-gradient(to bottom, transparent, black 6px);
 }
 
 /* The lasting choice and its reach, under what is approved, from the card's start edge. */

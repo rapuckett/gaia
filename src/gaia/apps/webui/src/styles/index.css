@@ -878,8 +878,7 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
     :root .toast-dock > .toast-dismissible.is-exiting {
         animation: presenceFadeOut var(--duration-fast) var(--ease) forwards;
     }
-    :root .toast-dock > .toast,
-    :root[dir="rtl"] .toast-dock > .toast {
+    :root .toast-dock > .toast {
         position: static;
         inset: auto;
         width: auto;

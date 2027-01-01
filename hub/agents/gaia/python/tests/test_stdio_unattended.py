@@ -15,7 +15,7 @@ import threading
 from types import SimpleNamespace
 
 import pytest
-from gaiapy import stdio
+from gaia_reference import stdio
 
 from gaia.agents.tools.rag_tools import note_read_before, own_reading
 from gaia.llm import image_gate
@@ -61,7 +61,7 @@ class _Reader:
 
 def _main(monkeypatch, *lines, agent=_Reader):
     """The events ``stdio.main`` writes for *lines*, and the agent it ran."""
-    import gaiapy.agent as agent_mod
+    import gaia_reference.agent as agent_mod
 
     built = []
 

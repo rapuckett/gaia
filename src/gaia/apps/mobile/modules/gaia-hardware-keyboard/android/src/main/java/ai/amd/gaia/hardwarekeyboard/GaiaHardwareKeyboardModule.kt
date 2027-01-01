@@ -39,7 +39,7 @@ class GaiaHardwareKeyboardModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("GaiaHardwareKeyboard")
 
-    Events("onUse", "onChange", "onKey")
+    Events("onUse", "onKeyboardChange", "onKey")
 
     Function("keyPressed") { pressed.get() }
 
@@ -54,7 +54,7 @@ class GaiaHardwareKeyboardModule : Module() {
       main.post { appContext.currentActivity?.let { wrap(it) } }
     }
 
-    OnStartObserving("onChange") {
+    OnStartObserving("onKeyboardChange") {
       lastAttached = attached(context.resources.configuration)
       val watch = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) = report(attached(newConfig))
@@ -64,7 +64,7 @@ class GaiaHardwareKeyboardModule : Module() {
       configWatch = watch
     }
 
-    OnStopObserving("onChange") {
+    OnStopObserving("onKeyboardChange") {
       configWatch?.let { context.applicationContext.unregisterComponentCallbacks(it) }
       configWatch = null
     }
@@ -93,7 +93,7 @@ class GaiaHardwareKeyboardModule : Module() {
   private fun report(now: Boolean) {
     if (now == lastAttached) return
     lastAttached = now
-    sendEvent("onChange", mapOf("attached" to now))
+    sendEvent("onKeyboardChange", mapOf("attached" to now))
   }
 
   private fun wrap(activity: Activity) {

@@ -12,10 +12,10 @@ import pytest
 pytest.importorskip("gaiapy")
 
 from fastapi.testclient import TestClient  # noqa: E402
+from gaia_reference import server as server_mod  # noqa: E402
+from gaia_reference import session_registry as sr  # noqa: E402
+from gaia_reference.chat_agent import ChatAgent  # noqa: E402
 from gaiapy import caller_auth  # noqa: E402
-from gaiapy import server as server_mod  # noqa: E402
-from gaiapy import session_registry as sr  # noqa: E402
-from gaiapy.chat_agent import ChatAgent  # noqa: E402
 
 from gaia.voice.prompt import VOICE_TURN_NOTE  # noqa: E402
 

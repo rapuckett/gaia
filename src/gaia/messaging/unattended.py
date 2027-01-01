@@ -10,16 +10,25 @@ PC or the image model picked in Settings.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
 
 from gaia.logger import get_logger
 
 log = get_logger(__name__)
 
-#: Under a reply from an agent that can't hold a library file's own rule.
+#: Under a reply from an agent that can't hold a library file's own rule, and so
+#: runs without an image reader.
 UPDATE_AGENT = (
     "The GAIA agent on your PC is too old to follow the image choices you made in "
-    "Documents. Update GAIA on your PC in Settings › General › Updates."
+    "Documents, so it reads no images here. Update GAIA on your PC in Settings › "
+    "General › Updates."
+)
+#: Instead of a reply, when that agent can't be run without an image reader.
+IMAGES_NOT_HELD = (
+    "The GAIA agent on your PC is too old to follow the image choices you made in "
+    "Documents, and GAIA couldn't start it with image reading off, so your message "
+    "was not answered. Update GAIA on your PC in Settings › General › Updates, then "
+    "send it again."
 )
 
 
@@ -50,8 +59,8 @@ def query_fields() -> Dict[str, Any]:
 def why_not_run(model: Optional[str], argv: Sequence[str]) -> Optional[str]:
     """Why an agent too old for the fields may not run the turn, or None.
 
-    It would send an image to its reader without a question, so that reader has
-    to be one every image may go to. *model* is the agent's chat model and
+    It would send an image to its reader without a question, so every model that
+    may read one has to be one every image may go to. *model* is the agent's chat model and
     *argv* how it was started.
     """
     from gaia.llm.image_gate import picked_in_settings
@@ -59,25 +68,28 @@ def why_not_run(model: Optional[str], argv: Sequence[str]) -> Optional[str]:
     from gaia.llm.library_files import kept_from
     from gaia.ui.library_reading import saved_library_files
 
-    found = _image_reader(model, argv)
-    if found is None:
+    readers = _image_readers(model, argv)
+    if readers is None:
         return _too_old(None)
-    reader, off = found
-    if off or (reader and listed_as_local(reader)):
-        return None
-    if reader and picked_in_settings(reader):
-        if kept_from(saved_library_files(), reader) == []:
-            return None
-    return _too_old(reader)
+    for reader in readers:
+        if listed_as_local(reader):
+            continue
+        if picked_in_settings(reader):
+            if kept_from(saved_library_files(), reader) == []:
+                continue
+        return _too_old(reader)
+    return None
 
 
 def why_update(model: Optional[str], argv: Sequence[str]) -> Optional[str]:
-    """What a person hears once from an agent too old for ``library_files``.
+    """What a person hears once from an agent too old for ``library_files``, which
+    then runs without an image reader.
 
     None while images stay on this PC, or when every library file may go to their
     reader. What GAIA can't tell counts against that. *model* and *argv* are as for
     :func:`why_not_run`.
     """
+    from gaia.llm.image_gate import picked_in_settings
     from gaia.llm.inference_location import listed_as_local
     from gaia.llm.library_files import kept_from
     from gaia.ui.library_reading import saved_library_files
@@ -85,19 +97,24 @@ def why_update(model: Optional[str], argv: Sequence[str]) -> Optional[str]:
     library = saved_library_files()
     if library.get("complete") is True and not library.get("files"):
         return None
-    found = _image_reader(model, argv)
-    if found is None:
+    readers = _image_readers(model, argv)
+    if readers is None:
         return UPDATE_AGENT
-    reader, _off = found
-    if reader is None or listed_as_local(reader):
+    away = [reader for reader in readers if not listed_as_local(reader)]
+    if all(
+        kept_from(library, reader, picked=picked_in_settings(reader)) == []
+        for reader in away
+    ):
         return None
-    return None if kept_from(library, reader) == [] else UPDATE_AGENT
+    return UPDATE_AGENT
 
 
-def _image_reader(
-    model: Optional[str], argv: Sequence[str]
-) -> Optional[Tuple[Optional[str], Optional[str]]]:
-    """Who reads images for an agent, as ``vision_reader`` says; None if unknown."""
+def _image_readers(model: Optional[str], argv: Sequence[str]) -> Optional[List[str]]:
+    """The models that may read images for an agent; None if unknown.
+
+    gaiacpp reads them with its chat *model*, any other program with the one
+    ``vision_reader`` picks, so both count.
+    """
     import requests
 
     from gaia.config import GaiaConfig, GaiaConfigError
@@ -113,7 +130,10 @@ def _image_reader(
         chats = (model, config.default_model, config.last_model, *argv)
         if not config.vision_model and any(map(is_hybrid_model, chats)):
             return None  # each question picks its reader anew
-        return vision_reader(model, LemonadeClient(verbose=False))
+        reader, _off = vision_reader(model, LemonadeClient(verbose=False))
+        if not model:
+            return None
+        return [model, reader] if reader and reader != model else [model]
     except (
         GaiaConfigError,
         HybridConfigError,

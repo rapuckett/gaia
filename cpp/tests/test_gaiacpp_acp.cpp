@@ -1110,7 +1110,7 @@ TEST_F(AcpAgent, ACredentialCommandOffersNoAlwaysAndAnOrdinaryOneDoes) {
     ASSERT_FALSE(sessionId_.empty());
     size_t nth = 0;
     for (const auto& [command, options] : std::vector<std::pair<std::string, size_t>>{{"gh auth token", 2u},
-                                                                                     {"git commit -m wip", 3u}}) {
+                                                                                     {"mkdir reports", 3u}}) {
         mock_.pushResponse(modelToolCall("bash_execute", {{"command", command}}));
         mock_.pushResponse(modelAnswer("Not run."));
         const int id = prompt("run it");

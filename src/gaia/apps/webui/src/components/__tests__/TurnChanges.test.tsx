@@ -81,10 +81,38 @@ describe('TurnChanges', () => {
         fireEvent.click(await screen.findByRole('button', { name: new RegExp(tEn('mobileApp.changes.undo')) }));
         expect(undo).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: tEn.plural('turnUndo.putBack', 2) }));
-        await waitFor(() => expect(undo).toHaveBeenCalledWith('s1', 't1', false));
+        await waitFor(() => expect(undo).toHaveBeenCalledWith('s1', 't1', false, []));
         expect(await screen.findByRole('status')).toHaveTextContent('Put back 2 files: 1 restored, 1 deleted.');
         expect(await screen.findByText(new RegExp(tEn('mobileApp.changes.undone')))).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: new RegExp(tEn('mobileApp.changes.undo')) })).not.toBeInTheDocument();
+    });
+
+    it('keeps re-read versions by default and retries only the selected originals after a conflict', async () => {
+        vi.spyOn(api, 'listTurnChanges').mockResolvedValue({ turns: [turn({ files: [
+            { path: 'a.txt', change: 'edited', tool: 'file_edit', turn_start: 'restore' },
+            { path: 'b.txt', change: 'edited', tool: 'file_edit', turn_start: 'remove' },
+        ] })] });
+        const undo = vi.spyOn(api, 'undoTurn')
+            .mockRejectedValueOnce(new api.ApiError(
+                'x', 409, 'Later edit', 'conflict', [], { status: 'conflict', conflicts: [{ path: 'a.txt', reason: 'edited' }] },
+            ))
+            .mockResolvedValueOnce({
+                turn_id: 't1', restored: ['a.txt'], removed: ['b.txt'], kept_folders: [],
+                kept_copies: ['/home/me/.gaia/snapshots/s1/t1/kept/b.txt'], untracked: [], incomplete: false,
+            });
+        render(<TurnChanges sessionId="s1" messageId={7} />);
+        fireEvent.click(await screen.findByRole('button', { name: new RegExp(tEn('mobileApp.changes.undo')) }));
+        const dialog = await screen.findByRole('dialog');
+        const remove = within(dialog).getByRole('checkbox', { name: /Remove this new file.*b.txt/ });
+        expect(remove).not.toBeChecked();
+        expect(within(dialog).getByRole('checkbox', { name: /Restore the original file.*a.txt/ })).not.toBeChecked();
+        fireEvent.click(remove);
+        fireEvent.click(within(dialog).getByRole('button', { name: tEn.plural('turnUndo.putBack', 2) }));
+        expect(undo).toHaveBeenCalledWith('s1', 't1', false, ['b.txt']);
+        fireEvent.click(await screen.findByRole('button', { name: tEn('turnUndo.putBackAnyway') }));
+        expect(undo).toHaveBeenLastCalledWith('s1', 't1', true, ['b.txt']);
+        expect(await screen.findByRole('status')).toHaveTextContent('Put back 2 files');
+        expect(screen.getByRole('status')).toHaveTextContent('saved in /home/me/.gaia/snapshots/s1/t1/kept for as long as');
     });
 
     it('on a conflict lists the changed files and offers Put back anyway', async () => {
@@ -112,7 +140,7 @@ describe('TurnChanges', () => {
         expect(anyway).not.toHaveFocus();
         expect(anyway).toHaveClass('btn-danger');
         fireEvent.click(anyway);
-        await waitFor(() => expect(undo).toHaveBeenLastCalledWith('s1', 't1', true));
+        await waitFor(() => expect(undo).toHaveBeenLastCalledWith('s1', 't1', true, []));
     });
 
     it('says when undo may be incomplete as a quiet chip, with the full why one click away', async () => {

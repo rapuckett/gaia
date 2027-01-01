@@ -99,6 +99,23 @@ describe('respondToPermission for chat prompts', () => {
         expect(selectSessionPermissionPrompt('chat-A')(useNotificationStore.getState())?.id).toBe('p1');
     });
 
+    it('sends no lasting answer for a prompt that offered none', async () => {
+        const script = { text: 'print(1)', hidden_lines: 0 };
+        for (const [toolArgs, scope] of [
+            [{ command: 'python3 -c "print(1)"' }, {}],
+            [{ command: 'python3 build.py', _script: script }, { alwaysScope: 'python3 build.py', changesScope: 'changes to files in /work' }],
+        ] as const) {
+            for (const decision of ['always', 'always_changes'] as const) {
+                vi.mocked(confirmTool).mockClear();
+                useNotificationStore.setState({
+                    notifications: [permissionRequest('p1', 'run_shell_command', 'chat-A', { confirmId: 'c-1', toolArgs, ...scope })],
+                });
+                await useNotificationStore.getState().respondToPermission('p1', decision);
+                expect(confirmTool).toHaveBeenCalledExactlyOnceWith('chat-A', true, { always: false, confirmId: 'c-1' });
+            }
+        }
+    });
+
     it('throws for an unknown request id', async () => {
         await expect(useNotificationStore.getState().respondToPermission('nope', 'allow')).rejects.toThrow(/no longer pending/);
         expect(confirmTool).not.toHaveBeenCalled();
@@ -108,7 +125,7 @@ describe('respondToPermission for chat prompts', () => {
 describe('respondToPermission for OS-agent prompts', () => {
     it('delivers through IPC, forwarding always', async () => {
         withIpc();
-        useNotificationStore.getState().addNotification(permissionRequest('p1', 'read_file'));
+        useNotificationStore.getState().addNotification(permissionRequest('p1', 'read_file', undefined, { alwaysScope: 'read_file' }));
         await useNotificationStore.getState().respondToPermission('p1', 'always');
         expect(respondPermission).toHaveBeenCalledExactlyOnceWith('p1', 'allow', true);
         expect(confirmTool).not.toHaveBeenCalled();

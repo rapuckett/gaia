@@ -15,14 +15,19 @@ denies.
 
 from __future__ import annotations
 
+import json
+import re
 import threading
 import time
 import uuid
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from gaia.agents.base import call_risk
 from gaia.agents.base.call_risk import SCRIPT_ARG
 from gaia.agents.base.tool_grants import RISK_NOTE_ARG, SITE_ARG
 from gaia.daemon.sidecars.errors import SidecarError, SidecarHTTPError
@@ -329,6 +334,114 @@ class TestReservedArgumentNames:
         assert "args_truncated" not in card
         assert proxy.decisions == []
 
+    @pytest.mark.parametrize(
+        "script, cut",
+        [
+            ({"text": "print(1)", "hidden_lines": 0}, False),
+            ({"text": "print(1)", "hidden_lines": 40}, True),
+            ({"unreadable": "missing"}, True),
+            ({"unreadable": "unreadable", "unsure": True}, True),
+            ({"text": "print(1)", "hidden_lines": 0, "deny_only": True}, True),
+        ],
+    )
+    def test_a_gaiacpp_command_shows_the_python_file_it_runs(self, script, cut):
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        event = {
+            **_CONFIRM,
+            "action": "bash_execute",
+            "args": {"command": "python3 build.py"},
+            "prompt_context": {"script": script},
+            "always_scope": "bash_execute:exact:python3 build.py",
+        }
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+
+        [card] = _drain(handler)
+        assert card["tool"] == "run_shell_command"
+        assert card["args"][SCRIPT_ARG] == script
+        assert card.get("args_truncated", False) is cut
+        # A script is shown again on every run, so no lasting answer is offered.
+        assert "always_scope" not in card
+        assert handler.relay_deny_only("c-1") is cut
+
+    @staticmethod
+    def _script_card(monkeypatch, context):
+        """The card for a command an agent offers every lasting answer on."""
+        monkeypatch.setattr(relay.saved_grants, "allows", lambda *_: False)
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        event = {
+            **_CONFIRM,
+            "action": "bash_execute",
+            "args": {"command": "python3 build.py"},
+            "prompt_context": {"working_directory": "/work", **context},
+            "always_scope": "bash_execute:exact:python3 build.py",
+            "always_label": "python3 build.py",
+            "changes_scope": "changes to files in /work",
+        }
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+        [card] = _drain(handler)
+        assert proxy.decisions == []
+        return card, handler
+
+    @pytest.mark.parametrize("script", ["print(1)", "", ["print(1)"], None])
+    def test_a_script_that_is_not_an_object_can_only_be_denied(
+        self, monkeypatch, script
+    ):
+        card, handler = self._script_card(monkeypatch, {"script": script})
+        assert card["args"][SCRIPT_ARG] == {"unreadable": "unreadable"}
+        assert card["args_truncated"] is True
+        assert handler.relay_deny_only("c-1") is True
+        assert not {"always_scope", "always_label", "changes_scope"} & card.keys()
+
+    @pytest.mark.parametrize("args", [{"file_path": "build.py"}, {}])
+    def test_a_python_file_that_came_without_its_script_can_only_be_denied(
+        self, monkeypatch, args
+    ):
+        monkeypatch.setattr(relay.saved_grants, "allows", lambda *_: True)
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        event = {
+            **_CONFIRM,
+            "action": "execute_python_file",
+            "args": args,
+            "always_scope": "execute_python_file:build.py",
+        }
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+
+        [card] = _drain(handler)
+        assert card["args"][SCRIPT_ARG] == {"unreadable": "unreadable"}
+        assert card["args_truncated"] is True
+        assert "always_scope" not in card
+        assert handler.relay_deny_only("c-1") is True
+        assert proxy.decisions == []
+
+    def test_a_command_with_no_script_keeps_its_lasting_answers(self, monkeypatch):
+        card, handler = self._script_card(monkeypatch, {})
+        assert SCRIPT_ARG not in card["args"]
+        assert "args_truncated" not in card
+        assert handler.relay_deny_only("c-1") is False
+        assert card["always_scope"] == "bash_execute:exact:python3 build.py"
+        assert card["changes_scope"] == "changes to files in /work"
+
+    def test_a_saved_grant_does_not_answer_a_script_card(self, monkeypatch):
+        monkeypatch.setattr(relay.saved_grants, "allows", lambda *_: True)
+        proxy = _RecordingProxy()
+        handler = _relaying_handler(proxy)
+        event = {
+            **_CONFIRM,
+            "action": "bash_execute",
+            "args": {"command": "python3 build.py"},
+            "prompt_context": {"script": {"text": "print(1)", "hidden_lines": 0}},
+            "always_scope": "bash_execute:cmd:python3",
+        }
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+
+        [card] = _drain(handler)
+        assert card["type"] == "permission_request"
+        assert "always_scope" not in card
+        assert proxy.decisions == []
+
 
 # ── Handler: binding the answer to the prompt shown ────────────────────────
 
@@ -411,6 +524,36 @@ def _confirm(client, session_id, **body):
     )
 
 
+_WHOLE = {"text": "print(1)", "hidden_lines": 0}
+_REPO = Path(__file__).parents[2]
+_SCRIPT_CARDS = json.loads(
+    (_REPO / "tests/fixtures/script_card_cases.json").read_text(encoding="utf-8")
+)["cases"]
+
+
+def _card_sentence(key):
+    """What the apps say under *key*, in English."""
+    source = (_REPO / "src/gaia/apps/webui/src/i18n/locales/en.ts").read_text(
+        encoding="utf-8"
+    )
+    return re.search(rf"^    '{re.escape(key)}': \"(.+)\",$", source, re.M).group(1)
+
+
+def test_every_part_of_gaia_holds_the_same_script_switch():
+    held = {
+        "src/gaia/apps/webui/src/utils/scriptSwitch.core.ts": (
+            r"ENVIRONMENT_SCRIPT_ALLOWS_ONCE: boolean = (true|false);"
+        ),
+        "cpp/src/approval_text.cpp": (
+            r"constexpr bool kEnvironmentUnsureAllowsOnce = (true|false);"
+        ),
+    }
+    ours = str(call_risk.ENVIRONMENT_SCRIPT_ALLOWS_ONCE).lower()
+    for path, pattern in held.items():
+        text = (_REPO / path).read_text(encoding="utf-8")
+        assert re.findall(pattern, text) == [ours], path
+
+
 class TestConfirmToolRoute:
     @pytest.mark.parametrize("approved, decision", [(True, "allow"), (False, "deny")])
     def test_answer_reaches_the_sidecar(self, client, relayed, approved, decision):
@@ -432,6 +575,113 @@ class TestConfirmToolRoute:
         assert "allow once or deny" in resp.json()["detail"]
         assert proxy.decisions == []
         assert handler.relay_confirmation_pending()
+
+    def _relay_script(self, handler, script):
+        event = {
+            **_CONFIRM,
+            "action": "bash_execute",
+            "args": {"command": "python3 build.py"},
+            "prompt_context": {"script": script},
+            "always_scope": "bash_execute:exact:python3 build.py",
+        }
+        relay._dispatch_one(handler, event, GAIA_PROFILE, True, True)
+
+    @pytest.mark.parametrize("always", [False, True])
+    @pytest.mark.parametrize(
+        "script",
+        [
+            {},
+            {"hidden_lines": 0},
+            {"text": None, "hidden_lines": 0},
+            {"text": ["print(1)"], "hidden_lines": 0},
+            {"text": "print(1)"},
+            *(
+                {"text": "print(1)", "hidden_lines": hidden}
+                for hidden in (None, -1, 3, "12", "0", 0.0, False, True)
+            ),
+            {**_WHOLE, "unreadable": None},
+            {**_WHOLE, "unreadable": "missing"},
+            {"unsure": True},
+            *({**_WHOLE, "unsure": mark} for mark in (True, "true", 1, 0, "")),
+            *({**_WHOLE, "deny_only": mark} for mark in (True, "true", 1, 0, "")),
+        ],
+    )
+    def test_a_script_not_shown_whole_is_never_allowed(
+        self, client, relayed, script, always
+    ):
+        session_id, handler, proxy = relayed
+        self._relay_script(handler, script)
+
+        resp = _confirm(
+            client, session_id, approved=True, always=always, confirm_id="c-1"
+        )
+        assert resp.status_code == 409, resp.text
+        assert proxy.decisions == []
+
+        resp = _confirm(client, session_id, approved=False, confirm_id="c-1")
+        assert resp.status_code == 200, resp.text
+        assert proxy.decisions == [("r1", "deny", "c-1")]
+
+    @pytest.mark.parametrize(
+        "script", [_WHOLE, {**_WHOLE, "unsure": False, "deny_only": None}]
+    )
+    def test_a_script_shown_whole_is_allowed_once_and_never_always(
+        self, client, relayed, script
+    ):
+        session_id, handler, proxy = relayed
+        self._relay_script(handler, script)
+
+        resp = _confirm(
+            client, session_id, approved=True, always=True, confirm_id="c-1"
+        )
+        assert resp.status_code == 409, resp.text
+        assert proxy.decisions == []
+
+        resp = _confirm(client, session_id, approved=True, confirm_id="c-1")
+        assert resp.status_code == 200, resp.text
+        assert proxy.decisions == [("r1", "allow", "c-1")]
+
+    @pytest.mark.parametrize("switch", [False, True])
+    @pytest.mark.parametrize("case", _SCRIPT_CARDS, ids=lambda case: case["name"])
+    def test_a_script_card_takes_the_answers_its_shape_allows(
+        self, client, relayed, monkeypatch, case, switch
+    ):
+        monkeypatch.setattr(call_risk, "ENVIRONMENT_SCRIPT_ALLOWS_ONCE", switch)
+        session_id, handler, proxy = relayed
+        asked = []
+        clear = SimpleNamespace(allow=True, prompt_fields=dict)
+        unsure = isinstance(case["script"], dict) and case["script"].get("unsure")
+        if unsure:
+            # Auto would clear it, and is never asked.
+            monkeypatch.setattr(
+                handler, "auto_verdict", lambda *a, **k: asked.append(a) or clear
+            )
+        events = []
+        emit = handler._emit
+        monkeypatch.setattr(
+            handler, "_emit", lambda event: (events.append(event), emit(event))
+        )
+        self._relay_script(handler, case["script"])
+        assert asked == [] and proxy.decisions == []
+        (card,) = [e for e in events if e["type"] == "permission_request"]
+        assert card.get("needs_person", False) is bool(unsure)
+        if "sent" in case:
+            assert card["args"][call_risk.SCRIPT_ARG] == case["sent"]
+
+        resp = _confirm(
+            client, session_id, approved=True, always=True, confirm_id="c-1"
+        )
+        assert resp.status_code == 409, resp.text
+        assert proxy.decisions == []
+
+        allowed = case["allowed"] == "always" or (
+            switch and case["allowed"] == "switch"
+        )
+        resp = _confirm(client, session_id, approved=True, confirm_id="c-1")
+        assert resp.status_code == (200 if allowed else 409), resp.text
+        if not allowed:
+            assert resp.json()["detail"]["message"] == _card_sentence(case["says"])
+        assert proxy.decisions == ([("r1", "allow", "c-1")] if allowed else [])
 
     def test_a_stale_click_is_a_409(self, client, relayed):
         session_id, _, proxy = relayed
@@ -482,9 +732,9 @@ def live_gaia_sidecar(monkeypatch):
     uvicorn = pytest.importorskip("uvicorn")
     pytest.importorskip("gaiapy")
     import requests
+    from gaia_reference import server as server_mod
+    from gaia_reference import session_registry as sr
     from gaiapy import caller_auth
-    from gaiapy import server as server_mod
-    from gaiapy import session_registry as sr
 
     from gaia.daemon.sidecars.manager import find_free_port
 
@@ -588,7 +838,7 @@ def test_an_unanswered_prompt_is_denied_and_a_late_answer_reaches_nothing(
 ):
     """Timeout is a no, and the click that arrives after it changes nothing."""
     base_url, agents = live_gaia_sidecar
-    from gaiapy import stdio
+    from gaia_reference import stdio
 
     # The sidecar's own bound for a session prompt (15 minutes in production).
     monkeypatch.setattr(stdio, "ORPHANED_CONFIRM_TIMEOUT_SECONDS", 1.0)
@@ -630,8 +880,8 @@ def test_full_access_relays_a_gated_shell_prompt_to_the_ui(
     from gaia.ui.sidecar.proxy import SidecarProxy
 
     base_url, agents = live_gaia_sidecar
-    from gaiapy import server as server_mod
-    from gaiapy import session_registry as sr
+    from gaia_reference import server as server_mod
+    from gaia_reference import session_registry as sr
 
     def build(**kw):
         agents.append(_GatedShellAgent(**kw))

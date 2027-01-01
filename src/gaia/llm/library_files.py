@@ -108,9 +108,14 @@ def library_gate(kept: Optional[str], changed: bool) -> ImageGate:
     return own_reading_gate() if kept is None or changed else only_reader(kept)
 
 
-def kept_from(told: Any, model: str) -> Optional[List[Dict[str, Any]]]:
+def kept_from(
+    told: Any, model: str, *, picked: bool = True
+) -> Optional[List[Dict[str, Any]]]:
     """The files whose own rule keeps their images from *model*, a cloud reader the
     run itself may use; None when *told* doesn't list the whole library.
+
+    *picked* is whether *model* is the image model chosen in Settings, which a file
+    with no reader of its own may go to.
 
     For an agent that can't hold a file's own rule: the PC works it out for the
     one reader of the run. *told* is what :class:`LibraryFiles` takes.
@@ -125,7 +130,7 @@ def kept_from(told: Any, model: str) -> Optional[List[Dict[str, Any]]]:
         if _path_of(file) is None:
             return None
         named = file.get("image_reader", "")
-        if named is None:
+        if named is None and picked:
             continue
         sha256 = file.get("sha256")
         known = isinstance(sha256, str) and _SHA256.fullmatch(sha256)

@@ -6,8 +6,8 @@
 // tests/fixtures/stdio/gaia_stdio_wire.json.
 //
 // stdin, one line each: a plain query, {"gaia_query": "..."} (with an optional
-// "reply_style": "text" | "voice"), or {"gaia_control": verb, ...}. Controls are read on their own thread so an
-// approval answer or a cancel lands while a turn is running.
+// "reply_style": "text" | "voice", "unattended": true and "library_files"), or {"gaia_control": verb, ...}.
+// Controls are read on their own thread so an approval answer or a cancel lands while a turn is running.
 //
 // stdout, JSON Lines of canonical events, with exactly one terminal event
 // (final or error) per query. Nothing else is written there.
@@ -33,14 +33,20 @@
 #include <gaia/types.h>
 #include <gaia/visible_text.h>
 
+#include "session_files.h"
+
 namespace gaia {
 
 class GaiaAgent;
+class LibraryFiles;
 
 struct StdioOptions {
+    bool apiRequest = false;  // one isolated structured request, no terminal commands
     bool fullAccess = false;   // approval prompts off
+    bool workspace = false;
     bool acceptEdits = false;  // file edits inside editRoots run without asking
     bool preApproveTools = false;  // GAIA_AUTO_APPROVE_TOOLS; full access, which goes further, wins while on
+    bool questions = false;    // live host opted into question_answer controls
     bool dev = false;          // step-by-step status lines
     bool reasoningDeltas = false;  // also send `reasoning` events (acp's thought chunks)
     std::string agentVersion;
@@ -65,6 +71,10 @@ struct StdioOptions {
     bool exitWhenHostGone = false;
     // The terminal UI answers within its own 10 minutes; this only fires when nobody can.
     std::chrono::milliseconds confirmTimeout = std::chrono::minutes(15);
+    // --history-file: the SQLite transcript this session replays and adds to; empty = kept in memory only.
+    std::string historyFile;
+    // --session-kind: also keep a listing beside historyFile, so a host can show and reopen the session.
+    std::string sessionKind;
 };
 
 /// "fireworks" or "amd" when the id names one of them; "" otherwise, which is not proof of local:
@@ -81,6 +91,9 @@ json switchableChatModels(GaiaAgent& agent);
 
 /// The working directory in UTF-8, the spelling editIsInside() reads.
 std::string workingFolderUtf8();
+
+/// Resolve a grant once. Empty means missing, relative or too broad for workspace access.
+std::string workspaceGrantRoot(const std::string& folder);
 
 /// True when "accept edits" may write `target` without asking: inside one of
 /// `roots`, and not somewhere a write changes what runs (.git, a dotfile or
@@ -110,15 +123,30 @@ public:
     static const std::vector<std::string>& controlVerbs();
     /// The verbs only gaiacpp has, for a host that posts events (experimental).
     static const std::vector<std::string>& hostVerbs();
+    /// The front-end GAIA_AGENT_SURFACE names, "tui" when unset: a messaging bridge sets "messaging".
+    /// Throws std::invalid_argument on a name this agent does not serve.
+    static std::string surfaceFromEnv();
     /// Every `tool_decision` answer it accepts.
     static const std::vector<std::string>& decisions();
 
 private:
+    /// Who may read images during one query; as made here, nothing is held back.
+    struct ImageRule {
+        bool unattended = false;  // nobody can be asked
+        std::shared_ptr<const LibraryFiles> library;
+        /// The rule in the fields beside gaia_query. A garbled one holds images back.
+        static ImageRule fromQuery(const json& message);
+        /// The rule for a turn no query started.
+        static ImageRule withoutQuery();
+    };
+
     struct Item {
-        enum Kind { Query, Clear, Stop, Reject, Events } kind;
+        enum Kind { Query, Clear, Stop, Reject, Events, LoadSkill, UnloadSkill, ListTools,
+                    ReindexFile, StopWatching } kind;
         std::string text;
         bool cancelled = false;
         bool voice = false;  // reply_style "voice" beside gaia_query: a spoken turn
+        ImageRule images = {};
     };
 
     /// Write one event line (thread-safe). The library's events come through here too.
@@ -134,7 +162,13 @@ private:
     void clearConversation();
     /// Exactly one terminal event per query, whatever fails. `events`: a turn on
     /// the waiting events instead, or one status when none wait. `voice`: a spoken turn.
-    void runQuery(const std::string& query, bool events = false, bool voice = false);
+    void runQuery(const std::string& query, bool events, bool voice, const ImageRule& images);
+    /// Holds the agent to `rule` until the next query, and to nothing of the last one's.
+    void holdImages(const ImageRule& rule);
+    void reportUnread(const std::string& why, const std::string& path, const std::string& provider);
+    json runApiRequest(const std::string& line);
+    bool documentControls() const;
+    bool apiRequestSeen_ = false;
     /// post_event: hand the agent the event and write one status, queued or refused.
     void postEvent(const json& message);
     /// Tell the host that events wait with no turn to take them; after the terminal event while a query runs.
@@ -163,6 +197,11 @@ private:
     };
     ModelPlace modelPlace(const AgentConfig& cfg, const std::string& knownProvider) const;
     std::ostream& log();
+    /// One update of the session's listing. A failure is said on the wire and in the log, never thrown:
+    /// the listing is a convenience, and losing the event it follows would hang the host.
+    void listing(const std::function<void(SessionIndex&)>& update);
+    /// Saves the turn that just ran: the messages the agent kept after the first `before`.
+    void recordTurn(size_t before);
 
     GaiaAgent& agent_;
     std::istream& in_;
@@ -177,6 +216,10 @@ private:
     std::condition_variable queueCv_;
     std::deque<Item> queue_;
 
+    std::unique_ptr<SessionTranscript> transcript_;
+    std::unique_ptr<SessionIndex> index_;
+    std::atomic<bool> listingFailing_{false};
+
     // Owned by the agent as its output handler: the events and the approval wait.
     JsonEventOutputHandler* events_ = nullptr;
 
@@ -184,7 +227,13 @@ private:
     std::shared_ptr<AllowedToolsStore> grants_;
     bool fullAccess_;
     bool acceptEdits_;
+    bool workspace_;
     std::condition_variable doneCv_;
+    std::condition_variable questionCv_;
+    std::string questionId_;
+    std::optional<std::string> reply_;
+    bool interactiveQuery_ = false;
+    json askQuestion(const json& args, const json& card, std::chrono::milliseconds wait);
     bool inFlight_ = false;  // a query was taken off the queue and has no terminal event yet
     bool waitingOwed_ = false;  // events were left waiting while a query was in flight
     bool finished_ = false;
@@ -194,6 +243,7 @@ private:
     std::string answered_;  // the last decision a card took, for the log
     std::string readGrant_;  // what "always" covers on the read card being asked
     std::set<std::string> declinedPaths_;  // folder prompts answered no in this turn
+    std::set<std::string> unreadSaid_;  // the images_unread items already written for this query
 };
 
 }  // namespace gaia

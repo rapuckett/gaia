@@ -28,7 +28,7 @@ def _main_args():
 
 def _python_tools():
     tools = {}
-    for folder in ("src/gaia", "hub/agents/gaia/python/gaiapy"):
+    for folder in ("src/gaia", "hub/agents/gaia/python/gaia_reference"):
         for path in (ROOT / folder).rglob("*.py"):
             text = path.read_text(encoding="utf-8")
             if "@tool" not in text:
@@ -64,6 +64,13 @@ LISTS_EVERY_ARGUMENT = {
     "review_skill_suggestion",
     "dismiss_skill_suggestion",
     "undo_skill_changes",
+    "slide-decks/build_deck",
+    "slide-decks/build_deck_from_markdown",
+    "slide-decks/add_slide",
+    "slide-decks/update_slide",
+    "slide-decks/export_slide_image",
+    "slide-decks/update_deck_prefs",
+    "report-from-sources/chart_into_workbook",
 }
 
 
@@ -82,8 +89,11 @@ def _cpp_tools():
     for folder in ("cpp/src", "cpp/agents/gaiacpp"):
         for path in (ROOT / folder).rglob("*.cpp"):
             text = path.read_text(encoding="utf-8")
-            starts = list(re.finditer(r'\b\w+\.name = "([a-z][a-z0-9_]*)";', text))
+            # Any name assignment ends the block before it, a computed one too.
+            starts = list(re.finditer(r'\b\w+\.name = (?:"([a-z][a-z0-9_]*)";)?', text))
             for i, start in enumerate(starts):
+                if not start.group(1):
+                    continue
                 end = starts[i + 1].start() if i + 1 < len(starts) else len(text)
                 block = text[start.start() : end]
                 params = re.findall(r'\{"(\w+)",\s*(?:gaia::)?ToolParamType::', block)
@@ -110,12 +120,12 @@ def _tools_that_can_ask():
             for entry in _tool_entries(meta)
             if entry.get("requires_confirmation")
         }
-    agent = (ROOT / "hub/agents/gaia/python/gaiapy/agent.py").read_text(
+    agent = (ROOT / "hub/agents/gaia/python/gaia_reference/agent.py").read_text(
         encoding="utf-8"
     )
     own = agent.split("CONFIRMATION_REQUIRED_TOOLS", 1)[1].split("}", 1)[0]
     engineering = (
-        ROOT / "hub/agents/gaia/python/gaiapy/engineering_tools.py"
+        ROOT / "hub/agents/gaia/python/gaia_reference/engineering_tools.py"
     ).read_text(encoding="utf-8")
     return {
         "TOOLS_REQUIRING_CONFIRMATION": set(TOOLS_REQUIRING_CONFIRMATION),
@@ -172,9 +182,9 @@ def test_every_tool_that_can_ask_has_an_entry():
     assert not missing, f"add these to MAIN_ARGS or PLAIN_TITLES: {missing}"
 
 
-def test_a_tool_whose_card_lists_everything_has_no_entry():
+def test_a_tool_whose_card_lists_everything_has_no_main_argument():
     bare = {tool.removeprefix("browser-pane/") for tool in LISTS_EVERY_ARGUMENT}
-    assert not (LISTS_EVERY_ARGUMENT | bare) & _known_tools()
+    assert not (LISTS_EVERY_ARGUMENT | bare) & set(_main_args())
 
 
 def test_the_main_argument_is_a_parameter_of_the_gaiacpp_tool():

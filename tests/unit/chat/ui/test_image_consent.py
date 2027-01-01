@@ -667,3 +667,16 @@ def test_a_saved_approval_does_not_answer_it_and_always_is_not_offered():
     )
     assert "always_scope" not in card and "always_label" not in card
     assert offered is None
+
+
+@pytest.mark.parametrize("key", ["default_model", "last_model"])
+def test_a_retired_saved_model_is_named_by_its_replacement(key):
+    from gaia import config as config_mod
+    from gaia.llm.retired_models import RETIRED_MODELS
+    from gaia.ui._chat_helpers import _agents_own_model
+
+    for retired, replacement in RETIRED_MODELS.items():
+        config_mod.GAIA_CONFIG_FILE.write_text(
+            json.dumps({key: retired}), encoding="utf-8"
+        )
+        assert _agents_own_model() == replacement

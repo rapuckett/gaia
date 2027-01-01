@@ -4,9 +4,86 @@ All notable changes to `@amd-gaia/gaia` are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this package adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0]
 
 Requires the `gaia` Python CLI 0.28.3+ on `PATH`, released with GAIA 0.28.3.
+
+### Changed
+
+- **One native engine.** Chat, terminal and Python sessions now run on
+  `gaiacpp`. A saved `flagship_agent: "gaiapy"` selects the same engine.
+  Python callers can use `gaiapy.Session` or `gaiapy.run`. The Python
+  package is a compatibility wrapper.
+- **Direct native HTTP.** `gaia serve` launches the native sidecar.
+  `--sidecar-dir` requests the wrapper around that same engine. The current
+  native contract reports `apiVersion: "2.27"`. Check `/version` capabilities
+  before opting into one-shot flags, workspace grants or complete history.
+- **Voice turns and phone image consent are capabilities.** Send
+  `reply_style` and `image_consent` only when `/version` lists
+  `capabilities.reply_style` and `capabilities.image_consent`.
+- **Image rules are capabilities too.** The 2.27 native engine takes
+  `library_files` and `unattended` when `/version` lists them under
+  `capabilities`, and both beside `gaia_query` on `--stdio`, where its first
+  `status` says `unattended: true`. A library file must be allowed by every entry
+  that matches its path or content, and while `complete` is false every image
+  stays on this PC, listed files included.
+- **Intel Mac release target.** Native locks now include
+  `gaiacpp-darwin-x64` on releases that supply it, first built for GAIA 0.28.3.
+  Use a release that contains the asset or set `GAIA_GAIACPP_PATH` to a local
+  build.
+- **Skill tools ask as themselves.** A tool of a skill that ships with GAIA is
+  confirmed under its own name (`action: "send-email/send_now"`) with the text or
+  details it prepared, and one that only reads isn't confirmed at all. A skill the
+  user installed is still confirmed as `run_skill_tool`.
+- **An approval too long to show can only be denied, on HTTP too.** The native
+  sidecar now sets `args_truncated` on a `needs_confirmation` whose call is too
+  long to show in full, offers no standing answer for it, and refuses an
+  `allow` or `always`, as `--stdio` already did. A connector's card names the
+  connector in `mcp_server_label` on both.
+- **A card with a warning offers no standing answer.** A `needs_confirmation`
+  carrying a risk note (`prompt_context.risk_note`), including a shell command
+  the engine can't check, has no `always_scope`, `always_label` or
+  `changes_scope`, and an `always` answer allows that one call, on `--stdio`
+  and HTTP alike. The one exception is a write outside the
+  chat's folders whose only note is that it is outside them: it keeps its
+  folder grant. A grant saved earlier no longer runs a command the engine
+  can't check, any command once the session changed any environment variable
+  other than `PWD`, `OLDPWD`, `SHLVL`, `_`, `LINES` and `COLUMNS`, or a git
+  command in a repository whose own settings name a program git starts.
+- **A command that runs a Python file shows the script.** The native engine's
+  card for `python3 job.py` carries the file's text in `prompt_context.script`
+  (and under `full_summary` on `--stdio`), capped as `execute_python_file`'s
+  was. A script cut short, unreadable or missing makes the card deny-only, and
+  a script edited between the card and the run is refused. No command that
+  starts Python (a file, `-m`, `-c`) offers "always", and no saved grant skips
+  one. A card for a Python command the engine can't pin to one fully shown
+  file, or whose start-up it can't vouch for (a variable on the run or changed
+  in the session, a launcher shim, an interpreter it could have written with
+  no file to show,
+  start-up files in the user's site-packages, a shell that isn't POSIX, `-x`,
+  a `-X` or `-W` value beyond a short list, or `-m` beyond a short list), is
+  deny-only (`"unsure": true`, `unsure_reason` `"file"`). So is a variable the
+  session unset, a program word with a glob, and Python under another name.
+  Only a virtual environment, a Python install the user's account can change
+  running a fully shown script, and a standard module's name beside the
+  program are `"environment"`, and only when each lies outside the folders the
+  engine can change without asking; such a card names the paths in doubt in
+  `unsure_paths` (1 to 5). Those are deny-only too. A yes to either is
+  refused with its reason. Any script card in a messaging app is deny-only
+  as well (`"deny_only": true`).
+  `wait_for_condition` refuses a command that runs a Python file.
+- **A connector is named as the catalog's only when it is.** `mcp_server_label`
+  carries the catalog's name only for a server that launches the catalog's own
+  package at a plain version and sets only the catalog's variables; any other
+  server under a catalog id shows its config name.
+- **Email and calendar can be turned off in the native engine.** `--no-email`
+  leaves out the mail tools and refuses the email and calendar skills' tools.
+  GAIA passes it when Email and calendar is off in Features.
+- **`gaia fetch` installs the native agent for terminal sessions.** Its JSON
+  reports `gaiacpp`, with `kept` when an installed binary was left in place.
+  Use `gaia fetch --component sidecar` to fetch the Python wrapper separately.
+  `--sidecar-dir` applies only to the wrapper. The new APIs are `fetchForRun`,
+  `fetchGaiacpp` and `ConfigError`.
 
 ## [0.3.15]
 

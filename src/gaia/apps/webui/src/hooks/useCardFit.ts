@@ -21,6 +21,8 @@ const SUBJECTS: Array<[string, string]> = [
 
 /** What a small card warns of or quotes, above what is approved. */
 const NOTES = '.perm-card-cut, .perm-card-auto, .perm-card-risk, .perm-card-question, [data-testid="perm-real-path"]';
+/** The first of these in the body, but for the warnings a script's card holds just above its answers. */
+const leading = (within: Element, selector: string) => [...within.querySelectorAll(selector)].find((el) => !el.closest('.perm-card-notice')) ?? null;
 /** What leads a small card, above what it lists. */
 const LEADS = ['[data-testid="perm-row-tool"]', NOTES, '[data-testid="perm-recipients"] dd', '.perm-card-place'];
 
@@ -85,7 +87,7 @@ function firstRead(body: HTMLElement): number {
     const text = body.querySelector('.perm-card-text');
     const subject = subjectOf(body);
     if (!subject) return body.querySelector<HTMLElement>('.perm-card-title')?.offsetHeight ?? 0;
-    const first = [subject, ...LEADS.map((selector) => text!.querySelector(selector))];
+    const first = [subject, ...LEADS.map((selector) => leading(text!, selector))];
     return Math.max(...first.map((el) => (el ? firstLineBottom(el, body) : 0)));
 }
 
@@ -196,7 +198,7 @@ function squeeze(card: HTMLElement, body: HTMLElement, title: HTMLElement): { sh
     if (card.hasAttribute('data-compact') && !squeezed) {
         // A body that fits whole needs no caption; a clipped one shows it under what must be read.
         const needs = (read: number) => chrome(card, body) + Math.min(body.scrollHeight, read + caption + px(style.rowGap));
-        card.dataset.both = String(needs(Math.max(title.offsetHeight + 2 * line, readable && !body.querySelector(NOTES) ? read + LEADING_PX : 0)));
+        card.dataset.both = String(needs(Math.max(title.offsetHeight + 2 * line, readable && !leading(body, NOTES) ? read + LEADING_PX : 0)));
         // A connector's From row, above what is approved, can be what pushes it under the pinned answers.
         const from = body.querySelector<HTMLElement>('[data-testid="perm-from-rows"]');
         const approved = from ? needs(read) : 0;

@@ -15,7 +15,7 @@ public class GaiaHardwareKeyboardModule: Module {
   public func definition() -> ModuleDefinition {
     Name("GaiaHardwareKeyboard")
 
-    Events("onUse", "onChange", "onKey")
+    Events("onUse", "onKeyboardChange", "onKey")
 
     Function("keyPressed") { () -> Bool in
       self.withPressed { $0 }
@@ -37,7 +37,7 @@ public class GaiaHardwareKeyboardModule: Module {
         for name in [Notification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect] {
           self.observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
-            self.sendEvent("onChange", ["attached": GCKeyboard.coalesced != nil])
+            self.sendEvent("onKeyboardChange", ["attached": GCKeyboard.coalesced != nil])
             // A newly connected keyboard is a new coalesced input, without the handler.
             self.listen()
           })

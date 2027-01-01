@@ -1067,6 +1067,7 @@ export interface ChatFileChange {
   path: string;
   too_large: boolean;
   truncated: boolean;
+  turn_start?: ("restore" | "remove") | null;
   unified: string;
   [k: string]: unknown | undefined;
 }
@@ -4278,7 +4279,7 @@ export interface SettingsUpdateRequest {
    */
   developer_coder_model?: string | null;
   /**
-   * Developer mode: GAIA can work on its own source through its engineering skill and tools. Runs only when the chat model is a DeepSeek model served by Fireworks and the agent is gaiapy. Applies from the next message. GAIA_DEVELOPER_MODE overrides the saved value. Omit the field to leave it unchanged.
+   * Developer mode lets GAIA work on its own source through its engineering skill and tools. It requires the native GAIA agent, its Python engineering service and a DeepSeek chat model served by Fireworks. Applies from the next message. GAIA_DEVELOPER_MODE overrides the saved value. Omit the field to leave it unchanged.
    */
   developer_mode?: boolean | null;
   /**
@@ -4286,7 +4287,7 @@ export interface SettingsUpdateRequest {
    */
   dynamic_tools?: boolean | null;
   /**
-   * Which program is the GAIA agent: gaiacpp (the native C++ agent, the default) or gaiapy (the full-featured Python agent). Applies from the next message. Choosing gaiacpp where it is not installed is refused. Omit the field to leave the choice unchanged.
+   * The native GAIA agent (gaiacpp). The legacy gaiapy name is accepted as an alias. Applies from the next message. Choosing gaiacpp where it is not installed is refused. Omit the field to leave the choice unchanged.
    */
   flagship_agent?: ("gaiapy" | "gaiacpp") | null;
   /**
@@ -5011,7 +5012,7 @@ export interface SystemStatus {
   warm_up?: WarmUpStatus | null;
 }
 /**
- * Whether a new chat's first turn will find its prompt already read.
+ * Whether a new chat's local model is ready for its first turn.
  */
 export interface WarmUpStatus {
   cached_tokens?: number | null;
@@ -5113,6 +5114,7 @@ export interface TurnFileChange {
   change: "edited" | "created" | "deleted" | "pending";
   path: string;
   tool: string | null;
+  turn_start?: ("restore" | "remove") | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -5136,6 +5138,7 @@ export interface TurnDiff {
 export interface UndoAllResult {
   brought_back: string[];
   incomplete: boolean;
+  kept_copies: string[];
   kept_folders: string[];
   removed: string[];
   restored: string[];
@@ -5146,9 +5149,13 @@ export interface UndoAllResult {
 }
 export interface UndoRequest {
   /**
-   * Undo even files changed after the turn, losing those changes.
+   * Undo even files changed after the turn. Those versions are saved.
    */
   force?: boolean;
+  /**
+   * For these recorded files only, restore the version from before the turn, or the chat, instead of the re-read one.
+   */
+  original_paths?: string[];
 }
 /**
  * What undoing the turn put back, removed, and could not account for.
@@ -5156,6 +5163,7 @@ export interface UndoRequest {
 export interface UndoResult {
   brought_back: string[];
   incomplete: boolean;
+  kept_copies: string[];
   kept_folders: string[];
   removed: string[];
   restored: string[];

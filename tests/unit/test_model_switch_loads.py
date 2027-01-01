@@ -13,6 +13,7 @@ down every request, so a test asserts what was loaded, not what was called.
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 import requests
@@ -92,6 +93,13 @@ def ui(tmp_path, monkeypatch):
 
     monkeypatch.setattr(registry, "create_agent", must_not_build)
     monkeypatch.setattr(chat, "_agent_registry", registry)
+    # Only the model loads are under test: this agent can't also read the prompt ahead.
+    monkeypatch.setattr(
+        "gaia.ui.sidecar.daemon_client.acquire_handle",
+        lambda _agent: SimpleNamespace(
+            proxy=lambda: SimpleNamespace(capabilities=lambda: {})
+        ),
+    )
 
     providers.reset_restore_state()
     LemonadeManager.reset()

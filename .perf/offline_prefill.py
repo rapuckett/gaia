@@ -78,7 +78,7 @@ def main() -> None:
     ), patch.object(
         requests.Session, "request", _no_network
     ):
-        from gaiapy.agent import GaiaAgent, GaiaAgentConfig
+        from gaia_reference.agent import GaiaAgent, GaiaAgentConfig
 
         agent = GaiaAgent(config=GaiaAgentConfig(silent_mode=True))
 

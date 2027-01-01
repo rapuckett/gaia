@@ -107,6 +107,16 @@ def library_rule_unheld(who: Optional[str]) -> str:
     )
 
 
+#: Ends a person's turn whose agent takes neither a file's rule nor "read no images".
+#: The apps translate it by its exact text (``SERVER_SENTENCES`` in failedTurn.ts).
+AGENT_TOO_OLD_FOR_FILES = (
+    "This message wasn't answered. It could have sent images from Documents to a "
+    "model they weren't added for, and the GAIA agent on your PC is too old to "
+    "leave them out. Update GAIA on your PC in Settings › General › Updates, then "
+    "send your message again."
+)
+
+
 @dataclass(frozen=True)
 class ToldAgent:
     """What a relayed run's agent was told of its image reader."""

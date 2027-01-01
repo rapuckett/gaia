@@ -2576,6 +2576,15 @@ def test_a_switch_that_changes_nothing_records_nothing_and_saves_no_other_field(
     assert saved == []
 
 
+def _save_unrunnable_program(config_mod):
+    """Save gaiacode, as a newer GAIA may: gaiapy is only gaiacpp's alias now,
+    so switching from it changes nothing."""
+    path = config_mod.GAIA_CONFIG_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"flagship_agent": "gaiacode"}), encoding="utf-8")
+    assert config_mod.GaiaConfig.load().flagship_agent == "gaiacode"
+
+
 def test_a_switch_saved_but_not_stopped_is_still_recorded(
     setup, monkeypatch, agent_program_env
 ):
@@ -2584,7 +2593,7 @@ def test_a_switch_saved_but_not_stopped_is_still_recorded(
     from gaia.ui.sidecar import daemon_client
 
     app, clients, device = setup
-    config_mod.GaiaConfig.save_key("flagship_agent", "gaiapy")
+    _save_unrunnable_program(config_mod)
     before = _program_rows(app, device)
 
     def refuse_stop(agent_id="email", switch_to=None):
@@ -2612,7 +2621,7 @@ def test_a_phone_is_not_shown_the_pcs_paths_in_agent_program_errors(
     app, clients, device = setup
     import gaia.config as config_mod
 
-    config_mod.GaiaConfig.save_key("flagship_agent", "gaiapy")
+    _save_unrunnable_program(config_mod)
     monkeypatch.setattr(fetch, "native_flagship", lambda: None)
     monkeypatch.setattr(
         fetch,
