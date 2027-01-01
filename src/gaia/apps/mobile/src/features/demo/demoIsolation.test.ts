@@ -113,6 +113,7 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'features/chat/markdown/math/texToSvg.ts': ['cache', 'a drawing by its formula, seen only by a message with that formula'],
     'features/chat/messages/jumpToMessage.ts': ['current', 'the mounted chat, let go with it'],
     'features/chat/messages/uploadedImage.ts': ['cache', 'forgetUploadedImages, both ways'],
+    'features/chat/permission/useApprovalArm.ts': ['lastWait', 'a counter'],
     'features/chat/sendToOpenChat.ts': ['open', 'the mounted chat, let go with it'],
     'features/cloud-consent/guard.ts': ['batches batchCount callCount', "the PC client's own; the demo client has no guard"],
     'features/composer/composerQueue.ts': ['checking restoring unsettledSince', 'end with their call, which writes nothing on the other side; forgetUnsettled, both ways'],

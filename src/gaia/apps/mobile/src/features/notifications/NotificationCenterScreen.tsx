@@ -223,7 +223,8 @@ const NotificationItem = memo(function NotificationItem({ n, now, locale, waitin
     useEffect(() => {
         if (refused && !n.read) markNotificationRead(n.id);
     }, [refused, n.read, n.id]);
-    const gone = !waiting && (refused || resolved?.state === 'expired' || now - n.timestamp > TOOL_CONFIRM_TIMEOUT_MS);
+    // The chat can hear that a request is over before this row hears that its own Deny was what ended it.
+    const gone = !waiting && !confirm.isPending && (refused || resolved?.state === 'expired' || now - n.timestamp > TOOL_CONFIRM_TIMEOUT_MS);
     // iOS reads the row as one element and hides the buttons inside it, so each is also an action on the row.
     const canAnswer = approval && !!n.sessionId && !answered && !gone;
     const actions = [

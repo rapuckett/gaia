@@ -1080,10 +1080,14 @@ describeNative('what a spoken yes may allow', () => {
         await fireEvent.press(screen.getByTestId('perm-details-sheet-close'));
         expect(allowableRef.current?.()).toBeNull();
         await still();
-        expect(allowableRef.current?.()).toBe(seen);
+        // The same request, but a yes begun before the details covered it is not for it as it is now.
+        const again = allowableRef.current?.();
+        expect(again).toContain('step 30');
+        expect(again).not.toBe(seen);
+        expect(allowableRef.current?.()).toBe(again);
         await screen.rerender(<Card p={shell('ls')} maxHeight={440} allowableRef={allowableRef} />);
         await still();
-        expect(allowableRef.current?.()).not.toBe(seen);
+        expect(allowableRef.current?.()).not.toBe(again);
     });
 });
 
