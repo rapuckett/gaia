@@ -516,7 +516,7 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
                 throw new GaiaStreamError('mobileApp.error.noBody');
             }
             try {
-                for await (const event of parseSseStream(res.body, idleLimit)) {
+                for await (const event of parseSseStream(res.body, idleLimit, true)) {
                     if (endsTurn(event)) ended = true;
                     yield event;
                 }

@@ -299,7 +299,8 @@ describeNative('what the full-screen page says about its deadline', () => {
         expect(ends).not.toContain('on the page, apart');
         if (tall === 100) expect([...ends].at(-1)).toBe('on the page, together');
         else expect(ends).toContain('pinned, together');
-    });
+        // 46 heights take about 2 s alone, and over 5 s on a busy machine.
+    }, 20_000);
 
     it('is placed anew for another text size', async () => {
         await open(COMMAND, 240, 100);
