@@ -2228,8 +2228,8 @@ function ApprovalCard({
     }, [waitToRead, content, times]);
     useLayoutEffect(() => {
         if (!allowableRef) return undefined;
-        // A tap on the page reaches Allow only past the preview; a spoken yes needs it in view.
-        allowableRef.current = () => (allowable && !detailsUp && arm.armed() && (!page || previewRead.current) ? `${prompt.id}\u0000${content}` : null);
+        // A tap on the page reaches Allow only past the preview; a spoken yes needs it in view, through one and the same wait.
+        allowableRef.current = () => (allowable && !detailsUp && arm.armed() && (!page || previewRead.current) ? `${prompt.id}\u0000${content}\u0000${arm.turn()}` : null);
         return () => {
             allowableRef.current = null;
         };

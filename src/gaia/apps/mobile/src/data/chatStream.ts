@@ -603,7 +603,8 @@ function awaitReplay(sessionId: string, run: Run, event: StreamEvent): void {
     // Too late for another whole pause: the one being waited for is the last.
     if (run.replayTimer !== undefined && Date.now() + REPLAY_ASKS_MS > run.replayEnds) return;
     clearTimeout(run.replayTimer);
-    run.replayTimer = setTimeout(drop, REPLAY_ASKS_MS);
+    // In the background it could run out as the app wakes, before the PC is asked anew.
+    if (AppState.currentState !== 'background') run.replayTimer = setTimeout(drop, REPLAY_ASKS_MS);
 }
 
 async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream: AsyncIterable<StreamEvent>) {
