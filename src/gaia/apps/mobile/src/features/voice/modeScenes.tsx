@@ -174,6 +174,7 @@ function sceneLoop(name: string, scene: VoiceScene, t: Translate) {
                 tap = next;
                 return true;
             },
+            running: () => false,
             stopTurn: () => undefined,
             answerPermission: (_allow, settled) => {
                 settled(null);

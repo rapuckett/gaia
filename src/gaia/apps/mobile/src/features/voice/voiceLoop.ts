@@ -63,6 +63,8 @@ export interface VoiceHost {
     sendTurn(text: string, tap: VoiceTurnTap): boolean;
     /** Why the last turn failed, when it has a line of its own; null for the general one. */
     failedAs?(): MessageKey | null;
+    /** The chat has a turn running, whoever sent it. */
+    running(): boolean;
     /** Stop the running turn, as the Stop button does. */
     stopTurn(): void;
     /** Answer this chat's open permission prompt; false when there is none. `settled` is told once the PC took the answer (null), or why not and whether the prompt still waits. */
@@ -173,6 +175,10 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     let userPaused = false;
     let pending: string[] = [];
     let replacing = false;
+    /** Voice mode's own turn has ended here, and the chat is still putting it away. */
+    let settling = false;
+    /** A turn voice mode didn't send was told to stop: said once the chat is idle. */
+    let stoppingOther = false;
     let asking = false;
     /** A spoken answer is on its way to GAIA. */
     let answering = false;
@@ -590,6 +596,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         setAsking(false);
         refreshSettings();
         set({ turnRunning: false, waiting: false });
+        settling = host.running();
         replyComplete = true;
         if (outcome.failed) {
             bargeIn();
@@ -638,14 +645,37 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         return overVoice || !begun || !afterSpeech ? 'mobileApp.voice.answerAgain' : host.notAllowed();
     }
 
-    /** Takes words said while a request waits that GAIA hasn't asked about out loud: they can't answer it, and mustn't be sent once it is over. */
+    /** A request waits that GAIA hasn't asked about out loud: only the screen can answer it. */
+    const waitsOnScreen = () => !asking && !answering && host.notAllowed() !== false;
+
+    /** Takes words said while such a request waits: they can't answer it, and mustn't be sent once it is over. */
     function leftToScreen(text: string): boolean {
-        if (asking || answering || host.notAllowed() === false) return false;
+        if (!waitsOnScreen()) return false;
         const verdict = spokenApproval({ text, afterSpeech: false, begunOn: null, now: null, spokenLines: [t.bare('voice.needsYou')] });
-        // Most likely GAIA's own voice: saying it again would answer itself.
-        if (verdict === 'ignore' || (verdict === 'unclear' && overVoice && !pushToTalk())) return true;
+        if (verdict === 'ignore') return true;
+        if (verdict === 'unclear' && overVoice && !pushToTalk()) {
+            // Most likely GAIA's own voice: shown, since saying it again would answer itself.
+            set({ caption: { kind: 'status', text: t('voice.needsYou'), lit: Infinity } });
+            return true;
+        }
         addRow({ kind: 'user', text });
         sayLine('voice.needsYou');
+        return true;
+    }
+
+    /** Takes a stop word said over a turn voice mode didn't send, and stops that turn. */
+    function stopsOther(text: string): boolean {
+        if (settling || !host.running()) return false;
+        const onScreen = waitsOnScreen();
+        // A "no" alone may be meant for the request.
+        const rest = afterStopWord(onScreen ? text.replace(/^\W*(?:no\b\W*)+/i, '') : text);
+        if (rest === null) return false;
+        addRow({ kind: 'user', text });
+        if (rest && !onScreen) pending.push(rest);
+        bargeIn();
+        set({ caption: null });
+        stoppingOther = true;
+        host.stopTurn();
         return true;
     }
 
@@ -709,9 +739,11 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                 pending.push(text);
                 return;
             }
-            if (rest) pending.push(rest);
+            const onScreen = waitsOnScreen();
+            if (rest && !onScreen) pending.push(rest);
             if (!replacing) {
-                replacing = true;
+                // With nothing to follow it, the stop gets its notice.
+                replacing = !onScreen;
                 bargeIn();
                 host.stopTurn();
             }
@@ -747,7 +779,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             }
             said = rest;
         }
-        if (leftToScreen(said)) {
+        if (stopsOther(said) || leftToScreen(said)) {
             set({ phase: resting() });
             return;
         }
@@ -1031,6 +1063,12 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
 
         /** The chat finished a typed turn: send what was said meanwhile. */
         chatIdle(): void {
+            settling = false;
+            if (stoppingOther && pending.length === 0) {
+                note('voice.stopped');
+                set({ caption: { kind: 'status', text: t('voice.stopped'), lit: Infinity } });
+            }
+            stoppingOther = false;
             if (get().turnRunning || pending.length === 0) return;
             const next = pending.splice(0).join(' ').trim();
             if (next) startTurn(next);

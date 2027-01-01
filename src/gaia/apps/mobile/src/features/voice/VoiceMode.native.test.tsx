@@ -258,6 +258,25 @@ describeNative('voice mode on the phone', () => {
         await flush();
     });
 
+    it('still waits for a second approval when the PC then says the first is over', async () => {
+        const over = (id: string) => event({ type: 'permission_resolved', confirm_id: id, approved: false });
+        const reply = scriptedReplies([request('w-1', 'ls')], [request('w-2', 'ls -la'), over('w-1')], [over('w-2')], [event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        await granted(m);
+        await say(speech, 'List the files');
+        await act(async () => reply.next());
+        await flush();
+        expect(screen.getByText('ls -la')).toBeTruthy();
+        expect(useVoiceStore.getState().waiting).toBe(true);
+        await act(async () => reply.next());
+        await flush();
+        expect(screen.queryByText('ls -la')).toBeNull();
+        expect(useVoiceStore.getState().waiting).toBe(false);
+        await act(async () => reply.next());
+        await flush();
+    });
+
     it.each([
         ['once', 'yes', 'voice.allowed' as const, null, 'mobileApp.error.httpNoDetail' as const, 'Not this one.'],
         ['deny', 'no', 'voice.denied' as const, null, 'mobileApp.error.httpNoDetail' as const, 'Not this one.'],

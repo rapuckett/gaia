@@ -20,7 +20,7 @@ import { useOfflineStore } from '@/features/offline/offlineStore';
 import { useT } from '@/i18n/useT';
 import { whileSystemQuestion } from '@/platform/systemPanels';
 import { useScreenReader } from '@/platform/useScreenReader';
-import { useChatStreamStore } from '@/state/chatStreams';
+import { readTurn, useChatStreamStore } from '@/state/chatStreams';
 import { useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { useInDemo } from '@/state/demo';
@@ -95,6 +95,7 @@ export function offlineHost(): VoiceHost {
             });
             return true;
         },
+        running: () => useOfflineStore.getState().phase === 'replying',
         stopTurn() {
             useOfflineStore.getState().stop();
         },
@@ -302,6 +303,9 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                     },
                     tap: (event) => {
                         if (event.type === 'done' || event.type === 'error') ended = true;
+                        const { pendingPermission, pendingQuestion } = readTurn(chatId);
+                        // Another request's end: the one on screen still waits.
+                        if (event.type === 'permission_resolved' && (pendingPermission || pendingQuestion)) return;
                         feedTap(tap, event, t);
                     },
                 });
@@ -321,6 +325,7 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                 return true;
             },
             failedAs: () => (declined ? 'mobileApp.cloudConsent.voiceNotSent' : null),
+            running: () => readTurn(chatId).status !== 'idle',
             stopTurn() {
                 if (client) stopTurn({ client, queryClient }, chatId);
             },

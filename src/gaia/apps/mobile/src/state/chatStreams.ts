@@ -128,6 +128,15 @@ function withoutPrompts(turn: ChatTurn): ChatTurn {
     return { ...turn, pendingPermission: null, pendingQuestion: null };
 }
 
+/** The prompt `id` is over. The PC may ask the next one before it says so, and that one still waits. */
+function withoutPrompt(turn: ChatTurn, id: string): ChatTurn {
+    const { pendingPermission, pendingQuestion } = turn;
+    const otherPermission = pendingPermission?.confirm_id && pendingPermission.confirm_id !== id ? pendingPermission : null;
+    const otherQuestion = pendingQuestion && pendingQuestion.request_id !== id ? pendingQuestion : null;
+    if (otherPermission === pendingPermission && otherQuestion === pendingQuestion) return turn;
+    return { ...turn, pendingPermission: otherPermission, pendingQuestion: otherQuestion };
+}
+
 /** The turn went on, so what it waited for is over. A replay goes through what came before a prompt, which says nothing about it. */
 function wentOn(turn: ChatTurn): ChatTurn {
     const pendingPermission = onlyKept(turn, turn.pendingPermission);
@@ -214,9 +223,9 @@ export function applyEvent(turn: ChatTurn, event: StreamEvent): ChatTurn {
             if (turn.status === 'stopping') return { ...withoutPrompts(turn), stopState: 'stopped', stopError: error };
             return { ...withoutPrompts(turn), error };
         }
-        // Like the web view: a resolved prompt only closes the open ones, and the live speed has no strip here.
         case 'permission_resolved':
-            return withoutPrompts(turn);
+            return event.confirm_id ? withoutPrompt(turn, event.confirm_id) : withoutPrompts(turn);
+        // The live speed has no strip here.
         case 'speed':
             return turn;
         default:

@@ -22,6 +22,9 @@ export const CONTENT_ARM_MS = 1000;
 /** How long after a touch of unknown time was refused, or after the wait ended, another may count: touches queued behind a busy app arrive together. */
 export const UNTIMED_GAP_MS = 100;
 
+/** The last wait begun by any card: one that goes and comes back never repeats a number. */
+let lastWait = 0;
+
 export interface Measurable {
     measureInWindow?(cb: (x: number, y: number, width: number, height: number) => void): void;
 }
@@ -32,7 +35,7 @@ export type PressTurn = number | undefined;
 export interface ApprovalArm {
     /** True once the answer buttons have sat still for APPROVAL_ARM_MS: what any allow waits for. */
     armed(): boolean;
-    /** Counts the waits begun, from 1: the same number twice means nothing started the wait over in between. */
+    /** The present wait's number, never 0 and never another card's: the same one twice means nothing started the wait over in between. */
     turn(): number;
     /**
      * A finger came down on an allow, at `at` by its own time: the wait it may answer (`turn()`), or 0 when it may not,
@@ -93,7 +96,7 @@ export function useApprovalArm({ keyboard = false, hold = false, arriving = fals
     // When that wait is over, by the clock: a busy app runs its timers late, and a tap made meanwhile still counts.
     const denyDue = useRef(Infinity);
     const denyOn = useCallback(() => denyReady.current || Date.now() >= denyDue.current, []);
-    const turns = useRef(0);
+    const turn = useRef(0);
     const startedAt = useRef(0);
     // The length of Deny's present wait: under APPROVAL_ARM_MS, the cap is what opens it.
     const denyWait = useRef(APPROVAL_ARM_MS);
@@ -111,14 +114,14 @@ export function useApprovalArm({ keyboard = false, hold = false, arriving = fals
                 setShown(true);
             },
             () => {
-                turns.current += 1;
+                turn.current = lastWait += 1;
                 ready.current = false;
                 setShown(false);
             },
         );
     }, []);
     const start = useCallback((denyMoved?: boolean) => {
-        turns.current += 1;
+        turn.current = lastWait += 1;
         const now = Date.now();
         // A card that sat still this long has settled, whatever its last wait was.
         if (now - startedAt.current >= APPROVAL_ARM_MS) denyWait.current = APPROVAL_ARM_MS;
@@ -176,7 +179,7 @@ export function useApprovalArm({ keyboard = false, hold = false, arriving = fals
         if (coming.current === arriving) return;
         coming.current = arriving;
         if (arriving) {
-            turns.current += 1;
+            turn.current = lastWait += 1;
             ready.current = false;
         }
         waitToAllow();
@@ -205,13 +208,13 @@ export function useApprovalArm({ keyboard = false, hold = false, arriving = fals
         const began = touchBegan(at, { now, shown: shownAt.current, due: due.current, last: lastTouch.current });
         if (began !== 'unknown') {
             lastTouch.current = at!;
-            return ready.current && began === 'after' ? turns.current : 0;
+            return ready.current && began === 'after' ? turn.current : 0;
         }
         if (untimedAt.current === null) {
             untimedAt.current = now;
             return 0;
         }
-        return ready.current && now - Math.max(untimedAt.current, openedAt.current) >= UNTIMED_GAP_MS ? turns.current : 0;
+        return ready.current && now - Math.max(untimedAt.current, openedAt.current) >= UNTIMED_GAP_MS ? turn.current : 0;
     }, []);
     const pressIn = useCallback((e: GestureResponderEvent, was: PressTurn) => (slidBack(e) ? was ?? 0 : pressBegan(touchTime(e))), [pressBegan]);
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
@@ -232,5 +235,5 @@ export function useApprovalArm({ keyboard = false, hold = false, arriving = fals
             subs.forEach((sub) => sub.remove());
         };
     }, [keyboard, rearm, start]);
-    return useMemo(() => ({ armed: () => ready.current, turn: () => turns.current, pressBegan, pressIn, denyArmed: denyOn, rearm, rearmDeny, rearmContent, buttonsLaidOut, ready: shown && !hold && !held && !arriving, denyReady: denyShown, fadeStyle }), [denyOn, pressBegan, pressIn, rearm, rearmDeny, rearmContent, buttonsLaidOut, shown, hold, held, arriving, denyShown, fadeStyle]);
+    return useMemo(() => ({ armed: () => ready.current, turn: () => turn.current, pressBegan, pressIn, denyArmed: denyOn, rearm, rearmDeny, rearmContent, buttonsLaidOut, ready: shown && !hold && !held && !arriving, denyReady: denyShown, fadeStyle }), [denyOn, pressBegan, pressIn, rearm, rearmDeny, rearmContent, buttonsLaidOut, shown, hold, held, arriving, denyShown, fadeStyle]);
 }

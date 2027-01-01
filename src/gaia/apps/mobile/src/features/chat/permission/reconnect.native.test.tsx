@@ -10,6 +10,7 @@ import { AppState, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
+import { spokenApproval } from '@webui/voice/conversationRules.core';
 
 import type { GaiaClient, StreamEvent } from '@/api/client.types';
 import { GaiaStreamDroppedError } from '@/api/errors';
@@ -442,6 +443,21 @@ describeNative('a request waiting as the person comes back to the app', () => {
         await allow();
         await settle();
         expect(sent()).toEqual([['c2', true]]);
+    });
+
+    it('takes no yes begun on a card that went and was asked again under the same id', async () => {
+        const { line } = await open();
+        const begunOn = allowable.current?.() ?? null;
+        expect(begunOn).not.toBeNull();
+        await act(async () => line(0).send({ type: 'permission_resolved', confirm_id: 'c1' } as unknown as StreamEvent));
+        await settle();
+        expect(state).toBeNull();
+        await act(async () => line(0).send(ask('c1')));
+        await armed();
+        const now = allowable.current?.() ?? null;
+        expect(now).not.toBeNull();
+        expect(spokenApproval({ text: 'yes', afterSpeech: true, begunOn: now, now, askedId: 'c1' })).toBe('allow');
+        expect(spokenApproval({ text: 'yes', afterSpeech: true, begunOn, now, askedId: 'c1' })).toBe('refused');
     });
 });
 
