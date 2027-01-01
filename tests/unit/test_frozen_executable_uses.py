@@ -40,7 +40,7 @@ REVIEWED = {
     "developer_mode.py::interpreter": SOURCE_ONLY,
     "engineering/coder.py::gaia_command": SOURCE_ONLY,
     "engineering/service.py::connection": SOURCE_ONLY,
-    "env.py::expose_shipped_gaia": NOT_STARTED,
+    "env.py::_own_gaia_folder": NOT_STARTED,
     "gaiacpp_client/agent.py::session": SOURCE_ONLY,
     "harness_cli.py::_is_this_program": NOT_STARTED,
     "hub/installer.py::_pip_frontends": SOURCE_ONLY,

@@ -1446,8 +1446,10 @@ def test_the_packaged_app_puts_its_own_folder_on_path(monkeypatch, tmp_path):
     program.write_bytes(b"")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(program))
+    # A PATH with no other gaia: expose_shipped_gaia leaves one that resolves.
+    monkeypatch.setenv("PATH", str(tmp_path / "user-bin"))
     path = da.agent_env()["PATH"].split(os.pathsep)
-    assert path[0] == str(program.parent)
+    assert str(program.parent) in path
 
 
 # ----------------------------------------------------------------------

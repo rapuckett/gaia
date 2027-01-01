@@ -103,6 +103,7 @@ class TestFixedRoutes:
             "capture_skill",
             "open_engineering_app",
             "revoke_engineering_context",
+            "send_image_to_cloud",
             "share_engineering_context",
             "start_gaia_fix",
             "trust_project_folder",

@@ -45,6 +45,12 @@ NOT_THE_LOGO = {
     "src/gaia/apps/mobile/assets/splash-logo.png": (
         "fork app icon: owner's brand decision pending"
     ),
+    **{
+        f"src/gaia/apps/mobile/plugins/push/assets/ic_stat_gaia-{d}.png": (
+            "fork notification icon: owner's brand decision pending"
+        )
+        for d in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+    },
 }
 
 

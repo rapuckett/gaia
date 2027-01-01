@@ -795,7 +795,8 @@ def test_attempt_explains_an_older_engine(monkeypatch, native_engine, tmp_path):
     assert record["is_error"] and "exit 2" in record["error"]
     assert "unknown option --deny-gated" in record["error"]
     assert "gaia agent-program download" in record["error"]
-    assert checked == [native_engine]
+    # Launch probes it for the profile's flags too; only this engine is asked.
+    assert checked and set(checked) == {native_engine}
 
 
 def test_an_attempt_that_exits_returns_though_its_grandchild_holds_the_output(

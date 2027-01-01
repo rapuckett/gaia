@@ -207,7 +207,7 @@ def _dispatch(monkeypatch, version, allowed, folders=None):
 def test_held_document_metadata_requires_an_explicit_capability(monkeypatch, supports):
     proxy = _Proxy()
     proxy.capabilities = lambda: {"document_status": True} if supports else {}
-    handle = SimpleNamespace(api_version="2.27", proxy=lambda: proxy)
+    handle = SimpleNamespace(api_version="2.27", program="gaiacpp", proxy=lambda: proxy)
     monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
     handler = SSEOutputHandler()
     status = [{"name": "Google annual report.pdf", "state": "cancelled"}]
@@ -359,7 +359,7 @@ def test_a_failed_browser_check_says_what_was_asked_and_what_to_do(monkeypatch):
     monkeypatch.setattr(chat_helpers, "_relayed_thinking_level", lambda *_a: None)
     monkeypatch.setattr(chat_helpers, "_relayed_ctx_size", lambda *_a: None)
     proxy = _Proxy()
-    handle = SimpleNamespace(api_version="2.27", proxy=lambda: proxy)
+    handle = SimpleNamespace(api_version="2.27", program="gaiacpp", proxy=lambda: proxy)
     monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
     events = []
     handler = SSEOutputHandler()

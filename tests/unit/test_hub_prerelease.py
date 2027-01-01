@@ -713,7 +713,7 @@ class TestInitCommandRepairsHubBinary:
     @pytest.mark.parametrize("missing", [True, False], ids=["gone", "damaged"])
     @pytest.mark.parametrize("offline", [True, False], ids=["offline", "recovered"])
     def test_never_reports_a_broken_launcher_as_kept(
-        self, tmp_path, monkeypatch, missing, offline
+        self, tmp_path, monkeypatch, missing, offline, restore_gaia_logging
     ):
         from gaia.hub import catalog
         from gaia.installer.init_command import AGENT_KEPT_EXIT, InitCommand

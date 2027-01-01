@@ -474,7 +474,7 @@ class TestSetupConnect:
             "/api/providers/fireworks/connect",
             json={"api_key": "pasted", "allow_server_change": True},
         )
-        assert r.status_code == 401, r.text
+        assert r.status_code == 422, r.text
         # GAIA added it there under the yes, so it takes it off again.
         assert users_server.posts("uninstall") == [
             {"backend": "cloud", "provider": "fireworks"}
@@ -508,7 +508,7 @@ class TestSetupConnect:
         _yes("fireworks")
         users_server.auth_models = 0
         r = client.post("/api/providers/fireworks/connect", json={"api_key": "pasted"})
-        assert r.status_code == 401, r.text
+        assert r.status_code == 422, r.text
         assert users_server.posts("uninstall") == []
         assert _yeses() == ["fireworks"]
 

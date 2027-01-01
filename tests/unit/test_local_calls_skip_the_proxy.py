@@ -102,6 +102,8 @@ def test_every_http_call_says_how_it_treats_a_proxy():
             name = path.relative_to(_REPO).as_posix()
             if name in _NOT_THIS_PC or "/packaging/" in name or "/tests/" in name:
                 continue
+            if "/node_modules/" in name:  # an installed web UI's npm packages
+                continue
             lines = _undecided(path.read_text(encoding="utf-8"))
             undecided += [f"{name}:{line}" for line in lines]
     assert not undecided, (

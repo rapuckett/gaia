@@ -45,7 +45,9 @@ FOLDER_CASES = json.loads(
 
 
 @pytest.mark.parametrize("case", FOLDER_CASES, ids=lambda c: c["id"])
-def test_add_saves_the_folder_the_terminal_app_looks_up(case, tmp_path, monkeypatch):
+def test_add_saves_the_folder_the_terminal_app_looks_up(
+    case, tmp_path, monkeypatch, restore_gaia_logging
+):
     from gaia import cli
 
     home = tmp_path / "home"

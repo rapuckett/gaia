@@ -62,7 +62,7 @@ def test_audit_only_still_runs_in_a_checkout(capsys):
 
 
 def test_generate_corpus_names_the_checkout_not_git_restore(
-    wheel_install, monkeypatch, capsys
+    wheel_install, monkeypatch, capsys, restore_gaia_logging
 ):
     corpus = wheel_install.parent / "corpus"
     monkeypatch.setattr(runner, "CORPUS_DIR", corpus)
