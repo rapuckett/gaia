@@ -7641,6 +7641,7 @@ const messages: Messages = {
     'mobileApp.settings.loadAnyway': 'Hay chats respondiendo ahora. Cargar {name} ahora puede ralentizar o detener sus respuestas. ¿Cargarlo de todos modos?',
     'mobileApp.settings.loadAnywayButton': 'Cargar de todos modos',
     'mobileApp.settings.modelActionFailed': 'No funcionó. Los detalles están abajo.',
+    'mobileApp.settings.providers.keyOnPc': 'Para usar una clave que Lemonade ya tiene, agrega el proveedor en tu PC.',
     'mobileApp.settings.serverBackendHint': 'Los backends que GAIA probó en tu PC. Se aplica la próxima vez que se cargue un modelo de chat; el modelo de embeddings conserva su propio backend. Los modelos de NPU se ejecutan en FastFlowLM: elige uno en Cambiar modelo.',
     'mobileApp.settings.serverBackendHintExperimental': 'Los backends que tu PC puede ejecutar; GAIA no probó los que tienen la etiqueta Backend sin probar. Se aplica la próxima vez que se cargue un modelo de chat; el modelo de embeddings mantiene su propio backend. Los modelos de NPU se ejecutan en FastFlowLM: elige uno en Cambiar modelo.',
     'mobileApp.settings.serverNoBackends': 'Vulkan, el backend de GPU que GAIA probó, no está disponible en este Lemonade en tu PC, así que no hay nada que elegir.',

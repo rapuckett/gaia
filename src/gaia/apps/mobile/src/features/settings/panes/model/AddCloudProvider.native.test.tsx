@@ -101,6 +101,19 @@ describeNative('Add a cloud provider', () => {
         queryClient.clear();
     });
 
+    it('says where a key Lemonade already has can be used, and a blank key still sends nothing', async () => {
+        const addProvider = jest.fn();
+        const { queryClient, wrap } = setup(addProvider);
+        await render(<AddCloudProvider taken={[]} onAdded={jest.fn()} />, { wrapper: wrap });
+        expect(screen.getByText('To use a key Lemonade already has, add the provider on your PC.')).toBeTruthy();
+        await fireEvent.changeText(screen.getByTestId('add-provider-name'), 'Example AI');
+        await fireEvent.changeText(screen.getByTestId('add-provider-url'), 'https://api.example.com/v1');
+        await fireEvent.press(screen.getByTestId('add-provider-connect'));
+        expect(await screen.findByText(translator('en')('formNeed.apiKeyAny'))).toBeTruthy();
+        expect(addProvider).not.toHaveBeenCalled();
+        queryClient.clear();
+    });
+
     it('sends the typed key only in the request body, and it is nowhere on screen, in a label or in a cache after', async () => {
         const bodies: AddProviderRequest[] = [];
         const onAdded = jest.fn();

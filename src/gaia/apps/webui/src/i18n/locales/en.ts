@@ -7407,6 +7407,7 @@ export const enMessages = {
     'mobileApp.settings.loadAnyway': 'Chats are answering right now. Loading {name} now can slow or stop their answers. Load it anyway?',
     'mobileApp.settings.loadAnywayButton': 'Load anyway',
     'mobileApp.settings.modelActionFailed': 'That didn’t work. The details are below.',
+    'mobileApp.settings.providers.keyOnPc': 'To use a key Lemonade already has, add the provider on your PC.',
     'mobileApp.settings.serverBackendHint': 'The backends GAIA has tested on your PC. Applies the next time a chat model loads; the embedding model keeps its own backend. NPU models run on FastFlowLM: choose one in Change model.',
     'mobileApp.settings.serverBackendHintExperimental': "The backends your PC can run; GAIA hasn't tested the ones tagged Untested backend. Applies the next time a chat model loads; the embedding model keeps its own backend. NPU models run on FastFlowLM: choose one in Change model.",
     'mobileApp.settings.serverNoBackends': "Vulkan, the GPU backend GAIA has tested, isn't available from this Lemonade on your PC, so there is nothing to choose.",
