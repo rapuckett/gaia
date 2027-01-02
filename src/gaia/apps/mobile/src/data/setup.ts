@@ -23,6 +23,7 @@ import { downloadsActive } from '@webui/components/setup/downloadModel';
 import { catalogOf, savedImage, savedVision, skipChanges, type Selection } from '@webui/components/setup/selection';
 
 import { useGaiaClient } from './GaiaClientProvider';
+import { sendOnce, type SendAsking } from './lowDisk';
 import { modelMenuKeys } from './modelMenu';
 import { queryKeys, requireClient, restartFailedStatus, useSystemStatus } from './queries';
 import { reachPc } from './reachPc';
@@ -422,17 +423,21 @@ export function useApplyTestedBackend() {
 }
 
 /** Deletes a model that downloaded but didn't load, then downloads it again; follow it with `useSetupStatus`. */
-export function useRedownloadSetupModel() {
+export function useRedownloadSetupModel(sendAsking: SendAsking = sendOnce) {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    return useMutation<SetupRunStatus, Error, string>({
+    return useMutation<SetupRunStatus | null, Error, string>({
         mutationFn: async (modelId) => {
             const c = requireClient(client);
             await c.removeSetupModel(modelId);
-            return c.downloadSetupModel(modelId, false);
+            let run: SetupRunStatus | null = null;
+            await sendAsking(async (acknowledgeLowDisk) => {
+                run = await c.downloadSetupModel(modelId, acknowledgeLowDisk);
+            });
+            return run;
         },
         onSuccess: (run) => {
-            queryClient.setQueryData(queryKeys.setupStatus, run);
+            if (run) queryClient.setQueryData(queryKeys.setupStatus, run);
             void queryClient.invalidateQueries({ queryKey: queryKeys.setupStatus });
             void queryClient.invalidateQueries({ queryKey: queryKeys.setupPlan });
         },

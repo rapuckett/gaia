@@ -11,6 +11,7 @@ import { STATUS_POLL_MS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 
 import { useGaiaClient } from './GaiaClientProvider';
+import { sendOnce, type SendAsking } from './lowDisk';
 import { queryKeys, requireClient } from './queries';
 
 type Action = 'download' | 'load';
@@ -22,7 +23,7 @@ const sameModel = (a: string | null | undefined, b: string | null) => !!a && !!b
  * seconds and the action stays `pending` until the PC shows it finished (or the web's time limit).
  * A load refused because a chat is answering 409s with `loadBlocked` set; `loadAnyway` forces it.
  */
-export function useModelActions(modelName: string | null, status: SystemStatus | undefined) {
+export function useModelActions(modelName: string | null, status: SystemStatus | undefined, sendAsking: SendAsking = sendOnce) {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
     const [pending, setPending] = useState<Action | null>(null);
@@ -81,9 +82,21 @@ export function useModelActions(modelName: string | null, status: SystemStatus |
             if (!modelName) return Promise.resolve();
             force.current = again;
             sawProgress.current = false;
-            return run('download', () => requireClient(client).downloadModel(modelName, { force: again, loadAfter: !status?.model_loaded }));
+            const loadAfter = !status?.model_loaded;
+            return run('download', () =>
+                sendAsking(async (acknowledgeLowDisk) => {
+                    setPending('download');
+                    try {
+                        await requireClient(client).downloadModel(modelName, { force: again, loadAfter, acknowledgeLowDisk });
+                    } catch (e) {
+                        // Nothing is downloading while the person is being asked.
+                        setPending(null);
+                        throw e;
+                    }
+                }),
+            );
         },
-        [client, modelName, run, status?.model_loaded],
+        [client, modelName, run, sendAsking, status?.model_loaded],
     );
 
     const load = useCallback(

@@ -12,6 +12,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import type { ImageSettingsUpdate } from '@/api/client.types';
 import { isDownloading, useDownloadImageModel, useImageSettings, useLocalModels, useUpdateImageSettings } from '@/data';
+import { useLowDiskDownload } from '@/features/model/useLowDiskDownload';
 import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { useT } from '@/i18n/useT';
 import { Button, Card, Notice, Select, Stack, Text, Presence } from '@/ui';
@@ -32,7 +33,8 @@ export default function Images() {
     const loadError = useReadError(settings.error);
     const update = useUpdateImageSettings();
     const localModels = useLocalModels(true);
-    const download = useDownloadImageModel();
+    const { sendAsking, sheet } = useLowDiskDownload();
+    const download = useDownloadImageModel(sendAsking);
     const downloadRefused = useDeviceRefused('POST', ENDPOINTS.systemDownloadModel);
     const saving = update.isPending;
     const data = settings.data;
@@ -205,6 +207,7 @@ export default function Images() {
             )}
             {update.error && isPcRefusal(update.error) ? <PcOnlyNotice testID="images-pc-only" /> : null}
             {saveLine ? <Presence show kind="height"><Notice tone="danger" message={saveLine.text} detail={saveLine.detail} testID="images-save-error" /></Presence> : null}
+            {sheet}
         </Stack>
     );
 }

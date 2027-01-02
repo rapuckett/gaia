@@ -1040,7 +1040,7 @@ export interface GaiaClient {
     /** Starts the warm-up; `fresh` retries a picked model's load, queued behind one already running. */
     requestWarmUp(fresh: boolean, options?: RequestOptions): Promise<WarmUpStatus>;
     /** Starts a model's download on the PC (`force` downloads it again); follow it in `getSystemStatus().download_progress`. */
-    downloadModel(model: string, options?: { force?: boolean; loadAfter?: boolean } & RequestOptions): Promise<{ status: string; model: string }>;
+    downloadModel(model: string, options?: { force?: boolean; loadAfter?: boolean; acknowledgeLowDisk?: boolean } & RequestOptions): Promise<{ status: string; model: string }>;
     /** Forgets a failed download on the PC, so its warning stays gone after a reload. */
     dismissDownloadFailure(modelName: string, options?: RequestOptions): Promise<{ status: string; model: string }>;
     /** Loads a model on the PC at the context window chat needs; 409 when a chat is answering, until `force`. */
