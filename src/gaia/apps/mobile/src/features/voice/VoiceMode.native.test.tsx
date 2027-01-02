@@ -4,7 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
-import { AccessibilityInfo, AppState, type AppStateStatus, Platform } from 'react-native';
+import { AccessibilityInfo, AppState, type AppStateStatus, Platform, Text } from 'react-native';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
@@ -13,6 +13,7 @@ import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { createHttpClient } from '@/api/http';
 import { dropAllTurns, GaiaClientProvider } from '@/data';
+import { answerQuestion } from '@/data/mutations';
 import { soundSince } from '@/features/audio/appSound';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
 import { useTalkBack } from '@/features/audio/talkBack';
@@ -22,7 +23,7 @@ import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { keepUnsent } from '@/features/composer/keepUnsent';
 import { useDropPcDataOnChange } from '@/features/pairing/pairedPcs';
 import { translator } from '@/i18n/useT';
-import { IDLE_TURN, useChatStreamStore, writeTurn } from '@/state/chatStreams';
+import { IDLE_TURN, readTurn, useChatStreamStore, writeTurn } from '@/state/chatStreams';
 import { resetCloudConsentForTest } from '@/state/cloudConsent';
 import { answerConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useConnectionStore } from '@/state/connection';
@@ -302,6 +303,136 @@ describeNative('voice mode on the phone', () => {
             await flush();
             expect(sent).toEqual(['List the files']);
             expect(stoppedNotes()).toHaveLength(1);
+        });
+    });
+
+    describe("GAIA's questions", () => {
+        const t = translator('en');
+        const QUESTION = { type: 'needs_input', request_id: 'q-1', question: 'Which folder?', allow_free_text: true, options: [{ value: 'dl', label: 'Downloads', description: '' }, { value: 'docs', label: 'Documents', description: '' }] };
+        const asked = async (question: object) => {
+            const reply = scriptedReplies([event({ ...QUESTION, ...question })], [event({ type: 'chunk', content: '<spoken>Tidied.</spoken>' }), event({ type: 'done' })]);
+            const speech = new FakeSpeech();
+            const m = await mount(speech, reply.replies);
+            await granted(m);
+            await say(speech, 'Tidy a folder');
+            return { ...m, reply };
+        };
+        const finish = async (reply: { next(): void }) => {
+            await act(async () => reply.next());
+            await flush();
+        };
+        afterEach(async () => {
+            await act(async () => dropAllTurns());
+        });
+        const gone = () => waitFor(() => expect(screen.queryByTestId('question-to-chat')).toBeNull());
+
+        it('a tapped choice answers it on the voice screen, and the card leaves', async () => {
+            const m = await asked({});
+            expect(m.speech.spoken.map((s) => s.text)).toEqual([t.bare('voice.needsYou')]);
+            expect(screen.getByText(t('mobileApp.voice.typeInChatOrPick'))).toBeTruthy();
+            expect(screen.queryByText(t('question.typeHint'))).toBeNull();
+            await fireEvent.press(screen.getByText('Downloads'));
+            await flush();
+            expect(m.client.answers).toEqual([{ session_id: 'c1', request_id: 'q-1', value: 'dl', display: 'Downloads' }]);
+            await gone();
+            expect(screen.queryByText('Downloads')).toBeNull();
+            expect(m.onClose).not.toHaveBeenCalled();
+            await finish(m.reply);
+            expect(m.speech.spoken.at(-1)?.text).toBe('Tidied.');
+        });
+
+        it('choices alone offer no way to type', async () => {
+            const m = await asked({ allow_free_text: false });
+            expect(screen.getByText('Downloads')).toBeTruthy();
+            expect(screen.queryByTestId('question-to-chat')).toBeNull();
+            await finish(m.reply);
+        });
+
+        it('a sensitive one shows no card here', async () => {
+            const m = await asked({ sensitive: true });
+            expect(readTurn('c1').pendingQuestion).toMatchObject({ request_id: 'q-1' });
+            expect(screen.queryByText('Which folder?')).toBeNull();
+            expect(screen.queryByTestId('question-to-chat')).toBeNull();
+            await finish(m.reply);
+        });
+
+        it('one that takes typed text goes to the chat, where it still waits and the turn goes on', async () => {
+            const m = await asked({ options: [] });
+            expect(m.speech.spoken.map((s) => s.text)).toEqual([t.bare('voice.needsYou')]);
+            expect(screen.getByText(t('mobileApp.voice.typeInChat'))).toBeTruthy();
+            await fireEvent.press(screen.getByTestId('question-to-chat'));
+            expect(m.onClose).toHaveBeenCalledTimes(1);
+            await act(async () => m.view.unmount());
+            await flush();
+            expect(readTurn('c1').status).not.toBe('idle');
+            expect(readTurn('c1').pendingQuestion).toMatchObject({ request_id: 'q-1' });
+            await act(async () => void (await answerQuestion(m.client, { session_id: 'c1', request_id: 'q-1', value: 'Taxes' })));
+            expect(readTurn('c1').pendingQuestion).toBeNull();
+            await finish(m.reply);
+            expect(m.client.cancelled).toEqual([]);
+            expect(readTurn('c1').status).toBe('idle');
+        });
+
+        const word = () => screen.getByTestId('voice-state');
+        /** Listening again after a mute, with the question still open. */
+        const unmuted = async () => {
+            expect(word()).toHaveTextContent(t.bare('activity.waiting'));
+            await fireEvent.press(screen.getByTestId('voice-mute'));
+            await fireEvent.press(screen.getByTestId('voice-mute'));
+            await flush();
+            expect(useVoiceStore.getState().phase).toBe('listening');
+        };
+
+        it.each([
+            ['with choices and typing', {}],
+            ['with choices', { allow_free_text: false }],
+            ['typed', { options: [] }],
+        ])('the state says GAIA waits while one is open, also after a mute, and says it listens once answered (%s)', async (_name, question) => {
+            const m = await asked(question);
+            await unmuted();
+            expect(word()).toHaveTextContent(t.bare('activity.waiting'));
+            expect(m.speech.listening).not.toBeNull();
+            expect(screen.getByTestId('voice-big')).toBeEnabled();
+            await act(async () => void (await answerQuestion(m.client, { session_id: 'c1', request_id: 'q-1', value: 'dl' })));
+            await flush();
+            expect(word()).toHaveTextContent(t.bare('voice.state.listening'));
+            await finish(m.reply);
+        });
+
+        it('after a mute, the state says it listens as soon as the question expires', async () => {
+            const m = await asked({ request_id: 'q-expires', timeout_seconds: 5 });
+            await unmuted();
+            expect(word()).toHaveTextContent(t.bare('activity.waiting'));
+            await act(async () => { jest.advanceTimersByTime(6000); });
+            expect(screen.getByText(t('question.expired'))).toBeTruthy();
+            expect(readTurn('c1').pendingQuestion).not.toBeNull();
+            expect(word()).toHaveTextContent(t.bare('voice.state.listening'));
+            await finish(m.reply);
+        });
+
+        it('a permission request right after an answer has the place to itself, and its wait is the usual one', async () => {
+            const reply = scriptedReplies([event(QUESTION)], [request('c-after', 'ls')], [event({ type: 'done' })]);
+            const speech = new FakeSpeech();
+            const m = await mount(speech, reply.replies);
+            await granted(m);
+            await say(speech, 'Tidy a folder');
+            let leaving: ReturnType<typeof screen.getByText> | null = screen.getByText('Downloads');
+            while (leaving && !leaving.props.exiting) leaving = leaving.parent;
+            // A fade and nothing else: the library keeps the leaving view out of the layout.
+            expect(Object.keys((leaving?.props.exiting as (v: object) => { animations: object })({}).animations)).toEqual(['opacity']);
+            await act(async () => void (await answerQuestion(m.client, { session_id: 'c1', request_id: 'q-1', value: 'dl' })));
+            await act(async () => reply.next());
+            await flush();
+            expect(screen.queryByText('Downloads')).toBeNull();
+            expect(screen.getByTestId('perm-card')).toBeTruthy();
+            await fireEvent.press(screen.getByTestId('perm-allow'));
+            expect(m.client.confirmations).toEqual([]);
+            await still();
+            await fireEvent.press(screen.getByTestId('perm-allow'));
+            await flush();
+            expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: true, confirm_id: 'c-after' })]);
+            await act(async () => reply.next());
+            await flush();
         });
     });
 
@@ -782,6 +913,47 @@ describeNative('a tool call waiting for your OK', () => {
         expect(screen.getAllByText('Waiting for you', { includeHiddenElements: true })).toHaveLength(2);
         expect(screen.queryByText('Running command', { includeHiddenElements: true })).toBeNull();
         await act(() => sheetStore.reset());
+    });
+});
+
+describeNative('the line under the big button', () => {
+    const hidden = { includeHiddenElements: true };
+    const actions = new Proxy({}, { get: (_t, name) => (name === 'onLevels' ? () => () => undefined : () => undefined) }) as VoiceScreenActions;
+    const view = (props: Partial<React.ComponentProps<typeof VoiceScreen>>) => (
+        <QueryClientProvider client={new QueryClient()}>
+            <ThemeProvider>
+                <SheetScope>
+                    <VoiceScreen actions={actions} onBackToChat={jest.fn()} onClose={jest.fn()} {...props} />
+                </SheetScope>
+            </ThemeProvider>
+        </QueryClientProvider>
+    );
+    const quickTap = async () => {
+        await fireEvent(screen.getByTestId('voice-big'), 'pressIn');
+        await fireEvent(screen.getByTestId('voice-big'), 'pressOut');
+    };
+    const pass = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
+    const approval = () => <Text>Allow it?</Text>;
+    beforeEach(() => useVoiceStore.setState({ ...VOICE_START, pushToTalk: true, phase: 'ptt_idle' }));
+    afterEach(() => useVoiceStore.setState({ ...VOICE_START }));
+
+    it('keeps its room while it leaves, so what is above slides down', async () => {
+        await render(view({}));
+        await quickTap();
+        expect(screen.getByTestId('voice-hold-hint')).toBeTruthy();
+        await pass(2000);
+        expect(screen.queryByTestId('voice-hold-hint')).toBeNull();
+        expect(screen.getByTestId('voice-hold-hint', hidden)).toBeTruthy();
+        await pass(1000);
+        expect(screen.queryByTestId('voice-hold-hint', hidden)).toBeNull();
+    });
+
+    it('takes and leaves its room in one step under an approval', async () => {
+        await render(view({ prompt: approval }));
+        await quickTap();
+        expect(screen.getByTestId('voice-hold-hint')).toBeTruthy();
+        await pass(2000);
+        expect(screen.queryByTestId('voice-hold-hint', hidden)).toBeNull();
     });
 });
 

@@ -192,6 +192,13 @@ describeNative('AssistantBubble Copy on a stopped turn', () => {
         await waitFor(() => expect(Clipboard.setStringAsync).toHaveBeenCalledWith('I will check the folder.\n\nFound two files.'));
     });
 
+    it("copies a voice turn's note without the spoken tags", async () => {
+        const agentSteps = [step(1, 'commentary', '<spoken>Four invoices.</spoken>\n\nTable below.')];
+        const view = await shown({ ...reply('Cancelled.'), stopState: 'stopped', agentSteps });
+        fireEvent.press(await view.findByLabelText(copyLabel()));
+        await waitFor(() => expect(Clipboard.setStringAsync).toHaveBeenCalledWith('Four invoices.\n\nTable below.'));
+    });
+
     it('offers no Copy when the stopped turn wrote nothing', async () => {
         const view = await shown({ ...reply('Cancelled.'), stopState: 'stopped', agentSteps: [step(1, 'thinking', 'private')] });
         await view.findByTestId('stopped-note');

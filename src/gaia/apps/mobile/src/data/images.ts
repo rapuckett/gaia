@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ImageSettings, ImageSettingsUpdate } from '@/api/client.types';
 
 import { useGaiaClient } from './GaiaClientProvider';
+import type { SendAsking } from './lowDisk';
 import { requireClient } from './queries';
 
 export const imageKeys = {
@@ -32,11 +33,11 @@ export function isDownloading(state: string | undefined): boolean {
 }
 
 /** Starts an image model's download on the PC, then re-reads the models for its progress. */
-export function useDownloadImageModel() {
+export function useDownloadImageModel(sendAsking: SendAsking) {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
     return useMutation<unknown, Error, string>({
-        mutationFn: (model) => requireClient(client).downloadModel(model),
+        mutationFn: (model) => sendAsking((acknowledgeLowDisk) => requireClient(client).downloadModel(model, { acknowledgeLowDisk })),
         onSuccess: () => queryClient.invalidateQueries({ queryKey: imageKeys.settings }),
     });
 }

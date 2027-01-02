@@ -8,6 +8,7 @@ import { useAnswerQuestion } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { Badge, Button, Notice, Row, Stack, Surface, Text, TextField } from '@/ui';
+import { Keyboard } from '@/ui/icons';
 
 import {
     isQuestionGone,
@@ -35,10 +36,12 @@ export interface QuestionViewProps {
     leftMs?: number | null;
     onPick: (option: QuestionOption) => void;
     onSend: (text: string) => void;
+    /** Where there is no message box below the card: goes to the chat, whose box takes a typed answer. */
+    onTypeInChat?: () => void;
 }
 
 /** The card's looks for each state; QuestionCard feeds it. */
-export function QuestionCardView({ data, state, answer, submittingValue = null, error, errorDetail, leftMs = null, onPick, onSend }: QuestionViewProps) {
+export function QuestionCardView({ data, state, answer, submittingValue = null, error, errorDetail, leftMs = null, onPick, onSend, onTypeInChat }: QuestionViewProps) {
     const t = useT();
     const [secret, setSecret] = useState('');
     const typeFirst = useTypeFirst(secret);
@@ -134,7 +137,15 @@ export function QuestionCardView({ data, state, answer, submittingValue = null, 
                         />
                     </Stack>
                 ) : null}
-                {data.allowFreeText && !data.sensitive ? (
+                {data.allowFreeText && !data.sensitive && onTypeInChat ? (
+                    <Stack gap="sm">
+                        <Text role="caption" tone="secondary">
+                            {t(data.options.length > 0 ? 'mobileApp.voice.typeInChatOrPick' : 'mobileApp.voice.typeInChat')}
+                        </Text>
+                        <Button label={t('voice.toChat')} icon={Keyboard} variant={data.options.length > 0 ? 'secondary' : 'primary'} full onPress={onTypeInChat} testID="question-to-chat" />
+                    </Stack>
+                ) : null}
+                {data.allowFreeText && !data.sensitive && !onTypeInChat ? (
                     <Text role="caption" tone="secondary">
                         {data.options.length > 0 ? t('question.typeHint') : t('question.typeHintNoOptions')}
                     </Text>
@@ -150,8 +161,10 @@ export function QuestionCardView({ data, state, answer, submittingValue = null, 
     );
 }
 
-export interface QuestionCardProps {
+export interface QuestionCardProps extends Pick<QuestionViewProps, 'onTypeInChat'> {
     data: QuestionCardData;
+    /** GAIA stopped waiting for an answer, which the card can know before the turn says so. */
+    onExpired?: () => void;
 }
 
 function useNow(active: boolean): number {
@@ -165,7 +178,7 @@ function useNow(active: boolean): number {
 }
 
 /** GAIA's question inside the chat. Option taps and the sensitive field answer here; the message box answers through the chat view. */
-export function QuestionCard({ data }: QuestionCardProps) {
+export function QuestionCard({ data, onTypeInChat, onExpired }: QuestionCardProps) {
     const t = useT();
     const mutation = useAnswerQuestion();
     const resolved = useResolvedPrompt(data.sessionId, data.requestId);
@@ -194,6 +207,15 @@ export function QuestionCard({ data }: QuestionCardProps) {
     if (resolved?.state === 'answered') state = 'answered';
     else if (resolved?.state === 'expired' || gone || pastDeadline) state = 'expired';
 
+    const expired = state === 'expired';
+    const tellExpired = useRef(onExpired);
+    useEffect(() => {
+        tellExpired.current = onExpired;
+    });
+    useEffect(() => {
+        if (expired) tellExpired.current?.();
+    }, [expired]);
+
     return (
         <QuestionCardView
             data={data}
@@ -205,6 +227,7 @@ export function QuestionCard({ data }: QuestionCardProps) {
             leftMs={data.expiresAt === null ? null : Math.max(0, data.expiresAt - now)}
             onPick={(option) => submit(option.value, option.label)}
             onSend={(text) => submit(text, text)}
+            onTypeInChat={onTypeInChat}
         />
     );
 }

@@ -12,7 +12,7 @@ import type { VoiceTurnTap } from '@webui/voice/turnTap.core';
 import type { Message, StreamEvent, VoiceSettings } from '@/api/client.types';
 import { GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
-import { GaiaClientProvider } from '@/data';
+import { GaiaClientProvider, type QuestionRequest } from '@/data';
 import { useT, type Translate } from '@/i18n/useT';
 import type { ConsentAsk } from '@/state/cloudConsentPrompt';
 import { useVoiceStore } from '@/state/voice';
@@ -25,6 +25,7 @@ import { FakeSpeech } from './fakeSpeech';
 import { recognizerStopped, sceneOs } from './sceneText';
 import { SpeechOverride } from './speech';
 import { createVoiceLoop, feedTap } from './voiceLoop';
+import { VoiceQuestion } from './VoiceQuestion';
 import { VoiceScreen, type PromptRoom } from './VoiceScreen';
 
 const SPEECH = {
@@ -61,6 +62,8 @@ interface VoiceScene {
     offline?: boolean;
     readSettingsFails?: unknown;
     prompt?: boolean | 'long';
+    /** GAIA's question, as the stream asks it. */
+    question?: QuestionRequest;
     sheet?: 'work' | 'settings';
     /** The cloud question, over voice mode or its open sheet. */
     consent?: boolean;
@@ -96,6 +99,23 @@ const quietly = (stage: Stage) => {
     stage.speech.holdSpeech = false;
 };
 
+/** A turn that stops to ask `question`, once GAIA has said so. */
+const asks = (question: QuestionRequest): VoiceScene => ({
+    question,
+    play: (stage) => {
+        quietly(stage);
+        stage.speech.emitFinal('Tidy up one of my folders.');
+        stage.feed(question);
+    },
+});
+const WHICH_FOLDER = event({
+    type: 'needs_input', request_id: 'q1', question: 'Which folder should I tidy?', allow_free_text: true,
+    options: [
+        { value: 'documents', label: 'Documents', description: '' },
+        { value: 'downloads', label: 'Downloads', description: '' },
+    ],
+}) as QuestionRequest;
+
 export const VOICE_SCENES: Record<string, VoiceScene> = {
     warming: { noReady: true },
     // A long pause, so the one partial isn't taken for a finished request.
@@ -127,6 +147,8 @@ export const VOICE_SCENES: Record<string, VoiceScene> = {
             stage.feed(event({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' }));
         },
     },
+    'question-choices': asks(WHICH_FOLDER),
+    'question-typed': asks({ ...WHICH_FOLDER, question: 'What should I name the new folder?', options: [] }),
     // VOX-17: the phone has no offline voice for the language, so answers are captioned.
     'no-voice': { tag: 'es-MX', play: (stage) => (aTurn(stage), stage.feed(event({ type: 'done' }))) },
     offline: { offline: true, play: (stage) => (stage.speech.emitFinal('Tell me a joke.'), stage.feed(event({ type: 'chunk', content: '<spoken>Why did the phone nap? It was low on battery.</spoken>' }))) },
@@ -226,7 +248,7 @@ function VoiceSceneView({ name, scene }: { name: string; scene: VoiceScene }) {
 
     const actions = useMemo(() => ({ ...loop, openSettings: () => undefined }), [loop]);
     const asked = scene.prompt === 'long' ? LONG_PROMPT : PROMPT;
-    const prompt = scene.prompt ? ({ maxHeight, fit }: PromptRoom) => <PermissionPrompt key={asked.id} prompt={asked} maxHeight={maxHeight} fit={fit} onAnswer={() => undefined} /> : null;
+    const prompt = scene.prompt ? ({ maxHeight, fit }: PromptRoom) => <PermissionPrompt key={asked.id} prompt={asked} maxHeight={maxHeight} fit={fit} onAnswer={() => undefined} /> : scene.question ? <VoiceQuestion chatId="voice-chat" question={scene.question} onBackToChat={() => undefined} /> : null;
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
@@ -234,7 +256,7 @@ function VoiceSceneView({ name, scene }: { name: string; scene: VoiceScene }) {
                     <UIProvider>
                         {/* The sheets render under this scene's fake PC, not the app's. */}
                         <SheetScope>
-                            <VoiceScreen key={name} actions={actions} prompt={prompt} onBackToChat={() => undefined} onClose={() => undefined} initialSheet={scene.sheet} />
+                            <VoiceScreen key={name} actions={actions} prompt={prompt} questionOpen={!!scene.question} onBackToChat={() => undefined} onClose={() => undefined} initialSheet={scene.sheet} />
                             {scene.consent ? <ConsentSheet ask={CLOUD_ASK} onAnswer={() => undefined} /> : null}
                         </SheetScope>
                     </UIProvider>

@@ -39,6 +39,14 @@ describeNative('a download the user waited on', () => {
     });
 });
 
+describeNative("a voice turn's note", () => {
+    it('shows its words without the spoken tags', async () => {
+        const note: AgentStep = { id: 1, type: 'commentary', label: 'Note', detail: '<spoken>Four invoices.</spoken>\n\nTable below.', active: false, timestamp: 1 };
+        await render(<ActivityTimeline steps={[note, call(2)]} />, { wrapper: ThemeProvider });
+        expect(screen.getByText('Four invoices.\n\nTable below.')).toBeTruthy();
+    });
+});
+
 describeNative('the folded line over a call that failed', () => {
     const steps = [call(1), call(2, { tool: 'search_web', narration: 'Searching web', success: false })];
 
