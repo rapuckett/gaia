@@ -29,7 +29,7 @@ function unsentNow(): UnsentMessages {
         );
     const queue = useComposerQueueStore.getState();
     const held = keep(queue.byChat, (m, chat) => m.state !== 'starting' || (chat === NEW_CHAT && !m.handed));
-    return { undecided: keep(byChat, () => true), held, ...(held[NEW_CHAT] && { newChat: readNewChatChoices() }), ...(queue.drafts[NEW_CHAT] && { box: queue.drafts[NEW_CHAT] }) };
+    return { undecided: keep(byChat, () => true), held, ...(held[NEW_CHAT] && { newChat: readNewChatChoices() }), ...(queue.drafts[NEW_CHAT] && { box: queue.drafts[NEW_CHAT], boxOffDisk: !!queue.boxOffDisk }) };
 }
 
 const isReplaceFrom = (v: unknown) => v === undefined || typeof v === 'number';
@@ -74,9 +74,11 @@ function bringBack(saved: UnsentMessages): void {
     const fits = choices !== null && (!written || sameChoices(choices, readNewChatChoices()));
     if (line.length && fits) setNewChatChoices(choices);
     const box = [saved.box, ...(fits ? [] : line.map((m) => m.text))].filter(Boolean).join('\n\n');
+    // A text with no record of how it was written counts as private.
+    const offDisk = (!!saved.box && saved.boxOffDisk !== false) || (!fits && line.length > 0 && choices?.private !== false);
     useComposerQueueStore.setState((s) => ({
         byChat: joined(fits ? { ...chats, [NEW_CHAT]: line } : chats, s.byChat),
-        ...(box && { drafts: { ...s.drafts, [NEW_CHAT]: draftWithEdited(box, s.drafts[NEW_CHAT] ?? '') } }),
+        ...(box && { boxOffDisk: offDisk, drafts: { ...s.drafts, [NEW_CHAT]: draftWithEdited(box, s.drafts[NEW_CHAT] ?? '') } }),
     }));
 }
 
@@ -99,7 +101,7 @@ export function keepUnsent(): () => void {
         pcId = next;
         ready = false;
         useUndecidedStore.setState({ byChat: {}, gone: [] });
-        useComposerQueueStore.setState((s) => ({ byChat: {}, drafts: { ...s.drafts, [NEW_CHAT]: '' } }));
+        useComposerQueueStore.setState((s) => ({ byChat: {}, boxOffDisk: false, drafts: { ...s.drafts, [NEW_CHAT]: '' } }));
         setNewChatChoices();
         forgetNewChatLine();
         if (!next) return;

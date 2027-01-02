@@ -146,6 +146,7 @@ const MODULE_STATE: Record<string, [names: string, why: string]> = {
     'state/cloudConsentPrompt.ts': ['waiting settling dropped sentByItself', 'cancelConsentAsks, both ways'],
     'state/eventArrival.ts': ['ARRIVED', 'by event object'],
     'state/modelNeeded.ts': ['waiting ready', 'settled, and forgetModelChecks, both ways'],
+    'state/newChatDraft.ts': ['offDisk', 'per PC; never written in the demo'],
     'state/notifications.ts': ['feeding', 'on once the feed runs'],
     'state/pcLastReached.ts': ['lastWrite queue', 'by PC; written by none of the demo'],
     'state/permissionPrompts.ts': ['deadlines', 'forgetPromptDeadlines, both ways'],
@@ -177,12 +178,12 @@ const keptBy = (code: string) => [...code.matchAll(HELD)].filter((m) => m[1] || 
 /** What each of those files saves under: the keys it spells out, then what it passes to setItem. */
 const SAVED_KEYS: Record<string, string> = {
     'state/appStorage.ts': 'key, key: string',
-    'state/retiredKeys.ts': 'gaia:browse-without-pc',
+    'state/retiredKeys.ts': 'gaia:browse-without-pc, gaia:draft:new-chat:',
     'state/locale.ts': 'gaia.locale, gaia.deviceLocale, KEY',
     'state/systemLanguage.ts': 'gaia.systemSwitchShown, SEEN_DEVICE_LOCALE_KEY, SHOWN_KEY',
     'ui/theme/appearanceStore.ts': 'gaia.appearance, KEY',
     'features/voice/voicePrefs.ts': 'gaia.mobile.voicePrefs, KEY',
-    'state/newChatDraft.ts': 'gaia:draft:new-chat:${pcId}, newChatDraftKey(pcId)',
+    'state/newChatDraft.ts': 'gaia:draft:new-chat-v2:${pcId}, gaia:draft:new-chat:${pcId}, newChatDraftKey(pcId)',
     'state/unsentMessages.ts': 'gaia:draft:unsent:${pcId}, keyOf(pcId)',
     'state/pcLastReached.ts': 'gaia:pc-last-reached, KEY',
     'features/setup/steps/agentPick.ts': 'keyFor(pcId)',

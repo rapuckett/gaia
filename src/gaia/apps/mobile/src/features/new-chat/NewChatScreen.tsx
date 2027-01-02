@@ -34,7 +34,7 @@ import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { holdStartup } from '@/state/startupHold';
 import { useLastChatStore } from '@/state/lastChat';
-import { readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
+import { newChatDraftOffDisk, readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
 import { useNewChatReset } from '@/state/newChatReset';
 import { useRouteNoticeStore } from '@/state/routeNotice';
 import { AnimatedRow, AnimatedRows, Collapse, Disclosure, Notice, Presence, ProgressLine, Row, Screen, Stack, Surface, Swap, Text, useMotion, useTheme } from '@/ui';
@@ -350,10 +350,13 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
     const pcId = useConnectionStore((s) => s.connection?.pcId);
     const keepDraft = initialText === '' && !!pcId;
     const [draftRead, setDraftRead] = useState(false);
+    // Text that was in the box while Private was on stays off storage until the box is empty.
+    const [textPrivate, setTextPrivate] = useState(false);
     useEffect(() => {
         if (!keepDraft) return undefined;
         let live = true;
         void readNewChatDraft(pcId).then((saved) => {
+            if (live && saved && newChatDraftOffDisk(pcId)) setTextPrivate(true);
             if (live && saved) setText((current) => current || saved);
             if (live) setDraftRead(true);
         });
@@ -363,19 +366,24 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
     }, [keepDraft, pcId, setText]);
     // A message whose chat is still being made is in no other place yet, so quitting now must bring it back.
     const draftText = state.unplaced === null ? state.text : draftWithEdited(state.unplaced, state.text);
-    useEffect(() => {
-        if (keepDraft && draftRead) writeNewChatDraft(pcId, draftText);
-    }, [keepDraft, draftRead, pcId, draftText]);
     // Texts that can't wait in line any more come back to the box.
     const { draft: returned, setDraft: setReturned } = queue;
+    const returnedOffDisk = useComposerQueueStore((s) => !!s.boxOffDisk) && !!returned;
+    const privateNow = returnedOffDisk || (isPrivate && !!draftText);
+    if (privateNow && !textPrivate) setTextPrivate(true);
+    if (!privateNow && textPrivate && !draftText && draftRead) setTextPrivate(false);
+    const offDisk = isPrivate || textPrivate || returnedOffDisk;
+    useEffect(() => {
+        if (keepDraft && draftRead) writeNewChatDraft(pcId, draftText, offDisk);
+    }, [keepDraft, draftRead, pcId, draftText, offDisk]);
     useEffect(() => {
         // The other start page may have taken them just now.
         if (!keepDraft || !draftRead || !returned || !useComposerQueueStore.getState().drafts[NEW_CHAT]) return;
         // Saved here before it is dropped there, so quitting in between loses nothing.
-        writeNewChatDraft(pcId, draftWithEdited(returned, draftText));
+        writeNewChatDraft(pcId, draftWithEdited(returned, draftText), offDisk);
         setText((current) => draftWithEdited(returned, current));
         setReturned('');
-    }, [keepDraft, draftRead, returned, pcId, draftText, setText, setReturned]);
+    }, [keepDraft, draftRead, returned, pcId, draftText, offDisk, setText, setReturned]);
 
     useEffect(() => {
         if (!state.open) return undefined;

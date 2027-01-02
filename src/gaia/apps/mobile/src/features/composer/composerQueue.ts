@@ -73,6 +73,8 @@ interface QueueState {
     busy?: readonly string[];
     /** Chats whose spoken message came back to the box because its cloud provider was declined, until the box is edited or sent. */
     notSent?: readonly string[];
+    /** The text on its way back to the new chat's box is not for the draft's storage. */
+    boxOffDisk?: boolean;
 }
 
 export const useComposerQueueStore = create<QueueState>(() => ({ byChat: {}, drafts: {}, returning: [], busy: [], notSent: [] }));
