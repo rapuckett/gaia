@@ -39,7 +39,7 @@ import { PageReads, ShownAsOf } from '@/features/states/ShownAsOf';
 import { describeHttpFailure, useDirection, useT } from '@/i18n/useT';
 import { useInDemo } from '@/state/demo';
 import { openLinkFromPress } from '@/platform/openLink';
-import { ActionSheet, Button, Disclosure, EmptyState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Rules, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine, LockGroup } from '@/ui';
+import { ActionSheet, Button, Disclosure, EmptyState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Rules, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine, LockGroup, Presence } from '@/ui';
 import { lineHeightOf } from '@/ui/text/Text';
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { ChevronDown, ChevronRight, CircleCheck, Ellipsis, ExternalLink, Pause, Play, Plug, Trash2 } from '@/ui/icons';
@@ -429,7 +429,7 @@ function KeyStoreNotice({ state, onSettled }: { state: ConnectorKeyStore; onSett
 function StatusText({ connector, check, t }: { connector: ConnectorRow; check?: ConnectorCheck; t: Translator }) {
     const status = tileStatus(connector);
     // A server that won't start is not working, whatever was saved for it.
-    if (status.kind === 'connected' && check?.state === 'failed' && !check.slow) {
+    if (status.kind === 'connected' && check?.state === 'failed' && !check.reason) {
         return <Text role="label" tone="danger">{t('settings.connectors.notWorking')}</Text>;
     }
     switch (status.kind) {
@@ -485,7 +485,7 @@ function tileLabel(connector: ConnectorRow, check: ConnectorCheck | undefined, t
     const status = tileStatus(connector);
     let state: string | null = null;
     if (status.kind === 'connected') {
-        state = check?.state === 'failed' && !check.slow ? t('settings.connectors.notWorking') : t('settings.connectors.connected');
+        state = check?.state === 'failed' && !check.reason ? t('settings.connectors.notWorking') : t('settings.connectors.connected');
     } else if (status.kind === 'accounts') {
         state = [t.plural('settings.connectors.accountCount', status.count, { n: String(status.count) }), status.problem ? t(`settings.connectors.${status.problem}`) : null].filter(Boolean).join(', ');
     } else if (status.kind === 'attention') state = t(`settings.connectors.${status.problem}`);
@@ -553,6 +553,7 @@ function ConnectorTile({
     const accounts = accountsOf(connector);
     const hasAccounts = accounts.length > 0;
     const accountList = showsAccountList(connector);
+    const changed = check?.state === 'failed' && check.reason === 'settings_changed';
     // Held back by the PC's key store: neither connected nor not, so no status and no actions until it is read.
     const unread = !!connector.key_store;
     const checkPrompt = useDevicePrompt({ kind: 'keyStore', action: CHECK_PROMPT_ACTION });
@@ -742,6 +743,10 @@ function ConnectorTile({
                     )
                 ) : (
                     <>
+                        {/* Above the buttons: its advice says not to press Disconnect. */}
+                        <Presence show={server && changed} kind="height">
+                            {server && changed ? <CheckStatus connector={connector} check={check} onCheck={onCheck} /> : null}
+                        </Presence>
                         {accountList ? null : (
                             <Row gap="sm" wrap>
                                 {server && !paused && !checkOnPc ? (
@@ -779,7 +784,7 @@ function ConnectorTile({
                         )}
                         {accountList ? <ConnectorAccountList connector={connector} /> : null}
                         {hasAccounts ? <AddAccount connector={connector} /> : null}
-                        {server ? <CheckStatus connector={connector} check={check} onCheck={onCheck} /> : null}
+                        {server && !changed ? <CheckStatus connector={connector} check={check} onCheck={onCheck} /> : null}
                         {clientRow}
                         {messageNotice}
                         <ConnectorAccess
@@ -849,19 +854,35 @@ function CheckStatus({ connector, check, onCheck }: { connector: ConnectorRow; c
             );
         case 'ok':
             return <Notice tone="success" role="status" message={t('settings.connectors.checkOk', { name })} testID={`connector-check-status-${connector.id}`} />;
-        case 'failed':
+        case 'failed': {
+            const keyless = (connector.mcp_env_keys ?? []).length === 0;
+            const changed = check.reason === 'settings_changed';
             return (
                 <Stack gap="xs" testID={`connector-check-status-${connector.id}`}>
                     <Notice
-                        tone="danger"
-                        message={
-                            check.slow
-                                ? t('settings.connectors.checkSlow', { name })
-                                : (connector.mcp_env_keys ?? []).length === 0
-                                  ? t('settings.connectors.checkFailed', { name })
-                                  : t('settings.connectors.checkFailedKey', { name })
-                        }
+                        tone={changed ? 'warning' : 'danger'}
+                        message={t(
+                            changed
+                                ? 'settings.connectors.checkSettingsChanged'
+                                : check.reason === 'timeout'
+                                  ? 'settings.connectors.checkSlow'
+                                  : keyless
+                                    ? 'settings.connectors.checkFailed'
+                                    : 'settings.connectors.checkFailedKey',
+                            { name },
+                        )}
                     />
+                    {changed ? (
+                        <Text role="label" tone="secondary">
+                            {t(
+                                connector.can_generate
+                                    ? 'mobileApp.connectors.restoreGenerated'
+                                    : keyless
+                                      ? 'mobileApp.connectors.restoreKeyless'
+                                      : 'mobileApp.connectors.restoreCredentials',
+                            )}
+                        </Text>
+                    ) : null}
                     {check.detail ? (
                         <Disclosure title={t('settings.connectors.checkDetails')} open={details} onToggle={() => setDetails((v) => !v)}>
                             <Text role="caption" tone="muted" dir="ltr" align="ltr" mono>
@@ -871,6 +892,7 @@ function CheckStatus({ connector, check, onCheck }: { connector: ConnectorRow; c
                     ) : null}
                 </Stack>
             );
+        }
         case 'locked':
             return (
                 <Notice

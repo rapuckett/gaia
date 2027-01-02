@@ -226,6 +226,8 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                                 errorTone={keyFirst.tone}
                                 testID="add-provider-key"
                             />
+                            {/* The PC adds with Lemonade's key only for itself, never for a phone. */}
+                            <Text role="caption" tone="muted">{t('mobileApp.settings.providers.keyOnPc')}</Text>
                             {!preset ? (
                                 <Disclosure title={t('settings.providers.advanced')} open={moreOpen} onToggle={() => setMoreOpen((o) => !o)} headerTestID="add-provider-advanced">
                                     <Stack gap="sm">

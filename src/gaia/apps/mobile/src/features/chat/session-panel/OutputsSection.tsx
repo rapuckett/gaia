@@ -70,7 +70,7 @@ function OutputList({ sessionId, items, error, close }: { sessionId: string; ite
     };
     return (
         <Stack gap="md">
-            <Stack gap="md" accessibilityRole="list" accessibilityLabel={t('out.listLabel')}>
+            <Stack gap="md" accessibilityRole="list" accessibilityLabel={t(items.some((item) => item.observed_only) ? 'out.observedList' : 'out.listLabel')}>
                 {shown.map((item) => (
                     <OutputRow key={item.id} item={item} sessionId={sessionId} now={now} onGoToTurn={goToTurn} />
                 ))}
@@ -119,6 +119,11 @@ function OutputRow({ item, sessionId, now, onGoToTurn }: { item: OutputItem; ses
                 <Text role="caption" tone="muted">
                     {meta}
                 </Text>
+                {item.observed_only ? (
+                    <Text role="caption" tone="muted">
+                        {t('out.observed')}
+                    </Text>
+                ) : null}
                 {madeFrom ? (
                     <Text role="caption" tone="secondary" numberOfLines={1} dir="auto">
                         {madeFrom}
@@ -131,7 +136,7 @@ function OutputRow({ item, sessionId, now, onGoToTurn }: { item: OutputItem; ses
                             variant="secondary"
                             icon={CornerDownRight}
                             label={t('sp.goToTurn')}
-                            accessibilityLabel={t('out.goToAria', { name: item.name })}
+                            accessibilityLabel={t(item.observed_only ? 'out.goToObserved' : 'out.goToAria', { name: item.name })}
                             onPress={() => onGoToTurn(item.message_id as number)}
                             testID={`output-go-to-turn-${item.id}`}
                         />

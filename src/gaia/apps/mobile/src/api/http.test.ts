@@ -83,6 +83,19 @@ describe('createHttpClient requests', () => {
         await expect(createHttpClient({ baseUrl: BASE, fetch }).getFilePreview('/x', 's1')).rejects.toMatchObject({ status: 403 });
     });
 
+    it('clearAllMemory: names the total the person confirmed, and nothing when there is none', async () => {
+        const { fetch, calls } = createRecordingFetch(() => jsonResponse({ knowledge: 3, tool_history: 0, conversations: 0 }));
+        const client = createHttpClient({ baseUrl: BASE, token: null, fetch });
+        await client.clearAllMemory(3);
+        await client.clearAllMemory(0);
+        await client.clearAllMemory();
+        expect(calls.map((c) => [c.method, c.url])).toEqual([
+            ['DELETE', `${BASE}/api/memory/all?expected_count=3`],
+            ['DELETE', `${BASE}/api/memory/all?expected_count=0`],
+            ['DELETE', `${BASE}/api/memory/all`],
+        ]);
+    });
+
     it('addSkillsFromLink: sends the preview pin and names, and allow_code only when ticked', async () => {
         const { fetch, calls } = createRecordingFetch(() => jsonResponse({ added: [], failed: {} }));
         const client = createHttpClient({ baseUrl: BASE, token: null, fetch });

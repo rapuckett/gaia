@@ -1462,8 +1462,9 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return putJson<EmbedderView>(ENDPOINTS.memoryEmbedder, { device }, options?.signal);
         },
 
-        clearAllMemory(options) {
-            return deleteJson<MemoryCleared>(ENDPOINTS.memoryAll, options?.signal);
+        clearAllMemory(expectedCount, options) {
+            const query = expectedCount === undefined ? '' : `?expected_count=${expectedCount}`;
+            return deleteJson<MemoryCleared>(`${ENDPOINTS.memoryAll}${query}`, options?.signal);
         },
 
         reinitializeMemory(options) {

@@ -35,7 +35,7 @@ import { ConnectorsScreen } from './ConnectorsScreen';
  * CON-19: the PC's key store held back an account: `keyStoreLocked` (the locked notice with Try again), `keyStoreWaiting` (its prompt still open), and
  * `keyStoreHeldBack` (a held-back account alone, as plain text with its line).
  */
-export const CONNECTOR_SCENES = ['serverOn', 'serverOff', 'grants', 'loading', 'error', 'none', 'noPc', 'groups', 'menu', 'code', 'codeFailed', 'many', 'oauthConnected', 'disconnected', 'revoked', 'nothingStored', 'unreadable', 'accountsOne', 'accountsMany', 'personalize', 'personalizeTile', 'personalizeFailed', 'personalizeMcp', 'oauthSetup', 'oauthClient', 'mcpConfigure', 'checkRunning', 'checkOk', 'checkSlow', 'checkFailed', 'checkLocked', 'googleReady', 'googleBrowser', 'googleFinishing', 'googleDone', 'googleDenied', 'googleTimeout', 'googleExpired', 'googleStateMismatch', 'googleRefused', 'googleFailed', 'googleSuperseded', 'googleCancelled', 'keyStoreLocked', 'keyStoreWaiting', 'keyStoreHeldBack', 'customServer', 'customServerOff', 'generatedKey'] as const;
+export const CONNECTOR_SCENES = ['serverOn', 'serverOff', 'grants', 'loading', 'error', 'none', 'noPc', 'groups', 'menu', 'code', 'codeFailed', 'many', 'oauthConnected', 'disconnected', 'revoked', 'nothingStored', 'unreadable', 'accountsOne', 'accountsMany', 'personalize', 'personalizeTile', 'personalizeFailed', 'personalizeMcp', 'oauthSetup', 'oauthClient', 'mcpConfigure', 'checkRunning', 'checkOk', 'checkSlow', 'checkFailed', 'checkChanged', 'checkLocked', 'googleReady', 'googleBrowser', 'googleFinishing', 'googleDone', 'googleDenied', 'googleTimeout', 'googleExpired', 'googleStateMismatch', 'googleRefused', 'googleFailed', 'googleSuperseded', 'googleCancelled', 'keyStoreLocked', 'keyStoreWaiting', 'keyStoreHeldBack', 'customServer', 'customServerOff', 'generatedKey'] as const;
 export type ConnectorScene = (typeof CONNECTOR_SCENES)[number];
 
 const server = (over: Partial<ConnectorRow> = {}) =>
@@ -90,8 +90,9 @@ const LINEAR_KEYED = server({ mcp_env_keys: ['LINEAR_API_KEY'], product_url: 'ht
 const CHECKS: Partial<Record<ConnectorScene, ConnectorCheck>> = {
     checkRunning: { state: 'checking' },
     checkOk: { state: 'ok' },
-    checkSlow: { state: 'failed', slow: true, detail: 'Timed out after 30 s waiting for the server to start.' },
-    checkFailed: { state: 'failed', slow: false, detail: 'Error: 401 Unauthorized (the key was rejected)' },
+    checkSlow: { state: 'failed', reason: 'timeout', detail: 'Timed out after 30 s waiting for the server to start.' },
+    checkFailed: { state: 'failed', detail: 'Error: 401 Unauthorized (the key was rejected)' },
+    checkChanged: { state: 'failed', reason: 'settings_changed', detail: 'Chat uses the command saved in mcp_servers.json. It differs from the catalog, so GAIA skipped this check.' },
     checkLocked: { state: 'locked', detail: 'The OS keyring is locked.' },
 };
 
@@ -203,6 +204,7 @@ const LIST_SCENES: Partial<Record<ConnectorScene, { data: FakeClientData; expand
     checkOk: { data: { connectors: [LINEAR_KEYED] }, expanded: 'linear' },
     checkSlow: { data: { connectors: [LINEAR_KEYED], connectorTest: { ok: false, reason: 'timeout', detail: 'Timed out after 30 s waiting for the server to start.' } }, expanded: 'linear' },
     checkFailed: { data: { connectors: [LINEAR_KEYED], connectorTest: { ok: false, detail: 'Error: 401 Unauthorized (the key was rejected)' } }, expanded: 'linear' },
+    checkChanged: { data: { connectors: [LINEAR_KEYED], connectorTest: { ok: false, reason: 'settings_changed', detail: 'Chat uses the command saved in mcp_servers.json. It differs from the catalog, so GAIA skipped this check.' } }, expanded: 'linear' },
     checkLocked: { data: { connectors: [LINEAR_KEYED] }, expanded: 'linear', override: { testConnector: () => Promise.reject(new GaiaApiError(423, 'The OS keyring is locked.')) } },
     googleReady: { data: { connectors: [GOOGLE_READY] }, expanded: 'google' },
     googleBrowser: { data: { connectors: [GOOGLE_READY] }, expanded: 'google' },
