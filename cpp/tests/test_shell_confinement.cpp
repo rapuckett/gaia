@@ -676,6 +676,85 @@ TEST(ShellConfinement, LeadingCdIntoAllowedFolderIsTransparent) {
     fs::remove_all(base, ec);
 }
 
+// Only cd, pushd and popd run by the shell itself move it; after any other spelling, each place a
+// later word could name is checked, and the line is one GAIA can't check.
+TEST(ShellConfinement, OnlyTheShellsOwnWordsChangeFolder) {
+    const fs::path base = fs::current_path() / ("gaia-cd-words-" + std::to_string(Clock::now().time_since_epoch().count()));
+    fs::create_directories(base / "ws" / "sub");
+    fs::create_directories(base / "outside");
+    std::ofstream(base / "ws" / "in.txt") << "x";
+    const std::string ws = fs::canonical(base / "ws").string();
+    const gaia::Workspace workspace({ws});
+    const auto judge = [&](const std::string& command) { return gaia::judgeShellCommand(command, ws, {}, &workspace); };
+
+    for (const std::string moves : {"cd sub", "pushd sub", "command cd sub", "builtin cd sub", "time cd sub", "eval 'cd sub'"}) {
+        const gaia::ShellJudgement j = judge(moves + " && cat ../in.txt");
+        EXPECT_TRUE(j.inside()) << moves << ": outside '" << j.outsideWord << "', opaque '" << j.opaque << "'";
+    }
+    for (const std::string other : {"CD sub", "Cd sub", "PUSHD sub", "chdir sub", "/usr/bin/cd sub", "nohup cd sub",
+                                    "env cd sub", "timeout 5 cd sub", "nohup command cd sub", "EVAL 'cd sub'",
+                                    "command time cd sub", "X=1 time cd sub"}) {
+        EXPECT_FALSE(judge(other + " && cat ../in.txt").outsideWord.empty()) << other;
+        const gaia::ShellJudgement listed = judge(other + " && ls");
+        EXPECT_TRUE(listed.outsideWord.empty()) << other << ": " << listed.outsideWord;
+        EXPECT_FALSE(listed.opaque.empty()) << other;
+        EXPECT_FALSE(listed.writes.complete) << other;
+        const std::vector<std::string> changed = judge(other + " && touch new.txt").changed;
+        for (const std::string& place : {ws + "/new.txt", ws + "/sub/new.txt"}) {
+            EXPECT_EQ(std::count(changed.begin(), changed.end(), place), 1) << other << ": " << place;
+        }
+    }
+    EXPECT_FALSE(judge("CD ../outside && ls").outsideWord.empty());
+    EXPECT_FALSE(judge("POPD && ls").opaque.empty());
+    std::error_code ec;
+    fs::remove_all(base, ec);
+}
+
+TEST(ShellConfinement, AFolderWorkedOutWhileTheCommandRunsIsSaid) {
+    const fs::path base = fs::current_path() / ("gaia-cd-unknown-" + std::to_string(Clock::now().time_since_epoch().count()));
+    fs::create_directories(base / "ws" / "sub");
+    std::ofstream(base / "ws" / "in.txt") << "x";
+    const std::string ws = fs::canonical(base / "ws").string();
+    const gaia::Workspace workspace({ws});
+    const auto judge = [&](const std::string& command) { return gaia::judgeShellCommand(command, ws, {}, &workspace); };
+
+    // pushd with an option, or no folder, leaves the folder unknown.
+    for (const std::string pushes : {"pushd -n sub", "pushd", "pushd +1", "pushd -1"}) {
+        const gaia::ShellJudgement j = judge(pushes + " && cat in.txt");
+        EXPECT_EQ(j.opaque, "it changes folder to one worked out while the command runs") << pushes;
+        EXPECT_TRUE(j.outsideWord.empty()) << pushes << ": " << j.outsideWord;
+    }
+    // The reason names the program too when one is run from there.
+    for (const std::string moves : {"cd -", "popd", "cd \"$(git rev-parse --show-toplevel)\""}) {
+        EXPECT_EQ(judge(moves + " && ./build.sh").opaque,
+                  "it changes folder to one worked out while the command runs, so GAIA can't check the program it runs there")
+            << moves;
+    }
+    std::error_code ec;
+    fs::remove_all(base, ec);
+}
+
+// A variable set in another program is gone when that program ends; the shell's own stays.
+TEST(ShellConfinement, AVariableSetInAnotherProgramDoesNotLast) {
+    const fs::path base = fs::current_path() / ("gaia-child-vars-" + std::to_string(Clock::now().time_since_epoch().count()));
+    fs::create_directories(base / "ws");
+    std::ofstream(base / "ws" / "in.txt") << "x";
+    const std::string ws = fs::canonical(base / "ws").string();
+    const gaia::Workspace workspace({ws});
+    const auto judge = [&](const std::string& command) { return gaia::judgeShellCommand(command, ws, {}, &workspace); };
+
+    for (const std::string child : {"env read X", "nohup read X", "timeout 5 read X", "command time read X"}) {
+        EXPECT_EQ(judge("X=../outside; " + child + "; cat \"$X/f.txt\"").outsideWord, "../outside/f.txt") << child;
+    }
+    for (const std::string child : {"env export GAIA_T=.", "nohup export GAIA_T=."}) {
+        EXPECT_EQ(judge(child + "; cat \"$GAIA_T/in.txt\"").opaque, "a file name in it is worked out while the command runs")
+            << child;
+    }
+    EXPECT_TRUE(judge("command export GAIA_T=.; cat \"$GAIA_T/in.txt\"").inside());
+    std::error_code ec;
+    fs::remove_all(base, ec);
+}
+
 // A program called by a full path is still refused, but the refusal names the checked form: the
 // bare name GAIA has a rule for. The same path as a file argument gets no such alternative, and
 // neither does a program GAIA has no rule for. certutil stays refused, with sha256sum named as
