@@ -20,7 +20,7 @@ import {
     cutShort,
     type PermissionDecision,
 } from '../stores/notificationStore';
-import { answerInView, approvalCardHidden, coverOf, enteringAnimations, noticeRead, unseenRunEnds, watchCovers } from '../utils/approvalCover';
+import { answerInView, approvalCardHidden, coverOf, enteringAnimations, noticeRead, showAnswer, unseenRunEnds, watchCovers } from '../utils/approvalCover';
 import { linesLeftOut } from '../utils/cardLeft';
 import { useChatStore } from '../stores/chatStore';
 import type { GaiaNotification } from '../types/agent';
@@ -938,7 +938,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         }
         // An answer scrolled out of view is brought back first, and a later press counts.
         if (decision !== 'deny' && cardRef.current && !answerInView(cardRef.current, e.currentTarget)) {
-            e.currentTarget.scrollIntoView?.({ block: 'nearest' });
+            showAnswer(cardRef.current, e.currentTarget);
             sayWay();
             rescrolled();
             return;
