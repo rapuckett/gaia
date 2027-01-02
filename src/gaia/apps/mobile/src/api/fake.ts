@@ -562,8 +562,8 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly cancelled: string[];
     readonly deleted: { sessionId: string; messageId: number }[];
     readonly pinned: { sessionId: string; pinned: boolean }[];
-    /** Each undoTurn call, in order; Undo all is turn `*`. */
-    readonly undone: { sessionId: string; turnId: string }[];
+    /** Each undoTurn call, in order; Undo all is turn `*`. `originalPaths` only when some were sent. */
+    readonly undone: { sessionId: string; turnId: string; originalPaths?: readonly string[] }[];
     readonly deletedSessions: string[];
     readonly read: string[];
     readonly deletedOne: { sessionId: string; messageId: number }[];
@@ -1405,8 +1405,8 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async getSessionChanges(sessionId) {
             return data.sessionChanges?.[sessionId] ?? { files: [], totals: { files: 0, additions: 0, deletions: 0, uncounted: 0 }, turns: 0, pending: false, untracked: [], incomplete: false };
         },
-        async undoAllChanges(sessionId) {
-            undone.push({ sessionId, turnId: '*' });
+        async undoAllChanges(sessionId, originalPaths) {
+            undone.push({ sessionId, turnId: '*', ...(originalPaths?.length ? { originalPaths } : {}) });
             if (data.undoConflict) throw data.undoConflict;
             const found = data.sessionChanges?.[sessionId];
             if (!found) throw new GaiaApiError(404, 'Nothing to undo in this chat.');
@@ -1417,6 +1417,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
                 brought_back: found.files.filter((f) => f.change === 'deleted').map((f) => f.path),
                 removed: found.files.filter((f) => f.change === 'created').map((f) => f.path),
                 kept_folders: [],
+                kept_copies: [],
                 untracked: [],
                 incomplete: false,
             };
@@ -1437,8 +1438,8 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async getTurnDiff(_sessionId, turnId) {
             return { turn_id: turnId, files: data.turnDiffs?.[turnId] ?? [] };
         },
-        async undoTurn(sessionId, turnId): Promise<UndoResult> {
-            undone.push({ sessionId, turnId });
+        async undoTurn(sessionId, turnId, originalPaths): Promise<UndoResult> {
+            undone.push({ sessionId, turnId, ...(originalPaths?.length ? { originalPaths } : {}) });
             if (data.undoConflict) throw data.undoConflict;
             const turn = data.turnChanges?.[sessionId]?.find((t) => t.turn_id === turnId);
             if (!turn) throw new GaiaApiError(404, `No turn '${turnId}' in this chat.`);
@@ -1449,7 +1450,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             const restored = turn.files.filter((f) => f.change !== 'created').map((f) => f.path);
             const removed = turn.files.filter((f) => f.change === 'created').map((f) => f.path);
             const brought_back = turn.files.filter((f) => f.change === 'deleted').map((f) => f.path);
-            return { turn_id: turnId, restored, removed, brought_back, kept_folders: [], untracked: [], incomplete: false };
+            return { turn_id: turnId, restored, removed, brought_back, kept_folders: [], kept_copies: [], untracked: [], incomplete: false };
         },
         async deleteSession(sessionId) {
             findSession(sessionId);

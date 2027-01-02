@@ -3,11 +3,13 @@
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, Text as RNText, type ViewStyle } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
 import { ThemeProvider } from '@/ui';
+import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
+import { radius } from '@/ui/tokens/generated';
 
 import { ChoiceList } from './ChoiceList';
 
@@ -37,6 +39,43 @@ describeNative('ChoiceList', () => {
         const mark = StyleSheet.flatten(screen.getByTestId('first-line').props.children.props.style);
         expect(mark.marginTop).toBeUndefined();
         jest.restoreAllMocks();
+    });
+
+    it.each([
+        [0.8, 1],
+        [1, 1],
+        [1.5, 1.5],
+        [AX_FONT_SCALE, TITLE_MAX_FONT_SCALE],
+    ])('draws the box, its check and the radio dot for text at %d at %d times their size', async (text, scale) => {
+        atFontScale(text);
+        const options = [{ value: 'a', label: 'A' }];
+        const mark = () => screen.getByTestId('first-line').props.children;
+        const size = (node: { props: { style: object } }) => {
+            const { width, height, borderRadius } = StyleSheet.flatten<ViewStyle>(node.props.style) ?? {};
+            return [width, height, borderRadius];
+        };
+        const radio = await render(<ChoiceList value="a" options={options} onChange={jest.fn()} />, { wrapper: wrap });
+        expect(size(mark()).slice(0, 2)).toEqual([22 * scale, 22 * scale]);
+        expect(size(mark().props.children[1])).toEqual([10 * scale, 10 * scale, 5 * scale]);
+        await radio.unmount();
+
+        const onChange = jest.fn();
+        await render(<ChoiceList testID="pick" multiple value={['a']} options={options} onChange={onChange} />, { wrapper: wrap });
+        expect(size(mark())).toEqual([22 * scale, 22 * scale, radius.sm * scale]);
+        expect(mark().props.children[0].props.size).toBe(16 * scale);
+        // The whole row is the target, so the mark has none of its own.
+        expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+        await fireEvent.press(screen.getByTestId('first-line'));
+        expect(onChange).toHaveBeenCalledWith([]);
+        jest.restoreAllMocks();
+    });
+
+    it('draws a second line of its own, and reads the description instead', async () => {
+        const options = [{ value: 'a', label: 'A', description: 'spoken', drawn: <RNText>drawn</RNText> }];
+        await render(<ChoiceList multiple value={[]} options={options} onChange={jest.fn()} />, { wrapper: wrap });
+        screen.getByText('drawn');
+        expect(screen.queryByText('spoken')).toBeNull();
+        screen.getByRole('checkbox', { name: 'A. spoken' });
     });
 
     it('gives each option a stable id and picks it on press', async () => {

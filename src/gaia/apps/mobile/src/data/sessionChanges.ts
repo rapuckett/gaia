@@ -63,11 +63,14 @@ export function useChangesActions(sessionId: string) {
             queryClient.invalidateQueries({ queryKey: sessionChangesKeys.git(sessionId) }),
             queryClient.invalidateQueries({ queryKey: turnChangesKeys.chat(sessionId) }),
         ]);
-    const undoAll = useMutation<UndoAllResult, Error, void>({
-        mutationFn: () => requireClient(client).undoAllChanges(sessionId),
-        onSuccess: refresh,
-        // A part-way undo changed some files, so re-read as after a success.
-        onError: (error) => (isPartialUndo(error) ? refresh() : undefined),
+    const undoAll = useMutation<UndoAllResult, Error, readonly string[]>({
+        mutationFn: (originalPaths) => requireClient(client).undoAllChanges(sessionId, originalPaths),
+        // Not awaited: what the undo did is shown even while the lists can't be read.
+        onSuccess: () => void refresh(),
+        // A part-way undo changed some files; a refused choice may mean the list is out of date.
+        onError: (error, originalPaths) => {
+            if (isPartialUndo(error) || originalPaths.length) void refresh();
+        },
     });
     const commit = useMutation<{ files: string[]; commit: string }, Error, { root: string; message: string }>({
         mutationFn: ({ root, message }) => requireClient(client).commitChanges(sessionId, root, message),

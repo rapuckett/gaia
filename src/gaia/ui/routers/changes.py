@@ -49,6 +49,7 @@ UNDO_OUTSIDE_FOLDERS = "undo_outside_folders"
 UNDO_FORCE_ON_PC = "undo_force_on_pc"
 UNDO_UNSAFE_RECORD = "undo_unsafe_record"
 UNDO_PARTIAL = "undo_partial"
+UNDO_UNKNOWN_ORIGINAL = "undo_unknown_original"
 
 _OUTSIDE_FOLDERS_MESSAGE = (
     "Some of these files are outside this chat's folders, so you can only undo "
@@ -67,6 +68,7 @@ _PATH_FIELDS = frozenset(
         "brought_back",
         "not_changed",
         "kept_folders",
+        "kept_copies",
         "detail",
         "message",
     }
@@ -283,7 +285,7 @@ def _shown(request: Request, value):
 
 
 def _snapshot_http_error(
-    e: file_snapshots.SnapshotError, request: Optional[Request] = None
+    e: file_snapshots.SnapshotError, request: Request
 ) -> HTTPException:
     if isinstance(e, file_snapshots.RestoreConflict):
         error = HTTPException(
@@ -306,12 +308,16 @@ def _snapshot_http_error(
             status_code=409,
             detail={"status": UNDO_UNSAFE_RECORD, "message": _UNSAFE_RECORD_MESSAGE},
         )
+    elif isinstance(e, file_snapshots.UnknownOriginal):
+        error = HTTPException(
+            status_code=409,
+            detail={"status": UNDO_UNKNOWN_ORIGINAL, "message": str(e)},
+        )
     elif isinstance(e, file_snapshots.SnapshotNotFound):
         error = HTTPException(status_code=404, detail=str(e))
     else:
         error = HTTPException(status_code=409, detail=str(e))
-    if request is not None:
-        error.detail = _shown(request, {"detail": error.detail})["detail"]
+    error.detail = _shown(request, {"detail": error.detail})["detail"]
     return error
 
 
@@ -358,6 +364,31 @@ def _refuse_away_undo(
             raise _device_refusal(UNDO_OUTSIDE_FOLDERS, _OUTSIDE_FOLDERS_MESSAGE) from e
 
 
+def _chosen_originals(
+    request: Request, session_id: str, turn_id: Optional[str], chosen: List[str]
+) -> List[str]:
+    """The recorded files *chosen* names, for the undo that follows under the same locks.
+
+    Away from the PC a file is known only by its shown path, so each must be the
+    shown path of exactly one recorded file. It is compared, never expanded.
+    """
+    if not chosen or is_local_pc(request):
+        return chosen
+    recorded: dict = {}
+    for path in file_snapshots.undo_paths(session_id, turn_id):
+        recorded.setdefault(hide_pc_folders(path), []).append(path)
+    if not recorded:
+        return chosen  # The undo itself says there is nothing left.
+    matches = [recorded.get(shown, []) for shown in chosen]
+    if any(len(match) != 1 for match in matches):
+        raise file_snapshots.UnknownOriginal(
+            "No separate original for a selected file. Nothing was restored."
+            if turn_id is None
+            else "A selected file is not in this turn. Nothing was restored."
+        )
+    return [match[0] for match in matches]
+
+
 def _note_device_undo(
     request: Request, kind: str, what: str, session_id: str, result: dict
 ) -> None:
@@ -372,9 +403,7 @@ def _note_device_undo(
     )
 
 
-def _refuse_if_user_edited(
-    session_id: str, turns: list, request: Optional[Request] = None
-) -> None:
+def _refuse_if_user_edited(session_id: str, turns: list, request: Request) -> None:
     """409 when undoing *turns* would discard what the user typed during them.
 
     A save from the document pane during a turn becomes part of the state the
@@ -390,7 +419,10 @@ def _refuse_if_user_edited(
         except (OSError, ValueError) as e:
             raise HTTPException(
                 status_code=500,
-                detail=f"Could not read which files you edited during this chat: {e}",
+                detail=detail_for(
+                    request,
+                    f"Could not read which files you edited during this chat: {e}",
+                ),
             ) from e
         for path in edited:
             key = os.path.normcase(os.path.normpath(path))
@@ -411,17 +443,14 @@ def _refuse_if_user_edited(
         ),
         "conflicts": conflicts,
     }
-    raise HTTPException(
-        status_code=409,
-        detail=_shown(request, detail) if request is not None else detail,
-    )
+    raise HTTPException(status_code=409, detail=_shown(request, detail))
 
 
-async def _list_turns(session_id: str) -> list:
+async def _list_turns(session_id: str, request: Request) -> list:
     try:
         return await asyncio.to_thread(file_snapshots.list_turns, session_id)
     except file_snapshots.SnapshotError as e:
-        raise _snapshot_http_error(e) from e
+        raise _snapshot_http_error(e, request) from e
 
 
 def _refuse_if_macos_blocks(turns: list) -> None:
@@ -526,7 +555,7 @@ async def undo_changes(
     """
     require_session(db, session_id)
     _refuse_device_force(http_request, body.force)
-    turns = await _list_turns(session_id)
+    turns = await _list_turns(session_id, http_request)
     mine = [t for t in turns if t["turn_id"] == turn_id]
     await asyncio.to_thread(_refuse_if_macos_blocks, mine)
     lock = http_request.app.state.session_locks.setdefault(session_id, asyncio.Lock())
@@ -549,12 +578,19 @@ async def undo_changes(
                     _refuse_if_user_edited, session_id, mine, http_request
                 )
             try:
+                originals = await asyncio.to_thread(
+                    _chosen_originals,
+                    http_request,
+                    session_id,
+                    turn_id,
+                    body.original_paths,
+                )
                 result = await asyncio.to_thread(
                     file_snapshots.restore_turn,
                     session_id,
                     turn_id,
                     body.force,
-                    original_paths=body.original_paths,
+                    original_paths=originals,
                 )
             except file_snapshots.SnapshotError as e:
                 logger.warning("Undo of turn %s refused: %s", turn_id, e)
@@ -607,7 +643,8 @@ async def undo_session_changes(
     """
     require_session(db, session_id)
     _refuse_device_force(http_request, body.force)
-    live = [t for t in await _list_turns(session_id) if not t.get("restored_at")]
+    turns = await _list_turns(session_id, http_request)
+    live = [t for t in turns if not t.get("restored_at")]
     await asyncio.to_thread(_refuse_if_macos_blocks, live)
     lock = http_request.app.state.session_locks.setdefault(session_id, asyncio.Lock())
     if lock.locked():
@@ -626,11 +663,18 @@ async def undo_session_changes(
                     _refuse_if_user_edited, session_id, live, http_request
                 )
             try:
+                originals = await asyncio.to_thread(
+                    _chosen_originals,
+                    http_request,
+                    session_id,
+                    None,
+                    body.original_paths,
+                )
                 result = await asyncio.to_thread(
                     file_snapshots.restore_session,
                     session_id,
                     body.force,
-                    original_paths=body.original_paths,
+                    original_paths=originals,
                 )
             except file_snapshots.SnapshotError as e:
                 logger.warning("Undo all in session %s refused: %s", session_id, e)

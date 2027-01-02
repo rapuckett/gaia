@@ -137,6 +137,13 @@ describe('PermissionsSettings', () => {
         expect(await screen.findByText(/Every chat asks before acting/)).toBeInTheDocument();
     });
 
+    it.each(['auto', 'full_access'] as const)('does not say every chat asks when new chats start in %s', async (mode) => {
+        mockedApi.listAllPermissions.mockResolvedValue({ default_mode: mode, sessions: [], saved: [] });
+        render(<PermissionsSettings />);
+        await waitFor(() => expect(document.querySelector('[aria-checked="true"]')).not.toBeNull());
+        expect(screen.queryByText(/Every chat asks before acting/)).toBeNull();
+    });
+
     it('turns off Auto for a chat', async () => {
         mockedApi.listAllPermissions.mockResolvedValue({
             default_mode: 'ask', sessions: [{ session_id: 'chat-3', mode: 'auto', grants: [] }],

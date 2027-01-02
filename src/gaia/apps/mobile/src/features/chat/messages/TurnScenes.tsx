@@ -8,8 +8,8 @@ import { useState } from 'react';
 import type { FileDiff, Session, TurnChanges } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
-import { GaiaClientProvider } from '@/data';
-import { Screen, Stack, UIProvider } from '@/ui';
+import { GaiaClientProvider, useRefreshTurnChanges } from '@/data';
+import { Button, Screen, Stack, UIProvider } from '@/ui';
 
 import { ChangesReview } from '../changes/ChangesReview';
 import { TurnChanges as TurnChangesRow } from '../changes/TurnChanges';
@@ -21,6 +21,7 @@ import { DocsBar } from '../header/DocsBar';
  * CMP-27: `#tap=docs-manage` on `docs-past-cap` opens the document library for the chat.
  * Taps: `turn-changes` and `turn-changes-undone` open the review with `#tap=turn-changes-review`; `turn-changes` shows the undo confirm after `#tap=turn-changes-undo`;
  * `turn-undo-conflict` shows the conflict (Keep them), and `turn-undo-outside` and `turn-undo-unsafe` a refusal, after the same two taps; `turn-undo-done` (the done line) and `turn-undo-partial` (stopped part-way) after the same two taps; `turn-undo-many` and `turn-undo-one` show the confirmation after `#tap=turn-changes-undo`; `turn-undo-hang` shows "Undoing…" after `#tap=turn-changes-undo` then `#tap=turn-changes-confirm`; the export errors show after `#tap=export-chat`.
+ * `turn-undo-original-*` have files that also changed while GAIA worked: the boxes show after `#tap=turn-changes-undo` and the saved copies' folder after `#tap=turn-changes-confirm`.
  */
 export const TURN_SCENES = [
     'turn-changes',
@@ -38,6 +39,14 @@ export const TURN_SCENES = [
     'turn-undo-partial',
     'turn-undo-many',
     'turn-undo-one',
+    'turn-undo-original-one',
+    'turn-undo-original-mixed',
+    'turn-undo-original-new',
+    'turn-undo-original-long',
+    'turn-undo-original-alike',
+    'turn-undo-original-changed',
+    'turn-undo-original-refused',
+    'turn-undo-original-unread',
     'export-error-http',
     'export-error-unreachable',
     'docs-past-cap',
@@ -107,6 +116,56 @@ function libraryOf(count: number, chunks: number) {
 
 const never = () => new Promise<never>(() => undefined);
 
+// As the PC shows /Users/Shared to a phone.
+const REPORTS = '[a home folder]/GAIA demo/Documents/Quarterly reports';
+const SUMMARY: TurnChanges['files'][number] = { path: `${REPORTS}/q3-summary.md`, change: 'edited', tool: 'write_file', turn_start: 'restore' };
+const FORECAST: TurnChanges['files'][number] = { path: `${REPORTS}/forecast.csv`, change: 'created', tool: 'write_file', turn_start: 'remove' };
+const ORIGINALS: Partial<Record<TurnScene, TurnChanges['files']>> = {
+    'turn-undo-original-one': [SUMMARY],
+    'turn-undo-original-new': [FORECAST],
+    'turn-undo-original-mixed': [
+        SUMMARY,
+        { path: `${REPORTS}/plan.md`, change: 'edited', tool: 'write_file' },
+        FORECAST,
+        { path: `${REPORTS}/old-draft.txt`, change: 'deleted', tool: 'delete_file', turn_start: 'restore' },
+    ],
+    'turn-undo-original-long': [
+        { ...SUMMARY, path: `${REPORTS}/Board meetings and investor updates/2026 third quarter/Drafts for review/a-very-long-quarterly-revenue-report-edited-for-the-board.md` },
+        { ...SUMMARY, path: `${REPORTS}/Board meetings and investor updates/2026 second quarter/Final/summary.md` },
+    ],
+    'turn-undo-original-alike': [SUMMARY, { ...SUMMARY, path: '[a home folder]/Documents/budget.csv' }, { ...SUMMARY, path: '[a home folder]/Documents/budget.csv' }],
+    'turn-undo-original-changed': [SUMMARY],
+    'turn-undo-original-refused': [SUMMARY],
+    'turn-undo-original-unread': [SUMMARY],
+};
+
+const UNKNOWN_ORIGINAL = { status: 'undo_unknown_original', message: 'A selected file is not in this turn. Nothing was restored.' };
+
+/** `changed`: every listing after the first has one more file. `refused`: the PC doesn't know the ticked file. `unread`: the list can't be read after the undo. */
+function originalsClient(files: TurnChanges['files'], state: TurnScene) {
+    const changing = state === 'turn-undo-original-changed';
+    const undoConflict = state === 'turn-undo-original-refused' ? new GaiaApiError(409, UNKNOWN_ORIGINAL.message, undefined, undefined, UNKNOWN_ORIGINAL) : undefined;
+    const fake = createFakeClient({ sessions: [SESSION()], turnChanges: { s1: [{ ...TURN(false), files }] }, undoConflict });
+    const kept_copies = files.filter((f) => f.turn_start).map((f) => `[GAIA's folder]/snapshots/quarterly-reports/turn-3/kept/${f.path.split('/').pop()}`);
+    let reads = 0;
+    const unread = () => state === 'turn-undo-original-unread' && fake.undone.length > 0;
+    return {
+        ...fake,
+        listTurnChanges: async () => {
+            reads += 1;
+            if (unread()) throw new GaiaApiError(500, 'database is locked');
+            return changing && reads > 1 ? { turns: [{ ...TURN(false), files: [...files, FORECAST] }] } : fake.listTurnChanges('s1');
+        },
+        undoTurn: async (...args: Parameters<typeof fake.undoTurn>) => ({ ...(await fake.undoTurn(...args)), kept_copies }),
+    };
+}
+
+/** Scene `turn-undo-original-changed`: `#tap=reread` reads the list again under the open question. */
+function Reread() {
+    const reread = useRefreshTurnChanges('s1');
+    return <Button size="sm" variant="ghost" label="Read the list again" onPress={() => void reread()} testID="reread" />;
+}
+
 function clientFor(state: TurnScene) {
     if (state === 'docs-waiting') {
         const waiting = { ...DOC(2, 0), filename: 'supplier-contracts.pdf', filepath: '/Users/Shared/Documents/supplier-contracts.pdf', indexing_status: 'failed', error_kind: 'model_server_down', last_error: 'RAG indexing failed for supplier-contracts.pdf: connection refused by the model server' };
@@ -148,6 +207,8 @@ function clientFor(state: TurnScene) {
               ];
         return createFakeClient({ sessions: [SESSION()], turnChanges: { s1: [{ ...TURN(false), files }] } });
     }
+    const originals = ORIGINALS[state];
+    if (originals) return originalsClient(originals, state);
     if (state === 'turn-undo-hang') return { ...fake, undoTurn: never };
     if (state === 'export-error-http') return { ...fake, exportSessionMarkdown: () => Promise.reject(new GaiaApiError(500, 'export failed')) };
     if (state === 'export-error-unreachable') return { ...fake, exportSessionMarkdown: () => Promise.reject(new Error('network')) };
@@ -161,7 +222,12 @@ function Body({ state }: { state: TurnScene }) {
     }
     if (state === 'export-error-http' || state === 'export-error-unreachable') return <ChatHeader sessionId="s1" />;
     if (state === 'turn-review' || state === 'turn-review-loading' || state === 'turn-review-error') return <ChangesReview sessionId="s1" turn={TURN(false)} onClose={() => undefined} />;
-    return <TurnChangesRow sessionId="s1" messageId={7} />;
+    return (
+        <>
+            <TurnChangesRow sessionId="s1" messageId={7} />
+            {state === 'turn-undo-original-changed' ? <Reread /> : null}
+        </>
+    );
 }
 
 export function TurnScenes({ state }: { state: TurnScene }) {

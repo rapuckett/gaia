@@ -2,15 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 import type { ComponentRef, ReactNode, Ref } from 'react';
-import { View } from 'react-native';
-import { Icon } from '../controls/Icon';
+import { useWindowDimensions, View } from 'react-native';
 import { holds, LockBox, LockMark, LockReason, useLockable, type Locked } from '../controls/locked';
 import { Pressable } from '../controls/Pressable';
 import { Check } from '../icons';
 import { Spinner } from '../controls/Spinner';
 import { Row } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
-import { TITLE_MAX_FONT_SCALE } from '../theme/a11y';
+import { a11yVisibility, TITLE_MAX_FONT_SCALE } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 
@@ -18,6 +17,8 @@ export interface ChoiceOption {
     value: string;
     label: string;
     description?: string;
+    /** Drawn in place of `description`, which a screen reader still hears: a file's name and folder. */
+    drawn?: ReactNode;
     /** Shown but not choosable: muted, announced as disabled, and a tap does nothing. */
     disabled?: boolean;
     /** Why it is disabled; takes the place of `description` as the muted second line. */
@@ -41,6 +42,9 @@ export type ChoiceListProps = { options: ChoiceOption[]; /** Holds every row at 
 // Radio rows pick one; checkbox rows pick several. The mark's shape differs, not just its color.
 export function ChoiceList(props: ChoiceListProps) {
     const { colors, radius, space } = useTheme();
+    const { fontScale } = useWindowDimensions();
+    // The mark grows with its label, and stops where the label does.
+    const scale = Math.min(Math.max(fontScale, 1), TITLE_MAX_FONT_SCALE);
     const { options, multiple } = props;
     const lockOf = (o: ChoiceOption) => (holds(props.locked) ? props.locked : (o.locked ?? props.locked));
     const lock = useLockable(options.map(lockOf).find(holds) ?? props.locked);
@@ -82,10 +86,10 @@ export function ChoiceList(props: ChoiceListProps) {
                             <FirstLine role="ui" inset={space.sm} maxScale={TITLE_MAX_FONT_SCALE}>
                                 <View
                                     style={{
-                                        width: 22,
-                                        height: 22,
-                                        borderWidth: 2,
-                                        borderRadius: multiple ? radius.sm : radius.full,
+                                        width: 22 * scale,
+                                        height: 22 * scale,
+                                        borderWidth: 2 * scale,
+                                        borderRadius: multiple ? radius.sm * scale : radius.full,
                                         borderColor: on ? colors.accentSolid : colors.border,
                                         opacity: off || (held && !away) ? 0.4 : 1,
                                         backgroundColor: on && multiple ? colors.accentSolid : 'transparent',
@@ -93,8 +97,8 @@ export function ChoiceList(props: ChoiceListProps) {
                                         justifyContent: 'center',
                                     }}
                                 >
-                                    {on && multiple ? <Icon icon={Check} size="sm" tone="inverse" /> : null}
-                                    {on && !multiple ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accentSolid }} /> : null}
+                                    {on && multiple ? <Check size={16 * scale} color={colors.textInverse} {...a11yVisibility({ accessible: false, importantForAccessibility: 'no-hide-descendants' })} /> : null}
+                                    {on && !multiple ? <View style={{ width: 10 * scale, height: 10 * scale, borderRadius: 5 * scale, backgroundColor: colors.accentSolid }} /> : null}
                                 </View>
                             </FirstLine>
                             </LockBox>
@@ -122,7 +126,9 @@ export function ChoiceList(props: ChoiceListProps) {
                                         {o.label}
                                     </Text>
                                 )}
-                                {second ? (
+                                {second === o.description && o.drawn ? (
+                                    o.drawn
+                                ) : second ? (
                                     <Text role="caption" tone="muted">
                                         {second}
                                     </Text>

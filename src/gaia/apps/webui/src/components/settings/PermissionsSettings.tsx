@@ -176,8 +176,8 @@ export function PermissionsSettings() {
             )}
 
             {error && <p className="settings-error" role="alert">{error}</p>}
-            {/* Said only when it is true: a rule for every chat is allowed without asking too. */}
-            {rows && rows.length === 0 && saved?.length === 0 && (
+            {/* Said only when it is true: new chats start in Ask, and no rule covers every chat. */}
+            {defaultMode === 'ask' && rows?.length === 0 && saved?.length === 0 && (
                 <p className="settings-hint">{t('settings.permissions.none')}</p>
             )}
             {!!rows?.length && (
