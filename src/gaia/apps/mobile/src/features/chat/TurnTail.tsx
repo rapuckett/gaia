@@ -6,6 +6,7 @@ import { View } from 'react-native';
 
 import { cardsFromEvents } from '@webui/utils/renderCards.core';
 
+import { GaiaUnreachableError } from '@/api/errors';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
@@ -93,7 +94,15 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
                     </Row>
                 </View>
             ) : null}
-            {errorInfo ? <Notice tone="danger" title={t('msg.error')} message={errorInfo.text} detail={errorInfo.detail} testID="reply-error" /> : null}
+            {errorInfo ? (
+                <Notice
+                    tone="danger"
+                    title={t(tail.error instanceof GaiaUnreachableError ? 'mobileApp.error.networkTitle' : 'msg.error')}
+                    message={errorInfo.text}
+                    detail={errorInfo.detail}
+                    testID="reply-error"
+                />
+            ) : null}
             {tail.error && !tail.live && isModelServerDown(tail.error, t) ? <ModelServerDownNotice /> : null}
             {tail.stop ? <StoppedNote stop={tail.stop} /> : null}
             {tail.canContinue || tail.canTryAgain ? (

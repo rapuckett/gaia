@@ -6766,6 +6766,7 @@ const messages: Messages = {
     'mobileApp.error.audioTooLarge': 'حجم الصوت أكبر من {size}، لذا لن يحمّله هذا الهاتف.',
     'mobileApp.error.streamClosed': 'أغلق GAIA الاتصال قبل اكتمال الرد. أعد إرسال الرسالة، وإذا تكرر ذلك فافحص سجل GAIA على الكمبيوتر.',
     'mobileApp.error.streamBroke': 'انقطع الاتصال بـ GAIA أثناء وصول الرد. قد تكتمل الإجابة رغم ذلك على الكمبيوتر: أعد فتح هذه المحادثة بعد دقيقة لرؤيتها.',
+    'mobileApp.error.connectionLost': 'فقد هاتفك الاتصال بالكمبيوتر لديك. ربما لا يزال GAIA يعمل هناك على هذه الإجابة.',
     'mobileApp.error.badEvent': 'أرسل GAIA حدثًا في الرد لا يستطيع هذا الهاتف قراءته: {preview}',
     'mobileApp.error.photosDenied': 'لا يستطيع GAIA فتح صورك. اسمح لـ GAIA بالوصول إلى الصور من إعدادات هاتفك، ثم حاول مجددًا.',
     'mobileApp.error.noConnection': 'لا يوجد كمبيوتر متصل. اقرن هذا الهاتف بالكمبيوتر أولًا.',

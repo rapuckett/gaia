@@ -6009,6 +6009,7 @@ const messages: Messages = {
     'mobileApp.error.noBody': 'O GAIA não enviou o conteúdo da resposta, então não há nada para ler.',
     'mobileApp.error.streamClosed': 'O GAIA fechou a conexão antes de a resposta terminar. Envie a mensagem de novo; se continuar acontecendo, verifique o log do GAIA no seu PC.',
     'mobileApp.error.streamBroke': 'A conexão com o GAIA caiu enquanto a resposta chegava. A resposta ainda pode terminar no seu PC: abra esta conversa de novo em um minuto para vê-la.',
+    'mobileApp.error.connectionLost': 'Seu celular perdeu a conexão com o seu PC. O GAIA ainda pode estar trabalhando nesta resposta lá.',
     'mobileApp.error.badEvent': 'O GAIA enviou um evento de resposta que este celular não consegue ler: {preview}',
     'mobileApp.error.noConnection': 'Nenhum PC está conectado. Pareie este celular com seu PC primeiro.',
     'mobileApp.pcOnly.report': 'O GAIA salvou um relatório do problema no PC. Crie lá o relatório de solução de problemas para anexá-lo a um relato de bug.',
