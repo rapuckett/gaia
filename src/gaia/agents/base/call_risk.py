@@ -162,6 +162,7 @@ def script_refusal(args: Any) -> Optional[str]:
         return SCRIPT_DENY_ONLY if marked("deny_only") else None
     return COMMAND_UNCHECKED if unchecked else SCRIPT_CANT_READ
 
+
 #: Prompt argument GAIA adds to a skill call that only saves new files in the
 #: chat's folders: their resolved paths. Never taken from the model.
 NEW_FILES_ARG = "_new_files"

@@ -389,7 +389,9 @@ def test_a_file_in_a_virtual_environment_asks_under_accept_edits(workspace):
     (workspace / "venv" / "lib" / "site-packages").mkdir(parents=True)
     (workspace / "venv" / "pyvenv.cfg").write_text("home = /usr/bin\n")
     roots = (str(workspace),)
-    assert not edit_is_inside(str(workspace / "venv" / "lib" / "sitecustomize.py"), roots)
+    assert not edit_is_inside(
+        str(workspace / "venv" / "lib" / "sitecustomize.py"), roots
+    )
     assert not edit_is_inside(
         str(workspace / "venv" / "lib" / "site-packages" / "x.pth"), roots
     )

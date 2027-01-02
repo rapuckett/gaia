@@ -105,8 +105,17 @@ def git_hooks_folder(folder: str) -> Optional[str]:
         return None
     try:
         found = subprocess.run(
-            [git, "-C", folder, "-c", "core.fsmonitor=false", "rev-parse",
-             "--path-format=absolute", "--git-path", "hooks"],
+            [
+                git,
+                "-C",
+                folder,
+                "-c",
+                "core.fsmonitor=false",
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-path",
+                "hooks",
+            ],
             capture_output=True,
             text=True,
             timeout=30,
