@@ -22762,6 +22762,7 @@ const SHORT_CARD = {
     args: { command: 'rm -rf build', working_directory: '/Users/ada/projects' },
 };
 const DRAFT = Array.from({ length: 14 }, (_, i) => `draft line ${i}`).join('\n');
+const CARD_WINDOWS: Array<[number, number]> = [[400, 250], [533, 270], [320, 370], [320, 400], [900, 300], [320, 568], [390, 640], [1000, 640]];
 const SHORT_WINDOWS: Array<[number, number, string]> = [[533, 270, ''], [320, 370, ''], [900, 300, ''], [800, 500, DRAFT]];
 
 /** What a person can see of a card right now: its heading, its two answers and its "scroll" hint. */
@@ -22817,6 +22818,62 @@ async function shortCard(page: Page, locale: string, width: number, height: numb
     return { card, answered };
 }
 
+/** Windows that leave no room for a line of Allow's label: the card asks for a larger one, and Deny still answers. */
+const TOO_LOW = new Set(['tap 400x250 en', 'tap 400x250 ar', 'tap 533x270 ar']);
+
+/** Whether the first line of a button's label can be read: its top, middle and bottom are on the screen, under nothing. */
+const labelReads = (button: Locator) => button.evaluate((b) => {
+    const texts = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    const parts: DOMRect[] = [];
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        range.selectNodeContents(node);
+        parts.push(...[...range.getClientRects()].filter(({ width, height }) => width > 1 && height > 1));
+    }
+    const line = parts.reduce((first, part) => (part.top < first.top ? part : first));
+    return [line.top + 2, (line.top + line.bottom) / 2, line.bottom - 2].every((y) => document.elementFromPoint(line.left + line.width / 2, y)?.closest('button') === b);
+});
+
+/** Where a finger or a mouse can press a button: the middle of what shows of it, or null where none does. */
+const pressable = (button: Locator) => button.evaluate((b) => {
+    const { left, width, top, bottom } = b.getBoundingClientRect();
+    const x = left + width / 2;
+    const rows = Array.from({ length: Math.ceil(bottom - top) }, (_, i) => top + i + 0.5).filter((y) => document.elementFromPoint(x, y)?.closest('button') === b);
+    return rows.length ? { x, y: rows[Math.floor(rows.length / 2)] } : null;
+});
+
+/** Presses Allow from the top of the card until it answers. No press counts before its label can be read. */
+async function pressUntilAnswered(page: Page, card: Locator, answered: string[], by: 'tap' | 'mouse' | 'enter') {
+    const allow = card.locator('.perm-btn.is-primary');
+    if (by === 'enter') await allow.focus();
+    await card.evaluate((c) => { c.scrollTop = 0; c.querySelector('.perm-card-head')!.scrollTop = 0; });
+    await page.waitForTimeout(900);
+    for (let press = 0; press < 6 && !answered.length; press++) {
+        if (by !== 'enter' && !await pressable(allow)) {
+            await toCardEnd(card);
+            await page.waitForTimeout(900);
+        }
+        const reads = await labelReads(allow);
+        const at = by === 'enter' ? null : await pressable(allow);
+        if (by === 'enter') await page.keyboard.press('Enter');
+        else if (!at) break;
+        else if (by === 'tap') await page.touchscreen.tap(at.x, at.y);
+        else await page.mouse.click(at.x, at.y);
+        await page.waitForTimeout(900);
+        if (answered.length) expect(reads, 'Allow counted with its label out of view').toBe(true);
+    }
+}
+
+/** The card asks for a larger window, answers no Allow, and Deny still does. */
+async function asksForRoom(page: Page, card: Locator, answered: string[], locale: string) {
+    await card.locator('.perm-btn.is-primary').evaluate((b: HTMLElement) => b.click());
+    await page.waitForTimeout(500);
+    expect(answered, 'Allow does not count').toEqual([]);
+    await expect(card.locator('.is-refused')).toContainText(stripIsolates(translateBare(locale, 'prompt.windowTooSmall')));
+    await card.locator('.perm-card-actions .perm-btn:last-child').click();
+    await expect.poll(() => answered.map((body) => JSON.parse(body))).toEqual([expect.objectContaining({ approved: false })]);
+}
+
 /** Presses Allow as a person would after scrolling to it; it may count only with the heading in view. */
 async function pressAllow(page: Page, card: Locator, answered: string[], by: 'mouse' | 'tap' | 'enter') {
     const allow = card.locator('.perm-btn.is-primary');
@@ -22832,6 +22889,13 @@ async function pressAllow(page: Page, card: Locator, answered: string[], by: 'mo
         expect(answered, 'Allow counted before the command was in view').toEqual([]);
         expect(await card.evaluate(commandCut), 'the command the press went to').toBeLessThanOrEqual(1);
         await toAllow();
+    }
+    // A press on one whose label is out of view brings that there first.
+    if (by !== 'enter' && !await labelReads(allow)) {
+        const part = await pressable(allow);
+        if (part) await (by === 'tap' ? page.touchscreen.tap(part.x, part.y) : page.mouse.click(part.x, part.y));
+        await page.waitForTimeout(900);
+        expect(answered, 'Allow counted with its label out of view').toEqual([]);
     }
     const { heading, scrolls } = await seenOf(card);
     const box = (await allow.boundingBox())!;
@@ -22884,11 +22948,95 @@ test.describe('short windows by touch', () => {
         for (const [width, height, draft] of SHORT_WINDOWS) {
             test(`Allow counts only under its question, by tap, ${width}x${height}${draft ? ' with a long draft' : ''} (${locale}, dark)`, async ({ page }) => {
                 const { card, answered } = await shortCard(page, locale, width, height, draft);
-                await pressAllow(page, card, answered, 'tap');
+                if (TOO_LOW.has(`tap ${width}x${height} ${locale}`)) await asksForRoom(page, card, answered, locale);
+                else await pressAllow(page, card, answered, 'tap');
             });
         }
     }
+
+    for (const [width, height, locale] of [[400, 250, 'en'], [400, 250, 'ar'], [533, 270, 'ar']] as const) {
+        for (const asked of [false, true]) {
+            test(`one tap on Deny answers${asked ? ' after the card asks for a larger window' : ''}, ${width}x${height} (${locale}, dark)`, async ({ page }, info) => {
+                const { card, answered } = await shortCard(page, locale, width, height, '');
+                if (asked) {
+                    await toCardEnd(card);
+                    await page.waitForTimeout(900);
+                    const strip = (await pressable(card.locator('.perm-btn.is-primary')))!;
+                    await page.touchscreen.tap(strip.x, strip.y);
+                    await expect(card.locator('.is-refused')).toContainText(stripIsolates(translateBare(locale, 'prompt.windowTooSmall')));
+                    await page.waitForTimeout(900);
+                }
+                const deny = card.locator('.perm-card-actions .perm-btn:last-child');
+                const { x, y, width: wide, height: tall } = (await deny.boundingBox())!;
+                expect(tall, 'Deny is a full touch target').toBeGreaterThanOrEqual(44);
+                for (const at of [y + 2, y + tall / 2, y + tall - 2]) {
+                    expect(await deny.evaluate((b, p) => document.elementFromPoint(p.x, p.y)?.closest('button') === b, { x: x + wide / 2, y: at }), 'nothing covers Deny').toBe(true);
+                }
+                const shots = process.env.GAIA_VISUAL_SHOTS;
+                await page.screenshot({ path: shots ? `${shots}/deny-${width}x${height}-${locale}${asked ? '-asked' : ''}.png` : info.outputPath('deny.png') });
+                await page.touchscreen.tap(x + wide / 2, y + tall / 2);
+                await expect.poll(() => answered.map((body) => JSON.parse(body))).toEqual([expect.objectContaining({ approved: false })]);
+            });
+        }
+    }
+
+    test('one tap on Allow answers where the card stops at its end, its label whole (320x370, ar, dark)', async ({ page }, info) => {
+        const { card, answered } = await shortCard(page, 'ar', 320, 370, '');
+        const allow = card.locator('.perm-btn.is-primary');
+        await toCardEnd(card);
+        await page.waitForTimeout(900);
+        const shots = process.env.GAIA_VISUAL_SHOTS;
+        const shot = (name: string) => page.screenshot({ path: shots ? `${shots}/${name}.png` : info.outputPath(`${name}.png`) });
+        await shot('allow-320x370-ar-before');
+        expect(await labelReads(allow), 'its label').toBe(true);
+        const at = (await pressable(allow))!;
+        await page.touchscreen.tap(at.x, at.y);
+        await page.waitForTimeout(900);
+        await shot('allow-320x370-ar-after');
+        expect(answered.map((body) => JSON.parse(body))).toEqual([expect.objectContaining({ approved: true })]);
+    });
+
+    test('Enter on an Allow just under the foot of its card brings its label there first (533x270, en, dark)', async ({ page }) => {
+        const { card, answered } = await shortCard(page, 'en', 533, 270, '');
+        await expect(card).toHaveAttribute('data-scrolls', 'true');
+        const allow = card.locator('.perm-btn.is-primary');
+        await allow.focus();
+        // Held there: a card that stops moves on to a whole line.
+        await page.evaluate(() => window.addEventListener('scrollend', (e) => e.stopImmediatePropagation(), true));
+        await card.evaluate((c) => { c.scrollTop += Math.floor(c.querySelector('.perm-btn.is-primary')!.getBoundingClientRect().top - c.querySelector('.perm-card-foot')!.getBoundingClientRect().top - 3); });
+        await page.waitForTimeout(900);
+        expect(await pressable(allow), 'none of it shows').toBeNull();
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(900);
+        expect(answered, 'Allow counted out of view').toEqual([]);
+        expect(await labelReads(allow), 'its label after the press').toBe(true);
+        await page.keyboard.press('Enter');
+        await expect.poll(() => answered.length).toBe(1);
+    });
 });
+
+for (const by of ['tap', 'mouse', 'enter'] as const) {
+    test.describe(`Allow and its label, by ${by}`, () => {
+        if (by === 'tap') test.use({ hasTouch: true, isMobile: true });
+        for (const locale of ['en', 'ar']) {
+            for (const [width, height, draft] of [...SHORT_WINDOWS, ...CARD_WINDOWS.filter(([w, h]) => !SHORT_WINDOWS.some(([sw, sh]) => sw === w && sh === h)).map(([w, h]): [number, number, string] => [w, h, ''])]) {
+                const at = `${width}x${height}`;
+                const low = TOO_LOW.has(`${by} ${at} ${locale}`);
+                test(`${low ? 'a card with no room for the label asks for a larger window' : 'Allow is pressed once its label is on screen'}, by ${by}, ${at} (${locale}, dark)`, async ({ page }, info) => {
+                    const { card, answered } = await shortCard(page, locale, width, height, draft);
+                    await pressUntilAnswered(page, card, answered, by);
+                    const shots = process.env.GAIA_VISUAL_SHOTS;
+                    if (low) {
+                        await page.screenshot({ path: shots ? `${shots}/label-${by}-${at}-${locale}.png` : info.outputPath('label.png') });
+                        await asksForRoom(page, card, answered, locale);
+                    } else {
+                        expect(answered.map((body) => JSON.parse(body))).toEqual([expect.objectContaining({ approved: true })]);
+                    }
+                });
+            }
+        }
+    });
+}
 
 for (const [width, height] of [[320, 568], [390, 844], [1440, 900]]) {
     test(`a long script shows that lines are unread until the card's end (${width}, dark)`, async ({ page }, info) => {
@@ -23663,8 +23811,6 @@ for (const locale of ['en', 'de', 'es-419', 'pt-BR', 'ar']) {
         });
     }
 }
-
-const CARD_WINDOWS: Array<[number, number]> = [[400, 250], [533, 270], [320, 370], [320, 400], [900, 300], [320, 568], [390, 640], [1000, 640]];
 
 /** Each box of a card that has more in it, whether a count is drawn right under it, and the card's own hint. */
 function unreadBoxes(card: Element) {
