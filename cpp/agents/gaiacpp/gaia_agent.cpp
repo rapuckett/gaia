@@ -4858,7 +4858,6 @@ std::string GaiaAgent::turnContext() const {
         context += task_checks::guidance(turnRequest(), suggestTestRun(), canCheckGitHub(),
                                          featureAvailable("file_read"));
     }
-    if (voiceTurn_) context += "\n" + voiceTurnNote();
     if (browserPane_) {
         const std::string tab = browserPane_->activeTabSummary();
         if (!tab.empty()) {
@@ -4869,6 +4868,10 @@ std::string GaiaAgent::turnContext() const {
         context += "\n" + turnBrowserBrief_;
     }
     return context;
+}
+
+std::string GaiaAgent::turnOnlyContext() const {
+    return voiceTurn_ && !fastMode() ? voiceTurnNote() : std::string();
 }
 
 std::string GaiaAgent::shellFolderNow() const {
