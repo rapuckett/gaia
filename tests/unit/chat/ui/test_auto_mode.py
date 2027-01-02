@@ -923,6 +923,12 @@ def _read_config():
     return json.loads(config_mod.GAIA_CONFIG_FILE.read_text(encoding="utf-8"))
 
 
+def _chat_db():
+    path = config_mod.GAIA_CONFIG_FILE.parent / "chat" / "gaia_chat.db"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 class TestMode:
     def test_auto_reaches_the_attached_turn_and_off_again(self):
         perms = permissions.SessionPermissions()
@@ -951,6 +957,35 @@ class TestMode:
         first_save()
         assert _read_config()["auto_mode"] is True
         assert permissions.default_mode() == permissions.MODE_AUTO
+
+    @pytest.mark.parametrize(
+        "first_save",
+        [
+            lambda: config_mod.GaiaConfig.save_key("default_model", "M"),
+            lambda: config_mod.GaiaConfig.update(lambda c: None),
+            lambda: config_mod.GaiaConfig.edit_doc(lambda d: d.update(x=1)),
+        ],
+        ids=["save_key", "update", "edit_doc"],
+    )
+    def test_a_home_with_chats_but_no_config_keeps_ask(self, first_save):
+        # Used before (a chat in the Agent UI's database), so not a fresh install.
+        db = ChatDatabase(str(_chat_db()))
+        db.create_session(title="Earlier chat")
+        db.close()
+        assert not config_mod.GAIA_CONFIG_FILE.exists()
+        assert permissions.default_mode() == permissions.MODE_ASK
+        first_save()
+        assert _read_config()["auto_mode"] is False
+        assert permissions.default_mode() == permissions.MODE_ASK
+
+    def test_an_empty_chat_database_is_still_a_fresh_install(self):
+        # The desktop app creates the database before first-run setup saves settings.
+        ChatDatabase(str(_chat_db())).close()
+        assert permissions.default_mode() == permissions.MODE_AUTO
+
+    def test_an_unreadable_chat_database_counts_as_used(self):
+        _chat_db().write_bytes(b"not a database")
+        assert permissions.default_mode() == permissions.MODE_ASK
 
     def test_an_existing_config_without_the_key_keeps_ask(self):
         _write_config({"default_model": "M", "full_access": False})

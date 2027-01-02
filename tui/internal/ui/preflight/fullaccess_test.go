@@ -194,6 +194,34 @@ func TestCreatingTheConfigSavesAFreshInstallsAuto(t *testing.T) {
 	}
 }
 
+// A home with the Agent UI's chat database but no config.json was used
+// before, so the config created there keeps new chats in Ask.
+func TestCreatingTheConfigInAUsedHomeKeepsAsk(t *testing.T) {
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, "chat"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "chat", "gaia_chat.db"), []byte("db"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, "config.json")
+	t.Setenv(configFileEnv, path)
+	if _, err := WriteFullAccess(false); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := map[string]any{}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc["auto_mode"] != false {
+		t.Errorf("a used home must get auto_mode false, got %v", doc)
+	}
+}
+
 func TestProbeWithIgnoresProcessEnv(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "other.json")
 	if err := os.WriteFile(other, []byte(`{"full_access":false}`), 0o600); err != nil {

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/amd/gaia/tui/internal/filelock"
 )
@@ -102,13 +103,21 @@ func editConfigDoc(edit func(doc map[string]any) error) (string, error) {
 		return "", fmt.Errorf("cannot locate ~/.gaia/config.json (no home directory)")
 	}
 	return editDoc(path, func(doc map[string]any) error {
-		// A config.json created here is a fresh install's, as in Python's
-		// GaiaConfig._new_doc: new Agent UI chats start in Auto.
+		// As Python's GaiaConfig._new_doc: a config.json created here starts
+		// new Agent UI chats in Auto, unless GAIA was used before.
 		if _, err := os.Stat(path); os.IsNotExist(err) {
-			doc["auto_mode"] = true
+			doc["auto_mode"] = !usedBefore(path)
 		}
 		return edit(doc)
 	})
+}
+
+// usedBefore reports whether the GAIA home holding config path has the Agent
+// UI's chat database. Python also checks it holds a chat; reading SQLite here
+// would need a driver, so any database, or one that can't be checked, counts.
+func usedBefore(path string) bool {
+	_, err := os.Stat(filepath.Join(filepath.Dir(path), "chat", "gaia_chat.db"))
+	return !os.IsNotExist(err)
 }
 
 // editDoc is editConfigDoc for any JSON file GAIA's programs share.
