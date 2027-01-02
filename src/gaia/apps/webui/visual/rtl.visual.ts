@@ -1204,7 +1204,7 @@ test('retry repairs an interrupted attachment and recording without resending go
         return route.fulfill({ json: { filename: name, original_name: name, url: '/api/files/uploads/' + name, size: 4, is_image: false } });
     });
     const draft = page.locator('.composer-input');
-    const send = page.locator('.composer-send');
+    const send = page.locator('.composer-send:not(.is-voice)');
     await draft.fill('Compare the transcript with these notes.');
     await page.locator('.composer input[type=file]').first().setInputFiles(['notes.pdf', 'good.pdf', 'talk.wav', 'bad.xyz'].map((name) => ({
         name, mimeType: name.endsWith('.wav') ? 'audio/wav' : 'application/octet-stream', buffer: Buffer.from('data'),
@@ -1233,7 +1233,7 @@ test('a hundred identical upload errors stay compact and the draft survives reco
         status: 413, json: { detail: 'This file is over 50 MB. Try a smaller copy.' },
     }));
     const draft = page.locator('.composer-input');
-    const send = page.locator('.composer-send');
+    const send = page.locator('.composer-send:not(.is-voice)');
     await draft.fill('Compare these expense reports and show the gaps.');
     await page.locator('.composer input[type=file]').first().setInputFiles(
         Array.from({ length: 100 }, (_, i) => ({
