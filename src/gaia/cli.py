@@ -9175,7 +9175,7 @@ def _diag_log_files(gaia_dir):
     ``GAIA_DAEMON_HOME`` are honoured. Rotated files are added by the caller.
     """
     from gaia.daemon import paths as daemon_paths
-    from gaia.home import default_gaia_home, gaia_home
+    from gaia.home import default_gaia_home
     from gaia.llm.lemonade_embedded import gaia_home as lemonade_home
     from gaia.log_sources import gaia_log_path
 
@@ -11031,8 +11031,6 @@ def handle_mcp_start(args):
 
 def _mcp_pid_path() -> Path:
     """Where `gaia mcp start --background` records its process id."""
-    from gaia.home import gaia_home
-
     return gaia_home() / "mcp.pid"
 
 
