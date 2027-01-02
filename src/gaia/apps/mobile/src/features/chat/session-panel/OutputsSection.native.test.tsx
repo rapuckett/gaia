@@ -71,3 +71,28 @@ describeNative('Outputs: row actions', () => {
         expect(openPcFile).toHaveBeenCalledWith('/Users/me/summary.md', 's1');
     });
 });
+
+describeNative('Outputs: a file only seen during commands', () => {
+    const NOTE = 'Another app may have saved this file. Undo leaves it in place.';
+
+    async function renderItems(items: OutputItem[]) {
+        useSessionPanelStore.getState().setSection('outputs', true);
+        const client = createFakeClient({ outputs: { s1: { session_id: 's1', items } } });
+        await render(<OutputsSection sessionId="s1" live={false} close={jest.fn()} />, { wrapper: wrapper(client) });
+        await screen.findByTestId(`output-go-to-turn-${items[0]!.id}`);
+    }
+
+    it('says Undo leaves it in place, and does not call it made by the chat', async () => {
+        await renderItems([ITEM, { ...ITEM, id: 'o2', name: 'photo.jpg', path: '/Users/me/photo.jpg', observed_only: true }]);
+        expect(screen.getAllByText(NOTE)).toHaveLength(1);
+        expect(screen.getByLabelText('Chat outputs and files seen during commands')).toBeTruthy();
+        expect(screen.getByTestId('output-go-to-turn-o2').props.accessibilityLabel).toBe('Go to the turn when photo.jpg changed');
+        expect(screen.getByTestId('output-go-to-turn-o1').props.accessibilityLabel).toBe('Go to the turn that made summary.md');
+    });
+
+    it('keeps the ordinary list name and no note when every file is the chat\'s', async () => {
+        await renderItems([ITEM]);
+        expect(screen.queryByText(NOTE)).toBeNull();
+        expect(screen.getByLabelText('What this chat produced')).toBeTruthy();
+    });
+});
