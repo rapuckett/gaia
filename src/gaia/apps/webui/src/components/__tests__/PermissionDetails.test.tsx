@@ -45,7 +45,7 @@ describe('the details of a call', () => {
         open();
         close();
         await waitFor(() => expect(screen.queryByTestId('perm-details')).toBeNull());
-        expect(opener()).toHaveFocus();
+        await waitFor(() => expect(opener()).toHaveFocus());
         expect(respond).not.toHaveBeenCalled();
     });
 
