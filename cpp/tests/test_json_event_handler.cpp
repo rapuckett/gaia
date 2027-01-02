@@ -1694,6 +1694,121 @@ TEST(ShellScriptPreview, CdIntoAFolderNamedForPythonShowsTheScript) {
     }
 }
 
+// A program named by path is looked up in the folder the line has reached.
+TEST(ShellScriptPreview, AProgramIsLookedUpInTheFolderTheLineHasReached) {
+    QuotedPythons d;
+    const std::string cwd = d.dir.string();
+    std::ofstream(d.dir / "a.py") << "print('a')\n";
+    std::ofstream(d.dir / "sub" / "a.py") << "print('sub a')\n";
+    std::ofstream(d.dir / "sub" / "tool") << "#!/usr/bin/env python3\nprint('tool')\n";
+    for (const fs::path& folder : {d.dir, d.dir / "sub"}) std::ofstream(folder / "build.sh") << "#!/bin/sh\necho built\n";
+    fs::create_directories(d.dir / "sub" / "inner");
+    fs::create_directory_symlink(d.dir / "sub" / "inner", d.dir / "link");
+    const json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    for (const std::string& command :
+         {"cd sub && ./tool", "cd sub && python3 a.py && ./tool", "cd sub && python3 a.py; ./tool", "cd sub; ./tool",
+          "cd sub && ls && ./tool", "cd sub && ./tool | head -3", "ls && cd sub && ./tool", "cd sub && timeout 5 ./tool",
+          "cd sub && \"./tool\"", "cd \"$PWD/sub\" && ./tool", "cd link && ../tool", "CD sub && ./tool",
+          "eval 'cd sub' && ./tool", "mkdir -p new && cd new && ../sub/tool",
+          // `..` after a link: the shell goes back by name.
+          "cd link && cd .. && python3 a.py"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
+        EXPECT_TRUE(shellCommandStartsPython(command, cwd)) << command;
+    }
+    EXPECT_EQ(shownText(shellScriptPreview("cd sub && python3 a.py && ./build.sh", cwd)), "print('sub a')");
+    EXPECT_EQ(shownText(shellScriptPreview("cd sub && cd .. && python3 a.py", cwd)), "print('a')");
+    const std::string whole = (d.dir / "build.sh").string();
+    for (const std::string& command :
+         {std::string("cd sub && ./build.sh"), std::string("cd sub; ./build.sh"), std::string("mkdir -p new && cd new && ../build.sh"),
+          std::string("cd new && make && ./app"), std::string("cd - && ls"), "cd - && " + whole,
+          "cd \"$(cat where.txt)\" && " + whole, std::string("cd \"$(cat where.txt)\" && make")}) {
+        EXPECT_FALSE(shellScriptPreview(command, cwd)) << command;
+        EXPECT_FALSE(shellCommandStartsPython(command, cwd)) << command;
+    }
+}
+
+// A program in a folder worked out while the command runs: no script on the card, and no "always".
+TEST(ShellScriptPreview, AProgramInAnUnknownFolderKeepsItsCardAndOffersNoAlways) {
+    QuotedPythons d;
+    const std::string cwd = d.dir.string();
+    std::ofstream(d.dir / "a.py") << "print('a')\n";
+    std::ofstream(d.dir / "build.sh") << "#!/bin/sh\necho built\n";
+    std::ofstream(d.dir / "sub" / "tool") << "#!/usr/bin/env python3\nprint('tool')\n";
+    fs::create_directories(d.dir / "node_modules" / ".bin");
+    std::ofstream(d.dir / "node_modules" / ".bin" / "eslint") << "#!/usr/bin/env node\n";
+    for (const std::string moves : {"cd -", "popd", "pushd", "pushd -n sub", "cd \"$(git rev-parse --show-toplevel)\"",
+                                    "cd \"$(cat where.txt)\""}) {
+        for (const std::string program : {"./build.sh", "timeout 5 ./build.sh", "node_modules/.bin/eslint src", "./build.sh | tail -3"}) {
+            const std::string command = moves + " && " + program;
+            EXPECT_FALSE(shellScriptPreview(command, cwd)) << command;
+            EXPECT_FALSE(shellCommandHasScriptCard(command, cwd)) << command;
+            EXPECT_TRUE(shellCommandStartsPython(command, cwd)) << command;
+        }
+    }
+    const json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    for (const std::string& command :
+         {// Python in a folder GAIA does know.
+          "cd - && ./sub/tool", "cd \"$(cat where.txt)\" && sub/tool", "popd && timeout 5 ./sub/tool",
+          // Python named on the line, or a run beside it.
+          "cd - && ./build.sh python", "cd - && ./build.sh a.py", "cd \"$(cat where.txt)\" && ./build.sh a.py",
+          "python3 a.py && cd - && ./build.sh", "python3 a.py; popd; ./build.sh", "python3 a.py; pushd -n sub; ./build.sh"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
+        EXPECT_TRUE(shellCommandStartsPython(command, cwd)) << command;
+    }
+}
+
+// What GAIA can't read beside a Python run makes the card a `file` card, joined by a pipe or not.
+TEST(ShellScriptPreview, ACommandBesideARunMustBeOneGaiaCanRead) {
+    QuotedPythons d;
+    const std::string cwd = d.dir.string();
+    std::ofstream(d.dir / "a.py") << "print('a')\n";
+    std::ofstream(d.dir / "build.sh") << "#!/bin/sh\necho built\n";
+    std::ofstream(d.dir / "sub" / "tool") << "#!/usr/bin/env python3\nprint('tool')\n";
+    const json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    for (const std::string& command :
+         {"python3 a.py; env -C sub ./tool", "python3 a.py && env --chdir=sub ./tool", "python3 a.py; bash < cmds.txt",
+          "python3 a.py; cat cmds.txt | sudo fish", "python3 a.py; cat cmds.txt | timeout 5 fish",
+          "python3 a.py; cat cmds.txt | nohup parallel"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
+    }
+    for (const std::string& command :
+         {"python3 a.py && npm test", "python3 a.py && make", "python3 a.py && git status", "python3 a.py && bash build.sh",
+          "python3 a.py && ./build.sh", "python3 a.py && npm run build && npm test", "python3 a.py && git add . && git commit -m done",
+          "python3 a.py && env CI=1 npm test", "python3 a.py; ls | grep fish", "python3 a.py && cat notes.txt | grep -i batch",
+          "python3 a.py && sudo make install", "python3 a.py && cargo test", "python3 a.py && mkdir -p out && cp a.txt out"}) {
+        EXPECT_EQ(shownText(shellScriptPreview(command, cwd)), "print('a')") << command;
+    }
+}
+
+// Commands joined by pipes are judged together: what one prints may be what the next runs.
+TEST(ShellScriptPreview, CommandsJoinedByPipesAreJudgedAsOne) {
+    QuotedPythons d;
+    const std::string cwd = d.dir.string();
+    std::ofstream(d.dir / "a.py") << "print('a')\n";
+    std::ofstream(d.dir / "b.py") << "print('b')\n";
+    std::ofstream(d.dir / "cmds.txt") << "ls\n";
+    std::ofstream(d.dir / "build.sh") << "#!/bin/sh\necho built\n";
+    std::ofstream(d.dir / "tool") << "#!/usr/bin/env python3\nprint('tool')\n";
+    const json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    for (const std::string& command :
+         {"python3 a.py; echo 'python3 b.py' | sh", "python3 a.py; cat cmds.txt | sh", "python3 a.py && cat cmds.txt | bash",
+          "python3 a.py; cat cmds.txt | head -1 | sh", "python3 a.py; cat cmds.txt | sudo sh",
+          "python3 a.py; printf 'ls' | /bin/sh", "python3 a.py; cat cmds.txt | fish", "python3 a.py; cat cmds.txt | parallel",
+          "python3 a.py; echo './tool' | sh", "cat cmds.txt | sh && python3 a.py", "cat cmds.txt | sh | python3 a.py",
+          "echo 'python3 b.py' | sh", "echo './tool' | sh"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
+        EXPECT_TRUE(shellCommandStartsPython(command, cwd)) << command;
+    }
+    for (const std::string& command :
+         {"python3 a.py; cat cmds.txt | wc -l", "python3 a.py && git log | head -3", "python3 a.py && ls | xargs wc -l",
+          "python3 a.py && npm test", "python3 a.py && npm test | tail -3", "python3 a.py && git status",
+          "python3 a.py && make", "python3 a.py && bash build.sh", "python3 a.py && ./build.sh | head -3",
+          "python3 a.py | tail -5"}) {
+        EXPECT_EQ(shownText(shellScriptPreview(command, cwd)), "print('a')") << command;
+    }
+    EXPECT_FALSE(shellScriptPreview("cat cmds.txt | sh", cwd));
+}
+
 // Any other spelling of a quoted program name is a `file` card.
 TEST(ShellScriptPreview, AnyOtherQuotedProgramNameIsAFileCard) {
     QuotedPythons d;

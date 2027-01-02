@@ -120,6 +120,8 @@ GAIA_API ShellJudgement judgeShellCommand(const std::string& command, const std:
 /// or at a Black formatter target (language "black").
 struct ShellScriptInvocation {
     std::string language, path, cwd;
+    std::string word;            // the script as the command names it
+    bool folderUnknown = false;  // `word` is relative to a folder worked out while the command runs
 };
 
 /// Also report the working directory at each invocation for undo preflight.

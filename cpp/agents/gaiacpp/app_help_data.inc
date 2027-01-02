@@ -3419,11 +3419,11 @@ constexpr SectionEntry kSections[] = {
          "  does a file a loaded skill would then run.\n"
          "- **Shell commands** that start in those folders run without asking, inside a\n"
          "  sandbox the operating system enforces, with no network: they can write only\n"
-         "  the chat's folders, the agent's scratch folder and a private `/tmp`, and in\n"
-         "  those folders nothing that runs code on its own: hidden files and folders\n"
-         "  (`.envrc`, `.vscode`, `.husky`, `.github`), what git runs (`.git/hooks`,\n"
-         "  `.git/config`, a submodule's hooks), a project's `mcp_servers.json` and\n"
-         "  folders on your `PATH`. What a command creates at such a path is moved\n"
+         "  the chat's folders and a private `/tmp`, and in\n"
+         "  those folders nothing that runs code on its own, the same files an edit\n"
+         "  asks about: hidden files and folders (`.envrc`, `.vscode`, `.husky`,\n"
+         "  `.github`), what git runs (`.git/hooks`, `.git/config`, a submodule's hooks),\n"
+         "  a project's `mcp_servers.json` and folders on your `PATH`. What a command creates at such a path is moved\n"
          "  out of the folder once it ends, into `~/.gaia/workspace-set-aside`, and the\n"
          "  agent is told to ask you instead. Caches tools rebuild (`.pytest_cache`,\n"
          "  `.next`, a folder marked `CACHEDIR.TAG`) and `node_modules` stay writable.\n"
@@ -3449,22 +3449,23 @@ constexpr SectionEntry kSections[] = {
          "  internet (`pip install`, `npm install`, `git fetch`, `curl`), the Python\n"
          "  tools, and every other gated tool. A question nobody answers times out as in Ask, and\n"
          "  the agent carries on with what it may do. A question you declined, or one\n"
-         "  that timed out, isn't put to you again in that request.\n"
-         "\n"
-         "The sandbox needs bubblewrap on\n"
+         "  that timed out, isn't put to you again in that request.",
+     "",
+     ""},
+    {"agent_ui",
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 Workspace \342\200\272 What Workspace allows, blocks and needs",
+     "The sandbox needs bubblewrap on\n"
          "Linux (`sudo apt install bubblewrap`). Without it, and on Windows and macOS\n"
-         "for now, commands ask as in Ask, and the shield says why. What Workspace\n"
+         "for now, commands ask as in Ask, and the shield says why. A command you allow\n"
+         "there runs without the sandbox. What Workspace\n"
          "doesn't protect: a command can read files outside the chat's folders (it has\n"
          "no network to send them anywhere), and it can change any other file in the\n"
          "folders, a build script, `node_modules` or a commit included, so look over what\n"
          "you later run or push from them yourself. Workspace is set per chat; new chats start in Ask, Auto\n"
          "or Full access. The activity shows one **Workspace** chip listing the actions\n"
-         "that ran without a question.",
-     "",
-     ""},
-    {"agent_ui",
-     "Models, control and privacy \342\200\272 Permissions \342\200\272 Workspace \342\200\272 What Workspace allows, blocks and needs",
-     "The native agent supports Workspace edits.\n"
+         "that ran without a question.\n"
+         "\n"
+         "The native agent supports Workspace edits.\n"
          "On Linux, shell commands also need the workspace guard and its sandbox\n"
          "dependencies. If the shield reports an older agent contract, update GAIA\n"
          "and restart the chat.",

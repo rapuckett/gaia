@@ -130,8 +130,10 @@ GAIA_API bool shellCommandHasScriptCard(const std::string& command, const std::s
                                         const std::map<std::string, std::string>& env = {},
                                         bool posixShell = kPosixShellByDefault);
 
-/// Whether `command` starts Python at all: a file, `-m`, `-c`, or a run GAIA can't pin down. Such a
-/// command offers no "always", and no standing grant covers it, since what Python loads can change.
+/// Whether `command` starts Python at all: a file, `-m`, `-c`, or a run GAIA can't pin down. True too
+/// for a program run by path from a folder worked out while the command runs, which may be Python and
+/// gets no script on its card. Such a command offers no "always", and no standing grant covers it,
+/// since what it runs or loads can change.
 GAIA_API bool shellCommandStartsPython(const std::string& command, const std::string& cwd,
                                        const std::map<std::string, std::string>& env = {},
                                        bool posixShell = kPosixShellByDefault);

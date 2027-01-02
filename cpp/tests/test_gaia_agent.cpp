@@ -4125,6 +4125,33 @@ TEST(GaiaAgentTest, AnAlwaysNeverCoversACommandTheChecksCantVouchFor) {
     EXPECT_EQ(scope("gi\\t branch"), "");
     EXPECT_EQ(scope(made), "cmd:mkdir") << "only git reads the repository's settings";
 }
+
+// A program in a folder worked out while the command runs can be allowed once, never for good, with
+// or without folder limits; with limits the card says why.
+TEST(GaiaAgentTest, AProgramInAnUnknownFolderIsAskedAboutEachTime) {
+    if (BashTools::detectShell().empty()) GTEST_SKIP() << "the commands need a POSIX shell";
+    for (const bool fullAccess : {false, true}) {
+        Workdir w;
+        bench::MockLlmServer mock;
+        auto opts = optionsFor(w);
+        opts.fullAccess = fullAccess;
+        opts.shell = std::make_shared<ShellSession>(w.path.u8string());
+        GaiaAgent agent(cfgFor(mock), opts);
+        std::ofstream(w.path / "build.sh") << "#!/bin/sh\necho built\n";
+        const ToolInfo* shell = agent.toolRegistry().findTool("bash_execute");
+        ASSERT_TRUE(shell && shell->grantScope);
+        for (const std::string command : {"cd - && ./build.sh", "popd && ./build.sh",
+                                          "cd \"$(git rev-parse --show-toplevel)\" && ./build.sh"}) {
+            EXPECT_FALSE(agent.shellScriptPreview(command)) << command;
+            EXPECT_TRUE(agent.shellCommandStartsPython(command)) << command;
+            EXPECT_EQ(shell->grantScope(json{{"command", command}}), "") << command;
+            EXPECT_EQ(agent.shellApprovalNote(command).find("so GAIA can't check the program it runs there.") != std::string::npos,
+                      !fullAccess)
+                << command << ": " << agent.shellApprovalNote(command);
+        }
+        if (fullAccess) EXPECT_NE(shell->grantScope(json{{"command", "./build.sh"}}), "");
+    }
+}
 #endif
 
 TEST(GaiaAgentTest, ExportIndexedDocumentRequiresConsentWithFullFilesystemAccess) {

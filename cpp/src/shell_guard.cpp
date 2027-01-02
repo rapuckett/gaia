@@ -37,6 +37,7 @@ constexpr size_t kMaxAlternatives = 32;
 constexpr size_t kMaxMatches = 4096;
 constexpr size_t kMaxDirEntries = 20000;
 constexpr size_t kMaxFolders = 16;
+constexpr char kFolderWorkedOut[] = "it changes folder to one worked out while the command runs";
 
 // Stand-ins inside an expanded word: a field break, and text known only when the command runs.
 constexpr char kBreak = '\x1F';
@@ -1416,7 +1417,7 @@ private:
                 for (size_t i = tool + 1; i < fields.size(); ++i) {
                     if (isOption(fields[i]) || fields[i].text() == "-" || fields[i].unknown) continue;
                     for (const auto& base : st.folders)
-                        invocations_->push_back({"black", joined(base, fields[i].text()), base});
+                        invocations_->push_back({"black", joined(base, fields[i].text()), base, fields[i].text(), false});
                 }
                 return;
             }
@@ -1495,7 +1496,7 @@ private:
         }
         const bool absolute = isAbsolute(text);
         if (!absolute && st.folderUnknown) {
-            opaque("it changes folder to one worked out while the command runs");
+            opaque(kFolderWorkedOut);
             return;
         }
         const std::vector<std::string> bases = absolute ? std::vector<std::string>{""} : st.folders;
@@ -1534,7 +1535,13 @@ private:
 
     // --- cd ---------------------------------------------------------------
 
-    void changeFolder(const std::vector<Field>& fields, State& st) {
+    void changeFolder(const std::vector<Field>& fields, State& st, bool pushes) {
+        // pushd alone swaps the top two folders; -n, +1 and -1 depend on the ones pushed before.
+        if (pushes && (fields.size() < 2 || (!fields[1].unknown && (isOption(fields[1]) || fields[1].text().rfind("+", 0) == 0)))) {
+            opaque(kFolderWorkedOut);
+            st.folderUnknown = true;
+            return;
+        }
         std::vector<Field> operands;
         for (size_t i = 1; i < fields.size(); ++i) {
             const std::string t = fields[i].text();
@@ -1558,7 +1565,7 @@ private:
         const bool searched = cdPath.unknown || (!cdPath.values.empty() && !cdPath.values[0].empty());
         if (operands.size() > 1 || operands[0].unknown || target == "-" ||
             (searched && !isAbsolute(target) && target.rfind("./", 0) != 0 && target.rfind("../", 0) != 0)) {
-            opaque("it changes folder to one worked out while the command runs");
+            opaque(kFolderWorkedOut);
             st.folderUnknown = true;
             return;
         }
@@ -1630,7 +1637,24 @@ private:
         // `echo text |` as text, `< file` or `cat file |` as a file.
         const std::string* stdinText = nullptr;
         const Field* stdinFile = nullptr;
+        bool child = false;  // run by another program, so a cd in it doesn't move the shell
     };
+
+    // The command a wrapper runs. A variable another program sets is gone when it ends.
+    void runInner(const std::vector<Field>& fields, State& st, const Call& inner, size_t from) {
+        const std::map<std::string, Value> vars = st.vars;
+        run(fields, st, inner, from);
+        if (inner.child) st.vars = vars;
+    }
+
+    // After a word only spelled like one that changes folder: the shell still stands in `was`, and the
+    // folders it named stay in `st` so each later word is checked from there too.
+    void otherProgram(const std::string& word, const std::vector<std::string>& was, State& st) {
+        opaque("GAIA has no rule for what " + named(word) + " reads or writes");
+        out_.writes.complete = false;
+        st.folders = merged(std::move(st.folders), was);
+        st.movedSurely = false;
+    }
 
     static bool isOption(const Field& f) { return !f.unknown && f.pattern.size() > 1 && f.pattern[0] == '-'; }
 
@@ -1808,6 +1832,9 @@ private:
                     noteWrites(baseName, fields, from, st);
                     interpreter(fields, from, st, call, baseName, "python");
                 } else {
+                    if (st.folderUnknown && !isAbsolute(first.text()) && out_.opaque == kFolderWorkedOut) {
+                        out_.opaque += ", so GAIA can't check the program it runs there";
+                    }
                     noteScript("file", first, st);
                 }
                 looseOperands(fields, from + 1, st);
@@ -1817,6 +1844,11 @@ private:
         name = gaia::detail::lowerAscii(name.substr(name.find_last_of('/') == std::string::npos ? 0 : name.find_last_of('/') + 1));
         if (name.size() > 4 && name.compare(name.size() - 4, 4, ".exe") == 0) name.resize(name.size() - 4);
 
+        // Only these exact words, run by the shell itself, are its builtins; `CD` is a program.
+        const bool own = !call.child && first.text() == name;
+        const bool movesShell = own && name != "chdir";
+        const bool folderWord = name == "cd" || name == "pushd" || name == "chdir";
+
         noteWrites(name, fields, from, st);
         // A program this one runs (find -exec, a wrapper) is judged as itself, then this one again.
         struct KeepReader {
@@ -1824,7 +1856,7 @@ private:
             const bool was;
             ~KeepReader() { reader = was; }
         } keepReader{reader_, reader_};
-        reader_ = pureReaders().count(name) > 0;
+        reader_ = pureReaders().count(name) > 0 && (movesShell || !folderWord);
         if (name == "find") {
             for (size_t i = from + 1; i < fields.size() && reader_; ++i) {
                 static const Names actions = {"-delete", "-exec", "-execdir", "-ok", "-okdir",
@@ -1854,12 +1886,14 @@ private:
         const auto text = [&](size_t i) { return fields[i].unknown ? std::string() : fields[i].text(); };
 
         // --- shell builtins that carry state --------------------------------
-        if (name == "cd" || name == "pushd" || name == "chdir") {
-            changeFolder(std::vector<Field>(fields.begin() + static_cast<long>(from), fields.end()), st);
+        if (folderWord) {
+            const std::vector<std::string> was = st.folders;
+            changeFolder(std::vector<Field>(fields.begin() + static_cast<long>(from), fields.end()), st, name == "pushd");
+            if (!movesShell) otherProgram(first.text(), was, st);
             return;
         }
         if (name == "popd") {
-            opaque("it changes folder to one worked out while the command runs");
+            opaque(kFolderWorkedOut);
             st.folderUnknown = true;
             return;
         }
@@ -1937,7 +1971,9 @@ private:
                 }
                 joined += (joined.empty() ? "" : " ") + text(i);
             }
+            const std::vector<std::string> was = st.folders;
             nested(joined, st, true);
+            if (!own) otherProgram(first.text(), was, st);
             return;
         }
         if (name == "trap") {
@@ -1962,6 +1998,7 @@ private:
         if (name == "env") {
             size_t i = from + 1;
             Call inner = call;
+            inner.child = true;
             for (; i < fields.size(); ++i) {
                 const std::string t = text(i);
                 if (fields[i].unknown) break;
@@ -1983,7 +2020,7 @@ private:
                     break;
                 }
             }
-            run(fields, st, inner, i);
+            runInner(fields, st, inner, i);
             return;
         }
         if (name == "command" || name == "builtin") {
@@ -2014,7 +2051,9 @@ private:
             }
             // timeout 5, taskset 0x3, chrt 10: the wrapper's own first word.
             if ((name == "timeout" || name == "gtimeout" || name == "taskset" || name == "chrt") && i < fields.size()) ++i;
-            run(fields, st, call, i);
+            Call inner = call;
+            inner.child = !own || (name != "command" && name != "builtin");
+            runInner(fields, st, inner, i);
             return;
         }
         if (inertPrograms().count(name)) {
@@ -2152,7 +2191,9 @@ private:
         for (const auto& base : st.folders) {
             const auto path = joined(base, file.text());
             out_.scripts.emplace_back(language, path);
-            if (invocations_) invocations_->push_back({language, path, base});
+            if (invocations_) {
+                invocations_->push_back({language, path, base, file.text(), st.folderUnknown && !isAbsolute(file.text())});
+            }
         }
     }
 
