@@ -3,10 +3,12 @@
 
 import { GaiaApiError } from '@/api/errors';
 import type { Translate } from '@/i18n/useT';
-import { formatBytes, formatSize } from '@webui/components/setup/format';
+import { formatBytes, formatSize, formatWholeGb, ltrIn } from '@webui/components/setup/format';
 import { onlyTight } from '@webui/components/setup/selection';
 import { getLocale, isolate, isolateUnit, keepTogether } from '@webui/i18n/registry';
 import type { SetupCatalogEntry, SetupConfirm } from '@webui/types';
+
+import { keepInLine } from '@/ui/text/catalogForms';
 
 import { tooBigText } from '../steps/modelsView';
 
@@ -87,12 +89,28 @@ export function redownloadRequest(name: string, bytesTotal: number, t: Translate
     };
 }
 
-/** A 409 from the server, worded by `detail.code` and carrying the server's own message. */
-export function serverConfirmRequest(detail: SetupConfirm, t: Translate): ConfirmRequest {
+/** One model's low-disk question from the PC's figures, or null when it sent none. Cancel already skips the model, so the text doesn't offer that. */
+function oneModelText(detail: SetupConfirm, t: Translate): string | null {
+    const { need_gb: need, free_gb: free, free_up_gb: freeUp, reserve_gb: reserve, path } = detail;
+    if (need == null || free == null || freeUp == null || reserve == null) return null;
+    return t.compose((say, code) => {
+        const size = (gb: number) => ltrIn(code, formatSize(gb));
+        const drive = path ? ltrIn(code, path) : say('setup.summary.theDrive');
+        const lead = need <= free
+            ? say('setup.summary.leaves', { left: size(free - need), drive })
+            : say('setup.summary.short', { need: size(need), free: size(free), drive });
+        return `${lead} ${say('setup.summary.freeUp', { freeUp: size(freeUp), reserve: ltrIn(code, formatWholeGb(reserve)) })}`;
+    });
+}
+
+/** A 409 from the server, worded by `detail.code` and carrying the server's own message; `oneModel` words a single download's low-disk question here. */
+export function serverConfirmRequest(detail: SetupConfirm, t: Translate, { oneModel = false }: { oneModel?: boolean } = {}): ConfirmRequest {
     const lowDisk = detail.code === 'low_disk';
+    const own = lowDisk && oneModel ? oneModelText(detail, t) : null;
+    if (lowDisk && own === null && detail.drop) keepInLine(detail.message, detail.drop);
     return {
         title: lowDisk ? t('setup.confirm.lowDiskTitle') : t('setup.confirm.noFitServerTitle'),
-        body: [detail.message],
+        body: [own ?? detail.message],
         confirmLabel: lowDisk ? t('setup.confirm.downloadAnyway') : t('setup.confirm.useAnyway'),
         cancelLabel: t('setup.confirm.changeModels'),
         safeCancel: lowDisk,

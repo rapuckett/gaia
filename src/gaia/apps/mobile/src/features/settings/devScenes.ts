@@ -270,7 +270,7 @@ const fastModes = (): RunModesView => {
 const UNTESTED = model('Llama-3.2-3B-Instruct-GGUF-rocm', { display_name: 'Llama 3.2 3B (ROCm)', downloaded: true, backend_untested: true, size_gb: 2.1 });
 const refused = () => Promise.reject(new GaiaApiError(403, PC_ONLY_REFUSAL));
 const LOW_DISK = 'This download leaves only 4.7 GB free on D:\\models. Free 5.3 GB to keep 10 GB spare, or skip Qwen3.6-35B-A3B-GGUF (saves 23.3 GB).';
-const lowDisk = () => Promise.reject(new GaiaApiError(409, LOW_DISK, undefined, undefined, { code: 'low_disk', message: LOW_DISK, acknowledge: 'acknowledge_low_disk' }));
+const lowDisk = () => Promise.reject(new GaiaApiError(409, LOW_DISK, undefined, undefined, { code: 'low_disk', message: LOW_DISK, acknowledge: 'acknowledge_low_disk', need_gb: 23.3, free_gb: 28, free_up_gb: 5.3, reserve_gb: 10, path: 'D:\\models', drop: ['Qwen3.6-35B-A3B-GGUF'] }));
 const TYPED_KEY = 'fw-demo-key-0000';
 // The PC's error echoes the key, so the scene shows it masked on the detail line.
 const keyRejected = () => Promise.reject(new GaiaApiError(502, `Fireworks AI rejected the key ${TYPED_KEY}: 401 Unauthorized.`));

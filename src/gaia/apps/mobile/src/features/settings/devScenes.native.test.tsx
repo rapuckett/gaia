@@ -413,6 +413,7 @@ describeNative('/dev/settings', () => {
         await fireEvent.press(await screen.findByTestId('model-group-header-available'));
         await fireEvent.press(await screen.findByTestId('model-download-Qwen3.6-35B-A3B-GGUF'));
         expect(await screen.findByText('Download anyway')).toBeTruthy();
+        expect(screen.getByText('This download leaves only 4.7 GB free on D:\\models. Free 5.3 GB to keep 10 GB spare.')).toBeTruthy();
         expect(screen.getByTestId('confirm-cancel')).toHaveTextContent('Cancel');
     });
 
