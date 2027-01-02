@@ -110,10 +110,10 @@ inline constexpr bool kPosixShellByDefault = true;
 /// letter or `_`, then up to 63 letters, digits or `_`), never its value. Both kinds can only be denied.
 /// nullopt when the command runs no Python file (`-c`, a known `-m` module, `--version`) in a folder
 /// that shadows nothing. In a POSIX shell, a program name that is one quoted word with nothing in it the
-/// shell would read is judged as the same name unquoted, but on its line any other program with a word
-/// that speaks of Python makes a `file` card; a command with any other quoted name is a `file` card when
-/// it may start Python. Paths resolve from `cwd` with links followed, as the kernel
-/// opens them. When the card shows the whole script, `shown` gets that path and the SHA-256 of its bytes.
+/// shell would read is judged as the same name unquoted, but on its line any other program but `cd`
+/// with a word that speaks of Python makes a `file` card, and so does anything after the run that does
+/// more than read; a command with any other quoted name is a `file` card when it may start Python.
+/// Paths resolve from `cwd` with links followed, as the kernel opens them. When the card shows the whole script, `shown` gets that path and the SHA-256 of its bytes.
 struct ShownScript {
     std::string path, digest;
 };

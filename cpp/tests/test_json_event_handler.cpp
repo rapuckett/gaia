@@ -1512,6 +1512,46 @@ TEST(ShellScriptPreview, ASecondProgramThatMayRunPythonIsAFileCard) {
     EXPECT_FALSE(shellScriptPreview("grep python3 x.py", cwd));
 }
 
+// On a line with a quoted program name, what follows the run must only read for its script to show.
+TEST(ShellScriptPreview, WhatFollowsAQuotedRunOnlyReads) {
+    QuotedPythons d;
+    const std::string cwd = d.dir.string(), run = "\"" + d.homebrew.string() + "\" a.py";
+    std::ofstream(d.dir / "a.py") << "print('a')\n";
+    std::ofstream(d.dir / "sub" / "a.py") << "print('sub a')\n";
+    std::ofstream(d.dir / "sub" / "tool") << "#!/usr/bin/env python3\nprint('tool')\n";
+    std::ofstream(d.dir / "cmds.txt") << "ls\n";
+    const json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    for (const std::string& command :
+         {"cd sub && " + run + " && ./tool", "cd sub && " + run + "; ./tool", "cd sub && " + run + " || ./tool",
+          "cd sub && " + run + " && ls && ./tool", "cd sub && " + run + " | tail -5 && ./tool",
+          run + "; cat cmds.txt | sh", run + " && sh cmds.txt", run + " && \"sh\" cmds.txt",
+          run + " && cd sub", run + " && cd sub && ./tool"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
+    }
+    for (const std::string& command :
+         {run + " && ls", run + " && \"ls\" -la", run + " | tail -5", run + "; ls | head -3", run + " && echo done"}) {
+        EXPECT_EQ(shownText(shellScriptPreview(command, cwd)), "print('a')") << command;
+    }
+    EXPECT_EQ(shownText(shellScriptPreview("cd sub && " + run + " && ls", cwd)), "print('sub a')");
+}
+
+// A folder whose name speaks of Python is only a folder to `cd`.
+TEST(ShellScriptPreview, CdIntoAFolderNamedForPythonShowsTheScript) {
+    QuotedPythons d;
+    const std::string cwd = d.dir.string(), run = "\"" + d.homebrew.string() + "\" x.py";
+    fs::create_directories(d.dir / "my-python-app");
+    std::ofstream(d.dir / "my-python-app" / "x.py") << "print('app')\n";
+    for (const std::string& command : {"cd my-python-app && " + run, "\"cd\" my-python-app && " + run}) {
+        EXPECT_EQ(shownText(shellScriptPreview(command, cwd)), "print('app')") << command;
+    }
+    const json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    for (const std::string& command :
+         {"CD my-python-app && " + run, "pushd my-python-app && " + run, "cd my-python-app; " + run,
+          run + " && cd my-python-app"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
+    }
+}
+
 // Any other spelling of a quoted program name is a `file` card.
 TEST(ShellScriptPreview, AnyOtherQuotedProgramNameIsAFileCard) {
     QuotedPythons d;

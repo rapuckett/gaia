@@ -1596,8 +1596,9 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
             ++count;
         } else if (programIsPythonInDisguise(runs.back().program, cwd)) {
             return unsure;  // ./tool with a python #!, or a link to python under another name
-        } else if (!quoted.empty() && std::any_of(segments[k].begin(), segments[k].end(), mentionsPython)) {
-            return unsure;  // on a line with a quoted name, a program that speaks of Python may run it
+        } else if (!quoted.empty() && segments[k][0] != "cd" &&
+                   std::any_of(segments[k].begin(), segments[k].end(), mentionsPython)) {
+            return unsure;  // on a line with a quoted name, a program that speaks of Python may run it; cd runs none
         }
     }
     if (count == 0) return guardSeesPython(command, cwd, env) ? unsure : none;
@@ -1630,6 +1631,11 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
         const auto& words = segments[k];
         const std::string program = detail::lowerAscii(words[0]);
         const bool moves = program == "cd" || program == "pushd" || program == "popd" || program == "chdir";
+        // On a line with a quoted name, what follows the run must only read; `folder` has every cd by then.
+        if (k > at && !quoted.empty() &&
+            !isReadOnlyShellCommand(detail::trimAllSpace(raws[k]), true, folder.u8string())) {
+            return unsure;
+        }
         if (k == at || (!moves && k > at)) continue;
         // Only `cd` itself moves the shell; `CD` is another program.
         if (!moves || words[0] != "cd" || k > at || seps[k] != "&&" || words.size() != 2 || words[1].empty() ||
