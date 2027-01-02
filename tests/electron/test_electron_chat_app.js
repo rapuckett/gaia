@@ -29,8 +29,8 @@ const CHAT_APP_PATH = path.join(__dirname, '../../src/gaia/apps/webui');
 const EN_MESSAGES = (() => {
   const src = fs.readFileSync(path.join(CHAT_APP_PATH, 'src/i18n/locales/en.ts'), 'utf8');
   const messages = {};
-  for (const m of src.matchAll(/^\s*'([\w.-]+)':\s*'((?:[^'\\]|\\.)*)',\s*$/gm)) {
-    messages[m[1]] = m[2].replace(/\\(.)/g, '$1');
+  for (const m of src.matchAll(/^\s*'([\w.-]+)':\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"),\s*$/gm)) {
+    messages[m[1]] = (m[2] ?? m[3]).replace(/\\(.)/g, '$1');
   }
   return messages;
 })();
@@ -499,7 +499,7 @@ describe('Chat App Integration', () => {
 
     it('should conditionally render SettingsDialog', () => {
       expect(appContent).toContain('useChatStore((s) => s.settingsSection)');
-      expect(appContent).toContain('{settingsSection && <SettingsDialog');
+      expect(appContent).toContain('<Presence show={!!settingsSection} className="presence--exit-only"><SettingsDialog');
     });
 
     it('should render SetupScreen when first-run setup is needed', () => {
@@ -590,7 +590,6 @@ describe('Chat App Integration', () => {
       'GeneralSettings',
       'ModelSettings',
       'PermissionsSettings',
-      'SkillsSettings',
       'ConnectorsPane',
       'MemorySettings',
       'PrivacySettings',
@@ -602,6 +601,13 @@ describe('Chat App Integration', () => {
         const sectionPath = path.join(CHAT_APP_PATH, `src/components/settings/${name}.tsx`);
         expect(fs.existsSync(sectionPath)).toBe(true);
       });
+    });
+
+    it('should have the Skills settings section (SkillsPage.tsx, shown by SettingsDialog)', () => {
+      expect(fs.existsSync(path.join(CHAT_APP_PATH, 'src/components/SkillsPage.tsx'))).toBe(true);
+      const dialog = fs.readFileSync(path.join(CHAT_APP_PATH, 'src/components/settings/SettingsDialog.tsx'), 'utf8');
+      expect(dialog).toContain("import { SkillsPage } from '../SkillsPage'");
+      expect(dialog).toContain("case 'skills': return <SkillsPage");
     });
   });
 
@@ -991,14 +997,20 @@ describe('Chat App Integration', () => {
     it('should start a pending delete on one click and offer Undo', () => {
       // One click hides the row and waits on Undo; no second click deletes.
       expect(sidebarContent).toContain('onClick={() => onDelete(session.id)}');
-      expectTranslated(sidebarContent, "t('sidebar.chatDeleted')", 'sidebar.chatDeleted', 'Chat deleted');
-      expect(sidebarContent).toContain('CHAT_DELETE_UNDO_MS');
+      expect(sidebarContent).toContain("import { holdUndo } from '../stores/undoStore'");
+      expect(sidebarContent).toContain('holdUndo({');
+      expect(sidebarContent).toContain("message: { key: 'undo.chatDeleted' }");
+      expect(EN_MESSAGES['undo.chatDeleted']).toBe('Chat deleted');
+      expect(sidebarContent).toContain('onUndo: () => {');
     });
 
     it('should commit the pending delete after the Undo timeout', () => {
-      expect(sidebarContent).toContain('setTimeout');
-      expect(sidebarContent).toContain('CHAT_DELETE_UNDO_MS');
-      expect(fs.readFileSync(path.join(CHAT_APP_PATH, 'src/utils/undo.ts'), 'utf8')).toContain('export const CHAT_DELETE_UNDO_MS = 10000;');
+      // The shared undo bar owns the clock: when it runs out the hold commits, and the row's onCommit sends the delete.
+      expect(sidebarContent).toContain('onCommit: (reason) => finishDelete(id, reason === \'hidden\')');
+      const undoStore = fs.readFileSync(path.join(CHAT_APP_PATH, 'src/stores/undoStore.ts'), 'utf8');
+      expect(undoStore).toContain("timer = setTimeout(() => flushUndo('expired'), remaining);");
+      expect(undoStore).toContain('remaining = UNDO_HOLD;');
+      expect(fs.readFileSync(path.join(CHAT_APP_PATH, 'src/components/motion/spec.ts'), 'utf8')).toContain('export const UNDO_HOLD = 5000;');
     });
 
     it('should auto-close sidebar on mobile after selection', () => {
@@ -1182,7 +1194,7 @@ describe('Chat App Integration', () => {
       expectTranslated(composerContent, "aria-label={t('composer.send')}", 'composer.send', 'Send');
       expectTranslated(composerContent, "aria-label={t('composer.stop')}", 'composer.stop', 'Stop');
       expectTranslated(composerContent, "aria-label={t('composer.attach')}", 'composer.attach', 'Attach files');
-      expect(chatContent).toContain('aria-label="Chat title"');
+      expectTranslated(chatContent, "aria-label={t('chat.titleLabel')}", 'chat.titleLabel', 'Chat title');
       expectTranslated(chatContent, "aria-label={t('chat.exportLabel')}", 'chat.exportLabel', 'Export chat');
       expectTranslated(chatContent, "aria-label={t('chat.browseFiles')}", 'chat.browseFiles', 'Browse files on this PC');
     });
@@ -1233,9 +1245,13 @@ describe('Chat App Integration', () => {
       expect(chatCss).toContain('.drag-active');
     });
 
-    it('fades a long chat title at its end instead of cutting it with "…"', () => {
-      expect(chatCss).not.toContain('text-overflow: ellipsis');
-      expect(chatCss).toContain('animation: fade-cut-inline');
+    it('ends a long chat title in "…" in its own direction', () => {
+      const rule = chatCss.match(/\.task-title span \{[^}]*\}/);
+      expect(rule).not.toBeNull();
+      expect(rule[0]).toContain('overflow: hidden');
+      expect(rule[0]).toContain('white-space: nowrap');
+      expect(rule[0]).toContain('text-overflow: ellipsis');
+      expect(rule[0]).toContain('unicode-bidi: plaintext');
     });
 
     it('should use the native browser caret instead of a custom block cursor', () => {
@@ -1263,7 +1279,9 @@ describe('Chat App Integration', () => {
 
     it('should detect error messages', () => {
       expect(msgContent).toContain('isErrorContent');
-      expect(msgContent).toContain("startsWith('error:')");
+      const errorsCore = fs.readFileSync(path.join(CHAT_APP_PATH, 'src/utils/answerErrors.core.ts'), 'utf8');
+      expect(errorsCore).toContain('export function isErrorContent');
+      expect(errorsCore).toContain("startsWith('error:')");
     });
 
     it('should render error banner with AlertTriangle icon', () => {
