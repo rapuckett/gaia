@@ -15,6 +15,7 @@ import type {
     ConnectorSignInTarget,
     DisconnectOutcome,
     GaiaClient,
+    ConnectorTestResponse,
 } from '@/api/client.types';
 import { CONNECTOR_KEY_STORE_POLL_MS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
@@ -172,7 +173,7 @@ export const CHECK_PROMPT_ACTION = 'connectorTest';
 export type ConnectorCheck =
     | { state: 'checking' }
     | { state: 'ok' }
-    | { state: 'failed'; detail: string; slow: boolean }
+    | { state: 'failed'; detail: string; reason?: ConnectorTestResponse['reason'] }
     | { state: 'error'; error: Error }
     /** The PC's key-store prompt for this check is what the screen shows: `ApproveOnPcNotice` follows how it ends. */
     | { state: 'prompt' }
@@ -204,7 +205,7 @@ export function useConnectorChecks(initial: Record<string, ConnectorCheck> = {})
                 // Held open while the PC's key-store prompt waits (the PC answers 504 after 5 minutes), so no header timeout.
                 const result = await requireClient(client).testConnector(id);
                 settleDevicePrompt('keyStore', CHECK_PROMPT_ACTION);
-                next = result.ok ? { state: 'ok' } : { state: 'failed', detail: result.detail, slow: result.reason === 'timeout' };
+                next = result.ok ? { state: 'ok' } : { state: 'failed', detail: result.detail, reason: result.reason };
             } catch (error) {
                 next = reportDevicePromptError('keyStore', CHECK_PROMPT_ACTION, error)
                     ? { state: 'prompt' }
