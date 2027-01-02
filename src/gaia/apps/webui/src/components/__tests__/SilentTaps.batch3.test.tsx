@@ -120,7 +120,7 @@ describe('Setup provider form', () => {
         );
     }
 
-    it('with every field empty, points at the name and then says what the others need', async () => {
+    it('with every field empty, points at the name and then says what the others need, but not the key', async () => {
         render(<Form />);
         const go = await screen.findByRole('button', { name: /Test and connect/ });
         expect(go).not.toBeDisabled();
@@ -130,7 +130,8 @@ describe('Setup provider form', () => {
         expect(name).toHaveAttribute('aria-invalid', 'true');
         expect(screen.getByText('Type a name for this provider.')).toBeInTheDocument();
         expect(document.getElementById('setup-provider-url-need')).not.toBeNull();
-        expect(document.getElementById('setup-key-input-need')).not.toBeNull();
+        // The key may be blank: Lemonade may already have one for this provider.
+        expect(document.getElementById('setup-key-input-need')).toBeNull();
     });
 
     it('while a run is going, says when it is available and checks nothing', async () => {
