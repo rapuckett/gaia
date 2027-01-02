@@ -38,6 +38,9 @@ interface Props {
     retryDisabled?: boolean;
 }
 
+const OSTREE_FIX = 'sudo rpm-ostree install openssl3-libs';
+const DNF_FIX = 'sudo dnf install openssl3-libs';
+
 /** Show a known recovery before Details, both at first launch and on a failed row. */
 export function SetupFailureText({ kind, fallback }: { kind?: string; fallback: string }) {
     const t = useT();
@@ -46,7 +49,7 @@ export function SetupFailureText({ kind, fallback }: { kind?: string; fallback: 
     return (
         <>
             <p>{t(ostree ? 'setup.server.fedoraOpenSSLOstree' : 'setup.server.fedoraOpenSSL')}</p>
-            <CopyPre text={ostree ? 'sudo rpm-ostree install openssl3-libs' : 'sudo dnf install openssl3-libs'} />
+            <CopyPre text={ostree ? OSTREE_FIX : DNF_FIX} />
         </>
     );
 }

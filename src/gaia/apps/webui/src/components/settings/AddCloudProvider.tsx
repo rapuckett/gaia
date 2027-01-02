@@ -10,7 +10,7 @@ import { useT } from '../../i18n/useT';
 import { isolate } from '../../i18n/registry';
 import { ErrorNotice } from './ErrorNotice';
 import { Presence } from '../motion';
-import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
+import { useFormNeeds } from '../FormNeed';
 import { ConfirmSheet } from '../setup/ConfirmSheet';
 import { CustomProviderFields, NO_CUSTOM_FIELDS, PROVIDER_PRESETS, addProviderBody, type CustomFields } from '../providers/customProvider';
 
@@ -61,16 +61,13 @@ export function AddCloudProvider({ taken, onAdded, startOn }: {
     const needs = useFormNeeds();
     const noName = !preset && !fields.name.trim();
     const noUrl = !preset && !fields.baseUrl.trim();
-    const noKey = !key.trim();
     const submit = () => {
         const ok = needs.check([
             { id: 'add-provider-name', missing: noName, message: t('formNeed.providerName') },
             { id: 'add-provider-url', missing: noUrl, message: t('formNeed.providerUrl', { example: isolate('https://api.example.com/v1', 'ltr') }) },
-            { id: 'add-provider-key', missing: noKey, message: name ? t('formNeed.apiKey', { name }) : t('formNeed.apiKeyAny') },
         ]);
         if (ok) void add();
     };
-    const keyNeed = needs.line('add-provider-key', noKey);
 
     return (
         <form
@@ -110,11 +107,9 @@ export function AddCloudProvider({ taken, onAdded, startOn }: {
                 readOnly={busy}
                 onChange={(e) => setKey(e.target.value)}
                 placeholder={t('settings.key.paste')}
-                {...needProps('add-provider-key', keyNeed)}
-                aria-describedby={keyNeed ? 'add-provider-key-hint add-provider-key-need' : 'add-provider-key-hint'}
+                aria-describedby="add-provider-key-hint"
             />
             <p className="settings-hint" id="add-provider-key-hint">{t('settings.providers.keyHint')}</p>
-            <NeedLine id="add-provider-key" message={keyNeed} />
             <div className="settings-row">
                 <button type="submit" className="btn-primary" disabled={busy}>
                     {busy ? <Loader2 size={13} className="spin" /> : null} {t('settings.providers.connect')}

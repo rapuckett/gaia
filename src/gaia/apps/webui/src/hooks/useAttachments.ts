@@ -115,7 +115,9 @@ export function useAttachments(): UseAttachments {
         } finally {
             // A cleared batch must never release a slot belonging to the next draft.
             if (uploads.current.delete(attachment.id)) {
-                const next = waiting.current.shift();
+                // A chip waiting out its Undo keeps its place in the queue but does not start.
+                const at = waiting.current.findIndex((w) => !held.current.has(w.id));
+                const [next] = at < 0 ? [] : waiting.current.splice(at, 1);
                 if (next) void run(next);
             }
         }
@@ -224,6 +226,8 @@ export function useAttachments(): UseAttachments {
                 const back = held.current.get(id);
                 held.current.delete(id);
                 if (!back || made !== generation.current || !mounted.current) return;
+                const queued = waiting.current.findIndex((w) => w.id === id);
+                if (queued >= 0 && uploads.current.size < PARALLEL_UPLOADS) void upload(waiting.current.splice(queued, 1)[0]);
                 setAttachments((prev) => {
                     if (prev.some((a) => a.id === id)) return prev;
                     const next = [...prev];
@@ -239,7 +243,7 @@ export function useAttachments(): UseAttachments {
                 if (done.url) URL.revokeObjectURL(done.url);
             },
         });
-    }, []);
+    }, [upload]);
 
     const clear = useCallback(() => {
         generation.current += 1;

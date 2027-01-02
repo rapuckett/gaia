@@ -3,11 +3,10 @@
 
 /** Wording for work a turn ran that GAIA could not copy for undo (#5225), in the step list's own words. */
 
-import { stepsSummary, type ActivityRow } from '../components/AgentActivity';
 import { isMessageKey } from '../i18n/registry';
 import { plainTranslator, tEn, type Translate } from '../i18n/useT';
 import type { UntrackedWork } from '../types/changes';
-import { bareToolName } from './agentActivity.core';
+import { bareToolName, stepsSummary, type ActivityRow } from './agentActivity.core';
 
 /** Recorded kinds that aren't the step list's name for the tool. */
 const TOOL_OF_KIND: Record<string, string> = {

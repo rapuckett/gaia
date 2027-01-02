@@ -100,10 +100,6 @@
     cursor: progress;
 }
 
-.try-chip svg {
-    color: var(--accent-solid);
-}
-
 .try-print {
     position: relative;
     grid-column: 1 / -1;

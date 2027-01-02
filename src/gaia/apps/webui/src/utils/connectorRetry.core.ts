@@ -22,6 +22,8 @@ export function isAuthRequiredMessage(content: string): boolean {
     if (
         lower.includes('connectors → google') ||
         lower.includes('connections → google') ||
+        lower.includes('connectors › google') ||
+        lower.includes('connections › google') ||
         lower.includes('email agent needs additional google permissions')
     ) {
         return true;
@@ -33,6 +35,8 @@ export function isAuthRequiredMessage(content: string): boolean {
     if (
         lower.includes('connectors → microsoft') ||
         lower.includes('connections → microsoft') ||
+        lower.includes('connectors › microsoft') ||
+        lower.includes('connections › microsoft') ||
         lower.includes('microsoft is not currently connected') ||
         lower.includes('microsoft_work is not currently connected')
     ) {
@@ -42,7 +46,7 @@ export function isAuthRequiredMessage(content: string): boolean {
 }
 
 /** The mailbox connectors GAIA can use, named as they are in Settings. */
-export const MAIL_PROVIDER_NAMES = { google: 'Google', microsoft: 'Microsoft Personal' } as const;
+export const MAIL_PROVIDER_NAMES = { google: 'Google', microsoft: 'Microsoft Personal' } as const; // english: connector names, as Settings shows them
 export type EmailProvider = keyof typeof MAIL_PROVIDER_NAMES;
 
 /** A message naming the work connector needs Settings, never personal sign-in. */
@@ -114,7 +118,7 @@ export function connectedProviderLabel(
         return row && !('error' in row) ? row.display_name : named;
     }
     const provider = detectProvider(content);
-    if (provider === 'microsoft_work') return 'Microsoft Work or School';
+    if (provider === 'microsoft_work') return 'Microsoft Work or School'; // english: the connector's name, as Settings shows it
     if (provider !== 'all') return MAIL_PROVIDER_NAMES[provider];
     return !isFixed('google') && isFixed('microsoft') ? MAIL_PROVIDER_NAMES.microsoft : MAIL_PROVIDER_NAMES.google;
 }

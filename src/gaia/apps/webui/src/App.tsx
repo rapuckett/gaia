@@ -176,6 +176,7 @@ class UpgradeFailed extends Error {}
 
 // The installer reports a plain-text stop refusal. Keep unknown failures intact.
 function serverInUse(error: string): boolean {
+    // english: matches the installer's own refusal text, never shown
     return error.includes("GAIA's Lemonade Server (pid ") &&
         (error.includes('belongs to GAIA daemon pid ') || error.includes('is managed by a running GAIA daemon'));
 }
@@ -625,8 +626,6 @@ function App() {
                     if (signal.aborted) return;
                     failures = 0;
                     const store = useChatStore.getState();
-                    // Never wipe a populated list on a transient empty reply.
-                    if (loaded && !list.length && store.sessions.length) return;
                     if (!loaded) setChatListState('ready');
                     loaded = true;
                     const ids = new Set(list.map((s) => s.id));
@@ -1428,7 +1427,7 @@ function App() {
                 <Presence show={storageFull} kind="height">
                     {storageFull ? <div className="app-notice" role="alert">{t('newChat.unsavedStorage')}</div> : null}
                 </Presence>
-                <Presence show={!!browserDraft && waitingForPage && browserDraft !== currentSessionId && !createError} kind="height">
+                <Presence show={!!browserDraft && !!waitingForPage && browserDraft !== currentSessionId && !createError} kind="height">
                     {browserDraft ? (
                         <div className="app-notice page-return" role="status">
                             <AppWindow size={18} aria-hidden="true" />

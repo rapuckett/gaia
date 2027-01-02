@@ -4,12 +4,8 @@
 /** The latest answer's sources, model, sites contacted and cost. */
 
 import { SplitName } from './SplitName';
-import { useEffect, useState, type ReactNode } from 'react';
-import {
-    AlertTriangle, Building2, Cloud, ExternalLink, FileText, FolderOpen,
-    Globe,
-} from 'lucide-react';
-import * as api from '../services/api';
+import type { ReactNode } from 'react';
+import { AlertTriangle, Building2, Cloud, ExternalLink, FileText, Globe } from 'lucide-react';
 import { displayModelName, useModelNames } from '../stores/modelStore';
 import { safeUrlTransform } from '../utils/markdown';
 import type { Message, TurnSummary } from '../types';
@@ -19,7 +15,6 @@ import './SideRail.css';
 import { GATEWAY_PROVIDER } from '../utils/providerText';
 import { visibleName } from './CalendarApproval';
 import { liveDataFailed, turnHasDetails } from '../utils/sessionFocus.core';
-import { Presence } from './motion';
 
 export { liveDataFailed, turnHasDetails };
 
@@ -155,123 +150,6 @@ function SourcesSection({ summary }: { summary: TurnSummary }) {
                     );
                 })}
             </ul>
-        </Section>
-    );
-}
-
-/** How often listed files are re-checked, so a later delete or edit shows up. */
-export const FILE_RECHECK_MS = 4000;
-
-/** Files listed before "Show more". */
-export const FILES_SHOWN = 30;
-
-interface FileState {
-    exists?: boolean | null;
-    mtime?: number | null;
-}
-
-/** The current state of *paths*, re-read on show, on focus, and every few seconds. */
-function useFileStatus(paths: string[]) {
-    const key = paths.join('\n');
-    const [status, setStatus] = useState<Map<string, FileState>>(() => new Map());
-    const [error, setError] = useState<string | null>(null);
-    useEffect(() => {
-        if (!key) return;
-        const list = key.split('\n');
-        let cancelled = false;
-        const check = () => {
-            if (document.visibilityState === 'hidden') return;
-            api.getFileStatus(list).then(
-                (res) => {
-                    if (cancelled) return;
-                    setStatus(new Map(res.files.map((f) => [f.path, f])));
-                    setError(null);
-                },
-                (err) => {
-                    if (cancelled) return;
-                    log.ui.warn('Could not re-check the files this turn wrote', err);
-                    setError(errorText(err));
-                },
-            );
-        };
-        check();
-        const timer = window.setInterval(check, FILE_RECHECK_MS);
-        window.addEventListener('focus', check);
-        return () => {
-            cancelled = true;
-            window.clearInterval(timer);
-            window.removeEventListener('focus', check);
-        };
-    }, [key]);
-    return { status, error };
-}
-
-function FilesSection({ summary, sessionId }: { summary: TurnSummary; sessionId?: string }) {
-    const t = useT();
-    const files = summary.files ?? [];
-    const [error, setError] = useState<string | null>(null);
-    const [all, setAll] = useState(false);
-    const shown = all ? files : files.slice(0, FILES_SHOWN);
-    const { status, error: checkError } = useFileStatus(shown.map((f) => f.path));
-    if (files.length === 0) return null;
-
-    const run = (action: Promise<unknown>, name: string) => {
-        setError(null);
-        action.catch((err) => {
-            log.ui.error(`Failed to open ${name}`, err);
-            setError(t('sp.couldntOpen', { name, error: errorText(err) }));
-        });
-    };
-
-    return (
-        <Section title={t('rail.files')}>
-            <ul className="side-rail-list">
-                {shown.map((f) => {
-                    const now = status.get(f.path);
-                    if (now?.exists === false) {
-                        return (
-                            <li key={f.path} className="side-rail-item side-rail-item-gone">
-                                <FileText size={13} className="side-rail-item-icon" aria-hidden="true" />
-                                <div className="side-rail-item-text">
-                                    <SplitName className="side-rail-name" name={visibleName(f.name)} title={visibleName(f.path)} />
-                                    <span className="side-rail-meta">{t('sp.gone')}</span>
-                                </div>
-                            </li>
-                        );
-                    }
-                    const changed = now?.exists === true && typeof now.mtime === 'number'
-                        && typeof f.mtime === 'number' && now.mtime !== f.mtime;
-                    return (
-                        <li key={f.path} className="side-rail-item">
-                            <FileText size={13} className="side-rail-item-icon" aria-hidden="true" />
-                            <div className="side-rail-item-text">
-                                <SplitName className="side-rail-name" name={visibleName(f.name)} title={visibleName(f.path)} />
-                                {changed && <span className="side-rail-meta">{t('rail.changedSince')}</span>}
-                                <span className="side-rail-actions">
-                                    {f.openable && (
-                                        <button type="button" className="side-rail-action" onClick={() => run(api.openFileInApp(f.path, sessionId), visibleName(f.name))}>
-                                            {t('sp.open')}
-                                        </button>
-                                    )}
-                                    <button type="button" className="side-rail-action" onClick={() => run(api.openFileOrFolder(f.path, true, sessionId), visibleName(f.name))}>
-                                        <FolderOpen size={11} aria-hidden="true" />
-                                        {t('sp.showInFolder')}
-                                    </button>
-                                </span>
-                            </div>
-                        </li>
-                    );
-                })}
-            </ul>
-            {files.length > FILES_SHOWN && (
-                <button type="button" className="link-btn sp-more" onClick={() => setAll((v) => !v)}>
-                    {all ? t('out.fewer') : t('out.more', { n: files.length - FILES_SHOWN })}
-                </button>
-            )}
-            <Presence show={!!error} kind="height">{error ? <p className="side-rail-error" role="alert">{error}</p> : null}</Presence>
-            <Presence show={!!checkError} kind="height">
-                {checkError ? <p className="side-rail-error">{t('rail.checkFailed', { error: checkError })}</p> : null}
-            </Presence>
         </Section>
     );
 }

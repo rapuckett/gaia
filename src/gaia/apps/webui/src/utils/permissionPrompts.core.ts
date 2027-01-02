@@ -872,9 +872,12 @@ export const PROMPT_ONLY_ARGS: ReadonlySet<string> = new Set([
   '_image_reader',
   '_resolved_file_path',
   '_needs_person',
+  '_new_files',
   '_rerun_question',
   '_script',
   '_site',
+  '_grant',
+  '_shown',
 ]);
 
 /**

@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import { ChevronRight, Minus } from 'lucide-react';
+import type { MessageKey } from '../../i18n/registry';
 import { useT, type Translate } from '../../i18n/useT';
 import { StatusRing } from '../StatusRing';
 import { displayModelName } from '../../stores/modelStore';

@@ -17,10 +17,10 @@ function allToolActionKeys(): MessageKey[] {
 
 /** A narration can name several tools. Without a tool ID the first matching label wins. */
 export const TOOL_ACTION_ALIASES = new Map<MessageKey, string>([
-    ['tool.search_web.active', 'Searching the web'],
-    ['tool.web_search.active', 'Searching the web'],
-    ['tool.query_documents.active', 'Searching your documents'],
-    ['tool.search_indexed_chunks.active', 'Searching your documents'],
+    ['tool.search_web.active', 'Searching the web'], // english: the backend's narration, matched to find its translation
+    ['tool.web_search.active', 'Searching the web'], // english: the backend's narration, matched to find its translation
+    ['tool.query_documents.active', 'Searching your documents'], // english: the backend's narration, matched to find its translation
+    ['tool.search_indexed_chunks.active', 'Searching your documents'], // english: the backend's narration, matched to find its translation
 ]);
 
 function toolActionMap(): Map<string, MessageKey> {

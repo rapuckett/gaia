@@ -753,13 +753,13 @@ export function Sidebar({ chatListState = 'ready', onNewChat, onMobileAccess, tu
     const nav = [
         { key: 'memory', hue: NAV_HUES.memory, label: t('sidebar.memory'), icon: Brain, on: showMemory, onClick: () => { setShowMemoryDashboard(true); closeOnMobile(); } },
         { key: 'usage', hue: NAV_HUES.usage, label: t('sidebar.usage'), icon: BarChart3, on: showUsage, onClick: () => { setShowUsageDashboard(true); closeOnMobile(); } },
-        { key: 'schedules', hue: NAV_HUES.schedules, label: t('sidebar.schedules'), icon: Clock, on: showSchedules, busy: scheduleRunning ? t('schedules.card.running') : undefined, onClick: () => { setShowSchedules(true); closeOnMobile(); } },
+        { key: 'schedules', hue: NAV_HUES.schedules, label: t('sidebar.schedules'), icon: Clock, on: showSchedules, busy: scheduleRunning ? t('schedules.card.running') : undefined, act: 'tool' as const, onClick: () => { setShowSchedules(true); closeOnMobile(); } },
         { key: 'connectors', hue: NAV_HUES.connectors, label: t('settings.section.connectors'), icon: Plug, on: false, onClick: () => { openSettings('connectors'); closeOnMobile(); } },
-        { key: 'documents', hue: NAV_HUES.documents, label: t('sidebar.documents'), icon: FileText, on: showDocuments, busy: readingDocs ? t('docs.indexingLabel') : undefined, onClick: () => { setShowDocLibrary(true); closeOnMobile(); } },
+        { key: 'documents', hue: NAV_HUES.documents, label: t('sidebar.documents'), icon: FileText, on: showDocuments, busy: readingDocs ? t('docs.indexingLabel') : undefined, act: 'read' as const, onClick: () => { setShowDocLibrary(true); closeOnMobile(); } },
         { key: 'skills', hue: NAV_HUES.skills, label: t('settings.section.skills'), icon: Sparkles, on: skillsOpen, onClick: () => { openSettings('skills'); closeOnMobile(); } },
     ];
     const currentPage = nav.find((page) => page.on);
-    const pages = nav.map(({ key, hue, label, icon: Icon, on, busy, onClick }) => (
+    const pages = nav.map(({ key, hue, label, icon: Icon, on, busy, act, onClick }) => (
         <button
             key={key}
             type="button"
@@ -769,11 +769,11 @@ export function Sidebar({ chatListState = 'ready', onNewChat, onMobileAccess, tu
             aria-label={busy ? `${label}, ${busy}` : label}
             title={isCollapsed ? label : undefined}
         >
-            {isCollapsed && busy ? <StatusEyes act="tool" /> : <Icon size={18} className="duo" data-hue={hue} aria-hidden="true" />}
+            {isCollapsed && busy ? <StatusEyes act={act ?? 'tool'} /> : <Icon size={18} className="duo" data-hue={hue} aria-hidden="true" />}
             {!isCollapsed && <span className="sb-nav-label">{label}</span>}
             {!isCollapsed && (
                 <Presence show={!!busy} as="span" className="sb-pages-busy">
-                    <StatusEyes act="tool" />
+                    <StatusEyes act={act ?? 'tool'} />
                     <span aria-hidden="true">{busy}</span>
                 </Presence>
             )}
@@ -883,13 +883,13 @@ export function Sidebar({ chatListState = 'ready', onNewChat, onMobileAccess, tu
                                 {/* Folded, the page you are on takes the label's place. */}
                                 <span className="sb-pages-label">{(pagesFolded && currentPage?.label) || t('sidebar.pages')}</span>
                                 <Presence show={pagesFolded && !phone} as="span" className="sb-pages-icons">
-                                    {nav.map(({ key, hue, label, icon: Icon, busy }) => (busy
-                                        ? <span key={key} className="sb-pages-eyes" title={`${label}: ${busy}`}><StatusEyes act="tool" /></span>
+                                    {nav.map(({ key, hue, label, icon: Icon, busy, act }) => (busy
+                                        ? <span key={key} className="sb-pages-eyes" title={`${label}: ${busy}`}><StatusEyes act={act ?? 'tool'} /></span>
                                         : <Icon key={key} size={14} className="duo" data-hue={hue} aria-hidden="true" />))}
                                 </Presence>
                             </button>
                             <Presence show={foldedTargets} className="sb-pages-targets">
-                                {nav.map(({ key, hue, label, icon: Icon, on, busy, onClick }) => (
+                                {nav.map(({ key, hue, label, icon: Icon, on, busy, act, onClick }) => (
                                     <button
                                         key={key}
                                         type="button"
@@ -899,7 +899,7 @@ export function Sidebar({ chatListState = 'ready', onNewChat, onMobileAccess, tu
                                         aria-label={busy ? `${label}, ${busy}` : label}
                                         title={label}
                                     >
-                                        {busy ? <StatusEyes act="tool" /> : <Icon size={18} className="duo" data-hue={hue} aria-hidden="true" />}
+                                        {busy ? <StatusEyes act={act ?? 'tool'} /> : <Icon size={18} className="duo" data-hue={hue} aria-hidden="true" />}
                                     </button>
                                 ))}
                             </Presence>

@@ -601,26 +601,25 @@ export function ScheduleManager() {
                                     </div>
                                 )}
 
-                                {/* Name and prompt fields - always shown */}
-                                <div className="schedule-field">
-                                    <label className="schedule-field-label" htmlFor={nameFieldId}>{t('schedules.name')}</label>
-                                    <div className="schedule-form-row">
-                                        <input
-                                            id={nameFieldId}
-                                            type="text"
-                                            placeholder={t('schedules.namePlaceholder')}
-                                            value={scheduleName}
-                                            onChange={(e) => { setScheduleName(e.target.value); setNameTaken(false); }}
-                                            readOnly={editing !== null}
-                                            className={!scheduleName.trim() && nlInput.trim() ? 'schedule-field-missing' : ''}
-                                            aria-invalid={nameTaken || !!nameNeed}
-                                            aria-describedby={nameTaken ? nameErrorId : nameNeed ? `${nameFieldId}-need` : editing ? nameHintId : undefined}
-                                        />
+                                {!editing && (
+                                    <div className="schedule-field">
+                                        <label className="schedule-field-label" htmlFor={nameFieldId}>{t('schedules.name')}</label>
+                                        <div className="schedule-form-row">
+                                            <input
+                                                id={nameFieldId}
+                                                type="text"
+                                                placeholder={t('schedules.namePlaceholder')}
+                                                value={scheduleName}
+                                                onChange={(e) => { setScheduleName(e.target.value); setNameTaken(false); }}
+                                                className={!scheduleName.trim() && nlInput.trim() ? 'schedule-field-missing' : ''}
+                                                aria-invalid={nameTaken || !!nameNeed}
+                                                aria-describedby={nameTaken ? nameErrorId : nameNeed ? `${nameFieldId}-need` : undefined}
+                                            />
+                                        </div>
+                                        <NeedLine id={nameFieldId} message={nameNeed} />
+                                        {nameTaken && <p id={nameErrorId} className="schedule-form-error" role="alert">{t('schedules.nameTaken')}</p>}
                                     </div>
-                                    <NeedLine id={nameFieldId} message={nameNeed} />
-                                    {editing && <div id={nameHintId} className="schedule-field-hint">{t('schedules.nameLocked')}</div>}
-                                    {nameTaken && <p id={nameErrorId} className="schedule-form-error" role="alert">{t('schedules.nameTaken')}</p>}
-                                </div>
+                                )}
                                 <div className="schedule-field">
                                     <label className="schedule-field-label" htmlFor={promptFieldId}>{t('schedules.prompt')}</label>
                                     <textarea

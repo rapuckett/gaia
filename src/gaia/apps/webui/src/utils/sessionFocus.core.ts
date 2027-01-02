@@ -238,7 +238,6 @@ export function turnHasDetails(summary: TurnSummary): boolean {
         || liveDataFailed(summary)
         || (summary.pages ?? []).length > 0
         || (summary.documents ?? []).length > 0
-        || (summary.files ?? []).length > 0
         || (summary.sites ?? []).length > 0
         || summary.model?.remote !== false
         || summary.cost.kind !== 'local';

@@ -5,14 +5,9 @@
 
 import type { SetupConfirm } from '../../types';
 import type { Translate } from '../../i18n/useT';
-import { formatSize, ltrIn } from './format';
+import { driveName, formatSize, ltrIn } from './format';
 
-/** "C:" from "C:\Users\me\.cache\huggingface\hub"; the folder itself elsewhere. */
-export function driveName(path: string | null): string | null {
-    if (!path) return null;
-    const win = /^([A-Za-z]:)[\\/]/.exec(path);
-    return win ? win[1] : path;
-}
+export { driveName };
 
 export interface DiskShort {
     needGb: number;

@@ -724,7 +724,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const codeNote = (code || CODE_TOOLS.has(notification.tool ?? '')) && !riskNote && !cut && !uncheckedAllow ? t('prompt.codeRisk') : '';
     // The script is on the card already; the raw arguments don't repeat it. On a
     // connector call GAIA's own risk note is spoken as the note above, never listed.
-    const detailArgs = Object.fromEntries(Object.entries(args).filter(([key]) => (key !== '_risk_note' || field.key !== '_mcp_args') && (!script || key !== '_script')));
+    const detailArgs = Object.fromEntries(Object.entries(args).filter(([key]) => (key !== '_risk_note' || (field.key !== '_mcp_args' && !mcpCall(notification))) && (!script || key !== '_script')));
     const relayed = !hasArgs && COMMAND_SUMMARY_TOOLS.has(notification.tool ?? '')
         ? splitCommandSummary(notification.summary ?? '')
         : null;

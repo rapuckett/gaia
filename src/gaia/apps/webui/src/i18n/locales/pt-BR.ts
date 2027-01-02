@@ -500,7 +500,7 @@ const messages: Messages = {
     'composer.agentFastTitle': 'Rápido e leve é o seu agente. Clique para trocar.',
     'composer.agentFullTitle': '“Com todos os recursos” é o seu agente. Clique para trocar.',
     'composer.memoryOff': 'Lembrar entre conversas: desativado',
-    'composer.memoryUnknown': 'Memória',
+    'composer.memoryUnknown': 'Lembrar entre conversas',
     'composer.memoryOffTitle': 'Lembrar entre conversas está desativado nas Configurações, então nenhuma conversa é salva na memória',
     'composer.memoryUnknownTitle': 'Não foi possível ler a configuração de memória. Escolha Conversa privada para manter esta conversa fora da memória de qualquer forma.',
     'composer.memoryChipAria': 'Memória desta conversa: {state}',
