@@ -16,6 +16,7 @@ import { downloadState, fakeNotifier, fakeOfflineEngine, READY_FOLDER } from '@/
 import { UIProvider } from '@/ui';
 
 import { NewChatScreen } from './NewChatScreen';
+import { useQuickTourStore } from './quickTour';
 import { setSmallModelOfferedForTests } from '@/features/offline/modelFiles';
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
@@ -154,5 +155,14 @@ describeNative('New chat on this phone', () => {
     it('stays on the PC, with no phone chip, in a build without the engine', async () => {
         await mount({ paired: false, engine: false });
         expect(screen.queryByTestId('on-phone-chip', opts)).toBeNull();
+    });
+
+    it('keeps the quick tour away while the chat is set to run on the phone', async () => {
+        useQuickTourStore.setState({ status: 'due', step: 0 });
+        await mount();
+        expect(await screen.findByTestId('quick-tour', opts)).toBeTruthy();
+        await pickPhone();
+        await waitFor(() => expect(screen.queryByTestId('quick-tour', opts)).toBeNull());
+        expect(useQuickTourStore.getState().status).toBe('due');
     });
 });

@@ -6522,6 +6522,8 @@ const messages: Messages = {
     'mobileApp.newChat.agentFallback.placeholder': 'Wähle oben einen Agenten, um zu senden',
     'mobileApp.newChat.notPrivate': 'Dein PC hat nicht bestätigt, dass dieser Chat privat ist. Die Nachricht wurde deshalb nicht gesendet.',
     'mobileApp.newChat.modeChanged': 'Die Nachricht wurde nicht gesendet, weil sich der Berechtigungsmodus oder der PC für diesen Chat gerade geändert hat. Prüfe den Modus und sende sie dann erneut.',
+    'mobileApp.tour.invite': 'Probiere eine Frage aus, hänge Dateien an und sieh, wohin deine Nachrichten gehen.',
+    'mobileApp.tour.files': 'Füge mit + Fotos oder Dateien hinzu. Prüfe die Namen und entferne mit ×, was du nicht senden willst.',
     'mobileApp.error.featuredLibrariesFailed': 'Die vorgeschlagenen Bibliotheken konnten nicht geladen werden.',
     'mobileApp.error.modelListFailed': 'Die Modellliste konnte nicht vom Modellserver gelesen werden.',
     'mobileApp.error.pricesFailed': 'Die Preise konnten nicht geladen werden.',
