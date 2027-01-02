@@ -322,7 +322,8 @@ def test_customizing_the_mode_not_in_use_saves_without_switching(client, db):
     assert view["active"] == "local"
     assert _mode(view, "cloud")["chat"]["model"] == GLM
     assert db.get_setting("custom_model") == QWEN
-    assert _config() == {"run_profiles": {"cloud": {"chat": GLM}}}
+    # A config.json created here is a fresh install's, with new chats in Auto.
+    assert _config() == {"auto_mode": True, "run_profiles": {"cloud": {"chat": GLM}}}
 
 
 def test_customizing_the_mode_in_use_switches_the_model_now(client, db):

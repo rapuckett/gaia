@@ -2177,7 +2177,9 @@ class InitCommand:
         path = GaiaConfig.config_path()
         kept = path.with_name(path.name + ".unreadable")
         try:
-            path.replace(kept)
+            with GaiaConfig._locked(path):
+                path.replace(kept)
+                GaiaConfig.write_after_set_aside(path)
         except OSError as e:
             raise GaiaConfigError(
                 f"{reason} gaia init couldn't move it aside to {kept} ({e}); "

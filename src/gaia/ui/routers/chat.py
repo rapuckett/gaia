@@ -922,8 +922,8 @@ def _require_session(db: ChatDatabase, session_id: str) -> None:
 async def list_permissions():
     """Every chat not in ask, or with "always allow" grants, for Settings.
 
-    ``default_mode`` is the mode a new chat starts in (``full_access``, else
-    ``auto_mode``, in config).
+    ``default_mode`` is the mode a new chat starts in
+    (:func:`gaia.ui.permissions.default_mode`).
     ``saved`` lists the grants kept for every chat; an unreadable file is a 500
     that names it, never an empty list.
     """
@@ -1007,7 +1007,7 @@ async def remove_saved_grants(request: Request, key: Optional[str] = None):
 )
 async def set_default_permission_mode(request: Request, body: PermissionModeRequest):
     """Set the mode new chats start in: ``full_access`` and ``auto_mode`` in
-    ``~/.gaia/config.json``.
+    ``~/.gaia/config.json``, and ``ask_mode`` off for Auto, since it wins.
 
     ``full_access`` is the key the TUI's ``/full-access always`` writes, so it
     applies to every future chat on the PC, the TUI's included; the TUI has no
@@ -1035,6 +1035,11 @@ async def set_default_permission_mode(request: Request, body: PermissionModeRequ
             {
                 "full_access": body.mode == session_permissions.MODE_FULL_ACCESS,
                 "auto_mode": body.mode == session_permissions.MODE_AUTO,
+                **(
+                    {"ask_mode": False}
+                    if body.mode == session_permissions.MODE_AUTO
+                    else {}
+                ),
             },
         )
     except (GaiaConfigError, OSError) as exc:

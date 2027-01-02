@@ -73,12 +73,12 @@ func TestMarkFeaturesNoticeSeenKeepsOtherKeys(t *testing.T) {
 	if setup, due, err := FeaturesNoticeDue(); err != nil || due || !setup.Auto {
 		t.Errorf("after marking: due=%v auto=%v err=%v", due, setup.Auto, err)
 	}
-	// With no file yet, marking creates one holding just the key.
+	// With no file yet, marking creates one holding the key and a fresh install's Auto.
 	fresh := harnessConfig(t, "")
 	if _, err := MarkFeaturesNoticeSeen(); err != nil {
 		t.Fatal(err)
 	}
-	if doc := readDoc(t, fresh); !reflect.DeepEqual(doc, map[string]any{"features_notice_seen": true}) {
+	if doc := readDoc(t, fresh); !reflect.DeepEqual(doc, map[string]any{"features_notice_seen": true, "auto_mode": true}) {
 		t.Errorf("fresh doc = %v", doc)
 	}
 }

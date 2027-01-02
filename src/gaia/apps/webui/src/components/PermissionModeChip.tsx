@@ -51,7 +51,9 @@ export async function rereadPermissionMode(sessionId: string, error: unknown, t:
  */
 export function PermissionModeChip({ sessionId, disabled }: { sessionId: string | null; disabled?: boolean }) {
     const t = useT();
-    const draftMode = useChatStore((s) => s.draftPermissionMode);
+    // A new chat's mode is unknown until the saved default arrives or the person picks one.
+    const draftMode = useChatStore((s) =>
+        s.draftPermissionModeChosen || s.defaultPermissionModeKnown ? s.draftPermissionMode : null);
     const setDraftMode = useChatStore((s) => s.setDraftPermissionMode);
     // Unknown until the chat's saved mode is read: showing "Ask" early would promise a question that may never come.
     const [mode, setMode] = useState<PermissionMode | null>(sessionId ? null : draftMode);

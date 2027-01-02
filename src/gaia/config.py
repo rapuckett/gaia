@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import sys
 from contextlib import contextmanager
 from dataclasses import dataclass, field, fields
@@ -94,6 +95,41 @@ def speech_output_unproven_reason(platform: Optional[str] = None) -> Optional[st
         f"hasn't verified its local voice there. They work on {proven}; follow "
         f"https://github.com/amd/gaia/issues/8831 for {name}."
     )
+
+
+#: The Agent UI's chat database, relative to a GAIA home (``gaia.ui.database``).
+CHAT_DB_RELATIVE = Path("chat") / "gaia_chat.db"
+
+
+def _has_chats(db: Path) -> bool:
+    """Whether *db* holds a chat. One that can't be read counts as holding one."""
+    if not db.is_file():
+        return False
+    try:
+        conn = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            if not conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'"
+            ).fetchone():
+                return False
+            return conn.execute("SELECT 1 FROM sessions LIMIT 1").fetchone() is not None
+        finally:
+            conn.close()
+    except sqlite3.Error as e:
+        log.warning(
+            "Couldn't read %s (%s); treating this install as used before.", db, e
+        )
+        return True
+
+
+def used_before(config_file: Path) -> bool:
+    """Whether the GAIA home *config_file* belongs to was used before it existed.
+
+    A chat in the Agent UI's database beside it is the sign: the config's
+    folder is ``gaia_home()`` unless ``GAIA_CONFIG_FILE`` moves the file alone.
+    Such an install keeps new chats in Ask.
+    """
+    return _has_chats(config_file.parent / CHAT_DB_RELATIVE)
 
 
 class GaiaConfigError(Exception):
@@ -377,12 +413,16 @@ class GaiaConfig:
             switch off another person's confirmation prompts. The TUI still
             shows its banner on every frame while it is on.
         auto_mode: Start every new Agent UI chat in Auto, where GAIA decides
-            which gated calls need asking (``gaia.ui.auto_mode``). Off by
-            default, so new chats start in Ask; ``full_access`` wins when both
-            are set. The terminal UI has no Auto yet; see ``ask_mode``.
+            which gated calls need asking (``gaia.ui.auto_mode``). On in a
+            config.json GAIA creates in a fresh home, so a fresh install
+            starts in Auto; off in one created where the Agent UI already has
+            chats (:func:`used_before`). A config.json saved without the key
+            predates that and reads as off, so an existing install keeps Ask. ``full_access`` wins over it,
+            and ``ask_mode`` set to true turns it off. The terminal UI has no
+            Auto yet; see ``ask_mode``.
         ask_mode: Start every new terminal UI session in ask, even in a
-            trusted folder. Off by default. Only the terminal UI reads it; the
-            Agent UI's new chats follow ``auto_mode``.
+            trusted folder, and every new Agent UI chat in Ask whatever
+            ``auto_mode`` says. Off by default.
         last_provider: Provider of the model last chosen in the TUI
             (``local``, ``fireworks``, ``amd``, ``claude``, ...). Saved with
             ``last_model`` after every switch the agent confirms.
@@ -559,7 +599,7 @@ class GaiaConfig:
     default_model: Optional[str] = None
     vision_model: Optional[str] = None
     full_access: bool = False
-    auto_mode: bool = False
+    auto_mode: bool = True
     ask_mode: bool = False
     last_provider: Optional[str] = None
     last_model: Optional[str] = None
@@ -1045,7 +1085,7 @@ class GaiaConfig:
         """
         config_file = cls.config_path(path)
         if not config_file.parent.is_dir():
-            return cls()._snapshot()
+            return cls._defaults(config_file)
         try:
             with file_lock(config_file):
                 text = cls._read_text(config_file)
@@ -1056,8 +1096,13 @@ class GaiaConfig:
             # processes can replace the file mid-read.
             text = cls._read_text(config_file)
         if text is None:
-            return cls()._snapshot()
+            return cls._defaults(config_file)
         return cls._from_doc(cls._parse_doc(text, config_file), config_file)
+
+    @classmethod
+    def _defaults(cls, config_file: Path) -> "GaiaConfig":
+        """The config of a home with no config.json yet; see :meth:`_new_doc`."""
+        return cls(auto_mode=not used_before(config_file))._snapshot()
 
     @staticmethod
     @contextmanager
@@ -1187,6 +1232,8 @@ class GaiaConfig:
 
             check_providers(data["cloud_providers"], config_file)
         kwargs = {k: v for k, v in data.items() if k in known}
+        # A file saved without it predates new chats starting in Auto: keep Ask.
+        kwargs.setdefault("auto_mode", False)
         if "llamacpp_backend" in kwargs:
             kwargs["llamacpp_backend"] = cls._check_llamacpp_backend(
                 kwargs["llamacpp_backend"],
@@ -1277,6 +1324,29 @@ class GaiaConfig:
         """Atomically replace *config_file* with *doc*. Caller holds the lock."""
         write_text_atomic(config_file, json.dumps(doc, indent=2) + "\n")
 
+    @staticmethod
+    def _new_doc(config_file: Path) -> dict:
+        """The document a config.json GAIA creates starts from.
+
+        New chats start in Auto on a fresh install, and in Ask where GAIA was
+        used before (:func:`used_before`).
+        """
+        return {"auto_mode": not used_before(config_file)}
+
+    @classmethod
+    def write_after_set_aside(cls, config_file: Path) -> None:
+        """Start a config in place of one set aside as unreadable. Caller holds the lock.
+
+        The install existed, so new chats keep starting in Ask.
+        """
+        try:
+            cls._write_doc(config_file, {"auto_mode": False})
+        except OSError as e:
+            raise GaiaConfigError(
+                f"Couldn't start new GAIA settings at {config_file}: {e}. Check "
+                "that the folder can be written, then try again."
+            ) from e
+
     @classmethod
     def update(
         cls,
@@ -1300,13 +1370,17 @@ class GaiaConfig:
         with cls._locked(config_file):
             try:
                 text = cls._read_text(config_file)
-                doc = {} if text is None else cls._parse_doc(text, config_file)
+                doc = (
+                    cls._new_doc(config_file)
+                    if text is None
+                    else cls._parse_doc(text, config_file)
+                )
                 config = cls._from_doc(doc, config_file)
             except GaiaConfigError as e:
                 if on_unreadable is None:
                     raise
                 on_unreadable(e)
-                doc, config = {}, cls()
+                doc, config = {}, cls(auto_mode=False)
             mutate(config)
             doc.update({f.name: getattr(config, f.name) for f in fields(config)})
             cls._write_doc(config_file, doc)
@@ -1325,7 +1399,11 @@ class GaiaConfig:
         config_file = cls.config_path(path)
         with cls._locked(config_file):
             text = cls._read_text(config_file)
-            doc = {} if text is None else cls._parse_doc(text, config_file)
+            doc = (
+                cls._new_doc(config_file)
+                if text is None
+                else cls._parse_doc(text, config_file)
+            )
             mutate(doc)
             config = cls._from_doc(doc, config_file)
             cls._write_doc(config_file, doc)
@@ -1383,7 +1461,11 @@ class GaiaConfig:
         config_file = cls.config_path(path)
         with cls._locked(config_file):
             text = cls._read_text(config_file)
-            doc = {} if text is None else cls._parse_doc(text, config_file)
+            doc = (
+                cls._new_doc(config_file)
+                if text is None
+                else cls._parse_doc(text, config_file)
+            )
             config = cls._from_doc(doc, config_file)
             for key, value in values.items():
                 config.set(key, value)

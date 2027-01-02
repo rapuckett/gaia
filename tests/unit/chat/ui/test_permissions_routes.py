@@ -159,7 +159,7 @@ class TestRegistry:
         assert permissions.for_session("s1").mode == permissions.MODE_ASK
 
     def test_default_mode_follows_config_full_access(self):
-        assert permissions.default_mode() == permissions.MODE_ASK
+        assert permissions.default_mode() == permissions.MODE_AUTO
         _write_config({"full_access": True})
         assert permissions.default_mode() == permissions.MODE_FULL_ACCESS
 
@@ -440,7 +440,8 @@ class TestPermissionRoutes:
         assert listed["open"]["mode"] == "full_access"
 
     def test_list_reports_the_configured_default(self, client):
-        assert client.get("/api/chat/permissions").json()["default_mode"] == "ask"
+        # No config.json yet: a fresh install, whose new chats start in Auto.
+        assert client.get("/api/chat/permissions").json()["default_mode"] == "auto"
         _write_config({"full_access": True})
         assert (
             client.get("/api/chat/permissions").json()["default_mode"] == "full_access"
@@ -512,6 +513,7 @@ class TestPermissionRoutes:
         assert permissions.default_mode() == permissions.MODE_FULL_ACCESS
 
     def test_put_default_refuses_an_unknown_mode(self, client):
+        _write_config({"full_access": False})
         resp = client.put("/api/chat/permissions", json={"mode": "yolo"})
         assert resp.status_code == 422
         assert permissions.default_mode() == permissions.MODE_ASK

@@ -2789,7 +2789,9 @@ removed.
 
     **Response:** `{"default_mode", "sessions": [{"session_id", "mode", "grants": [{"key", "label"}]}], "saved": [{"key", "label", "at"}]}`
     — `default_mode` is the mode a new chat starts in: `full_access` when it is
-    set in `~/.gaia/config.json`, else `auto` when `auto_mode` is, otherwise `ask`.
+    set in `~/.gaia/config.json`, else `auto` when `auto_mode` is and `ask_mode`
+    isn't, otherwise `ask`. With no `config.json` (a new install) that is `auto`;
+    a `config.json` without `auto_mode` predates that default and gives `ask`.
     `saved` lists the grants kept for every chat, oldest first (`at` in seconds
     since the epoch). A damaged
     `always_allow.json` is moved aside and reported as a **500** once; until
@@ -2808,7 +2810,8 @@ removed.
 
   <Accordion title="PUT /api/chat/permissions">
     Set the mode new chats start in. Writes `full_access` and `auto_mode` (true
-    or false) to `~/.gaia/config.json` and keeps every other key. `full_access`
+    or false), and `ask_mode` false for `auto`, to `~/.gaia/config.json` and
+    keeps every other key. `full_access`
     is the key the TUI's `/full-access always` writes; the TUI has no Auto and
     starts in `accept edits`, or in `ask` when `ask_mode` is true. Chats already open keep their mode.
 

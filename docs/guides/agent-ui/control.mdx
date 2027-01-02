@@ -5,7 +5,7 @@ description: "Choose the model, see where your chat goes, and decide what GAIA m
 icon: "shield-halved"
 ---
 
-You choose which model answers, the app tells you where each chat goes, and GAIA asks before it changes anything.
+You choose which model answers, the app tells you where each chat goes, and you decide how much GAIA asks before it acts.
 
 ## Choose where GAIA runs
 
@@ -501,7 +501,7 @@ answers already in your chats.
 
 ## Permissions
 
-GAIA asks before it changes files, runs commands or uses tools that act for you. Answer with **Allow once**, **Always allow** or **Deny**. To be asked less, pick a mode from the shield under the message box: **Ask before acting** (the default), **Auto**, **Workspace** or **Full access**.
+On a new install, new chats start in **Auto**: routine work runs, and GAIA asks before anything that could do lasting harm. An install from before Auto was the default keeps starting them in **Ask before acting**. Answer with **Allow once**, **Always allow** or **Deny**. To change how much it asks, pick a mode from the shield under the message box: **Ask before acting** (asks before it changes files, runs commands or uses tools that act for you), **Auto**, **Workspace** or **Full access**.
 
 <AccordionGroup>
 
@@ -632,7 +632,7 @@ Open a step to see when it ran without asking.
 
 ### Auto mode
 
-Pick **Auto** from the shield and GAIA decides which actions need you. Routine work toward what you asked runs without a question; anything that could do lasting harm, reach outside the chat's folders or go beyond what you asked still asks, and says why.
+In **Auto**, the mode new chats start in on a new install, GAIA decides which actions need you. Routine work toward what you asked runs without a question; anything that could do lasting harm, reach outside the chat's folders or go beyond what you asked still asks, and says why.
 
 <Accordion title="How Auto decides, and what it always asks about">
 
@@ -760,13 +760,16 @@ for every chat, with **Remove** and **Remove all**. A removal applies to the
 next question, in a reply already running too. They are saved in
 `~/.gaia/always_allow.json`.
 
-The same pane has **New chats start in**: Ask (the default), Auto or Full
-access. Workspace isn't offered there, since it covers one chat's folders.
+The same pane has **New chats start in**: Ask, Auto or Full access. A new
+install starts in Auto; an install from before Auto was the default keeps Ask,
+since GAIA can't tell whether you chose it. Workspace isn't offered there,
+since it covers one chat's folders.
 Full access asks you to confirm a plain warning first; the others take
 one click. Full access sets the same `full_access` option as the TUI's
-`/full-access always`, and Auto sets `auto_mode`. The terminal UI has no Auto
-yet: it starts in [accept edits](/guides/tui#permission-modes), or in Ask when
-`ask_mode` is set. The next new chat follows the choice right away, unless
+`/full-access always`, and Auto sets `auto_mode` and turns `ask_mode` off.
+With `ask_mode` on, new chats start in Ask whatever `auto_mode` says. The
+terminal UI has no Auto yet: it starts in
+[accept edits](/guides/tui#permission-modes), or in Ask when `ask_mode` is set. The next new chat follows the choice right away, unless
 you already picked a mode on the message box's shield for that chat. A chat
 started in the phone app follows Ask and Auto, but starts in Ask when the choice
 is Full access. Chats already open keep their mode. It can only be changed on

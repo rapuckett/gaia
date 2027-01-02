@@ -344,7 +344,9 @@ def repair_settings() -> RepairResult:
                 if text is not None:
                     GaiaConfig._parse_doc(text, path)
             except DamagedConfigError:
-                return RepairResult(SETTINGS, kept_at=_set_aside(path))
+                kept = _set_aside(path)
+                GaiaConfig.write_after_set_aside(path)
+                return RepairResult(SETTINGS, kept_at=kept)
             return RepairResult(SETTINGS)
     except GaiaConfigError as e:
         raise RepairError(str(e)) from e

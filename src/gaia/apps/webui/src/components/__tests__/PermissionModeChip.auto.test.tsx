@@ -16,7 +16,7 @@ const mockedApi = vi.mocked(api);
 
 beforeEach(() => {
     vi.clearAllMocks();
-    useChatStore.setState({ draftPermissionMode: 'ask' });
+    useChatStore.setState({ draftPermissionMode: 'ask', draftPermissionModeChosen: false, defaultPermissionMode: 'ask', defaultPermissionModeKnown: true });
     useNotificationStore.setState({ notifications: [] });
     mockedApi.getPermissions.mockResolvedValue({ session_id: 'chat-1', mode: 'ask', grants: [] });
     mockedApi.setPermissionMode.mockResolvedValue({ session_id: 'chat-1', mode: 'auto', grants: [] });
