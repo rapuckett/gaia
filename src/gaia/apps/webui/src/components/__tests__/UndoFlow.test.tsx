@@ -174,6 +174,22 @@ describe('undo outcomes', () => {
         expect(within(details).getByRole('button', { name: tEn('logs.copy') })).toBeInTheDocument();
     });
 
+    it("keeps the PC's sentence when it doesn't know a chosen original", async () => {
+        vi.spyOn(api, 'listTurnChanges').mockResolvedValue({ turns: [turn(files(2))] });
+        const message = 'A selected file is not in this turn. Nothing was restored.';
+        vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(
+            JSON.stringify({ detail: { status: 'undo_unknown_original', message } }),
+            { status: 409, headers: { 'Content-Type': 'application/json' } },
+        ));
+        render(<TurnChanges sessionId="s1" messageId={7} />);
+        const dialog = await openConfirm();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Put back 2 files' }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent("GAIA couldn't undo this turn. Nothing changed.");
+        expect(alert).toHaveTextContent(message);
+        expect(alert).not.toHaveTextContent('undo_unknown_original');
+    });
+
     it('does not claim Nothing changed when the request itself broke', async () => {
         vi.spyOn(api, 'listTurnChanges').mockResolvedValue({ turns: [turn(files(2))] });
         vi.spyOn(api, 'undoTurn').mockRejectedValue(new TypeError('Failed to fetch'));

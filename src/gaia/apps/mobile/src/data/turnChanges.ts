@@ -42,14 +42,16 @@ export function useUndoTurn(sessionId: string) {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
     return useCallback(
-        async (turnId: string): Promise<UndoResult> => {
-            const refresh = () => queryClient.invalidateQueries({ queryKey: turnChangesKeys.chat(sessionId) });
+        async (turnId: string, originalPaths: readonly string[] = []): Promise<UndoResult> => {
+            // Not awaited: what the undo did is shown even while the list can't be read.
+            const refresh = () => void queryClient.invalidateQueries({ queryKey: turnChangesKeys.chat(sessionId) });
             try {
-                const result = await requireClient(client).undoTurn(sessionId, turnId);
-                await refresh();
+                const result = await requireClient(client).undoTurn(sessionId, turnId, originalPaths);
+                refresh();
                 return result;
             } catch (err) {
-                if (isPartialUndo(err)) await refresh();
+                // A refused choice may mean the list is out of date, so the next try starts from the PC's.
+                if (isPartialUndo(err) || originalPaths.length) refresh();
                 throw err;
             }
         },

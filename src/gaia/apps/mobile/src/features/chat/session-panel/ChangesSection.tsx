@@ -3,7 +3,6 @@
 
 import { useState } from 'react';
 
-import { undoneText } from '@webui/utils/undoneText';
 import { groupUntracked, untrackedWarning } from '@webui/utils/untrackedWork';
 import { isolate } from '@webui/i18n/registry';
 
@@ -12,11 +11,13 @@ import { GaiaApiError } from '@/api/errors';
 import { useChangesActions, useSessionChanges, useSessionGit } from '@/data';
 import { plainOr, serverText, useT } from '@/i18n/useT';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
-import { FileName, Button, Notice, Presence, Row, Stack, Text } from '@/ui';
+import { FileName, Button, Notice, Presence, Row, Stack, Swap, Text } from '@/ui';
 
 import { ChatChangesReview } from '../changes/ChatChangesReview';
 import { ConflictNotice, PartialNotice } from '../changes/ConflictNotice';
-import { conflictFiles, conflictText, countsText, filesRef, partialUndo, summaryText, totalText, undoRefusalText, untrackedNotice, type PartialUndo } from '../changes/changesText';
+import { conflictFiles, conflictText, countsText, filesRef, isUnknownOriginal, partialUndo, summaryText, totalText, undoRefusalText, undoResultText, untrackedNotice, type PartialUndo } from '../changes/changesText';
+import { useUndoChoices } from '../changes/undoChoices';
+import { ListChanged, OriginalsOnPc, UndoVersions } from '../changes/UndoVersions';
 import { GitSheet, repoName, type GitKind } from '../changes/GitSheet';
 import { failureNoticeProps } from '../header/failureText';
 import { PanelSection } from './PanelSection';
@@ -70,21 +71,37 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
     const [files, setFiles] = useState<string[] | undefined>(seed?.files);
     const [reviewing, setReviewing] = useState(false);
     const [partial, setPartial] = useState<(PartialUndo & { detail: string }) | null>(null);
+    // The list an Undo all already put back, until it is read again: undoing it twice would only clear the result.
+    const [undoneList, setUndoneList] = useState<SessionChanges | null>(null);
     const count = changes.files.length;
+    const choices = useUndoChoices(changes.files);
+    const question = choices.here.length ? t('chg.versions') : t(count === 1 ? 'chg.confirm.one' : 'chg.confirm.other', { files: filesRef(count) });
     const groups = groupUntracked(changes.untracked, t);
 
-    const run = async () => {
-        setPhase('working');
+    // Only when an attempt ends, or the person moves on: until then the last result stays where it is.
+    const clear = () => {
         setMessage(null);
         setDetail(undefined);
         setRefused(false);
         setPartial(null);
+    };
+    const ask = () => {
+        if (phase === 'done') clear();
+        choices.ask();
+        setPhase('confirm');
+    };
+
+    const run = async () => {
+        setPhase('working');
         try {
-            const text = undoneText(await undoAll.mutateAsync(), t);
+            const text = undoResultText(await undoAll.mutateAsync(choices.ticked), t);
+            clear();
             setMessage(text);
             setPhase('done');
+            setUndoneList(changes);
             onUndone(text);
         } catch (err) {
+            clear();
             const conflict = err instanceof GaiaApiError && err.status === 409 && err.body?.status === 'conflict';
             const refusal = undoRefusalText(err, t);
             const part = partialUndo(err);
@@ -94,6 +111,10 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
                 setMessage(conflictText(t, 'mobileApp.changes.undoConflict'));
                 setDetail((err as GaiaApiError).detail);
                 setFiles(conflictFiles(err as GaiaApiError));
+            } else if (isUnknownOriginal(err)) {
+                choices.refuse();
+                setMessage(t('mobileApp.changes.originalRefused'));
+                setRefused(true);
             } else if (refusal) {
                 setMessage(refusal);
                 setRefused(true);
@@ -116,8 +137,8 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
                 {changes.pending ? <Text role="caption" tone="muted">{t('chg.pending')}</Text> : null}
             </Stack>
             <Stack gap="md" accessibilityRole="list">
-                {changes.files.map((file) => (
-                    <Stack key={file.path} gap="xs" testID={`changes-file-${file.path}`}>
+                {changes.files.map((file, i) => (
+                    <Stack key={`${i}-${file.path}`} gap="xs" testID={`changes-file-${file.path}`}>
                         <FileName weight="medium">{baseName(file.path)}</FileName>
                         <Text role="caption" tone="muted" dir="auto">
                             {t(`chg.${file.change}`)}
@@ -140,42 +161,60 @@ function ChangesBody({ sessionId, live, changes, onUndone }: { sessionId: string
             ) : null}
             <Row gap="sm" wrap stack>
                 <Button size="sm" variant="secondary" label={t('chg.review')} onPress={() => setReviewing(true)} testID="changes-review" />
-                {phase !== 'confirm' && phase !== 'conflict' ? (
+                {phase !== 'confirm' && phase !== 'conflict' && changes !== undoneList ? (
                     <Button
                         size="sm"
                         variant="secondary"
                         label={phase === 'working' ? t('chg.undoing') : t('chg.undoAll')}
                         busy={phase === 'working'}
                         disabled={phase === 'working' || live}
-                        onPress={() => setPhase('confirm')}
+                        onPress={ask}
                         testID="changes-undo-all"
                     />
                 ) : null}
             </Row>
             {live && phase !== 'confirm' && phase !== 'conflict' ? <Text role="caption" tone="muted">{t('chg.wait')}</Text> : null}
-            {phase === 'confirm' ? (
-                <Stack gap="sm">
-                    <Text role="caption" dir="auto" accessibilityRole="header">{t(count === 1 ? 'chg.confirm.one' : 'chg.confirm.other', { files: filesRef(count) })}</Text>
-                    <Row gap="sm" wrap stack>
-                        <Button locked={pc} size="sm" variant="danger" label={t('chg.undoAll')} disabled={live} onPress={() => void run()} testID="changes-undo-confirm" />
-                        <Button size="sm" variant="secondary" label={t('mobileApp.changes.cancel')} onPress={() => setPhase('idle')} testID="changes-undo-cancel" />
-                    </Row>
-                </Stack>
-            ) : null}
-            {message && phase === 'conflict' ? (
-                <ConflictNotice
-                    message={message}
-                    files={files}
-                    detail={detail}
-                    onKeep={() => {
-                        setPhase('idle');
-                        setMessage(null);
-                        setDetail(undefined);
-                    }}
-                    testID="changes-undo"
-                />
-            ) : null}
-            {message && phase !== 'conflict' ? <Notice tone={phase === 'done' ? 'success' : refused ? 'warning' : 'danger'} message={message} detail={detail} testID="changes-undo-message" /> : null}
+            <Presence show={phase === 'confirm' && !choices.changed} kind="height">
+                <Text role="caption" dir="auto" accessibilityRole="header">
+                    {question}
+                </Text>
+            </Presence>
+            {/* One element through every phase, so opening the question again only slides it. */}
+            <Presence show={!!message && phase !== 'conflict'} kind="height">
+                <Swap keyed={message ?? ''}>
+                    <Notice tone={phase === 'done' ? 'success' : refused ? 'warning' : 'danger'} message={message ?? undefined} detail={detail} testID="changes-undo-message" />
+                </Swap>
+            </Presence>
+            <Presence show={phase === 'confirm'} kind="height">
+                <Swap keyed={choices.changed}>
+                    {choices.changed ? (
+                        <ListChanged onAgain={choices.ask} onCancel={() => setPhase('idle')} testID="changes-undo" />
+                    ) : (
+                        <Stack gap="sm">
+                            {choices.here.length ? <UndoVersions files={choices.here} text={question} ticked={choices.ticked} onChange={choices.setTicked} testID="changes-original" /> : null}
+                            <OriginalsOnPc alike={choices.alike} refused={choices.refused} testID="changes-original-on-pc" />
+                            <Row gap="sm" wrap stack>
+                                <Button locked={pc} size="sm" variant="danger" label={t('chg.undoAll')} disabled={live} onPress={() => void run()} testID="changes-undo-confirm" />
+                                <Button size="sm" variant="secondary" label={t('mobileApp.changes.cancel')} onPress={() => setPhase('idle')} testID="changes-undo-cancel" />
+                            </Row>
+                        </Stack>
+                    )}
+                </Swap>
+            </Presence>
+            <Presence show={!!message && phase === 'conflict'} kind="height">
+                {message ? (
+                    <ConflictNotice
+                        message={message}
+                        files={files}
+                        detail={detail}
+                        onKeep={() => {
+                            setPhase('idle');
+                            clear();
+                        }}
+                        testID="changes-undo"
+                    />
+                ) : null}
+            </Presence>
             <Presence show={!!partial} kind="height">
                 {partial ? <PartialNotice message={t.plural('turnUndo.partial', partial.total, { a: partial.putBack })} files={partial.notChanged} detail={partial.detail} testID="changes-undo" /> : null}
             </Presence>

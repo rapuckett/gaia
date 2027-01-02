@@ -324,6 +324,8 @@ function within<T>(limit: HeaderLimit, pending: Promise<T>): Promise<T> {
 /** Names the reader the person agreed to; the PC sends a file's images to no other. */
 const readBy = (options?: AddFileOptions): { image_reader?: string } => (options?.imageReader ? { image_reader: options.imageReader } : {});
 
+const undoBody = (originalPaths?: readonly string[]): { original_paths?: readonly string[] } => (originalPaths?.length ? { original_paths: originalPaths } : {});
+
 export function createHttpClient(config: HttpClientConfig): GaiaClient {
     const base = normalizeBaseUrl(config.baseUrl);
     const { token, fetch } = config;
@@ -615,16 +617,16 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return getJson<{ turn_id: string; files: FileDiff[] }>(sessionChangesDiffPath(sessionId, turnId), options?.signal);
         },
 
-        undoTurn(sessionId, turnId, options) {
-            return postJson<UndoResult>(sessionChangesUndoPath(sessionId, turnId), {}, options?.signal);
+        undoTurn(sessionId, turnId, originalPaths, options) {
+            return postJson<UndoResult>(sessionChangesUndoPath(sessionId, turnId), undoBody(originalPaths), options?.signal);
         },
 
         getSessionChanges(sessionId, options) {
             return getJson<SessionChanges>(sessionChangesPartPath(sessionId, 'total'), options?.signal);
         },
 
-        undoAllChanges(sessionId, options) {
-            return postJson<UndoAllResult>(sessionChangesPartPath(sessionId, 'undoAll'), {}, options?.signal);
+        undoAllChanges(sessionId, originalPaths, options) {
+            return postJson<UndoAllResult>(sessionChangesPartPath(sessionId, 'undoAll'), undoBody(originalPaths), options?.signal);
         },
 
         getSessionGit(sessionId, options) {

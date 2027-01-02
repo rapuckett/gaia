@@ -12,7 +12,6 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { useLocaleStore } from '@/state/locale';
-import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { ThemeProvider, UIProvider, breakPath, useTheme } from '@/ui';
 
 import { TurnChanges } from './TurnChanges';
@@ -266,20 +265,49 @@ async function undo(client: ReturnType<typeof createFakeClient>) {
         screen.getByLabelText('2026/q3.md');
     });
 
-    it('stops file names and their folders growing where titles do, so ordinary names stay whole', async () => {
+    it('lists files that look the same once, with their number, and counts every file', async () => {
+        const alike = file('[a home folder]/Documents/budget.csv', 'edited');
+        await ask([file('/w/a.txt', 'edited'), alike, alike, ...Array.from({ length: 4 }, (_, i) => file(`/w/e${i}.txt`, 'edited')), { ...alike, change: 'created' }]);
+        const group = within(screen.getByTestId('turn-changes-group-edited'));
+        expect(group.getAllByText(/budget\.csv/)).toHaveLength(1);
+        group.getByLabelText('budget.csv (2 files)');
+        // Five lines stand for six files.
+        group.getByText('+1 more');
+        group.getByText(isolate('e2.txt', 'ltr'));
+        within(screen.getByTestId('turn-changes-group-created')).getByLabelText('budget.csv');
+        screen.getByText(t.plural('mobileApp.changes.confirm', 8));
+        screen.getByRole('button', { name: 'Put back 8 files' });
+    });
+
+    it.each([
+        ['en', 'ltr', '(2\u00a0files)'],
+        ['ar', 'rtl', '(\u0645\u0644\u0641\u0627\u0646)'],
+    ] as const)('reads the name before its number in %s, and keeps the number on one line', async (locale, direction, number) => {
+        useLocaleStore.getState().setLocale(locale);
+        const alike = file('[a home folder]/Documents/budget.csv', 'edited');
+        await ask([alike, alike]);
+        const name = within(screen.getByTestId('turn-changes-group-edited')).getByText(/budget\.csv/);
+        expect(StyleSheet.flatten(name.props.style).writingDirection).toBe(direction);
+        expect(name).toHaveTextContent(`${isolate('budget.csv', 'ltr')} \u2068${number}\u2069`, { normalizer: (text) => text });
+    });
+
+    it('lets file names and their folders grow with the text', async () => {
         await ask([file('/w/2025/q3.md', 'edited'), file('/w/2026/q3.md', 'created')]);
-        for (const text of [...screen.getAllByText(isolate('q3.md', 'ltr')), screen.getByText(isolate('2025', 'ltr'))]) {
-            expect(text.props.maxFontSizeMultiplier).toBe(TITLE_MAX_FONT_SCALE);
+        for (const text of [...screen.getAllByText(/q3\.md/), screen.getByText(/2025/)]) {
+            expect(text.props.maxFontSizeMultiplier).toBeUndefined();
         }
     });
 
-    it('keeps a long name on one line with its end whole, read in full', async () => {
+    it('wraps a name wider than a line and never cuts it', async () => {
         const long = 'a-very-long-quarterly-report-name-edited-by-hand.txt';
-        await ask([file(`/w/${long}`, 'edited')]);
-        screen.getByLabelText(long);
-        const tail = screen.getByText(long.slice(-8));
-        const head = screen.getByText(long.slice(0, -8));
-        for (const part of [head, tail]) expect(part.props.numberOfLines).toBe(1);
+        await ask([file(`/w/${long}`, 'edited'), file('/w/trip-plan.md', 'edited')]);
+        const group = within(screen.getByTestId('turn-changes-group-edited'));
+        await fireEvent(screen.getByLabelText(long).parent!.parent!, 'layout', { nativeEvent: { layout: { width: 200 } } });
+        const name = group.getByText(/a-very-long/);
+        expect(name.props.numberOfLines).toBeUndefined();
+        expect(name).toHaveTextContent(isolate(long, 'ltr'));
+        // A name that fits has no place to break.
+        group.getByText(isolate('trip\u2011plan.md', 'ltr'));
     });
 
     it.each([

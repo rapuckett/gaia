@@ -106,6 +106,35 @@ def test_every_version_in_between_is_saved(root, target, whole_chat):
 
 
 @both
+@pytest.mark.parametrize(
+    "pick, ends, kept", [(True, b"original", b"mine"), (False, b"mine", b"original")]
+)
+def test_a_file_already_as_wanted_still_saves_the_other_version(
+    root, target, whole_chat, pick, ends, kept
+):
+    target.write_bytes(b"original")
+    turn = _turn(root, target, b"mine", after=ends)
+    picked = [str(target)] if pick else []
+    result = _undo(root, turn, whole_chat, original_paths=picked)
+    assert target.read_bytes() == ends
+    assert _kept(result) == [kept]
+
+
+@pytest.mark.parametrize(
+    "later, kept", [(b"mine", [b"original"]), (b"later", [b"mine", b"original"])]
+)
+def test_a_file_left_alone_never_lists_a_copy_of_what_is_there(
+    root, target, later, kept
+):
+    target.write_bytes(b"original")
+    turn = _turn(root, target, b"mine", after=b"original")
+    target.write_bytes(later)
+    result = fs.restore_turn(SID, turn, root=root, original_paths=[str(target)])
+    assert target.read_bytes() == later and result["unchanged"] == 1
+    assert _kept(result) == kept
+
+
+@both
 def test_undoing_over_a_later_change_saves_that_change(root, target, whole_chat):
     target.write_bytes(b"original")
     turn = _turn(root, target)
