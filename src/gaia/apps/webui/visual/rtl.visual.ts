@@ -125,7 +125,7 @@ for (const [locale, width] of [['en', 1366], ['ar', 1024], ['en', 390]] as const
         }, width === 1366 ? 'dark' : 'light');
         const box = page.locator('.new-chat .composer-input');
         await box.fill('/browser Review the checkout page');
-        await page.locator('.composer-send').click();
+        await page.locator('.composer-send:not(.is-voice)').click();
         await expect.poll(() => creating).toBe(true);
         await page.keyboard.press('Control+Shift+o');
         await expect(page.locator('.new-chat .composer-chip-permission')).toBeEnabled();
@@ -176,7 +176,7 @@ for (const locale of ['en', 'ar']) {
         await menu.locator('[role="alert"] button').click();
         await expect(chip).toHaveClass(/is-warning/);
         await box.fill('Review my documents');
-        await page.locator('.composer-send').click();
+        await page.locator('.composer-send:not(.is-voice)').click();
         await expect.poll(() => requests).toBe(1);
         await expect(chip).toBeDisabled();
         await page.locator('.sb-actions .sb-nav-item').first().click();
@@ -18168,11 +18168,24 @@ for (const locale of ['en', 'ar']) for (const frame of ['web', 'mac', 'overlay']
         await page.locator('.bp-new-tab').click({ trial: true });
 
         // By keyboard, every tab and close button comes into view; a picked tab does too.
+        // Tab visits the open tab and every close button; the arrow keys, Home and End move between the tabs.
         const buttons = page.locator('.bp-tab button');
+        const tabbable = page.locator('.bp-tab button:not([tabindex="-1"])');
+        const reachable = await tabbable.count();
+        expect(reachable).toBe(tabs + 1);
         await buttons.first().focus();
-        for (let i = 1; i < tabs * 2; i += 1) {
+        for (let i = 0; i < reachable; i += 1) {
             await page.keyboard.press('Tab');
-            await expect(buttons.nth(i)).toBeFocused();
+            await expect(tabbable.nth(i)).toBeFocused();
+            await expect.poll(() => stripProblems(page, '.bp-tab:focus-within', frame)).toEqual([]);
+        }
+        const titles = page.locator('.bp-tab [role="tab"]');
+        await titles.nth(tabs - 1).focus();
+        await page.keyboard.press('Home');
+        await expect(titles.first()).toBeFocused();
+        for (let i = 1; i < tabs; i += 1) {
+            await page.keyboard.press(locale === 'ar' ? 'ArrowLeft' : 'ArrowRight');
+            await expect(titles.nth(i)).toBeFocused();
             await expect.poll(() => stripProblems(page, '.bp-tab:focus-within', frame)).toEqual([]);
         }
         await buttons.first().focus();
