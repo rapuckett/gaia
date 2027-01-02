@@ -2655,12 +2655,13 @@ def test_an_allowed_device_sets_the_default_permission_mode(setup):
     from gaia.ui import permissions
 
     app, clients, device = setup
+    before = permissions.default_mode()
     for caller in ("tunnel", "pending"):
         resp = clients[caller].put(
             "/api/chat/permissions", json={"mode": "full_access"}
         )
         assert resp.status_code == 403, caller
-    assert permissions.default_mode() == permissions.MODE_ASK
+    assert permissions.default_mode() == before != permissions.MODE_FULL_ACCESS
 
     try:
         with _Audit() as audit:

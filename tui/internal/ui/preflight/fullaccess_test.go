@@ -156,6 +156,44 @@ func TestWriteFullAccessCreatesAMissingConfig(t *testing.T) {
 	}
 }
 
+// A config.json the TUI creates is a fresh install's, so new Agent UI chats
+// start in Auto; one that already exists keeps what it says.
+func TestCreatingTheConfigSavesAFreshInstallsAuto(t *testing.T) {
+	dir := t.TempDir()
+	read := func(path string) map[string]any {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := map[string]any{}
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+
+	fresh := filepath.Join(dir, "fresh.json")
+	t.Setenv(configFileEnv, fresh)
+	if _, err := WriteFullAccess(false); err != nil {
+		t.Fatal(err)
+	}
+	if doc := read(fresh); doc["auto_mode"] != true {
+		t.Errorf("a created config must hold auto_mode true, got %v", doc)
+	}
+
+	existing := filepath.Join(dir, "existing.json")
+	if err := os.WriteFile(existing, []byte(`{"default_model":"M"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(configFileEnv, existing)
+	if _, err := WriteFullAccess(false); err != nil {
+		t.Fatal(err)
+	}
+	if _, saved := read(existing)["auto_mode"]; saved {
+		t.Error("an existing config must not gain auto_mode: it keeps Ask")
+	}
+}
+
 func TestProbeWithIgnoresProcessEnv(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "other.json")
 	if err := os.WriteFile(other, []byte(`{"full_access":false}`), 0o600); err != nil {

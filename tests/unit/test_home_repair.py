@@ -418,7 +418,8 @@ def test_damaged_settings_are_named_kept_and_replaced_by_defaults(home, raw):
 
     assert result.kept_at.name.startswith("config.damaged-")
     assert result.kept_at.read_bytes() == raw
-    assert not config.exists()
+    # The install existed, so its new settings keep new chats in Ask.
+    assert json.loads(config.read_text(encoding="utf-8")) == {"auto_mode": False}
     assert hr.find_damaged_settings() is None
 
 

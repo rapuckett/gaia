@@ -101,7 +101,14 @@ func editConfigDoc(edit func(doc map[string]any) error) (string, error) {
 	if path == "" {
 		return "", fmt.Errorf("cannot locate ~/.gaia/config.json (no home directory)")
 	}
-	return editDoc(path, edit)
+	return editDoc(path, func(doc map[string]any) error {
+		// A config.json created here is a fresh install's, as in Python's
+		// GaiaConfig._new_doc: new Agent UI chats start in Auto.
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			doc["auto_mode"] = true
+		}
+		return edit(doc)
+	})
 }
 
 // editDoc is editConfigDoc for any JSON file GAIA's programs share.

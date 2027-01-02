@@ -7,12 +7,14 @@ Each turn gets a fresh ``SSEOutputHandler``. The UI keeps permission decisions
 here across turns. The native GAIA agent owns its session grants and reports
 them to the UI through the sidecar relay.
 
-- **ask** (the default): every confirmation-gated tool call asks.
+- **ask**: every confirmation-gated tool call asks. New chats start in it on
+  an install whose config predates Auto, or with ``ask_mode`` set.
 - **auto**: GAIA decides which gated calls need the person
   (:mod:`gaia.ui.auto_mode`): routine work runs, and a call that could do
   lasting harm, reach outside the chat's folders or go beyond what was asked
   is asked about, with the reason. A chat created in this backend run starts
-  on it when ``auto_mode`` is set in ``~/.gaia/config.json``.
+  on it when ``auto_mode`` is on in ``~/.gaia/config.json`` (as it is on a
+  fresh install) and ``ask_mode`` is not.
 - **workspace**: inside the chat's folders, file edits run without asking and
   so do shell commands, in the OS sandbox
   (:mod:`gaia.agents.base.workspace_sandbox`) that lets them write those
@@ -62,13 +64,14 @@ CONFIRM_TIMEOUT_SECONDS = 600
 
 
 def default_mode() -> str:
-    """The mode a new chat starts in: ``full_access``, else ``auto_mode``, in the config."""
+    """The mode a new chat starts in: ``full_access``, else Auto when ``auto_mode``
+    is on and ``ask_mode`` is not, else Ask. An unreadable config raises."""
     from gaia.config import GaiaConfig
 
     config = GaiaConfig.load()
     if config.full_access:
         return MODE_FULL_ACCESS
-    return MODE_AUTO if config.auto_mode else MODE_ASK
+    return MODE_AUTO if config.auto_mode and not config.ask_mode else MODE_ASK
 
 
 def _check_mode(mode: str) -> None:

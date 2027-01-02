@@ -3606,9 +3606,13 @@ class TestHardwareChatModel(unittest.TestCase):
                     with patch.object(cmd, "_print_warning") as warned:
                         cmd._set_aside_unreadable_config()
                 self.assertEqual(kept.read_text(encoding="utf-8"), broken)
-                self.assertFalse(path.exists())
+                # The install existed, so its new settings keep new chats in Ask.
+                self.assertEqual(
+                    path.read_text(encoding="utf-8"), '{\n  "auto_mode": false\n}\n'
+                )
                 self.assertIn(str(kept), warned.call_args[0][0])
                 self.assertIsNone(GaiaConfig.load().default_model)
+                self.assertFalse(GaiaConfig.load().auto_mode)
 
     def test_a_rejected_key_is_not_called_an_unreachable_server(self):
         from gaia.installer.init_command import InitCommand

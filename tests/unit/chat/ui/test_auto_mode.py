@@ -919,6 +919,10 @@ def _write_config(data):
     config_mod.GAIA_CONFIG_FILE.write_text(json.dumps(data), encoding="utf-8")
 
 
+def _read_config():
+    return json.loads(config_mod.GAIA_CONFIG_FILE.read_text(encoding="utf-8"))
+
+
 class TestMode:
     def test_auto_reaches_the_attached_turn_and_off_again(self):
         perms = permissions.SessionPermissions()
@@ -931,21 +935,91 @@ class TestMode:
         perms.set_mode(permissions.MODE_ASK)
         assert handler.auto_mode is False
 
-    def test_a_new_chat_starts_in_the_saved_default(self):
-        assert permissions.default_mode() == permissions.MODE_ASK
-        _write_config({"auto_mode": True})
+    @pytest.mark.parametrize(
+        "first_save",
+        [
+            lambda: config_mod.GaiaConfig.save_key("default_model", "M"),
+            lambda: config_mod.GaiaConfig.update(lambda c: None),
+            lambda: config_mod.GaiaConfig.edit_doc(lambda d: d.update(x=1)),
+            lambda: config_mod.GaiaConfig.load().save(),
+        ],
+        ids=["save_key", "update", "edit_doc", "save"],
+    )
+    def test_a_fresh_install_starts_in_auto_and_stays_there(self, first_save):
+        assert not config_mod.GAIA_CONFIG_FILE.exists()
         assert permissions.default_mode() == permissions.MODE_AUTO
-        # Full access, which the TUI also reads, wins over Auto.
-        _write_config({"auto_mode": True, "full_access": True})
-        assert permissions.default_mode() == permissions.MODE_FULL_ACCESS
+        first_save()
+        assert _read_config()["auto_mode"] is True
+        assert permissions.default_mode() == permissions.MODE_AUTO
+
+    def test_an_existing_config_without_the_key_keeps_ask(self):
+        _write_config({"default_model": "M", "full_access": False})
+        assert permissions.default_mode() == permissions.MODE_ASK
+        config_mod.GaiaConfig.save_key("last_model", "X")
+        assert "auto_mode" not in _read_config()
+        assert permissions.default_mode() == permissions.MODE_ASK
+        # A save that writes every field writes the Ask it read.
+        config_mod.GaiaConfig.update(lambda c: None)
+        assert _read_config()["auto_mode"] is False
+        assert permissions.default_mode() == permissions.MODE_ASK
 
     @pytest.mark.parametrize(
-        "saved", [{"ask_mode": False}, {"ask_mode": True, "auto_mode": False}]
+        "saved, mode",
+        [
+            ({"auto_mode": True}, permissions.MODE_AUTO),
+            ({"auto_mode": False}, permissions.MODE_ASK),
+            # Full access, which the TUI also reads, wins over Auto and Ask.
+            ({"auto_mode": True, "full_access": True}, permissions.MODE_FULL_ACCESS),
+            ({"auto_mode": False, "full_access": True}, permissions.MODE_FULL_ACCESS),
+        ],
     )
-    def test_a_config_from_amds_0_28_2_loads_and_starts_in_ask(self, saved):
-        # AMD's 0.28.2 saves ask_mode, where false means Auto; this fork keeps Ask.
-        _write_config({**saved, "default_model": "M"})
+    def test_an_explicit_choice_is_kept(self, saved, mode):
+        _write_config(saved)
+        assert permissions.default_mode() == mode
+
+    @pytest.mark.parametrize(
+        "saved, mode",
+        [
+            ({"ask_mode": True, "auto_mode": True}, permissions.MODE_ASK),
+            ({"ask_mode": True, "auto_mode": False}, permissions.MODE_ASK),
+            ({"ask_mode": False, "auto_mode": True}, permissions.MODE_AUTO),
+            ({"ask_mode": False, "auto_mode": False}, permissions.MODE_ASK),
+            (
+                {"ask_mode": True, "auto_mode": True, "full_access": True},
+                permissions.MODE_FULL_ACCESS,
+            ),
+        ],
+    )
+    def test_ask_mode_true_wins_over_auto_mode(self, saved, mode):
+        _write_config(saved)
+        assert permissions.default_mode() == mode
+
+    @pytest.mark.parametrize("ask_mode", [False, True])
+    def test_a_config_from_amds_0_28_2_loads_and_starts_in_ask(self, ask_mode):
+        # AMD's 0.28.2 saves ask_mode and no auto_mode; false meant Auto there.
+        # Whether Ask was chosen can't be told, so this install keeps Ask.
+        _write_config(
+            {"ask_mode": ask_mode, "full_access": False, "default_model": "M"}
+        )
         assert config_mod.GaiaConfig.load().default_model == "M"
+        assert permissions.default_mode() == permissions.MODE_ASK
+
+    def test_an_unreadable_config_never_starts_a_chat_in_auto(self):
+        config_mod.GAIA_CONFIG_FILE.write_text("{not json", encoding="utf-8")
+        with pytest.raises(config_mod.GaiaConfigError, match="config.json"):
+            permissions.default_mode()
+
+    def test_a_config_set_aside_by_repair_keeps_ask(self):
+        from gaia import home_repair
+
+        config_mod.GAIA_CONFIG_FILE.write_text("{not json", encoding="utf-8")
+        assert home_repair.repair_settings().kept_at is not None
+        assert permissions.default_mode() == permissions.MODE_ASK
+
+    def test_a_config_gaia_init_replaces_as_unreadable_keeps_ask(self):
+        config_mod.GAIA_CONFIG_FILE.write_text("{not json", encoding="utf-8")
+        config_mod.GaiaConfig.update(lambda c: None, on_unreadable=lambda e: None)
+        assert _read_config()["auto_mode"] is False
         assert permissions.default_mode() == permissions.MODE_ASK
 
     def test_seed_new_session_in_auto(self):
@@ -975,11 +1049,26 @@ class TestRoutes:
         assert saved["auto_mode"] is True
         assert saved["full_access"] is False
         assert saved["default_model"] == "M"
+        assert "ask_mode" in saved and saved["ask_mode"] is False
         assert client.get("/api/chat/permissions").json()["default_mode"] == "auto"
 
         client.put("/api/chat/permissions", json={"mode": "ask"})
         saved = json.loads(config_mod.GAIA_CONFIG_FILE.read_text(encoding="utf-8"))
         assert saved["auto_mode"] is False and saved["full_access"] is False
+
+    def test_put_default_auto_turns_ask_mode_off_so_it_takes(self, client):
+        _write_config({"ask_mode": True, "auto_mode": False})
+        client.put("/api/chat/permissions", json={"mode": "auto"})
+        assert _read_config()["ask_mode"] is False
+        assert client.get("/api/chat/permissions").json()["default_mode"] == "auto"
+        # Choosing Ask leaves the terminal UI's ask_mode as it is.
+        _write_config({"ask_mode": True, "auto_mode": True})
+        client.put("/api/chat/permissions", json={"mode": "ask"})
+        assert _read_config() == {
+            "ask_mode": True,
+            "auto_mode": False,
+            "full_access": False,
+        }
 
     def test_a_chat_switches_to_auto(self, client):
         sid = client.app.state.db.create_session()["id"]
