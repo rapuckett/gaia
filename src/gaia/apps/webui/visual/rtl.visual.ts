@@ -630,7 +630,7 @@ const auditOnce = async (page: Page): Promise<string[]> => {
                 .find((top) => top && !el.contains(top) && !top.contains(el) && !top.closest(floating));
             // The phone's floating sidebar button may sit over a side pane's blank gutter, but never over its content.
             const overGutter = hidden?.classList.contains('sidebar-toggle') && el.matches('.document-pane.is-overlay') && (() => {
-                const t = hidden.getBoundingClientRect();
+                const t = hidden!.getBoundingClientRect();
                 return ![...el.querySelectorAll('button, a, input, h1, h2, h3, [data-cut]')].some((c) => {
                     const r = c.getBoundingClientRect();
                     return r.width > 0 && r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top;
