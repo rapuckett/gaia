@@ -6,12 +6,12 @@ import { File } from 'expo-file-system';
 
 import { composeWithLinks } from '@webui/utils/attachmentLinks';
 import { isMediaFile } from '@webui/utils/mediaFiles';
-import { uploadRefusalText } from '@webui/utils/uploadErrors';
+import { retryableUploadStatus, uploadRefusalText } from '@webui/utils/uploadErrors';
 
-import { GaiaApiError } from '@/api/errors';
+import { GaiaApiError, GaiaNetworkError, GaiaUnreachableError } from '@/api/errors';
 import { useGaiaClient, requireClient } from '@/data';
 import { describeError, useT } from '@/i18n/useT';
-import { attachedIn, beginUpload, boxOf, changeAttached, dropAttached, endUpload, releasePasted, useAttachedIn, type Attachment } from '@/state/attachments';
+import { attachedIn, beginUpload, boxOf, changeAttached, dropAttached, endUpload, releasePasted, setSimilar, similarIn, useAttachedIn, useSimilarIn, type Attachment } from '@/state/attachments';
 import { currentOwner, useOwner } from '@/state/owner';
 
 import type { PickedFile } from './pickFiles';
@@ -24,6 +24,11 @@ export interface Attachments {
     box?: string;
     items: Attachment[];
     add(files: PickedFile[]): void;
+    /** Picked files that look like ones already attached; Send waits until they are included or skipped. */
+    similar: PickedFile[];
+    resolveSimilar(include: boolean): void;
+    /** Uploads again the files whose upload was interrupted. */
+    retryFailed(): void;
     /** A chip for something that never reached the upload, such as a camera that is off. */
     addFailed(name: string, message: string): void;
     remove(id: string): void;
@@ -47,6 +52,7 @@ export function useAttachments(chat?: string): Attachments {
     const page = useId();
     const box = boxOf(owner, chat ?? `new ${page}`);
     const items = useAttachedIn(box);
+    const similar = useSimilarIn(box);
     const ownsBox = chat === undefined;
     useEffect(() => (ownsBox ? () => dropAttached(box) : undefined), [ownsBox, box]);
 
@@ -69,7 +75,10 @@ export function useAttachments(chat?: string): Attachments {
                 if (controller.signal.aborted) return;
                 const body = err instanceof GaiaApiError ? err.body : null;
                 const reason = typeof body?.status === 'string' ? body.status : null;
-                patch({ status: 'failed', error: uploadRefusalText(reason, body, describeError(err, t), t) });
+                const retryable = err instanceof GaiaApiError
+                    ? retryableUploadStatus(err.status)
+                    : [GaiaNetworkError, GaiaUnreachableError, SyntaxError, TypeError].some((kind) => err instanceof kind);
+                patch({ status: 'failed', error: uploadRefusalText(reason, body, describeError(err, t), t), retryable });
             } finally {
                 endUpload(a.id, controller);
             }
@@ -77,28 +86,35 @@ export function useAttachments(chat?: string): Attachments {
         [box, client, t],
     );
 
-    const add = useCallback(
-        (files: PickedFile[]) => {
+    const enqueue = useCallback(
+        (files: PickedFile[], confirmed: boolean) => {
             // Picked for a PC the app has left since: it goes to no other one.
             if (currentOwner() !== owner) {
                 files.forEach(releasePasted);
                 return;
             }
-            // The same file picked twice is one chip; a refused one may be tried again.
             const keyOf = (f: PickedFile) => (f.size === undefined ? f.uri : `${f.name}|${f.size}|${f.modified ?? ''}`);
-            const seen = new Set<string>();
-            const fresh = files
-                .filter((f) => {
-                    const key = keyOf(f);
-                    if (seen.has(key) || attachedIn(box).some((p) => p.key === key && p.status !== 'failed')) {
-                        releasePasted(f);
-                        return false;
+            // A refused file is replaced by picking it again; one still to be retried counts as attached.
+            const refused = (a: Attachment) => a.status === 'failed' && !a.retryable;
+            const attached = new Set(attachedIn(box).filter((a) => !refused(a)).map((a) => a.key));
+            const asked = new Set(similarIn(box).map(keyOf));
+            const picked = new Set<string>();
+            const check: PickedFile[] = [];
+            const fresh: Attachment[] = [];
+            for (const f of files) {
+                if (picked.has(f.uri)) continue;
+                picked.add(f.uri);
+                const key = keyOf(f);
+                if (!confirmed && attached.has(key)) {
+                    if (asked.has(key)) releasePasted(f);
+                    else {
+                        asked.add(key);
+                        check.push(f);
                     }
-                    seen.add(key);
-                    return true;
-                })
-                .map((f): Attachment => ({
-                    key: keyOf(f),
+                    continue;
+                }
+                fresh.push({
+                    key,
                     id: newId(),
                     name: f.name,
                     uri: f.uri,
@@ -106,13 +122,36 @@ export function useAttachments(chat?: string): Attachments {
                     isImage: !!f.mimeType?.startsWith('image/'),
                     isMedia: isMediaFile(f.name),
                     status: 'uploading',
-                }));
+                });
+            }
+            if (check.length) setSimilar(box, [...similarIn(box), ...check]);
             if (fresh.length === 0) return;
-            changeAttached(box, (now) => [...now.filter((p) => !fresh.some((a) => a.key === p.key)), ...fresh]);
+            changeAttached(box, (now) => [...now.filter((p) => !(refused(p) && fresh.some((a) => a.key === p.key))), ...fresh]);
             fresh.forEach((a) => void upload(a));
         },
         [box, owner, upload],
     );
+
+    const add = useCallback((files: PickedFile[]) => enqueue(files, false), [enqueue]);
+
+    const resolveSimilar = useCallback(
+        (include: boolean) => {
+            const waiting = similarIn(box);
+            setSimilar(box, []);
+            if (include) enqueue(waiting, true);
+            else waiting.forEach(releasePasted);
+        },
+        [box, enqueue],
+    );
+
+    const retryFailed = useCallback(() => {
+        const again = attachedIn(box)
+            .filter((a) => a.status === 'failed' && a.retryable)
+            .map((a): Attachment => ({ ...a, status: 'uploading', error: undefined, progress: undefined, retryable: false }));
+        if (again.length === 0) return;
+        changeAttached(box, (now) => now.map((a) => again.find((b) => b.id === a.id) ?? a));
+        again.forEach((a) => void upload(a));
+    }, [box, upload]);
 
     const addFailed = useCallback(
         (name: string, message: string) => {
@@ -156,6 +195,9 @@ export function useAttachments(chat?: string): Attachments {
         box,
         items,
         add,
+        similar,
+        resolveSimilar,
+        retryFailed,
         addFailed,
         remove,
         restore,

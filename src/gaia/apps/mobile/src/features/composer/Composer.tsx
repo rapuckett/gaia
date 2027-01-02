@@ -430,9 +430,10 @@ export function Composer({
     const refused = attachments?.items.filter((a) => a.error) ?? [];
     // First-strong isolates keep a Latin file name in one piece inside Arabic text.
     const refusedNames = refused.map((a) => `\u2068${a.name}\u2069`).join(t.bare('composer.refusedJoin'));
-    const canSend = !disabledReason && !attachments?.uploading && hasContent && !tooLong && !refusedNames;
+    const unresolved = !!attachments?.similar.length;
+    const canSend = !disabledReason && !attachments?.uploading && hasContent && !tooLong && !refusedNames && !unresolved;
     // Send stays tappable during an upload so the tap can say to wait.
-    const waitUpload = !!attachments?.uploading && !disabledReason && !tooLong && !refusedNames && (message.length > 0 || attachments.items.length > 0);
+    const waitUpload = !!attachments?.uploading && !disabledReason && !tooLong && !refusedNames && !unresolved && (message.length > 0 || attachments.items.length > 0);
     const [uploadTapped, setUploadTapped] = useState(false);
     if (!attachments?.uploading && uploadTapped) setUploadTapped(false);
     const [voiceTapped, setVoiceTapped] = useState(false);

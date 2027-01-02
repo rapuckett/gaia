@@ -224,7 +224,7 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
             },
             carryDraft: (sessionId, text) => {
                 // Text with files attached stays with its files.
-                if (attachments.items.length > 0) return false;
+                if (attachments.items.length > 0 || attachments.similar.length > 0) return false;
                 useComposerQueueStore.setState((s) => ({ drafts: { ...s.drafts, [sessionId]: text } }));
                 return true;
             },

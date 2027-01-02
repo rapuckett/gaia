@@ -80,6 +80,7 @@ function AttachmentHarness({ restored }: { restored: jest.Mock }) {
     const [items, setItems] = useState([att('1', 'a.pdf'), att('2', 'b.pdf'), att('3', 'c.pdf')]);
     const attachments = {
         items,
+        similar: [],
         remove: (id: string) => setItems((prev) => prev.filter((a) => a.id !== id)),
         restore: (item: Attachment, index: number) => {
             restored(item, index);

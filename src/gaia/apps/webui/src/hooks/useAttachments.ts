@@ -11,7 +11,7 @@ import { usePickedElementsStore } from '../stores/pickedElementsStore';
 import { holdUndo } from '../stores/undoStore';
 import { isolate } from '../i18n/registry';
 import { isMediaFile } from '../utils/mediaFiles';
-import { uploadRefusalText } from '../utils/uploadErrors';
+import { retryableUploadStatus, uploadRefusalText } from '../utils/uploadErrors';
 import type { Attachment, UploadedAttachment } from '../types';
 import type { PageElementWire } from '../../services/browser-pane/contract';
 
@@ -109,7 +109,7 @@ export function useAttachments(): UseAttachments {
             if (!mounted.current) return;
             const message = uploadErrorText(err, t);
             const retryable = err instanceof api.ApiError
-                ? [0, 408, 429, 500, 502, 503, 504].includes(err.httpStatus)
+                ? retryableUploadStatus(err.httpStatus)
                 : err instanceof SyntaxError || err instanceof TypeError;
             patch(attachment.id, (a) => ({ ...a, uploading: false, error: message, retryable }));
         } finally {

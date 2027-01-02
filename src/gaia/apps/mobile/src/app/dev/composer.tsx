@@ -32,6 +32,9 @@ const attachmentsFixture = (emptyFileError: string): Attachments => ({
     restore: noop,
     addFailed: noop,
     remove: noop,
+    similar: [],
+    resolveSimilar: noop,
+    retryFailed: noop,
     clear: noop,
     uploading: true,
     hasUploaded: true,
@@ -50,6 +53,27 @@ function PasteOfferScene() {
     return (
         <UIProvider>
             <Screen keyboard="avoid" footerBleed footer={<Composer ref={control} value={text} onChange={setText} onSend={noop} attachments={attachments} />} />
+        </UIProvider>
+    );
+}
+
+/** /dev/composer?state=uploadsFailed or repeats: what the box offers for interrupted uploads and for files picked twice. */
+function UploadsScene({ repeats }: { repeats: boolean }) {
+    const t = useT();
+    const base = attachmentsFixture('');
+    const failed = (id: string, name: string, error: string, retryable: boolean) => ({ id, key: id, name, uri: '', isImage: false, isMedia: false, status: 'failed' as const, error, retryable });
+    const attachments: Attachments = {
+        ...base,
+        items: repeats
+            ? [{ ...base.items[1]!, id: 'r', name: 'quarterly-report-final-v3.pdf' }]
+            : [failed('x', 'quarterly-report-final-v3.pdf', t('composer.upload.unconfirmed'), true), failed('y', 'notes.txt', t('composer.upload.empty'), false)],
+        similar: repeats ? [{ uri: 'a', name: 'quarterly-report-final-v3.pdf' }, { uri: 'b', name: 'IMG_2041.jpg' }] : [],
+        uploading: false,
+        hasUploaded: repeats,
+    };
+    return (
+        <UIProvider>
+            <Screen keyboard="avoid" footerBleed footer={<Composer value="Summarize these" onChange={noop} onSend={noop} attachments={attachments} />} />
         </UIProvider>
     );
 }
@@ -75,6 +99,7 @@ export default function ComposerGalleryRoute() {
     }
     if (state === 'held') return <HeldGallery />;
     if (state === 'pasteOffer') return <PasteOfferScene />;
+    if (state === 'uploadsFailed' || state === 'repeats') return <UploadsScene repeats={state === 'repeats'} />;
     if ((NEW_CHAT_SCENES as readonly string[]).includes(state ?? '')) return <NewChatScenes key={state} state={state as NewChatScene} />;
     if (state && (COMPOSER_MENU_STATES as readonly string[]).includes(state)) return <ComposerMenusGallery key={state} state={state as ComposerMenuState} />;
     const folder = { path: '/Users/Shared/GAIA demo/Projects/gaia', name: 'gaia-notes', gaia_folder: false, choosable: false };

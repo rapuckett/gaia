@@ -13,8 +13,10 @@ import {
   AnimatedRow,
   AnimatedRows,
   Button,
+  Collapse,
   Icon,
   IconButton,
+  Notice,
   ProgressLine,
   Row,
   Stack,
@@ -23,11 +25,13 @@ import {
   useTheme,
   VScrollFade,
 } from "@/ui";
-import { FileText, X } from "@/ui/icons";
+import { FileText, RotateCw, X } from "@/ui/icons";
 
 import type { Attachment, Attachments } from "./useAttachments";
 
 const COMPACT_ROWS = 2;
+/** About four file names; more scroll. */
+const REPEAT_NAMES_HEIGHT = 96;
 
 /** Told the height of the chips' box as drawn, of the first chip and of all of them; 0 each with no files. */
 export interface ChipSizes {
@@ -76,8 +80,68 @@ export function AttachmentChips({ attachments, seedRemove, maxHeight, sizes }: {
           </VScrollFade>
         </View>
       )}
+      <FailedUploads attachments={attachments} />
+      <PossibleRepeats attachments={attachments} />
       <UndoBar undo={undo} testID="attachment-undo-bar" />
     </>
+  );
+}
+
+/** Retries or removes the failed uploads together; each chip above keeps its own answer. */
+function FailedUploads({ attachments }: { attachments: Attachments }) {
+  const t = useT();
+  const failed = attachments.items.filter((a) => a.status === "failed");
+  const retries = failed.filter((a) => a.retryable).length;
+  const show = failed.length > 1 || retries > 0;
+  // What was last offered stays while the row closes.
+  const [offered, setOffered] = useState({ failed: failed.length, retries });
+  if (show && (offered.failed !== failed.length || offered.retries !== retries)) setOffered({ failed: failed.length, retries });
+  const one = offered.failed === 1;
+  return (
+    <Collapse show={show}>
+      <Row gap="sm" wrap testID="composer-recovery">
+        {offered.retries > 0 ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={RotateCw}
+            label={one ? t("newChat.tryAgain") : t("composer.retryUploads", { n: offered.retries })}
+            onPress={attachments.retryFailed}
+          />
+        ) : null}
+        <Button
+          variant="ghost"
+          size="sm"
+          label={one ? t("queue.remove") : t("composer.removeFailed", { n: offered.failed })}
+          onPress={() => failed.forEach((a) => attachments.remove(a.id))}
+        />
+      </Row>
+    </Collapse>
+  );
+}
+
+/** Asks about picked files that look like ones already attached. */
+function PossibleRepeats({ attachments }: { attachments: Attachments }) {
+  const t = useT();
+  const { similar } = attachments;
+  const [asked, setAsked] = useState(similar);
+  if (similar.length > 0 && asked !== similar) setAsked(similar);
+  return (
+    <Collapse show={similar.length > 0}>
+      <Notice tone="info" role="status" message={t("composer.similar", { n: asked.length })} testID="composer-similar">
+        <VScrollFade maxHeight={REPEAT_NAMES_HEIGHT} keyboardShouldPersistTaps="handled">
+          {asked.map((file) => (
+            <FileName key={file.uri} role="label" compact>
+              {file.name}
+            </FileName>
+          ))}
+        </VScrollFade>
+        <Row gap="sm" wrap>
+          <Button variant="secondary" size="sm" label={t("composer.include")} onPress={() => attachments.resolveSimilar(true)} />
+          <Button variant="ghost" size="sm" label={t("composer.skip")} onPress={() => attachments.resolveSimilar(false)} />
+        </Row>
+      </Notice>
+    </Collapse>
   );
 }
 

@@ -162,6 +162,9 @@ describe('Composer', () => {
             remove: jest.fn(),
             restore: jest.fn(),
             clear: jest.fn(),
+            similar: [],
+            resolveSimilar: jest.fn(),
+            retryFailed: jest.fn(),
             uploading: true,
             hasUploaded: false,
             compose: (text: string) => text,
@@ -184,6 +187,9 @@ describe('Composer', () => {
             remove: jest.fn(),
             restore: jest.fn(),
             clear: jest.fn(),
+            similar: [],
+            resolveSimilar: jest.fn(),
+            retryFailed: jest.fn(),
             uploading: false,
             hasUploaded: true,
             compose: (text) => (text ? `${text}\n\n[a.pdf](/u/a.pdf)` : '[a.pdf](/u/a.pdf)'),
@@ -204,6 +210,9 @@ describe('Composer', () => {
             remove: jest.fn(),
             restore: jest.fn(),
             clear: jest.fn(),
+            similar: [],
+            resolveSimilar: jest.fn(),
+            retryFailed: jest.fn(),
             uploading: false,
             hasUploaded: false,
             compose: (text) => text,
@@ -213,11 +222,36 @@ describe('Composer', () => {
         expect(find(r, 'composer-send').props.disabled).toBe(true);
         expect(find(r, 'composer-refused')).toBeTruthy();
     });
+
+    it('holds Send while a possible repeat waits for a choice, during an upload too', async () => {
+        const attachments: Attachments = {
+            items: [],
+            similar: [{ uri: 'file:///a.pdf', name: 'a.pdf' }],
+            add: jest.fn(),
+            addFailed: jest.fn(),
+            remove: jest.fn(),
+            restore: jest.fn(),
+            resolveSimilar: jest.fn(),
+            retryFailed: jest.fn(),
+            clear: jest.fn(),
+            uploading: false,
+            hasUploaded: true,
+            compose: (text) => text,
+        };
+        const { r, onSend } = await mount({ attachments });
+        await type(r, 'hello');
+        for (const uploading of [false, true]) {
+            await act(async () => r.render(<Composer onSend={onSend} attachments={{ ...attachments, uploading }} />));
+            expect(find(r, 'composer-send').props.disabled).toBe(true);
+            await act(async () => find(r, 'composer-send').props.onPress());
+        }
+        expect(onSend).not.toHaveBeenCalled();
+    });
 });
 
 describe('large paste offer', () => {
     const pasted = Array.from({ length: 45 }, (_, i) => `row ${i}`).join('\n');
-    const withFiles = (): Attachments => ({ items: [], add: jest.fn(), addFailed: jest.fn(), remove: jest.fn(), restore: jest.fn(), clear: jest.fn(), uploading: false, hasUploaded: false, compose: (t) => t });
+    const withFiles = (): Attachments => ({ items: [], add: jest.fn(), addFailed: jest.fn(), remove: jest.fn(), restore: jest.fn(), clear: jest.fn(), similar: [], resolveSimilar: jest.fn(), retryFailed: jest.fn(), uploading: false, hasUploaded: false, compose: (t) => t });
 
     it('offers the paste with its line count, and Attach moves it to a text file without a blank line', async () => {
         const attachments = withFiles();
