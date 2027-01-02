@@ -628,7 +628,15 @@ const auditOnce = async (page: Page): Promise<string[]> => {
             const box = el.getBoundingClientRect();
             const hidden = [box.left + 10, (box.left + box.right) / 2, box.right - 10].flatMap((x) => [box.top + 10, (box.top + box.bottom) / 2, box.bottom - 10].map((y) => document.elementFromPoint(x, y)))
                 .find((top) => top && !el.contains(top) && !top.contains(el) && !top.closest(floating));
-            if (hidden) problems.push(`opens behind ${label(hidden)}: ${label(el)}`);
+            // The phone's floating sidebar button may sit over a side pane's blank gutter, but never over its content.
+            const overGutter = hidden?.classList.contains('sidebar-toggle') && el.matches('.document-pane.is-overlay') && (() => {
+                const t = hidden.getBoundingClientRect();
+                return ![...el.querySelectorAll('button, a, input, h1, h2, h3, [data-cut]')].some((c) => {
+                    const r = c.getBoundingClientRect();
+                    return r.width > 0 && r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top;
+                });
+            })();
+            if (hidden && !overGutter) problems.push(`opens behind ${label(hidden)}: ${label(el)}`);
         }
 
         for (const el of document.querySelectorAll('body *')) {
@@ -5937,11 +5945,7 @@ for (const locale of ['en', 'ar']) {
         const headBox = await arabic.locator('.doc-name-head').boundingBox();
         expect(ext.box.right).toBeLessThanOrEqual(headBox!.x + 0.5);
         await shot(page, `documents-${locale}-long-names`);
-        console.log('DBG', JSON.stringify(await page.evaluate(() => {
-            const chain = (el: Element | null) => { const out: string[] = []; for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); out.push(`${e.tagName}.${String(e.className).slice(0, 30)} pos=${c.position} z=${c.zIndex} op=${c.opacity} tf=${c.transform !== 'none'} iso=${c.isolation}`); } return out; };
-            return { vw: innerWidth, hit: chain(document.elementFromPoint(10, 10)), overlay: chain(document.querySelector('.modal-overlay')) };
-        })));
-        expect(await audit(page)).toEqual([]);
+expect(await audit(page)).toEqual([]);
     });
 
     // A file GAIA couldn't read used to be counted with the readable ones.
