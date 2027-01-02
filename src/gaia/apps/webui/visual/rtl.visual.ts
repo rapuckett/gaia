@@ -5937,6 +5937,10 @@ for (const locale of ['en', 'ar']) {
         const headBox = await arabic.locator('.doc-name-head').boundingBox();
         expect(ext.box.right).toBeLessThanOrEqual(headBox!.x + 0.5);
         await shot(page, `documents-${locale}-long-names`);
+        console.log('DBG', JSON.stringify(await page.evaluate(() => {
+            const chain = (el: Element | null) => { const out: string[] = []; for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); out.push(`${e.tagName}.${String(e.className).slice(0, 30)} pos=${c.position} z=${c.zIndex} op=${c.opacity} tf=${c.transform !== 'none'} iso=${c.isolation}`); } return out; };
+            return { vw: innerWidth, hit: chain(document.elementFromPoint(10, 10)), overlay: chain(document.querySelector('.modal-overlay')) };
+        })));
         expect(await audit(page)).toEqual([]);
     });
 
@@ -9070,6 +9074,15 @@ for (const [width, height] of [[360, 510], [390, 720], [790, 600], [1024, 640]])
             [modeChip(page), page.locator('.run-mode-menu')],
             [page.locator('.run-mode-customize'), page.locator('.composer-options')],
         ]) {
+            // Where the row is under 480px the Advanced chip goes: the model menu ends in Customize instead.
+            if (await trigger.isHidden()) {
+                expect(await trigger.evaluate((el) => getComputedStyle(el).display), 'the Advanced chip is gone, not cut off').toBe('none');
+                await modeChip(page).click();
+                await expect(page.getByRole('dialog').getByRole('button', { name: /^Customize/ })).toBeInViewport({ ratio: 1 });
+                await page.keyboard.press('Escape');
+                await expect(modeChip(page)).toBeFocused();
+                continue;
+            }
             await trigger.click();
             await expect(menu).toBeInViewport({ ratio: 1 });
             await page.keyboard.press('Escape');
@@ -9147,13 +9160,8 @@ for (const locale of ['en', 'ar']) {
     test(`the run-mode menu fits a phone (${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 780 });
         await open(page, '', locale, (p) => withCloudInUse(p));
-        const advanced = page.locator('.run-mode-customize');
-        await expect(advanced).toBeInViewport({ ratio: 1 });
-        await advanced.click();
-        await expect(page.locator('.composer-options .popover-item')).toHaveCount(4);
-        await expect(page.locator('.composer-options')).toBeInViewport({ ratio: 1 });
-        await page.keyboard.press('Escape');
-        await expect(advanced).toBeFocused();
+        // On a phone the Advanced chip steps aside; the model menu's own Customize row reaches the same settings.
+        expect(await page.locator('.run-mode-customize').evaluate((el) => getComputedStyle(el).display)).toBe('none');
         // A settled screenshot misses the frame where the animation used to cancel the sideways shift.
         const pause = await page.addStyleTag({ content: `
             .run-mode-menu {
@@ -18173,8 +18181,8 @@ for (const locale of ['en', 'ar']) for (const frame of ['web', 'mac', 'overlay']
         const tabbable = page.locator('.bp-tab button:not([tabindex="-1"])');
         const reachable = await tabbable.count();
         expect(reachable).toBe(tabs + 1);
-        await buttons.first().focus();
-        for (let i = 0; i < reachable; i += 1) {
+        await tabbable.first().focus();
+        for (let i = 1; i < reachable; i += 1) {
             await page.keyboard.press('Tab');
             await expect(tabbable.nth(i)).toBeFocused();
             await expect.poll(() => stripProblems(page, '.bp-tab:focus-within', frame)).toEqual([]);
