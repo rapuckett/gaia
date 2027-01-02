@@ -113,7 +113,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
         } catch (err) {
             const detail = setupConfirmFrom(err);
             if (!detail) throw err;
-            if (await ask(serverConfirmRequest(detail, t))) await downloadOne(modelId, true);
+            if (await ask(serverConfirmRequest(detail, t, { oneModel: true }))) await downloadOne(modelId, true);
         }
     };
 
@@ -129,7 +129,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                 } catch (err) {
                     const detail = setupConfirmFrom(err);
                     if (!detail) throw err;
-                    if (await ask(serverConfirmRequest(detail, t))) await downloadOne(m.id, true);
+                    if (await ask(serverConfirmRequest(detail, t, { oneModel: true }))) await downloadOne(m.id, true);
                 }
                 return;
             }

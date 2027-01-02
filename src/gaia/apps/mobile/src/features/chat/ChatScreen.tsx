@@ -20,7 +20,7 @@ import { isStarting, modelMenuKeys, useAnswerQuestion, useChatStream, useContext
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { NoticeArea } from '@/features/banners/NoticeArea';
 import { ModelNotices } from '@/features/model/ModelNotices';
-import { queueUnsent, RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
+import { queueUnsent, RESTORE_SETTLE_MS, tryAgainOnce } from '@/features/composer/composerQueue';
 import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, SessionFolderChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { cursorComesTo, takeCursor } from '@/features/composer/keepKeyboard';
 import { QUEUE_ROOM, QueuedMessages, showsCards } from '@/features/composer/QueuedMessages';
@@ -349,7 +349,7 @@ function Chat({ sessionId, onManageDocuments }: ChatScreenProps) {
             return;
         }
         setActionError(null);
-        stream.retry(replyId, keepUnsent).catch((err: unknown) => setActionError(describeHttpFailure(err, t)));
+        tryAgainOnce(sessionId, (keep) => stream.retry(replyId, keep)).catch((err: unknown) => setActionError(describeHttpFailure(err, t)));
     };
     const continueReply = () => {
         setActionError(null);

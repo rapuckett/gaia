@@ -47,6 +47,7 @@ async function mountChat() {
         }
         if (path.startsWith(`/api/sessions/${CHAT}/messages`)) return jsonResponse({ messages, total: messages.length });
         if (path === `/api/sessions/${CHAT}`) return jsonResponse(SESSION);
+        if (path === '/api/chat/active') return jsonResponse({ session_ids: [], queued: [], awaiting_user: {} });
         if (path === '/api/agents') return jsonResponse({ agents: [{ id: 'gaia', name: 'GAIA' }], total: 1 });
         if (path === '/api/connectors') return jsonResponse({ connectors: [google(connected ? 'ok' : 'reauth_required')] });
         return jsonResponse({ detail: 'not part of this test' }, 404);

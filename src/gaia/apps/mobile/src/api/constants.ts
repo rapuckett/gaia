@@ -610,6 +610,8 @@ export const SESSION_EVENTS_IDLE_MS = 90_000;
 export const ARTIFACT_EVENTS_IDLE_MS = 90_000;
 /** An attach replays at once; a slower answer means the backend is stuck or unreachable. */
 export const ATTACH_HEADER_TIMEOUT_MS = 30_000;
+/** How long Try again may take to read what the PC has before it says it can't reach the PC. */
+export const RETRY_LOOK_LIMIT_MS = 20_000;
 /** The PC's setup check probes its model server without loading anything; a slower answer means it is stuck or unreachable. */
 export const SETUP_CHECK_HEADER_TIMEOUT_MS = 20_000;
 /** How often to re-read the PC's connectors while a reply waits on an account being connected (webui's ConnectorRetryBanner). */

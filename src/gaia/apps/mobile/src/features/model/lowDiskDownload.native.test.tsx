@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { SetupPlan, SetupRunStatus } from '@webui/types';
@@ -20,11 +20,13 @@ import { useDownloadQueue } from '@/features/settings/panes/model/downloadQueue'
 import { LocalDownloads } from '@/features/settings/panes/model/LocalDownloads';
 import { ModelList } from '@/features/settings/panes/model/ModelList';
 import type { SetupStepContext } from '@/features/setup/SetupScreen';
+import { DownloadStep } from '@/features/setup/steps/DownloadStep';
 import { TestStep } from '@/features/setup/steps/TestStep';
 import { translator } from '@/i18n/useT';
 import { useBannerDismissedStore } from '@/state/bannerDismissed';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
+import { colors } from '@/ui/tokens/generated';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: jest.fn() }) }));
@@ -34,16 +36,25 @@ jest.mock('@/features/logs', () => ({ LogsCard: () => null }));
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const SHEET_WAIT = { timeout: 5000 };
 const t = translator('en');
+const FILLS: unknown[] = [colors.light.actionFill, colors.dark.actionFill];
+const isFilled = (button: ReturnType<typeof screen.getByTestId>) => button.queryAll((n) => FILLS.includes(StyleSheet.flatten(n.props.style as ViewStyle)?.backgroundColor)).length > 0;
 
 const WARNING = 'This download leaves only 1.0 GB free.';
+const FIGURES = { need_gb: 23.3, free_gb: 28, free_up_gb: 5.3, reserve_gb: 10, path: 'D:\\models', drop: ['Want-GGUF'] };
+const MEASURED = 'This download leaves only 4.7 GB free on D:\\models. Free 5.3 GB to keep 10 GB spare.';
 const OTHER = 'Another download is running.';
 
-type Answer = 'low_disk' | 'other';
+type Answer = 'low_disk' | 'measured' | 'other';
 
 const refusal = (answer: Answer, acknowledged: boolean) => {
     if (answer === 'other') return new GaiaApiError(409, OTHER);
     if (acknowledged) return null;
-    return new GaiaApiError(409, WARNING, undefined, undefined, { code: 'low_disk', message: WARNING, acknowledge: 'acknowledge_low_disk' });
+    return new GaiaApiError(409, WARNING, undefined, undefined, {
+        code: 'low_disk',
+        message: WARNING,
+        acknowledge: 'acknowledge_low_disk',
+        ...(answer === 'measured' ? FIGURES : null),
+    });
 };
 
 function fakeClient(answer: Answer, data: FakeClientData) {
@@ -217,6 +228,13 @@ const ENTRIES: Entry[] = [
         },
         sent: { model: 'chat' },
     },
+    {
+        name: 'setup resume of one model',
+        data: { setupPlan: PLAN, setupStatus: run('cancelled') },
+        ui: <DownloadStep ctx={{ run: run('cancelled'), plan: PLAN, goTo: jest.fn(), startedRun: jest.fn() } as unknown as SetupStepContext} />,
+        press: () => tapText(t('setup.progress.resume')),
+        sent: { model: 'chat' },
+    },
 ];
 
 async function mount(entry: Entry, answer: Answer) {
@@ -248,9 +266,19 @@ describeNative.each(ENTRIES)('a nearly full drive: $name', (entry) => {
         await screen.findByText(WARNING, {}, SHEET_WAIT);
         expect(screen.getByText(t('setup.confirm.lowDiskTitle'))).toBeTruthy();
         expect(screen.getByText(t('setup.confirm.downloadAnyway'))).toBeTruthy();
+        // The safe answer is the filled button.
+        expect(isFilled(screen.getByTestId('confirm-cancel'))).toBe(true);
+        expect(isFilled(screen.getByTestId('confirm-ok'))).toBe(false);
         expect(calls).toEqual([{ ...entry.sent, acknowledged: false }]);
         await fireEvent.press(screen.getByTestId('confirm-ok'));
         await waitFor(() => expect(calls).toEqual([{ ...entry.sent, acknowledged: false }, { ...entry.sent, acknowledged: true }]));
+        done();
+    });
+
+    it('says how much space to free from the PC\'s figures, without naming the model', async () => {
+        const { done } = await mount(entry, 'measured');
+        await entry.press();
+        expect(await screen.findByText(MEASURED, {}, SHEET_WAIT)).toBeTruthy();
         done();
     });
 
