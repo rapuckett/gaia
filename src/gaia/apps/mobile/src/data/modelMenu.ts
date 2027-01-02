@@ -12,6 +12,7 @@ import { usePickLoadStore } from '@/state/pickLoad';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { modelKeys } from './models';
+import type { SendAsking } from './lowDisk';
 import { queryKeys, requireClient } from './queries';
 
 export const modelMenuKeys = {
@@ -103,11 +104,11 @@ export function useSelectModel() {
 }
 
 /** Starts a model's download on the PC: `mutate(modelId)`. Its progress shows in the model list. */
-export function useDownloadModel() {
+export function useDownloadModel(sendAsking: SendAsking) {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
     return useMutation<unknown, Error, string>({
-        mutationFn: (modelId) => requireClient(client).downloadSetupModel(modelId, false),
+        mutationFn: (modelId) => sendAsking((acknowledgeLowDisk) => requireClient(client).downloadSetupModel(modelId, acknowledgeLowDisk)),
         onSettled: () => queryClient.invalidateQueries({ queryKey: ['providerModels'] }),
     });
 }

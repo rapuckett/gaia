@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { downloadsActive, isMoving, scopedStatus, sortedModels } from '@webui/components/setup/downloadModel';
 import { overallFromPlan } from '@webui/components/setup/selection';
@@ -16,6 +17,7 @@ import {
     useSkipSetupModel,
 } from '@/data';
 import { useT } from '@/i18n/useT';
+import { useLowDiskDownload } from '@/features/model/useLowDiskDownload';
 import { Button, Card, ProgressLine, Row, Stack, Text } from '@/ui';
 
 import { ModelRow } from '../../../setup/steps/DownloadRows';
@@ -33,27 +35,38 @@ export function LocalDownloads() {
     const cancel = useCancelSetup();
     const download = useDownloadSetupModel();
     const skip = useSkipSetupModel();
-    const redownload = useRedownloadSetupModel();
-    const { queue, started, enqueue, shift, clear } = useDownloadQueue();
+    const { sendAsking, sheet } = useLowDiskDownload();
     const [error, setError] = useState<unknown>(null);
+    const redownload = useRedownloadSetupModel(sendAsking);
+    const { mutateAsync } = download;
+    const start = useCallback(
+        (modelId: string, acknowledged = false) => sendAsking((yes) => mutateAsync({ modelId, acknowledgeLowDisk: acknowledged || yes })),
+        [sendAsking, mutateAsync],
+    );
+    const fromQueue = useMutation<boolean, Error, { id: string; acknowledgeLowDisk: boolean }>({
+        mutationFn: (next) => start(next.id, next.acknowledgeLowDisk),
+        onError: setError,
+    });
+    const { mutate: startQueued, isPending: startingQueued } = fromQueue;
+    const { queue, started, enqueue, shift, clear } = useDownloadQueue();
 
     const run = useMemo(() => scopedStatus(status.data ?? null, started), [status.data, started]);
     const moving = isMoving(status.data ?? null);
 
     // The PC pulls one model at a time: start the next queued one when it is free.
     useEffect(() => {
-        if (moving || download.isPending || queue.length === 0) return;
+        // A question on screen holds the queue, so the next model's doesn't replace it.
+        if (moving || startingQueued || download.isPending || queue.length === 0) return;
         const next = shift();
-        if (!next) return;
-        download.mutate({ modelId: next.id, acknowledgeLowDisk: next.acknowledgeLowDisk }, { onError: setError });
-    }, [moving, download, queue, shift]);
+        if (next) startQueued(next);
+    }, [moving, startingQueued, download.isPending, queue, shift, startQueued]);
 
     const rows = useMemo(() => sortedModels((run?.models ?? []).filter((m) => m.state !== 'skipped')), [run]);
     const checking = rows.some((m) => m.state === 'verifying');
     const overall = useMemo(() => (run ? overallFromPlan(run, plan ?? null) : undefined), [run, plan]);
     const { estimates, now, checkingSeconds } = useDownloadEstimates(rows, overall, checking);
 
-    if (!run || rows.length === 0) return null;
+    if (!run || rows.length === 0) return <>{sheet}</>;
 
     const names: Record<string, string> = {};
     for (const e of plan?.catalog ?? []) names[e.id] = e.name;
@@ -67,7 +80,7 @@ export function LocalDownloads() {
     const retry = (m: SetupModelProgress) =>
         act(async () => {
             if (m.error_kind === 'verify') await redownload.mutateAsync(m.id);
-            else await download.mutateAsync({ modelId: m.id });
+            else await start(m.id);
         });
 
     return (
@@ -91,7 +104,7 @@ export function LocalDownloads() {
                             busy={busy}
                             onRetry={retry}
                             locked={pc}
-                            onResume={(row) => act(() => download.mutateAsync({ modelId: row.id }))}
+                            onResume={(row) => act(() => start(row.id))}
                             onSkip={(row) => act(() => skip.mutateAsync({ modelId: row.id }))}
                             onRestart={() => act(async () => { await cancel.mutateAsync(); })}
                         />
@@ -119,6 +132,7 @@ export function LocalDownloads() {
                 </Stack>
             </Card>
             {error != null ? <LocalError error={error} /> : null}
+            {sheet}
         </Stack>
     );
 }

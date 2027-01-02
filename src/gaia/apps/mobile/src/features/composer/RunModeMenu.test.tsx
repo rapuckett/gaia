@@ -30,6 +30,9 @@ jest.mock('@/features/offline/offlineStore', () => ({ offlineEngineAvailable: ()
 jest.mock('@/features/offline/PhoneModelGroup', () => ({
     PhoneModelGroup: (props: Record<string, unknown>) => jest.requireActual('react').createElement('PhoneModelGroup', { ...props, testID: 'phone-group' }),
 }));
+// The sheet itself is covered by lowDiskDownload.native.test; this menu's ui kit is a stand-in.
+const mockAsk = jest.fn<Promise<boolean>, [{ body: string[] }]>();
+jest.mock('@/features/setup/sheets/ConfirmSheet', () => ({ useConfirmSheet: () => ({ ask: mockAsk, sheet: null }) }));
 jest.mock('@/ui/icons', () => ({ Check: 'Check', ChevronDown: 'ChevronDown', ChevronRight: 'ChevronRight', Cloud: 'Cloud', Cpu: 'Cpu', Download: 'Download', Info: 'Info', KeyRound: 'KeyRound', SlidersHorizontal: 'SlidersHorizontal' }));
 jest.mock('@/ui', () => {
     const { createElement: mockElement } = jest.requireActual('react');
@@ -435,6 +438,41 @@ describe('run mode menu order and waiting for the PC', () => {
         const failing = async () => Promise.reject(new GaiaApiError(500, 'boom'));
         const { r, done } = await openMenu(false, { expanded: ['local', 'cloud'], override: { listProviderModels: failing } });
         expect(r.container.queryAll((i) => i.type === 'Notice' && i.props.tone === 'danger')).toHaveLength(1);
+        await done();
+    });
+});
+
+describe('run mode menu download on a nearly full drive', () => {
+    const WARNING = 'This download leaves only 1.0 GB free.';
+    const missing = { ...model('Qwen3-4B', 'Qwen3 4B'), downloaded: false, size_gb: 2.5 };
+
+    const download = async (yes: boolean) => {
+        mockAsk.mockReset();
+        mockAsk.mockResolvedValue(yes);
+        const sent: boolean[] = [];
+        const downloadSetupModel = async (_id: string, acknowledged: boolean) => {
+            sent.push(acknowledged);
+            if (!acknowledged) throw new GaiaApiError(409, WARNING, undefined, undefined, { code: 'low_disk', message: WARNING, acknowledge: 'acknowledge_low_disk' });
+            return { state: 'running' as const };
+        };
+        const menu = await openMenu(false, { expanded: ['local'], localModels: [model('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B'), missing], override: { downloadSetupModel } });
+        await act(async () => byId(menu.r, 'model-row-Qwen3-4B').props.onPress());
+        await act(async () => byId(menu.r, 'model-download-confirm-Qwen3-4B').props.action.onPress());
+        await flush();
+        expect(mockAsk.mock.calls.map(([request]) => request.body)).toEqual([[WARNING]]);
+        return { ...menu, sent };
+    };
+
+    it('sends the flag only after a yes', async () => {
+        const { sent, done } = await download(true);
+        expect(sent).toEqual([false, true]);
+        await done();
+    });
+
+    it('sends nothing more and shows no error after a cancel', async () => {
+        const { r, sent, done } = await download(false);
+        expect(sent).toEqual([false]);
+        expect(byId(r, 'run-mode-error')).toBeUndefined();
         await done();
     });
 });
