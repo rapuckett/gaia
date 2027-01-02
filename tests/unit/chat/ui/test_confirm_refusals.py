@@ -124,12 +124,19 @@ class TestScriptCut:
             (OVER_CAP, True),
             (UNREADABLE, True),
             ({SCRIPT_ARG: {"text": "a = 1", "hidden_lines": 0}}, False),
+            ({SCRIPT_ARG: {"text": "a = 1", "hidden_lines": False}}, True),
+            ({SCRIPT_ARG: {"text": "a = 1", "hidden_lines": True}}, True),
             ({"command": "ls"}, False),
             (None, False),
         ],
     )
     def test_reads_whether_the_card_shows_all_of_the_script(self, args, cut):
         assert script_cut(args) is cut
+
+    @pytest.mark.parametrize("hidden", [False, True])
+    def test_a_count_of_lines_is_a_number(self, hidden):
+        args = {SCRIPT_ARG: {"text": "a = 1", "hidden_lines": hidden}}
+        assert call_risk.script_refusal(args) == call_risk.SCRIPT_CANT_READ
 
 
 class TestRelayedCutRequest:

@@ -348,6 +348,31 @@ describe('a press counts by when the finger came down', () => {
         expect(counts(shown + APPROVAL_ARM_MS)).toBe(true);
     });
 
+    it('not when it came down before the card appeared, however many do; the first one after the wait counts', async () => {
+        jest.advanceTimersByTime(10_000);
+        const before = performance.now() - 300;
+        await mountProbe();
+        pass(600);
+        for (const at of [before, before + 100, before + 200]) {
+            expect(counts(at)).toBe(false);
+            pass(UNTIMED_GAP_MS + 50);
+        }
+        expect(counts(performance.now())).toBe(true);
+    });
+
+    it.each([0, 100, 1000, 3000, 4999, 5001, 20_000])('a clock %i ms behind opens an allow within that time and two taps more', async (behind) => {
+        jest.advanceTimersByTime(100_000);
+        await mountProbe();
+        pass(600);
+        const waited = performance.now();
+        let taps = 0;
+        while (!counts(performance.now() - behind) && taps < 100) {
+            pass(300);
+            taps += 1;
+        }
+        expect(performance.now() - waited).toBeLessThanOrEqual(Math.min(behind, 5000) + 600);
+    });
+
     it('measures the wait by its due time, not by when a busy app got to it', async () => {
         await mountProbe();
         const shown = performance.now();

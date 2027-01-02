@@ -76,7 +76,7 @@ async function open(p: GaiaNotification, height: number, pinned: number, [width,
 }
 
 async function measureRequest(pinned: number) {
-    for (const node of screen.queryAllByTestId(/^perm-(lead-|args-box$|other-args$)/)) await fireEvent(node, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 20 } } });
+    for (const node of screen.queryAllByTestId(/^perm-(lead-|placed$|args-box$|other-args$)/)) await fireEvent(node, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 20 } } });
     await fireEvent(screen.getByTestId('perm-preview-row', { includeHiddenElements: true }), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 20 } } });
     await at('perm-preview-content', pinned - 40);
     await at('perm-preview-scroll', pinned - 40);
@@ -191,9 +191,12 @@ describeNative('the full-screen approval, by what fits', () => {
     it('keeps the warnings before Allow in both layouts', async () => {
         const hidden = prompt('run_shell_command', { command: 'echo \u202Ehi' });
         await open(hidden, 250, 100);
+        expect(order('perm-show-details', 'perm-hidden-note')).toBe(true);
+        expect(order('perm-preview-box', 'perm-hidden-note')).toBe(true);
         expect(order('perm-hidden-note', 'perm-allow')).toBe(true);
         await window(900);
         expect(inBar()).toBe(false);
+        expect(order('perm-show-details', 'perm-hidden-note')).toBe(true);
         expect(order('perm-hidden-note', 'perm-allow')).toBe(true);
     });
 

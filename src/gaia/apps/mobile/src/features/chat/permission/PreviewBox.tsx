@@ -1,20 +1,21 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { useWindowDimensions, View, type ViewProps } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { isMessageKey } from '@webui/i18n/registry';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import { pluralCategory } from '@/i18n/plural';
 import { useDirection, useT, type Translate } from '@/i18n/useT';
-import { Presence, SCROLL_FADE_WIDTH, Surface, Text, useTheme, VScrollFade, type ScrollWindow } from '@/ui';
+import { Presence, SCROLL_FADE_WIDTH, Surface, Text, useTheme, VScrollFade, type ScrollWindow, type VScrollHandle } from '@/ui';
 import { useScreenReader } from '@/platform/useScreenReader';
 import { lineHeightOf } from '@/ui/text/Text';
 
 import { afterDrawn } from './afterDrawn';
-import { Content, ContentContext, Measured, RemeasureContext, type ContentSpan, type Remeasure, type Span } from './Measured';
+import { Content, ContentContext, Measured, RemeasureContext, UNPLACED, type ContentSpan, type Remeasure, type Span } from './Measured';
 
 /** The least the box shows of a longer text, in whole lines. */
 const MIN_LINES = 3;
@@ -31,7 +32,7 @@ interface Range {
 }
 const NO_WINDOW: ScrollWindow = { content: 0, view: 0, above: 0, below: 0, dragged: false };
 
-/** The part of the box its page shows, in points from the box's top; null until the page is laid out. */
+/** The part of the box, or of the notes under it, that the page shows, in points from its top; null until the page is laid out. */
 export interface BoxPart {
     from: number;
     to: number;
@@ -42,11 +43,19 @@ export interface BoxPartStore {
     get(): BoxPart | null;
     set(part: BoxPart): void;
     subscribe(onChange: () => void): () => void;
+    /** Scrolls the page to these points of it. */
+    reveal(from: number, to: number): void;
+    onReveal(scroll: (from: number, to: number) => void): void;
 }
 export function boxPartStore(): BoxPartStore {
     let part: BoxPart | null = null;
     const listeners = new Set<() => void>();
+    let scroll: ((from: number, to: number) => void) | null = null;
     return {
+        reveal: (from, to) => scroll?.(from, to),
+        onReveal: (next) => {
+            scroll = next;
+        },
         get: () => part,
         set: (next) => {
             if (part?.from === next.from && part.to === next.to) return;
@@ -63,6 +72,15 @@ export function boxPartStore(): BoxPartStore {
 export const BoxPartContext = createContext<BoxPartStore | null>(null);
 const wholeBox = () => WHOLE_BOX;
 const neverChanges = () => () => undefined;
+
+/** How much of what was seen a press shows again above what it goes on to: the phone moves to a whole pixel, which could leave a sliver between the two. */
+const OVERLAP = 4;
+
+/** Where to scroll so that `part` shows clear of both edges, moving no further than that; from its top when it is taller than the room. */
+export function scrollToShow(part: BoxPart, { at, view, content, top, bottom }: { at: number; view: number; content: number; top: number; bottom: number }): number {
+    const y = part.from < at + top ? part.from - top : Math.max(at, Math.min(part.to - view + bottom, part.from - top));
+    return Math.max(0, Math.min(y, content - view));
+}
 
 /** What shows of the content: the points along an edge with more past it are faded, and the page may cut the box off. */
 function shownIn({ above, below, view }: ScrollWindow, part: BoxPart | null): Range | null {
@@ -83,10 +101,64 @@ const both = (a: Range | null, b: Range | null): Range | null => a && b && ({ fr
 /** Steps that left nothing out between them add up; after a jump only where it landed counts. */
 const join = (was: Range | null, now: Range | null): Range | null => (!now ? was : was && now.top <= was.bottom && now.bottom >= was.top ? both(was, now) : now);
 
-/** `measuring`: not laid out yet, so nothing is known to be in view. `scroll`: the first lines of what runs still have to be scrolled to. */
-export type LeadView = 'measuring' | 'scroll' | 'seen';
+/** `measuring`: not laid out yet, so nothing is known to be in view. `scroll`: the first lines of what runs still have to be scrolled to. `end`: only the last line of a short command or script does. */
+export type LeadView = 'measuring' | 'scroll' | 'end' | 'seen';
 /** Where the first unseen line is: further along inside the box, or above or below what its page shows. */
 export type Toward = 'box' | 'up' | 'down';
+
+/** Whether notes on a page have been in view: `up` and `down` say where the first part not seen yet is. */
+export type NotesView = 'measuring' | 'up' | 'down' | 'seen';
+
+/**
+ * Notes on a page that must have been in view, at rest, before anything is allowed: whole, or part by part when they are
+ * taller than the page. `part` tells what shows of the view they are in. `paused` and `since` are as on `PreviewBox`;
+ * `revealRef` scrolls to the first part not seen yet.
+ */
+export function SeenNotes({ part: store, paused, since, onView, revealRef, children }: { part: BoxPartStore; paused: boolean; since: number; onView(view: NotesView | null): void; revealRef: RefObject<(() => void) | null>; children: ReactNode }) {
+    const part = useSyncExternalStore(store.subscribe, store.get, store.get);
+    const { width, height, fontScale } = useWindowDimensions();
+    const [at, setAt] = useState<Span | null>(null);
+    const [covered, setCovered] = useState<Range | null>(null);
+    const [read, setRead] = useState(false);
+    const [readSince, setReadSince] = useState(since);
+    if (readSince !== since) {
+        setReadSince(since);
+        setRead(false);
+        setCovered(null);
+    }
+    // Another layout puts them elsewhere.
+    const laid = [width, height, fontScale, at?.y, at?.height].join();
+    const [laidFor, setLaidFor] = useState(laid);
+    if (laidFor !== laid) {
+        setLaidFor(laid);
+        setCovered(null);
+    }
+    const now = useMemo(() => (part && part.to > part.from ? { ...part, top: part.from, bottom: part.to } : null), [part]);
+    const measured = at !== null && part !== null;
+    useEffect(() => {
+        if (!measured || paused) return undefined;
+        return afterDrawn(APPROVAL_ARM_MS, () => setCovered((c) => join(c, now)), () => { setCovered(null); setRead(false); });
+    }, [measured, paused, since, now, laid]);
+    const start = at?.y ?? 0;
+    const end = start + (at?.height ?? 0);
+    const holds = (r: Range | null) => r !== null && r.from <= start + 1 && r.to >= end - 1;
+    if (!read && readSince === since && laidFor === laid && measured && holds(covered)) setRead(true);
+    const next = covered && covered.from <= start + 1 && covered.to > start ? covered.to : start;
+    const view: NotesView = !measured ? 'measuring' : read || holds(now) ? 'seen' : next < part.from - 1 ? 'up' : 'down';
+    useLayoutEffect(() => onView(view), [onView, view]);
+    useLayoutEffect(() => () => onView(null), [onView]);
+    useLayoutEffect(() => {
+        revealRef.current = () => store.reveal(Math.max(start, next - OVERLAP), end);
+        return () => {
+            revealRef.current = null;
+        };
+    }, [revealRef, store, start, next, end]);
+    return (
+        <Measured onMeasured={(to) => setAt((was) => (sameSpan(was, to) ? was : to))} testID="perm-page-warnings">
+            {children}
+        </Measured>
+    );
+}
 
 /** Where a part to see is, and in it the text its label is for. */
 interface LeadSpan extends Span {
@@ -100,6 +172,7 @@ interface LeadSpans {
 const PART = 'part';
 const OWN = 'own-';
 const WHOLE = 'whole-';
+const END = 'end-';
 const sameSpan = (a: Span | null | undefined, b: Span | null | undefined) => a === b || (!!a && !!b && a.y === b.y && a.height === b.height);
 const sameLead = (a: LeadSpan | null | undefined, b: LeadSpan | null | undefined) => sameSpan(a, b) && sameSpan(a?.text, b?.text);
 const LeadContext = createContext<((which: string, at: LeadSpan | null | undefined) => void) | null>(null);
@@ -278,9 +351,10 @@ export interface BoxCaption {
  * With `cut` the text is only a beginning, whose lines would be the wrong count, so there is none.
  * `onLeadView` is told whether the first lines of what runs are in view, or were read or dragged past; a scroll nobody made
  * doesn't count. Null once the box is gone. `onOverflows` is told whether the count has its strip. `onNeeds` is told the height that holds everything that must be seen, without scrolling the box.
+ * `revealRef` scrolls to the first line not seen yet.
  * While `paused` something is over the box: nothing in it counts as in view, and what was read before stays read until `since` changes.
  */
-export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false, paused = false, since = 0, caption, onContent, onNeeds, onOverflows, onLeadView, children }: { maxHeight: number; line: number; maxScale: number; drawing?: number; cut?: boolean; paused?: boolean; since?: number; caption?: BoxCaption; onContent?(height: number): void; onNeeds?(height: number): void; onOverflows?(on: boolean): void; onLeadView?(view: LeadView | null, toward: Toward | null): void; children: ReactNode }) {
+export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false, paused = false, since = 0, caption, onContent, onNeeds, onOverflows, onLeadView, revealRef, children }: { maxHeight: number; line: number; maxScale: number; drawing?: number; cut?: boolean; paused?: boolean; since?: number; caption?: BoxCaption; onContent?(height: number): void; onNeeds?(height: number): void; onOverflows?(on: boolean): void; onLeadView?(view: LeadView | null, toward: Toward | null): void; revealRef?: RefObject<(() => void) | null>; children: ReactNode }) {
     const t = useT();
     const { colors, space } = useTheme();
     const { row: leadRow, label: labelRow } = usePreviewSizes(maxScale);
@@ -294,6 +368,8 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
     const lastPart = useRef<BoxPart | null>(null);
     const page = useContext(BoxPartContext);
     const part = useSyncExternalStore(page?.subscribe ?? neverChanges, page?.get ?? wholeBox, page?.get ?? wholeBox);
+    const scroller = useRef<VScrollHandle>(null);
+    const reduced = useReducedMotion();
     const hidden = useRef(paused);
     useLayoutEffect(() => {
         hidden.current = paused;
@@ -332,7 +408,7 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
     const [content, setContent] = useState<readonly (ContentSpan & { name: string })[]>([]);
     const onLines = useCallback((id: string, at: ContentSpan | null) => {
         const was = contentAt.current.get(id);
-        if (at ? was && sameSpan(was, at) && was.role === at.role && was.left === at.left && was.heights === at.heights : !was) return;
+        if (at ? was && sameSpan(was, at) && was.role === at.role && was.left === at.left && was.heights === at.heights && was.end === at.end : !was) return;
         if (at) contentAt.current.set(id, at);
         else contentAt.current.delete(id);
         setContent([...contentAt.current].map(([name, span]) => ({ ...span, name })));
@@ -374,13 +450,16 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
     let view: LeadView = 'measuring';
     let toward: Toward | null = null;
     let needs = 0;
+    let aheadFrom = 0;
+    let aheadTo = 0;
     const countStrip = Math.ceil(line) + space.xs;
     const [downH, setDownH] = useState(0);
     const leftOut = content.some(({ left: out }) => out !== undefined);
     // Room for both lines from the start: a strip that grew as the text scrolled would move that text.
     const strip = Math.max(countStrip, leftOut ? Math.ceil(downH) + space.xs : 0, caption?.shown ? Math.ceil(caption.height) + space.xs : 0);
     const rows = Object.entries(lead.rows);
-    if (measured && lead.part !== null && rows.every(([, at]) => at !== null)) {
+    const ending = content.filter((at) => at.end);
+    if (measured && lead.part !== null && rows.every(([, at]) => at !== null) && ending.every(({ height: tall }) => tall !== UNPLACED)) {
         const top = space.sm + (lead.part?.y ?? 0);
         const span = (id: string, start: number, height: number, room: number) => ({ id, start, end: start + Math.min(height, room) });
         const code = LEAD_LINES * codeRow;
@@ -404,22 +483,44 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
         const last = Math.max(...needed.map(({ end }) => end)) + (MIN_LINES - LEAD_LINES) * codeRow;
         if (win.content > 0) needs = Math.min(win.content, Math.ceil(last + SCROLL_FADE_WIDTH + countStrip)) + 2;
         const holds = (r: Range | null, { start, end }: { start: number; end: number }) => r !== null && r.from <= start + 1 && r.to >= end - 1;
-        const unread = needed.filter(({ id }) => !read.includes(id));
+        // Until each line's height is known, the whole text stands in for its last line.
+        const ends = ending.map(({ name, y, height: tall, heights, end }) => {
+            const at = heights ? heights.length - end! : 0;
+            const start = y + (heights?.slice(0, at).reduce((sum, h) => sum + h, 0) ?? 0);
+            return { id: `${END}${name}`, start, end: heights ? start + heights[at] : y + tall };
+        });
+        const unread = [...needed, ...ends].filter(({ id }) => !read.includes(id));
         const nowRead = sizedFor === sizes && readSince === since ? unread.filter((it) => holds(covered, it)) : [];
         if (nowRead.length) setRead([...read, ...nowRead.map(({ id }) => id)]);
         const unseen = unread.find((it) => !nowRead.includes(it) && !holds(now, it));
-        view = unseen ? 'scroll' : 'seen';
+        const atEnd = !!unseen?.id.startsWith(END);
+        view = !unseen ? 'seen' : atEnd ? 'end' : 'scroll';
         if (unseen) {
             // One read in steps goes on from where it was left.
             const next = covered && covered.from <= unseen.start + 1 && covered.to > unseen.start ? covered.to : unseen.start;
+            aheadFrom = Math.max(unseen.start, next - OVERLAP);
+            aheadTo = unseen.end;
             const inBox = shownIn(win, WHOLE_BOX);
-            toward = !page || !part || !inBox || next < inBox.from - 1 || next >= inBox.to ? 'box' : next - win.above < part.from ? 'up' : 'down';
+            // On the card only the box scrolls, so down is enough to say.
+            if (atEnd && !page) toward = inBox && next < inBox.from - 1 ? 'up' : 'down';
+            else toward = !page || !part || !inBox || next < inBox.from - 1 || next >= inBox.to ? 'box' : next - win.above < part.from ? 'up' : 'down';
         }
     }
     useLayoutEffect(() => {
         onLeadView?.(view, toward);
     }, [onLeadView, view, toward]);
     useLayoutEffect(() => () => onLeadView?.(null, null), [onLeadView]);
+    useLayoutEffect(() => {
+        if (!revealRef) return undefined;
+        revealRef.current = () => {
+            // The border is above the first point.
+            if (page && toward !== 'box') page.reveal(aheadFrom - win.above + 1, aheadTo - win.above + 1);
+            else scroller.current?.scrollTo(scrollToShow({ from: aheadFrom, to: aheadTo }, { at: win.above, view: win.view, content: win.content, top: SCROLL_FADE_WIDTH, bottom: SCROLL_FADE_WIDTH }), !reduced);
+        };
+        return () => {
+            revealRef.current = null;
+        };
+    }, [revealRef, page, toward, aheadFrom, aheadTo, win, reduced]);
     useLayoutEffect(() => {
         if (needs > 0) onNeeds?.(needs);
     }, [onNeeds, needs]);
@@ -465,7 +566,7 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
                     0
                 </Text>
             </View>
-            <VScrollFade maxHeight={overflows ? inner - strip : inner} background={colors.bgRecessed} onWindow={onWindow} scrollsToFocus={false} testID="perm-preview">
+            <VScrollFade ref={scroller} maxHeight={overflows ? inner - strip : inner} background={colors.bgRecessed} onWindow={onWindow} scrollsToFocus={false} testID="perm-preview">
                 <CutContext.Provider value={cuts}>
                 <ContentContext.Provider value={onLines}>
                     <Measured style={{ padding: space.sm }} onMeasured={onBody} testID="perm-preview-content">

@@ -63,7 +63,7 @@ describe('recipientArgs', () => {
 });
 
 describe('a command given as a summary', () => {
-    const NOTE = 'Can run any code, with your permissions.';
+    const NOTE = 'Can run any code with your permissions.';
     const split = (command: string, folder = '', extras = '', note = '') => ({ command, folder, extras, note });
 
     it.each([

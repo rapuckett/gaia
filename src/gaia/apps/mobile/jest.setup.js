@@ -61,6 +61,10 @@ jest.mock('./src/features/chat/permission/Measured', () => {
     const actual = jest.requireActual('./src/features/chat/permission/Measured');
     return {
         ...actual,
+        // A part that is waited for counts as laid out at the top too.
+        get UNPLACED() {
+            return globalThis.holdPreviewLayout ? actual.UNPLACED : undefined;
+        },
         Measured: (props) => {
             const { onMeasured } = props;
             useLayoutEffect(() => {

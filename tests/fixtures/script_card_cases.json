@@ -314,6 +314,24 @@
       "says": "prompt.scriptCantRead"
     },
     {
+      "name": "a count of lines that is false",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": false
+      },
+      "allowed": "never",
+      "says": "prompt.scriptCantRead"
+    },
+    {
+      "name": "a count of lines that is true",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": true
+      },
+      "allowed": "never",
+      "says": "prompt.scriptCantRead"
+    },
+    {
       "name": "nothing",
       "script": {},
       "allowed": "never",

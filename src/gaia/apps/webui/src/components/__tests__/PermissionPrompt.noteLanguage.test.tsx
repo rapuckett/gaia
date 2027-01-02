@@ -29,7 +29,7 @@ function show(fields: Record<string, unknown>) {
     return screen.getByRole('alertdialog');
 }
 
-const ANY_CODE = 'Can run any code, with your permissions.';
+const ANY_CODE = 'Can run any code with your permissions.';
 const ANY_CODE_AR = 'يمكنه تشغيل أي برنامج بصلاحياتك.';
 
 describe('a card in Arabic', () => {

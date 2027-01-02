@@ -18,7 +18,7 @@ export { Floating, type FloatingProps } from './layout/Floating';
 export { LabelValueRow, type LabelValueRowProps } from './layout/LabelValueRow';
 export { HScroll } from './layout/HScroll';
 export { ScrollFade, ScrollLongPress, SCROLL_FADE_WIDTH, type ScrollFadeHandle, type ScrollFadeProps } from './layout/ScrollFade';
-export { VScrollFade, type ScrollWindow, type VScrollFadeProps } from './layout/VScrollFade';
+export { VScrollFade, type ScrollWindow, type VScrollFadeProps, type VScrollHandle } from './layout/VScrollFade';
 export { Surface, Card, Divider, Rules, type SurfaceProps, type CardProps } from './layout/Surface';
 export { PRESSABLE_MIN_SIZE, Pressable, type PressableProps } from './controls/Pressable';
 export { AWAY_OPACITY, holds, LockBox, LockGroup, LockMark, LockReason, useAwayFade, useLockable, useLockReason, LOCK_REASON_MS, tapAway, type Locked } from './controls/locked';

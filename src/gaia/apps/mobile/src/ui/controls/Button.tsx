@@ -44,6 +44,8 @@ export interface ButtonProps {
     wrap?: boolean;
     /** What a screen reader says instead of the visible label. */
     accessibilityLabel?: string;
+    /** What a screen reader adds after the label, such as what a held button waits for. */
+    accessibilityHint?: string;
     /** Screen-reader actions; on Android an `activate` here takes TalkBack's double tap instead of `onPress`. */
     accessibilityActions?: readonly AccessibilityActionInfo[];
     onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
@@ -78,6 +80,7 @@ export function Button({
     shrink = true,
     wrap,
     accessibilityLabel,
+    accessibilityHint,
     accessibilityActions,
     onAccessibilityAction,
     onAccessibilityTap,
@@ -134,7 +137,7 @@ export function Button({
                 locked={lock.held}
                 dimmed={lock.away ? false : disabled || lock.held}
                 quiet={quiet}
-                accessibilityHint={lock.held ? locked?.reason : undefined}
+                accessibilityHint={lock.held ? locked?.reason : accessibilityHint}
                 minSize={size === 'sm' ? 44 : undefined}
                 shape={size === 'sm' ? { radius: radius.sm } : undefined}
                 accessibilityLabel={accessibilityLabel ?? label}

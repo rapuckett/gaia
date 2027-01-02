@@ -173,21 +173,21 @@ describe('PermissionPrompt', () => {
     it('splits a relayed command summary with no args into the command and its risk note', () => {
         useNotificationStore.getState().addNotification(request({
             toolArgs: undefined,
-            summary: 'powershell -Command "Get-ChildItem"\nCan run any code, with your permissions.',
+            summary: 'powershell -Command "Get-ChildItem"\nCan run any code with your permissions.',
         }));
         render(<PermissionPrompt sessionId="chat-1" />);
         expect(document.querySelector('.perm-card-exact')?.textContent).toBe('powershell -Command "Get-ChildItem"');
-        expect(screen.getByRole('note')).toHaveTextContent('Can run any code, with your permissions.');
+        expect(screen.getByRole('note')).toHaveTextContent('Can run any code with your permissions.');
     });
 
     it("keeps a relayed command's folder, extras and note apart, as the server sends them", () => {
         useNotificationStore.getState().addNotification(request({
             toolArgs: undefined,
-            summary: 'Get-ChildItem\nin C:\\Users\\me\n(timeout=30)\nCan run any code, with your permissions.',
+            summary: 'Get-ChildItem\nin C:\\Users\\me\n(timeout=30)\nCan run any code with your permissions.',
         }));
         render(<PermissionPrompt sessionId="chat-1" />);
         expect(document.querySelector('.perm-card-exact')?.textContent).toBe('Get-ChildItem');
-        expect(screen.getByRole('note').textContent).toBe('Can run any code, with your permissions.');
+        expect(screen.getByRole('note').textContent).toBe('Can run any code with your permissions.');
         expect(document.querySelector('.perm-card-place code')?.textContent).toBe('C:\\Users\\me');
         expect(screen.getByText('(timeout=30)')).toBeInTheDocument();
     });
@@ -195,7 +195,7 @@ describe('PermissionPrompt', () => {
     it('keeps a multi-line relayed command whole in the code block', () => {
         useNotificationStore.getState().addNotification(request({
             toolArgs: undefined,
-            summary: "cat <<'EOF' > notes.txt\nin the morning\nEOF\nin /home/me\nCan run any code, with your permissions.",
+            summary: "cat <<'EOF' > notes.txt\nin the morning\nEOF\nin /home/me\nCan run any code with your permissions.",
         }));
         render(<PermissionPrompt sessionId="chat-1" />);
         expect(document.querySelector('.perm-card-exact')?.textContent).toBe("cat <<'EOF' > notes.txt\nin the morning\nEOF");

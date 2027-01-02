@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from 'react-native';
 import { Presence } from '../motion/Presence';
 import { a11yVisibility } from '../theme/a11y';
@@ -27,7 +27,13 @@ export interface ScrollWindow {
     dragged: boolean;
 }
 
+/** Scrolls the box for a tap that asks for what is further along. */
+export interface VScrollHandle {
+    scrollTo(y: number, animated: boolean): void;
+}
+
 export interface VScrollFadeProps {
+    ref?: Ref<VScrollHandle>;
     /** Height in points at which the box stops growing and its content scrolls inside. */
     maxHeight: number;
     children?: ReactNode;
@@ -78,11 +84,12 @@ const PIN_GAP = 16;
  * A vertically capped scroll region with a 24 pt fade at each edge while more content is hidden that way. It draws no
  * frame: what scrolls inside keeps its own borders and fades out at the cut.
  */
-export function VScrollFade({ maxHeight, children, background, testID, keyboardShouldPersistTaps, onWindow, scrollsToFocus = true, pinLast, style }: VScrollFadeProps) {
+export function VScrollFade({ ref, maxHeight, children, background, testID, keyboardShouldPersistTaps, onWindow, scrollsToFocus = true, pinLast, style }: VScrollFadeProps) {
     const { colors } = useTheme();
     const [box, setBox] = useState({ view: 0, content: 0 });
     const [at, setAt] = useState({ offset: 0, dragged: false });
     const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+    useImperativeHandle(ref, () => ({ scrollTo: (y, animated) => scroller.current?.scrollTo({ y, animated }) }), []);
     useEffect(() => {
         if (pinLast === undefined || box.view === 0 || box.content <= box.view) return;
         // Clear of the fade at the top edge.

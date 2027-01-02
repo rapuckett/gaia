@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { answerInView, enteringAnimations } from '../utils/approvalCover';
+import { answerInView, cutLineCover, enteringAnimations, footOf, toWholeLine } from '../utils/approvalCover';
 import { cardLeft, type CardLeft } from '../utils/cardLeft';
 
 /** What is being approved, the most telling first: the block that holds it, and the part of it read first. */
@@ -162,8 +162,8 @@ function fitAnswers(card: HTMLElement): void {
 }
 
 /**
- * How a card too small to pin both answers is drawn: `short` pins only Deny, with Allow at the body's end;
- * `scrolls` pins nothing, with both answers at the card's end. Each layout is kept only where the body still
+ * How a card too small to pin both answers is drawn: only Deny stays, with Allow at the body's end. Under `short`
+ * the heading stays too; under `scrolls` it goes along with the rest. Each layout is kept only where the body still
  * holds its heading and two lines, and shows the first line of what is approved whole where the next one would.
  */
 function squeeze(card: HTMLElement, body: HTMLElement, title: HTMLElement): { short: boolean; scrolls: boolean } {
@@ -213,7 +213,7 @@ function squeeze(card: HTMLElement, body: HTMLElement, title: HTMLElement): { sh
     return left >= least && !cutOff ? { short: true, scrolls: false } : { short: false, scrolls: true };
 }
 
-/** How the card is drawn: `small` pins only what answers it, `short` only Deny, `scrolls` nothing. */
+/** How the card is drawn: `small` pins only what answers it, `short` its heading and Deny, `scrolls` only Deny. */
 interface Layout { small: boolean; short: boolean; scrolls: boolean }
 
 const FULL: Layout = { small: false, short: false, scrolls: false };
@@ -248,10 +248,9 @@ function arrange(card: HTMLElement): Layout {
     body.style.setProperty('--perm-pinned', loose ? '0px' : `${title.offsetHeight}px`);
     body.style.scrollPaddingTop = loose ? '' : `${title.offsetHeight + (squeezedNow ? 0 : FADE_PX)}px`;
     fitFiles(card, body, small);
-    // Bringing an answer into view stops short of the hint stuck at the foot of a scrolling card.
-    const hint = card.hasAttribute('data-scrolls') ? card.querySelector<HTMLElement>('.perm-card-down') : null;
-    const foot = hint ? px(getComputedStyle(card).paddingBottom) + px(getComputedStyle(card).borderBottomWidth) : 0;
-    card.style.scrollPaddingBottom = hint ? `${hint.offsetHeight + foot}px` : '';
+    // Bringing an answer into view stops short of the row stuck at the foot of a scrolling card.
+    const foot = footOf(card);
+    card.style.scrollPaddingBottom = foot ? `${foot.offsetHeight + 1}px` : '';
     if (short || scrolls) return { small: true, short, scrolls };
     const compact = { small: true, short: false, scrolls: false };
     if (window.matchMedia?.(SMALL_WINDOW)?.matches) return compact;
@@ -298,6 +297,7 @@ function edges(card: HTMLElement): Edges {
     const over = view.scrollHeight - view.clientHeight - spare;
     const below = over - view.scrollTop > 1;
     const ended = over > 1 && !below;
+    footOf(card)?.style.setProperty('--perm-cut', `${cutLineCover(card)}px`);
     // A box with more in it and nothing of its own that says so.
     let uncounted = false;
     // A count that is there, but scrolled out of view.
@@ -343,7 +343,7 @@ function counted(card: HTMLElement, body: HTMLElement, open: number): Pick<Edges
 /**
  * Keeps an approval card readable in the room it has. Its answers stay put and the body above them scrolls.
  * `small` is true where pinning every answer would push what is approved out of view: the card then pins only
- * Allow and Deny. `short` pins only Deny, and `scrolls` nothing. `more` is true while the card needs its own
+ * Allow and Deny. `short` and `scrolls` pin only Deny, the second with no heading over what scrolls. `more` is true while the card needs its own
  * caption, `begun` once what is approved has come into view, `left` is what that caption counts (null while it
  * only says to scroll), and `allowSeen` is false
  * while an Allow that scrolls is out of view.
@@ -381,6 +381,13 @@ export function useCardFit(ref: RefObject<HTMLElement | null>): Layout & Edges &
         const changed = new MutationObserver(() => { watch(); later(); });
         changed.observe(card, { childList: true, subtree: true, characterData: true });
         card.addEventListener('scroll', scrolled, { capture: true, passive: true });
+        let stopped = card.scrollTop;
+        const settle = () => {
+            const by = toWholeLine(card, card.scrollTop < stopped);
+            if (by) card.scrollTop += by;
+            stopped = card.scrollTop;
+        };
+        card.addEventListener('scrollend', settle);
         window.addEventListener('resize', refit);
         later();
         return () => {
@@ -388,6 +395,7 @@ export function useCardFit(ref: RefObject<HTMLElement | null>): Layout & Edges &
             sized?.disconnect();
             changed.disconnect();
             card.removeEventListener('scroll', scrolled, { capture: true });
+            card.removeEventListener('scrollend', settle);
             window.removeEventListener('resize', refit);
         };
     }, [ref, refit, scrolled]);

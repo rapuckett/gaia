@@ -11966,7 +11966,7 @@ const APPROVAL_TITLES: Record<string, { request: Record<string, unknown>; title:
     'custom-lines': { request: { tool: 'post_notice', args: { board: 'harbour-office', text: 'High water 06:12\nLow water 12:40\nboard: north-pier', pinned: true } }, title: /Allow GAIA to use this tool\?|هل تسمح لـ GAIA باستخدام هذه الأداة/ },
     'wrong-type': { request: { tool: 'write_file', args: { file_path: '/Users/ada/projects/tides.md', content: ['High water 06:12', 'Low water 12:40'] } }, title: /Save this file\?|هل تريد حفظ هذا الملف/ },
     'connector-write': { request: { tool: 'mcp_notes_save_page', mcp_server: 'notes', mcp_server_label: 'Team Notes', mcp_tool: 'save_page', args: { path: 'harbour/tides.md', content: '# Tides\n\nHigh water 06:12\nLow water 12:40\n', overwrite: true } }, title: /Let GAIA use Team Notes\?|هل تسمح لـ GAIA/ },
-    'deny-only': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'rm -rf build\n… [+9,000 more characters not shown]', _risk_note: 'Can run any code, with your permissions.' } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
+    'deny-only': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'rm -rf build\n… [+9,000 more characters not shown]', _risk_note: 'Can run any code with your permissions.' } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
     'script-shown': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args: { command: 'python3 build_report.py', _script: { text: 'import csv\nprint("High water 06:12")', hidden_lines: 0 } } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
     'script-unchecked': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'python3 build_report.py', _script: { text: 'import csv\nprint("High water 06:12")', hidden_lines: 0, unsure: true, unsure_reason: 'environment' } } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
     'command-unchecked': { request: { tool: 'run_shell_command', tool_label: 'Running a command', args_truncated: true, args: { command: 'python3 -m pytest', _script: { unsure: true, unsure_reason: 'environment' } } }, title: /Run this command\?|هل تريد تشغيل هذا الأمر/ },
@@ -12292,7 +12292,7 @@ function readCard(card: Element) {
     type Box = { left: number; top: number; right: number; bottom: number };
     const title = card.querySelector('.perm-card-title')!;
     const pinned = getComputedStyle(title).position === 'sticky';
-    const foot = card.querySelector(':scope > .perm-card-down.is-shown');
+    const foot = card.matches('[data-scrolls]') ? card.querySelector(':scope > .perm-card-foot') : null;
     const sliced: string[] = [];
     let below = false;
     let counted = false;
@@ -12339,8 +12339,8 @@ function readCard(card: Element) {
                 if (box.bottom > bar.bottom + 2 && !faded) sliced.push(`"${text.slice(0, 30)}" under the heading`);
                 seen.top = Math.max(seen.top, bar.bottom);
             }
-            // So is the hint at the foot of a card that scrolls as a whole.
-            if (foot && !foot.contains(owner)) seen.bottom = Math.min(seen.bottom, foot.getBoundingClientRect().top);
+            // So is the row at the foot of a card that scrolls as a whole, and its cover over a line it cuts.
+            if (foot && !foot.contains(owner)) seen.bottom = Math.min(seen.bottom, foot.getBoundingClientRect().top - (parseFloat(getComputedStyle(foot, '::before').height) || 0));
             // The pinned heading is opaque: what has scrolled under it isn't drawn over it.
             if (pinned && head && head.scrollTop > 1 && !title.contains(owner) && box.top < bar.bottom) seen.top = Math.max(seen.top, bar.bottom);
             if (seen.bottom - seen.top > 2) lines.push({ node, text: text.slice(0, 30), box: seen });
@@ -12413,7 +12413,7 @@ for (const [name, { request, keep, runs }] of Object.entries(SMALL_CARDS)) {
                 const shots = process.env.GAIA_VISUAL_SHOTS;
                 await page.screenshot({ path: shots ? `${shots}/window-${name}-${locale}-${width}.png` : info.outputPath(`window-${name}-${locale}-${width}.png`) });
                 const hint = card.locator('.perm-card-scroll.is-shown, .perm-card-down.is-shown');
-                // Too short to pin an answer, the card scrolls as a whole with both at its end.
+                // Too short to pin its heading too, the card scrolls as a whole above Deny, with Allow at the end.
                 const whole = await card.getAttribute('data-scrolls') !== null;
                 const first = await card.evaluate(readCard);
                 if (!whole) expect.soft(first.sliced, 'lines sliced at first sight').toEqual([]);
@@ -12454,15 +12454,11 @@ for (const [name, { request, keep, runs }] of Object.entries(SMALL_CARDS)) {
                 // A command's own count speaks for its lines only.
                 const told = first.below;
                 await expect.soft(hint, `something is out of view: ${told}`).toHaveCount(told ? 1 : 0);
-                // The hint at the foot of a card that scrolls as a whole lets presses through, so it is never what a point hits.
-                if (told && whole) await expect.soft(hint, 'the hint itself is in view').toBeInViewport({ ratio: 0.99 });
-                else if (told) expect.soft(await hint.evaluate(wholeInView), 'the hint itself is in view').toBe(true);
+                if (told) expect.soft(await hint.evaluate(wholeInView), 'the hint itself is in view').toBe(true);
                 else if (first.counted) await expect.soft(card.getByTestId('perm-lines-below'), 'the command says how much more it has').toBeVisible();
                 await expect.soft(card.getByTestId('perm-everywhere')).toHaveCount(keep ? 1 : 0);
                 const answers = card.locator('.perm-card-actions button');
-                if (whole) await scrollCard(page, 1);
-                for (const one of await answers.all()) expect.soft(await one.evaluate(wholeInView), `answer in view${whole ? ' at the end' : ' at first sight'}: ${await one.innerText()}`).toBe(true);
-                if (whole) await scrollCard(page, 0);
+                for (const one of await answers.all()) expect.soft(await one.evaluate(wholeInView), `answer in view at first sight: ${await one.innerText()}`).toBe(true);
                 const places = () => answers.evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(' '); }));
                 const atRest = await places();
                 const repeated = () => card.evaluate((el) => {
@@ -12495,7 +12491,7 @@ for (const [name, { request, keep, runs }] of Object.entries(SMALL_CARDS)) {
                     await expect(card.locator('.perm-card-slot .is-exiting')).toHaveCount(0);
                     await expect.configure({ soft: true }).poll(async () => {
                         const now = await card.evaluate(readCard);
-                        return { sliced: whole ? [] : now.sliced, overlaps: now.overlaps, twoCaptions: !now.below && await repeated(), answers: whole ? atRest : await places() };
+                        return { sliced: whole ? [] : now.sliced, overlaps: now.overlaps, twoCaptions: !now.below && await repeated(), answers: await places() };
                     }, { message: `at ${to}: no sliced or covered text, one caption, the answers stay put` }).toEqual({ sliced: [], overlaps: [], twoCaptions: false, answers: atRest });
                 }
                 await expect.soft(hint, 'the hint goes once scrolled to the end').toHaveCount(0);
@@ -13647,7 +13643,7 @@ for (const [locale, withNote] of [['en', true], ['en', false], ['ar', true], ['a
         await page.setViewportSize({ width: 1280, height: 720 });
         await page.addInitScript(streamThenWait, [{
             type: 'permission_request', tool: 'run_shell_command', tool_label: 'running a shell command', confirm_id: 'c-long',
-            args: { command: LONG_COMMAND, working_directory: 'C:\\Users\\you\\project', ...(withNote ? { _risk_note: 'Can run any code, with your permissions.' } : {}) },
+            args: { command: LONG_COMMAND, working_directory: 'C:\\Users\\you\\project', ...(withNote ? { _risk_note: 'Can run any code with your permissions.' } : {}) },
         }]);
         await open(page, `#${ANSWER_SESSION}`, locale);
         await page.locator('textarea').first().fill('build the workbook');
@@ -14038,7 +14034,7 @@ for (const [name, { request, subject }] of Object.entries(ASKED_CARDS)) {
 const SPOKEN_CARDS: Record<string, Record<string, unknown>> = {
     ...Object.fromEntries(Object.entries(SMALL_CARDS).map(([name, { request }]) => [name, request])),
     ...Object.fromEntries(Object.entries(APPROVAL_TITLES).map(([name, { request }]) => [`title ${name}`, request])),
-    'command that runs code': { tool: 'run_shell_command', tool_label: 'Running a command', always_scope: 'python3', args: { command: 'python3 build.py', working_directory: '/Users/ada/projects', _risk_note: 'Can run any code, with your permissions.' } },
+    'command that runs code': { tool: 'run_shell_command', tool_label: 'Running a command', always_scope: 'python3', args: { command: 'python3 build.py', working_directory: '/Users/ada/projects', _risk_note: 'Can run any code with your permissions.' } },
     'command as a summary': { tool: 'run_shell_command', tool_label: 'Running a command', summary: 'git push\nin /Users/ada/projects\nSends your commits to the remote repository.' },
     edit: { tool: 'edit_file', tool_label: 'editing file', args: { file_path: '/Users/ada/projects/tides.md', old_content: 'High water 06:12', new_content: 'High water 06:20', _risk_note: "This file is already there, outside this chat's folders. Allowing it once covers only this change." } },
 };
@@ -14247,7 +14243,7 @@ for (const [name, request] of Object.entries(LEAD_CARDS)) {
 const ROOMY_CARDS: Record<string, { request: Record<string, unknown>; order: string[] }> = {
     ...Object.fromEntries(Object.entries(LEAD_CARDS).map(([name, request]) => [name, { request, order: EXPECTED_LEADS[name] }])),
     encoded: {
-        request: { ...SMALL_CARDS['long-command'].request, args: { command: `powershell -EncodedCommand ${Buffer.from('Remove-Item C:\\Harbour -Recurse', 'utf16le').toString('base64')}`, working_directory: '/Users/ada/projects', _risk_note: 'Can run any code, with your permissions.' } },
+        request: { ...SMALL_CARDS['long-command'].request, args: { command: `powershell -EncodedCommand ${Buffer.from('Remove-Item C:\\Harbour -Recurse', 'utf16le').toString('base64')}`, working_directory: '/Users/ada/projects', _risk_note: 'Can run any code with your permissions.' } },
         order: ['heading', 'warning', 'folder', 'reads', 'subject'],
     },
 };
@@ -22764,12 +22760,24 @@ async function shortCard(page: Page, locale: string, width: number, height: numb
 /** Presses Allow as a person would after scrolling to it; it may count only with the heading in view. */
 async function pressAllow(page: Page, card: Locator, answered: string[], by: 'mouse' | 'tap' | 'enter') {
     const allow = card.locator('.perm-btn.is-primary');
-    await allow.evaluate((b) => b.scrollIntoView({ block: 'end' }));
-    await page.waitForTimeout(900);
+    const toAllow = async () => {
+        await allow.evaluate((b) => b.scrollIntoView({ block: 'end' }));
+        await page.waitForTimeout(900);
+    };
+    await toAllow();
+    // With room for its heading alone, the card has yet to show the command: a press goes there first.
+    if (await card.locator('.is-needed').count()) {
+        await allow.evaluate((b: HTMLElement) => b.click());
+        await page.waitForTimeout(900);
+        expect(answered, 'Allow counted before the command was in view').toEqual([]);
+        expect(await card.evaluate(commandCut), 'the command the press went to').toBeLessThanOrEqual(1);
+        await toAllow();
+    }
     const { heading, scrolls } = await seenOf(card);
     const box = (await allow.boundingBox())!;
-    // The lower part: in a tiny card the heading stays over the top of what scrolls under it.
-    const [x, y] = [box.x + box.width / 2, box.y + box.height - 8];
+    // The lower part that shows: in a tiny card the heading stays over the top of what scrolls under it, or Deny's row over its foot.
+    const foot = scrolls ? (await card.locator('.perm-card-foot').boundingBox())!.y : Infinity;
+    const [x, y] = [box.x + box.width / 2, Math.min(box.y + box.height, foot) - 8];
     if (by === 'mouse') await page.mouse.click(x, y);
     else if (by === 'tap') await page.touchscreen.tap(x, y);
     else { await allow.focus(); await page.keyboard.press('Enter'); }
@@ -22793,7 +22801,7 @@ for (const locale of ['en', 'ar']) {
             if (!first.scrolls) expect.soft(first.bodySeen, 'the body holds the heading and two lines').toBeGreaterThanOrEqual(first.bodyNeeds - 1);
             if (!first.allow) {
                 expect.soft(first.hint, 'says to scroll while Allow is out of view').toContain(stripIsolates(translateBare(locale, 'mobileApp.approval.scrollDown')));
-                if (!first.scrolls) expect.soft(first.deny, 'Deny stays beside the hint').toBe(true);
+                expect.soft(first.deny, 'Deny stays beside the hint').toBe(true);
             }
             if (draft) {
                 const box = page.locator('textarea').first();
@@ -23228,11 +23236,15 @@ const LONG_SCRIPT_CARD = {
     args: { command: 'python3 build_report.py', working_directory: '/Users/ada/projects', _script: { text: Array.from({ length: 60 }, (_, i) => `print("berth ${i + 1}")`).join('\n'), hidden_lines: 0 } },
 };
 const NOTICE = '[data-testid="perm-notice"]';
-/** Which rows of a script card's warnings show, two pixels apart, clear of what stays put over them, and how many there are. */
+/** Which rows of the text of a script card's warnings show, two pixels apart, clear of what stays put over them, and how many there are. */
 const noticeRows = (card: Locator) => card.evaluate((c, selector) => {
     const notice = c.querySelector(selector)!;
     const own = notice.getBoundingClientRect();
-    const rows = Array.from({ length: Math.floor((own.height - 4) / 2) }, (_, i) => own.top + 2 + i * 2);
+    const range = document.createRange();
+    range.selectNodeContents(notice);
+    const tops = new Map<number, DOMRect>();
+    for (const line of range.getClientRects()) if (line.width > 0 && line.height < 30) tops.set(Math.round(line.top), line);
+    const rows = [...tops.values()].flatMap((line) => Array.from({ length: Math.floor((line.height - 4) / 2) }, (_, i) => line.top + 2 + i * 2));
     return { all: rows.length, shown: rows.flatMap((y, i) => (notice.contains(document.elementFromPoint(own.left + own.width / 2, y)) ? [i] : [])) };
 }, NOTICE);
 
@@ -23247,7 +23259,7 @@ const reasonShown = (said: Locator) => said.evaluate((el) => {
         const box = other?.getBoundingClientRect();
         return !!box && words.some((r) => Math.min(r.right, box.right) - Math.max(r.left, box.left) > 1 && Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) > 2);
     };
-    // Text the refusal's own top edge cuts must be under the cover above it.
+    // Text the top edge of the refusal's row cuts must be under the cover above it.
     const slicedLines = (hint: Element, within: Element) => {
         const edge = hint.getBoundingClientRect().top;
         const cover = edge - (parseFloat(getComputedStyle(hint, '::before').height) || 0);
@@ -23255,6 +23267,8 @@ const reasonShown = (said: Locator) => said.evaluate((el) => {
         const out: string[] = [];
         for (let node = texts.nextNode(); node; node = texts.nextNode()) {
             if (hint.contains(node) || node.parentElement!.closest('.perm-card-title')) continue;
+            // Scrolled out of its own box, it doesn't show.
+            if ((node.parentElement!.closest('pre')?.getBoundingClientRect().bottom ?? Infinity) <= edge + 1) continue;
             range.selectNodeContents(node);
             if ([...range.getClientRects()].some((r) => r.width > 0 && r.top < edge - 1 && r.bottom > edge + 1 && r.top < cover - 1)) out.push(node.textContent!.trim());
         }
@@ -23263,7 +23277,35 @@ const reasonShown = (said: Locator) => said.evaluate((el) => {
     return {
         inside: words.length > 0 && words.every((r) => r.top >= view.top - 1 && r.bottom <= view.bottom + 1 && r.left >= view.left && r.right <= view.right),
         under: ['.sidebar-toggle', '.perm-card-title'].filter((part) => over(document.querySelector(part))),
-        sliced: slicedLines(el, card),
+        sliced: slicedLines(el.closest('.perm-card-foot') ?? el, card),
+    };
+});
+
+/** Whether Deny shows whole with nothing over it, the lines of text that the row it is in cuts, and whether no line shows whole. */
+const atFoot = (card: Locator) => card.evaluate((c) => {
+    const deny = [...c.querySelectorAll('.perm-card-actions .perm-btn')].at(-1)!;
+    const own = deny.getBoundingClientRect();
+    const view = c.getBoundingClientRect();
+    const row = deny.closest('.perm-card-foot') ?? deny.parentElement!;
+    const edge = row.getBoundingClientRect().top;
+    const cover = edge - (parseFloat(getComputedStyle(row, '::before').height) || 0);
+    const texts = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    const cut: string[] = [];
+    let blank = c.hasAttribute('data-scrolls');
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const box = node.parentElement!.closest('pre, .perm-card-head')?.getBoundingClientRect();
+        if (row.contains(node) || !box || !node.parentElement!.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+        range.selectNodeContents(node);
+        if ([...range.getClientRects()].some((r) => r.width > 0 && r.top >= view.top - 1 && r.bottom <= edge + 1)) blank = false;
+        if (box.bottom <= edge + 1 && c.hasAttribute('data-scrolls')) continue;
+        if ([...range.getClientRects()].some((r) => r.width > 0 && r.top < edge - 1 && r.bottom > edge + 1 && r.top < cover - 1)) cut.push(node.textContent!.trim());
+    }
+    return {
+        deny: own.top >= view.top - 1 && own.bottom <= Math.min(view.bottom, innerHeight) + 1 && [own.top + 4, own.bottom - 4].every((y) => deny.contains(document.elementFromPoint(own.left + own.width / 2, y))),
+        at: Math.round(own.top),
+        cut: c.hasAttribute('data-scrolls') ? cut : [],
+        blank,
     };
 });
 
@@ -23290,7 +23332,7 @@ for (const locale of ['en', 'ar']) {
             await card.evaluate((c) => { c.scrollTop = 0; c.querySelector('.perm-card-head')!.scrollTop = 0; });
             await page.waitForTimeout(900);
             const seen = new Set<number>();
-            for (let press = 0; press < 8 && !answered.length; press += 1) {
+            for (let press = 0; press < 12 && !answered.length; press += 1) {
                 const { all, shown } = await noticeRows(card);
                 shown.forEach((row) => seen.add(row));
                 await page.keyboard.press('Enter');
@@ -23311,6 +23353,86 @@ for (const locale of ['en', 'ar']) {
             await page.keyboard.press('Enter');
             await expect.poll(() => answered.length, { message: 'Deny answers' }).toBe(1);
             expect(JSON.parse(answered[0]).approved).toBe(false);
+        });
+    }
+}
+
+const SHORT_SCRIPT = { text: Array.from({ length: 12 }, (_, i) => `print("berth ${i + 1}")`).join('\n'), hidden_lines: 0 };
+const RUN_ENDS = '[data-run-ends]';
+
+for (const locale of ['en', 'ar']) {
+    for (const warned of [false, true]) {
+        for (const [width, height] of [[1280, 800], [900, 480], [480, 420], [480, 330], [361, 281]]) {
+            if (UNDER_MENU.includes(`${locale} ${width}x${height}`)) continue;
+            test(`a short script${warned ? ' with a warning' : ''} is seen to its last line before Allow counts (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+                const answered: string[] = [];
+                const args = { ...LONG_SCRIPT_CARD.args, _script: SHORT_SCRIPT, ...(warned ? { _risk_note: 'Can run any code with your permissions.' } : {}) };
+                const card = await openSmallCard(page, { ...LONG_SCRIPT_CARD, args }, locale, width, height);
+                await page.route('**/api/chat/confirm-tool', (route) => { answered.push(route.request().postData() ?? ''); return route.fulfill({ json: {} }); });
+                await page.waitForTimeout(900);
+                const name = `script-short${warned ? '-warning' : ''}-${width}x${height}-${locale}`;
+                await shotAt(page, info, name);
+                /** Whether each box that is waited for shows its last line whole, at its middle. */
+                const ends = () => card.evaluate((c, selector) => [...c.querySelectorAll(selector)].map((box) => {
+                    const own = [...box.querySelectorAll('.perm-run-line')].pop()!.getBoundingClientRect();
+                    return [own.top + 2, own.bottom - 2].every((y) => box.contains(document.elementFromPoint(own.left + 30, y)));
+                }), RUN_ENDS);
+                const seen = await ends();
+                expect(seen).toHaveLength(2);
+                if (seen.includes(false)) await expect(card.locator('.is-needed')).toContainText(stripIsolates(translateBare(locale, 'mobileApp.approval.scrollDown')));
+                await card.locator('.perm-btn.is-primary').evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+                for (let press = 0; press < 12 && !answered.length; press += 1) {
+                    (await ends()).forEach((shows, i) => { seen[i] ||= shows; });
+                    await page.keyboard.press('Enter');
+                    await page.waitForTimeout(1000);
+                    if (answered.length) expect(seen, 'each last line showed before Allow counted').toEqual([true, true]);
+                }
+                expect(answered).toHaveLength(1);
+                expect(JSON.parse(answered[0]).approved).toBe(true);
+            });
+        }
+    }
+
+    for (const [width, height] of [[480, 420], [480, 330], [533, 270], [320, 370], [361, 281]]) {
+        test(`Deny and the way down stay at the foot, with no line cut above them (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+            const args = { ...LONG_SCRIPT_CARD.args, _script: SHORT_SCRIPT, _risk_note: 'Can run any code with your permissions.' };
+            const card = await openSmallCard(page, { ...LONG_SCRIPT_CARD, args }, locale, width, height);
+            await page.waitForTimeout(900);
+            await shotAt(page, info, `script-foot-${width}x${height}-${locale}`);
+            const first = await atFoot(card);
+            expect(first).toMatchObject({ deny: true, cut: [], blank: false });
+            await expect(card.locator('.perm-card-foot')).not.toContainText(stripIsolates(translateBare(locale, 'mobileApp.approval.scrollUp')), { useInnerText: true });
+            const scrollable = await card.evaluate((c) => { const view = c.hasAttribute('data-scrolls') ? c : c.querySelector('.perm-card-head')!; return view.scrollHeight - view.clientHeight; });
+            for (let to = 7; to < scrollable + 7; to += 7) {
+                await card.evaluate((c, y) => { (c.hasAttribute('data-scrolls') ? c : c.querySelector('.perm-card-head')!).scrollTop = y; }, to);
+                await page.waitForTimeout(200);
+                expect(await atFoot(card), `scrolled ${to} of ${scrollable}`).toEqual(first);
+                if (to >= scrollable / 2 && to < scrollable / 2 + 7) await shotAt(page, info, `script-foot-${width}x${height}-${locale}-middle`);
+            }
+            await shotAt(page, info, `script-foot-${width}x${height}-${locale}-end`);
+        });
+    }
+
+    for (const [width, height] of [[1280, 800], [480, 420]]) {
+        test(`the hint at a short script's end goes without moving the answers (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+            const card = await openSmallCard(page, { ...LONG_SCRIPT_CARD, args: { ...LONG_SCRIPT_CARD.args, _script: SHORT_SCRIPT } }, locale, width, height);
+            await page.waitForTimeout(900);
+            const allow = () => card.locator('.perm-card-actions .perm-btn').last().evaluate((b) => Math.round(b.getBoundingClientRect().top));
+            const was = await allow();
+            // A little at a time, as a wheel does, so each box passes through the view.
+            await card.evaluate(async (c, selector) => {
+                for (const view of [...c.querySelectorAll(selector), c.querySelector('.perm-card-head')!]) {
+                    for (let was = -1; view.scrollTop > was;) {
+                        was = view.scrollTop;
+                        view.scrollTop += 12;
+                        await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)));
+                    }
+                }
+            }, RUN_ENDS);
+            await page.waitForTimeout(900);
+            await expect(card.locator('.is-needed')).toHaveCount(0);
+            await shotAt(page, info, `script-short-end-${width}x${height}-${locale}`);
+            expect(await allow()).toBe(was);
         });
     }
 }
@@ -23354,11 +23476,11 @@ for (const locale of ['en', 'ar']) {
 }
 
 for (const key of ['Enter', 'Space'] as const) {
-    test(`${key} on an Allow scrolled out of view only brings it back (320x568, ar, dark)`, async ({ page }) => {
+    test(`${key} on an Allow above a pinned Deny only brings it back (320x568, ar, dark)`, async ({ page }) => {
         const answered: string[] = [];
         const card = await openSmallCard(page, SMALL_CARDS['connector-args'].request, 'ar', 320, 568);
         await page.route('**/api/chat/confirm-tool', (route) => { answered.push(route.request().postData() ?? ''); return route.fulfill({ json: {} }); });
-        await expect(card).toHaveAttribute('data-scrolls', /.*/);
+        await expect(card).toHaveAttribute('data-short', /.*/);
         await pressScrolledAway(page, card, answered, card.locator('.perm-btn.is-primary'), key);
     });
     test(`${key} on an Allow above a pinned Deny only brings it back (320x400, en, dark)`, async ({ page }) => {
@@ -23368,11 +23490,13 @@ for (const key of ['Enter', 'Space'] as const) {
         await expect(card).toHaveAttribute('data-short', /.*/);
         await pressScrolledAway(page, card, answered, card.locator('.perm-btn.is-primary'), key);
     });
-    test(`${key} on an Allow scrolled out of view only brings it back (533x270, en, dark)`, async ({ page }) => {
-        const { card, answered } = await shortCard(page, 'en', 533, 270, '');
-        await expect(card).toHaveAttribute('data-scrolls', 'true');
-        await pressScrolledAway(page, card, answered, card.locator('.perm-btn.is-primary'), key);
-    });
+    for (const locale of ['en', 'ar']) {
+        test(`${key} on an Allow scrolled out of view only brings it back (533x270, ${locale}, dark)`, async ({ page }) => {
+            const { card, answered } = await shortCard(page, locale, 533, 270, '');
+            await expect(card).toHaveAttribute('data-scrolls', 'true');
+            await pressScrolledAway(page, card, answered, card.locator('.perm-btn.is-primary'), key);
+        });
+    }
 }
 
 test('a lasting answer scrolled out of view only comes back at the first press (320x568, en, dark)', async ({ page }) => {
@@ -23876,11 +24000,13 @@ for (const locale of ['en', 'ar']) {
 }
 
 for (const [width, height, locale] of [[533, 270, 'en'], [533, 270, 'ar'], [320, 370, 'ar']] as const) {
-    test(`Allow and Deny line up at the end of a card that scrolls as a whole (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
+    test(`Allow is whole above a Deny that stayed, at the end of a card that scrolls as a whole (${width}x${height}, ${locale}, dark)`, async ({ page }, info) => {
         const { card } = await shortCard(page, locale, width, height, '');
         await expect(card).toHaveAttribute('data-scrolls', /.*/);
+        const was = await atFoot(card);
         await card.evaluate((c) => { c.scrollTop = c.scrollHeight; });
         await page.waitForTimeout(700);
+        expect.soft(await atFoot(card), 'Deny stays where it is').toEqual({ ...was, deny: true, cut: [] });
         const shots = process.env.GAIA_VISUAL_SHOTS;
         await page.screenshot({ path: shots ? `${shots}/short-${width}x${height}-${locale}-aligned.png` : info.outputPath('aligned.png') });
         const [allow, deny] = await card.evaluate((c) => {
@@ -23892,14 +24018,13 @@ for (const [width, height, locale] of [[533, 270, 'en'], [533, 270, 'ar'], [320,
                 const words = range.getBoundingClientRect();
                 const box = button.getBoundingClientRect();
                 return {
-                    off: Math.round((words.left + words.right) / 2 - (box.left + box.right) / 2), top: Math.round(box.top), width: Math.round(box.width),
+                    off: Math.round((words.left + words.right) / 2 - (box.left + box.right) / 2), top: Math.round(box.top), bottom: Math.round(box.bottom),
                     cut: Math.max(0, frame.top + c.clientTop - box.top, box.bottom - (frame.top + c.clientTop + c.clientHeight)),
                 };
             });
         });
         expect.soft(Math.max(Math.abs(allow.off), Math.abs(deny.off)), 'their words are centered').toBeLessThanOrEqual(1);
-        expect.soft(allow.top, 'they share a row').toBe(deny.top);
-        expect.soft(Math.abs(allow.width - deny.width), 'they are as wide').toBeLessThanOrEqual(1);
+        expect.soft(allow.bottom, 'Deny covers none of Allow').toBeLessThanOrEqual(deny.top);
         expect.soft([allow.cut, deny.cut], 'pixels cut off').toEqual([0, 0]);
     });
 }

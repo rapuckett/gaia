@@ -520,7 +520,7 @@ def call_risk(tool_name: str, tool_args: Any) -> Optional[str]:
 #: warning, and front-ends already print their own sentence for a delete.
 _PLAIN_NOTES = {
     WRITE: "Changes files or repository state where it runs.",
-    EXECUTE: "Can run any code, with your permissions.",
+    EXECUTE: "Can run any code with your permissions.",
 }
 
 

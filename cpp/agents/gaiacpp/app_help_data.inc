@@ -3200,22 +3200,22 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "Allow only works on what you can see. A command or code GAIA wants to run is always shown whole: a long one scrolls inside the card, and a line under it counts the lines still below. The folder it runs in is above it. Anything that sends to other people lists every one of them first: an email's To, Cc and Bcc, and everyone a calendar event invites or tells. The answer buttons stay at the bottom of the card. When a request is taller than its card, the part above them scrolls, and a line above the buttons counts what you're approving that is still out of view, such as \"\342\200\246 12 more lines\" or \"\342\200\246 3 more files\". Lines a long file still keeps behind **Show all** are counted too, unless they are too wide to count; then it only says to scroll. In a list of files, it counts the names first, then only says to scroll until every file is open. It counts down as you scroll and goes away at the end. While the start of what you're approving isn't in view yet, it says \"Scroll to see what this does.\" instead. Where a long command shows its own count, or only the card's own buttons and notes are left below, the line says \"Scroll down to see it all.\" In a small window, or when a long request or folder path needs the room, only **Allow once** and **Deny** stay at the bottom. **Always allow** and **Keep for every chat** scroll with the request instead. At every size, the tool and the connector it is from come under the question, then GAIA's warnings in a warning color, then what you're approving, starting with what an encoded command really runs; in the box, everyone the call sends to comes first,",
+     "Allow only works on what you can see. A command or code GAIA wants to run is always shown whole: a long one scrolls inside the card, and a line under it counts the lines still below. When it has 40 lines or fewer, **Allow** and the lasting answers count only once its last line has been in view too. Until then a line in the warning color says \"Scroll down to see it all.\", or \"Scroll up to see it all.\" when you have scrolled past a part of it, and a press on **Allow** scrolls there instead. A screen reader reads that line with **Allow**, and again after such a press. **Deny** never waits for that. The folder it runs in is above it. Anything that sends to other people lists every one of them first: an email's To, Cc and Bcc, and everyone a calendar event invites or tells. The answer buttons stay at the bottom of the card. When a request is taller than its card, the part above them scrolls, and a line above the buttons counts what you're approving that is still out of view, such as \"\342\200\246 12 more lines\" or \"\342\200\246 3 more files\". Lines a long file still keeps behind **Show all** are counted too, unless they are too wide to count; then it only says to scroll. In a list of files, it counts the names first, then only says to scroll until every file is open. It counts down as you scroll and goes away at the end. While the start of what you're approving isn't in view yet, it says \"Scroll to see what this does.\" instead. Where a long command shows its own count, or only the card's own buttons and notes are left below, the line says \"Scroll down to see it all.\" In a small window, or when a long",
      "",
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     " then the short values, then the long ones, with code last. Under that come **Show details**, then **Always allow** and **Keep for every chat**, then **Allow once** and **Deny**. When GAIA saves files, **More choices** is between **Show details** and **Allow new files in \342\200\246**. A very short window keeps only **Deny** at the bottom: **Allow** is after what you're approving, and \"Scroll down to see it all.\" shows until you get there. In a window shorter still, the whole card scrolls, with **Allow** and **Deny** side by side at its end. **Show details** opens the call exactly as it was sent, over the card; close it with the X or Escape to answer. If you scroll an answer out of view, the first press on it only scrolls back to it. A long message you're typing shrinks to three lines while a request is open. **Allow** waits while Settings, a dialog, a menu or the sidebar covers the card, and for a moment after it goes. While a request is open, messages such as \"Restored your last model.\", the **Undo** bar and errors appear above the card, or at the very top of the window when there is little room. Where they don't all fit, one shows at a time: **Undo** first, then the newest, and the others follow when it goes. In a window so small that one still lies over the request, a press on **Allow** says \"A message is covering this request. Try again once it's gone.\" In a window too small to show the request, a press on **Allow** says \"Make the window larger to answer.\" and nothing is approved. An email with nobody in To or Cc shows *None* there, and one that reaches people by Bcc alone shows",
+     " request or folder path needs the room, only **Allow once** and **Deny** stay at the bottom. **Always allow** and **Keep for every chat** scroll with the request instead. At every size, the tool and the connector it is from come under the question, then GAIA's warnings in a warning color, then what you're approving, starting with what an encoded command really runs. Only a card that runs Python has its warnings elsewhere: after what you're approving and **Show details**, just above the answers, so you read them last. In the box, everyone the call sends to comes first, then the short values, then the long ones, with code last. Under that come **Show details**, then **Always allow** and **Keep for every chat**, then **Allow once** and **Deny**. When GAIA saves files, **More choices** is between **Show details** and **Allow new files in \342\200\246**. A very short window keeps only **Deny** at the bottom: **Allow** is after what you're approving, and \"Scroll down to see it all.\" shows until you get there. In a window shorter still, the question scrolls along with the rest, and **Deny** still stays at the bottom. **Show details** opens the call exactly as it was sent, over the card; close it with the X or Escape to answer. If you scroll an answer out of view, the first press on it only scrolls back to it. A long message you're typing shrinks to three lines while a request is open. **Allow** waits while Settings, a dialog, a menu or the sidebar covers the card, and for a moment after it goes. While a request is open, messages such as \"Restored your last model.\", the **Undo** bar and error",
      "",
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     " the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file. When GAIA can't be sure which file a command runs, or what Python loads with it, the card says so and offers only **Deny**. That includes a Python launcher such as a pyenv shim, and settings or start-up files that make Python load other code. When the reason is a variable an earlier command in the chat changed, the card names it: start a new chat, or ask GAIA to reset its shell session, to undo that. Ask GAIA to run one file directly, as `python3 file.py`, to see it on the card. When the file is shown but Python may also load code GAIA can't show, such as a virtual environment's packages, a Python install your account can change (Homebrew's, for example), or a file in the folder named like part of Python's standard library, all outside the folders GAIA can change on its own, the card says that instead, and it too offers only **Deny**. A command that starts Python never offers **Always allow**, so each run is asked about. Neither does a card with a warning, such as a command GAIA can't check, and an earlier **Always allow** doesn't cover one. The same goes for any command once the chat has set or changed an environment variable, such as w",
+     "s appear above the card, or at the very top of the window when there is little room. Where they don't all fit, one shows at a time: **Undo** first, then the newest, and the others follow when it goes. In a window so small that one still lies over the request, a press on **Allow** says \"A message is covering this request. Try again once it's gone.\" In a window too small to show the request, a press on **Allow** says \"Make the window larger to answer.\" and nothing is approved. An email with nobody in To or Cc shows *None* there, and one that reaches people by Bcc alone shows the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file. When GAIA can't be sure which file a command runs, or what Python loads with it, the card says so and offers only **Deny**. That includes a Python launcher such as a pyenv shim, and settings or start-up files that make Python load other code. When the reason is a variable an earlier command in the chat changed, the card names it: start a new chat, or ask GAIA to reset its shell session, to undo that. Ask GAIA to run one file directly, as `python3 file.py`, to see it on the card. When the file is shown but Python may also load code GAIA can't show, such as a virtual envi",
      "",
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "here programs are found (`PATH`), and for git in a project whose own git settings start a program.\n"
+     "ronment's packages, a Python install your account can change (Homebrew's, for example), or a file in the folder named like part of Python's standard library, all outside the folders GAIA can change on its own, the card says that instead, and it too offers only **Deny**. A command that starts Python never offers **Always allow**, so each run is asked about. Neither does a card with a warning, such as a command GAIA can't check, and an earlier **Always allow** doesn't cover one. The same goes for any command once the chat has set or changed an environment variable, such as where programs are found (`PATH`), and for git in a project whose own git settings start a program.\n"
          "\n"
          "The answers:\n"
          "\n"
@@ -3230,18 +3230,18 @@ constexpr SectionEntry kSections[] = {
          "  other file already there still asks. For a connector (MCP) tool it covers that\n"
          "  one tool in this chat, and **Keep for every chat** is not offered: the same\n"
          "  tool can do something different on its next call\n"
-         "- **Deny**\n"
-         "\n"
-         "For files outside the chat's folders, the buttons say what they do instead (see\n"
-         "**Several files in one question** below). A connector's question names the\n"
-         "server (*Let GAIA use tide\?*) and the line under it is the tool with the\n"
-         "arguments the server receives (*tide height \302\267 harbour: Whitby*); **Details**\n"
-         "lists exactly those arguments.",
+         "- **Deny**",
      "",
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "Tick **Keep for every chat, even after GAIA restarts** beside **Always allow**, and\n"
+     "For files outside the chat's folders, the buttons say what they do instead (see\n"
+         "**Several files in one question** below). A connector's question names the\n"
+         "server (*Let GAIA use tide\?*) and the line under it is the tool with the\n"
+         "arguments the server receives (*tide height \302\267 harbour: Whitby*); **Details**\n"
+         "lists exactly those arguments.\n"
+         "\n"
+         "Tick **Keep for every chat, even after GAIA restarts** beside **Always allow**, and\n"
          "**Always allow** reads \"\342\200\246in every chat\": that answer then covers the same\n"
          "action in every chat, today's and future ones, until you remove it. GAIA\n"
          "remembers the tick for the next question, so you set it once. After you change the\n"
@@ -3259,15 +3259,15 @@ constexpr SectionEntry kSections[] = {
          "\n"
          "When the same question comes back after you allowed it once, the prompt says\n"
          "so and highlights **Always allow**. It never answers for you, and a different\n"
-         "tool or a riskier call gets no hint.\n"
-         "\n"
-         "Some questions have no **Always allow**, on purpose, because a standing yes\n"
-         "would defeat the reason for asking. Each of these asks every time:",
+         "tool or a riskier call gets no hint.",
      "",
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "- letting the chat use a folder it can't reach yet (a yes covers this chat\n"
+     "Some questions have no **Always allow**, on purpose, because a standing yes\n"
+         "would defeat the reason for asking. Each of these asks every time:\n"
+         "\n"
+         "- letting the chat use a folder it can't reach yet (a yes covers this chat\n"
          "  only). For a file, you can also allow reading the files beside it in this chat;\n"
          "- a call GAIA warns about (one that could delete, overwrite or reach outside\n"
          "  what you asked);\n"
@@ -6273,7 +6273,7 @@ constexpr SectionEntry kSections[] = {
          " RUNS CODE  Run this command\?\n"
          " python -m pytest -q tests/ 2>&1\n"
          " in ~/AppData/\342\200\246/newuser/proj\n"
-         " Can run any code, with your permissions.\n"
+         " Can run any code with your permissions.\n"
          " mode: ask \302\267 shift+tab to change \302\267 expires in 10 minutes\n"
          " y once \302\267 a always: pytest (this session) \302\267 n/esc deny\n"
          "```\n"

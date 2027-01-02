@@ -11,6 +11,9 @@ const BLANK_LINES = 4;
 const columns = (blanks: string) => [...blanks].reduce((sum, char) => sum + (char === '\t' ? 4 : 1), 0);
 const counted = (blanks: string, from: number) => (columns(blanks) >= from ? `[\u2423 \u00d7${[...blanks].length}]` : blanks);
 
+/** Whether a counted line has text of its own: neither blank nor only a count of blanks. */
+export const hasText = (line: string): boolean => !/^(?:\[[\u21b5\u2423] \u00d7\d+\])?$/.test(line.trim());
+
 /**
  * Counts long runs of blanks, `[␣ ×200]`, and of blank lines, `[↵ ×30]`, so text after them is neither pushed out of
  * view nor lost at a line's end. `diff` keeps each line's leading `+`, `-` or space out of its indent.

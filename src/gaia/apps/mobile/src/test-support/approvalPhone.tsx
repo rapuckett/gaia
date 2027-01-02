@@ -73,7 +73,7 @@ export async function layOut({ columns, line, view, extra = 0 }: Phone, every = 
                 height = at + edge;
             }
         }
-        if (every ? node.props.onLayout && node.props.testID !== 'perm-preview-content' : /^perm-(lead-|args-box$|other-args$)/.test(String(node.props.testID ?? ''))) leads.push({ node, y, height });
+        if (every ? node.props.onLayout && node.props.testID !== 'perm-preview-content' : /^perm-(lead-|placed$|args-box$|other-args$)/.test(String(node.props.testID ?? ''))) leads.push({ node, y, height });
         return height;
     };
     const content = place(screen.getByTestId('perm-preview-content'), 0, 0);
@@ -88,8 +88,8 @@ export async function layOut({ columns, line, view, extra = 0 }: Phone, every = 
 
 const wait = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
 
-/** Drags down the request a little at a time until Allow opens: how far the box had shown by then, or null when it never does. */
-export async function shownWhenAllowed(p: GaiaNotification, phone: Phone, onEverywhere?: (on: boolean) => void): Promise<{ drawn: Drawn[]; content: number; shown: number | null }> {
+/** Drags down the request a little at a time until Allow opens: how far the box had shown by then, or null when it never does. `every`: as for `layOut`. */
+export async function shownWhenAllowed(p: GaiaNotification, phone: Phone, onEverywhere?: (on: boolean) => void, every?: boolean): Promise<{ drawn: Drawn[]; content: number; shown: number | null }> {
     await act(async () => Dimensions.set({ window: { width: phone.width, height: phone.height, fontScale: phone.fontScale, scale: 2 } }));
     const allowableRef: Allowable = { current: null };
     await render(
@@ -111,8 +111,9 @@ export async function shownWhenAllowed(p: GaiaNotification, phone: Phone, onEver
         await size('perm-modal-scroll', phone.height);
         await size('perm-page-heading', 120);
         await size('perm-modal-pinned', phone.view + 60);
+        if (screen.queryByTestId('perm-page-warnings')) await size('perm-page-warnings', 40);
     }
-    const { drawn, content } = await layOut(phone);
+    const { drawn, content } = await layOut(phone, every);
     const box = screen.getByTestId('perm-preview-scroll');
     const to = (event: string, y: number) => fireEvent(box, event, { nativeEvent: { contentOffset: { x: 0, y } } });
     const end = Math.max(0, content - phone.view);
