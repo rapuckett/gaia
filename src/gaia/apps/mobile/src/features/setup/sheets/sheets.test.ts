@@ -119,6 +119,14 @@ describe('confirm wording', () => {
         expect(body).toContain('\u2068(6.0\u00A0GB)\u2069');
     });
 
+    it('only the low-disk questions make the safe choice stand out', () => {
+        expect(lowDiskRequest({ needGb: 23.3, freeGb: 10, freeUpGb: 13.3 }, t).safeCancel).toBe(true);
+        expect(serverConfirmRequest({ code: 'low_disk', message: 'msg', acknowledge: 'acknowledge_low_disk' }, t).safeCancel).toBe(true);
+        expect(serverConfirmRequest({ code: 'no_fit', message: 'msg', acknowledge: 'acknowledge_no_fit' }, t).safeCancel).toBeFalsy();
+        expect(noFitRequest([{ name: 'Big', why: 'w' }], t).safeCancel).toBeFalsy();
+        expect(redownloadRequest('Qwen3 4B', 6_000_000_000, t).safeCancel).toBeFalsy();
+    });
+
     it('a server no-fit says "use it anyway" with the server message', () => {
         const r = serverConfirmRequest({ code: 'no_fit', message: 'msg', acknowledge: 'acknowledge_no_fit' }, t);
         expect(r.confirmLabel).toBe('setup.confirm.useAnyway');

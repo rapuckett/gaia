@@ -20,6 +20,8 @@ export interface ConfirmRequest {
     cancelLabel: string;
     /** Danger styling for a choice that deletes something. */
     danger?: boolean;
+    /** Cancelling is the safer choice, so its button stands out. */
+    safeCancel?: boolean;
     /** What it confirms happens on this phone, so it works while the PC is away. */
     local?: boolean;
 }
@@ -50,6 +52,7 @@ export function lowDiskRequest(short: { needGb: number; freeGb: number; freeUpGb
         ],
         confirmLabel: t('setup.confirm.downloadAnyway'),
         cancelLabel: t('setup.confirm.changeModels'),
+        safeCancel: true,
     };
 }
 
@@ -92,5 +95,6 @@ export function serverConfirmRequest(detail: SetupConfirm, t: Translate): Confir
         body: [detail.message],
         confirmLabel: lowDisk ? t('setup.confirm.downloadAnyway') : t('setup.confirm.useAnyway'),
         cancelLabel: t('setup.confirm.changeModels'),
+        safeCancel: lowDisk,
     };
 }

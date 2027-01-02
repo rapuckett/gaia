@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { SetupPlan, SetupRunStatus } from '@webui/types';
@@ -25,6 +25,7 @@ import { translator } from '@/i18n/useT';
 import { useBannerDismissedStore } from '@/state/bannerDismissed';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
+import { colors } from '@/ui/tokens/generated';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: jest.fn() }) }));
@@ -34,6 +35,8 @@ jest.mock('@/features/logs', () => ({ LogsCard: () => null }));
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const SHEET_WAIT = { timeout: 5000 };
 const t = translator('en');
+const FILLS: unknown[] = [colors.light.actionFill, colors.dark.actionFill];
+const isFilled = (button: ReturnType<typeof screen.getByTestId>) => button.queryAll((n) => FILLS.includes(StyleSheet.flatten(n.props.style as ViewStyle)?.backgroundColor)).length > 0;
 
 const WARNING = 'This download leaves only 1.0 GB free.';
 const OTHER = 'Another download is running.';
@@ -248,6 +251,9 @@ describeNative.each(ENTRIES)('a nearly full drive: $name', (entry) => {
         await screen.findByText(WARNING, {}, SHEET_WAIT);
         expect(screen.getByText(t('setup.confirm.lowDiskTitle'))).toBeTruthy();
         expect(screen.getByText(t('setup.confirm.downloadAnyway'))).toBeTruthy();
+        // The safe answer is the filled button.
+        expect(isFilled(screen.getByTestId('confirm-cancel'))).toBe(true);
+        expect(isFilled(screen.getByTestId('confirm-ok'))).toBe(false);
         expect(calls).toEqual([{ ...entry.sent, acknowledged: false }]);
         await fireEvent.press(screen.getByTestId('confirm-ok'));
         await waitFor(() => expect(calls).toEqual([{ ...entry.sent, acknowledged: false }, { ...entry.sent, acknowledged: true }]));

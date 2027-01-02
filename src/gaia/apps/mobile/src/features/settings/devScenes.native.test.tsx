@@ -407,6 +407,15 @@ describeNative('/dev/settings', () => {
         expect(screen.getByTestId('confirm-cancel')).toHaveTextContent('Cancel');
     });
 
+    it('model-low-disk asks before a download that nearly fills the drive', async () => {
+        mockState = 'model-low-disk';
+        await mount();
+        await fireEvent.press(await screen.findByTestId('model-group-header-available'));
+        await fireEvent.press(await screen.findByTestId('model-download-Qwen3.6-35B-A3B-GGUF'));
+        expect(await screen.findByText('Download anyway')).toBeTruthy();
+        expect(screen.getByTestId('confirm-cancel')).toHaveTextContent('Cancel');
+    });
+
     it('model-custom hides Remove for the model in use', async () => {
         mockState = 'model-custom';
         await mount();

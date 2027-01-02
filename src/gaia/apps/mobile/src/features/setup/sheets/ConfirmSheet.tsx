@@ -18,13 +18,15 @@ export interface ConfirmSheetProps {
     onConfirm: () => void;
     onCancel: () => void;
     danger?: boolean;
+    /** Cancelling is the safer choice, so its button stands out. */
+    safeCancel?: boolean;
     busy?: boolean;
     /** What it confirms happens on this phone, so it works while the PC is away. */
     local?: boolean;
 }
 
 /** Asks before something costly: one full-width button per line, so a long bracketed label wraps instead of widening the sheet. The action sits on top and Cancel nearest the thumb; the scrim, back and swipe all cancel. */
-export function ConfirmSheet({ open, title, body = [], note, confirmLabel, cancelLabel, onConfirm, onCancel, danger, busy, local }: ConfirmSheetProps) {
+export function ConfirmSheet({ open, title, body = [], note, confirmLabel, cancelLabel, onConfirm, onCancel, danger, safeCancel, busy, local }: ConfirmSheetProps) {
     // Read here, not by the opener: the PC can drop while the sheet is up.
     const pc = useNeedsPc();
     return (
@@ -35,8 +37,8 @@ export function ConfirmSheet({ open, title, body = [], note, confirmLabel, cance
             dismissible={!busy}
             footer={
                 <Stack gap="sm">
-                    <Button locked={local ? undefined : pc} label={confirmLabel} variant={danger ? 'danger' : 'primary'} full wrap busy={busy} onPress={onConfirm} testID="confirm-ok" />
-                    <Button label={cancelLabel} variant="secondary" full wrap disabled={busy} onPress={onCancel} testID="confirm-cancel" />
+                    <Button locked={local ? undefined : pc} label={confirmLabel} variant={danger ? 'danger' : safeCancel ? 'secondary' : 'primary'} full wrap busy={busy} onPress={onConfirm} testID="confirm-ok" />
+                    <Button label={cancelLabel} variant={safeCancel ? 'primary' : 'secondary'} full wrap disabled={busy} onPress={onCancel} testID="confirm-cancel" />
                 </Stack>
             }
         >
@@ -104,6 +106,7 @@ export function useConfirmSheet(): { ask: (request: ConfirmRequest) => Promise<b
             confirmLabel={shown.confirmLabel}
             cancelLabel={shown.cancelLabel}
             danger={shown.danger}
+            safeCancel={shown.safeCancel}
             local={shown.local}
             onConfirm={() => b.settle(true)}
             onCancel={() => b.settle(false)}
