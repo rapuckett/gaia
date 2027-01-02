@@ -21,6 +21,7 @@ changing the app.
 
 | Area | On the phone | Why |
 | --- | --- | --- |
+| Chat | The quick tour is one card on the first new chat, three steps, shown once: closing it, finishing it or sending a message ends it. It waits for a PC that answers, and doesn't show on-device or in the demo. The desktop has four steps, including skills and tools, and a button that reopens it. | A small screen has no room for a guide beside the message box, and what it describes (attaching, Cloud, Private chat) needs the PC. |
 | Chat | Answer stats (time, place, first word, steps) are hidden under each reply. Turn them on in Settings › General › Show answer stats, or open one reply's ⋯ menu. | Small screens: the line costs space under every answer. |
 | Chat | The session panel opens only when you open it. It never slides open by itself when a chat first makes a file; a file card in the thread is the cue. | A sheet opening mid-chat would cover the answer you're reading. |
 | Chat | Tapping a generated image opens a full-screen preview with Close and Share, not an inline show-bigger toggle. | A full-screen view with the share sheet is the phone's natural way to look at and send an image. |

@@ -41,6 +41,7 @@ const PHONE_STORES: Record<string, string> = {
     useForgetNoticeStore: 'shown only on Your PCs, which leaves the demo',
     useOfflineStore: 'on-device chat is hidden in the demo',
     useOfflineEvalStore: 'on-device chat is hidden in the demo',
+    useQuickTourStore: 'whether this phone has seen the quick tour; the demo never shows it, so never reads or saves it',
 };
 
 /** Files that may use AsyncStorage directly, and why the demo can't write through them. */
