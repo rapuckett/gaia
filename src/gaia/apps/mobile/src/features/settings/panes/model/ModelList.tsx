@@ -158,6 +158,7 @@ export function ModelList({ provider, remote, providerLabel, models, activeModel
             label={labels[m.id] ?? modelLabel(m)}
             current={sameModelId(activeModel, m.id)}
             remote={remote}
+            providerName={providerLabel}
             busy={effectiveBusy}
             onUse={() => void use(m)}
             onDownload={() => void startDownload(m)}

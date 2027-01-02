@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'test-renderer';
 
+import { isolate } from '@webui/i18n/registry';
 import { translator } from '@webui/i18n/translator';
 
 import type { ActiveModel, ProviderModel, ProviderSummary, RunModesView } from '@/api/client.types';
@@ -102,7 +103,7 @@ const flush = async () => {
     for (let i = 0; i < 6; i++) await act(async () => (fakeTime ? jest.advanceTimersByTimeAsync(1) : new Promise((resolve) => setTimeout(resolve, 0))));
 };
 
-async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () => undefined, spendLine = null, localModels = [model('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B')], expanded = ['cloud'], phone, noPc = false, override, retry = false }: { turnRunning?: boolean; onQueue?: (pick: QueuedPick | null) => void; spendLine?: string | null; localModels?: ProviderModel[]; expanded?: ('local' | 'cloud')[]; phone?: PhonePlace; noPc?: boolean; override?: Partial<ReturnType<typeof createFakeClient>>; retry?: false | typeof retryUntilPcAnswers } = {}) {
+async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () => undefined, spendLine = null, localModels = [model('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B')], expanded = ['cloud'], phone, noPc = false, override, retry = false, onClose = () => undefined }: { turnRunning?: boolean; onQueue?: (pick: QueuedPick | null) => void; spendLine?: string | null; localModels?: ProviderModel[]; expanded?: ('local' | 'cloud')[]; phone?: PhonePlace; noPc?: boolean; override?: Partial<ReturnType<typeof createFakeClient>>; retry?: false | typeof retryUntilPcAnswers; onClose?: () => void } = {}) {
     const client = Object.assign(createFakeClient({
         providers: { providers: [local, fireworks(localOnly)], lemonade_error: null },
         activeModel: active,
@@ -119,7 +120,7 @@ async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () 
         r.render(
             <QueryClientProvider client={queryClient}>
                 <GaiaClientProvider client={noPc ? null : client}>
-                    <RunModeMenu spendLine={spendLine} open onClose={() => undefined} turnRunning={turnRunning} queued={null} onQueue={onQueue} switchError={null} onSwitchError={() => undefined} pickAfterDownload={null} onPickAfterDownload={() => undefined} initialExpanded={expanded} phone={phone} />
+                    <RunModeMenu spendLine={spendLine} open onClose={onClose} turnRunning={turnRunning} queued={null} onQueue={onQueue} switchError={null} onSwitchError={() => undefined} pickAfterDownload={null} onPickAfterDownload={() => undefined} initialExpanded={expanded} phone={phone} />
                 </GaiaClientProvider>
             </QueryClientProvider>,
         );
@@ -143,6 +144,48 @@ describe('run mode menu support tags', () => {
         expect(badges('Qwen3-4B').map((b) => [b.props.label, b.props.tone])).toEqual([[en('setup.label.untested'), 'warning']]);
         const text = JSON.stringify(byId(r, 'model-row-Qwen3-4B').props.accessibilityLabel);
         expect(text).toContain(en('setup.label.untested'));
+        await done();
+    });
+});
+
+describe('run mode menu unavailable cloud model', () => {
+    it('tags a model the provider no longer serves, and it stays selectable', async () => {
+        const gone = { ...model(CLOUD, 'Kimi K2'), provider_missing: true };
+        const { r, done } = await openMenu(false, { override: { listProviderModels: async (provider: string) => ({ provider, models: provider === 'fireworks' ? [gone] : [] }) } });
+        const row = byId(r, `model-row-${CLOUD}`);
+        expect(row.queryAll((i) => i.type === 'Badge').map((b) => [b.props.label, b.props.tone])).toEqual([['Unavailable', 'warning']]);
+        expect(row.props.accessibilityLabel).toContain('Unavailable');
+        expect(row.props.disabled).toBeFalsy();
+        await done();
+    });
+
+    const goneModels = { override: { listProviderModels: async (provider: string) => ({ provider, models: provider === 'fireworks' ? [{ ...model(CLOUD, 'Kimi K2'), provider_missing: true }] : [] }) } };
+
+    it("says so on the Cloud row's summary, with the list closed", async () => {
+        const { r, done } = await openMenu(false, { ...goneModels, expanded: [] });
+        const row = byId(r, 'run-mode-row-cloud');
+        expect(row.props.detail).toContain('Kimi K2');
+        expect(row.props.detail).toContain('Unavailable');
+        expect(row.props.detailTone).toBe('warning');
+        await done();
+    });
+
+    it.each([
+        ['its row', `model-row-${CLOUD}`],
+        ['the Cloud row', 'run-mode-row-cloud'],
+    ])('choosing it from %s switches, stays open and says the provider does not offer it', async (_name, id) => {
+        const onClose = jest.fn();
+        const { r, done } = await openMenu(false, { ...goneModels, onClose });
+        await act(async () => byId(r, id).props.onPress());
+        await flush();
+        await act(async () => byId(r, `model-consent-${CLOUD}`).props.action.onPress());
+        await flush();
+        expect(onClose).not.toHaveBeenCalled();
+        if (id !== 'run-mode-row-cloud') {
+            const notice = byId(r, `model-gone-${CLOUD}`);
+            expect(notice.props.message).toBe(en('failedTurn.providerMissing', { provider: 'Fireworks AI', model: isolate('Kimi K2', 'ltr') }));
+            expect(notice.props.tone).toBe('warning');
+        }
         await done();
     });
 });

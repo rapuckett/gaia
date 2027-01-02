@@ -8,7 +8,7 @@ import { measuredText, modelFacts, RANK_NOTES } from '@webui/utils/modelList.cor
 
 import type { ProviderModel } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
-import { Badge, Button, Disclosure, Icon, Ltr, ProgressLine, Row, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
+import { Badge, Button, Disclosure, Icon, Ltr, ProgressLine, Row, Spinner, Stack, Surface, Text, FirstLine, Notice, Presence } from '@/ui';
 import { Check } from '@/ui/icons';
 
 import { NpuNotReady } from '../../../setup/npu/NpuNotReady';
@@ -20,6 +20,8 @@ export interface ModelRowProps {
     label: string;
     current: boolean;
     remote: boolean;
+    /** The provider's name, for what a model it no longer serves says once in use. */
+    providerName?: string;
     /** What the list is doing: a model id (switching), `dl:<id>` or `rm:<id>`. */
     busy: string | null;
     onUse: () => void;
@@ -33,7 +35,7 @@ export interface ModelRowProps {
 export const SeedOpenDetails = createContext<string | null>(null);
 
 /** One model: its name and chips, the long facts behind Details, and its one action. */
-export function ModelRow({ model: m, label, current, remote, busy, onUse, onDownload, onRemove, onNpuRecheck }: ModelRowProps) {
+export function ModelRow({ model: m, label, current, remote, providerName, busy, onUse, onDownload, onRemove, onNpuRecheck }: ModelRowProps) {
     const pc = useNeedsPc();
     const t = useT();
     const [detailsOpen, setDetailsOpen] = useState(useContext(SeedOpenDetails) === m.id);
@@ -87,6 +89,9 @@ export function ModelRow({ model: m, label, current, remote, busy, onUse, onDown
                     ) : null}
                     {!remote && m.backend_untested ? (
                         <Badge label={t.bare('setup.label.untestedBackend')} accessibilityLabel={t('setup.label.untestedBackend')} tone="warning" />
+                    ) : null}
+                    {remote && m.provider_missing ? (
+                        <Badge label={t.bare('modelMenu.providerUnavailable')} accessibilityLabel={t('modelMenu.providerUnavailable')} tone="warning" />
                     ) : null}
                     {m.custom ? <Badge label={t.bare('settings.model.custom')} accessibilityLabel={t('settings.model.custom')} /> : null}
                     {m.size_gb ? <Badge label={isolate(`${m.size_gb} GB`)} /> : null}
@@ -176,6 +181,9 @@ export function ModelRow({ model: m, label, current, remote, busy, onUse, onDown
                     ) : null}
                 </Row>
                 ) : null}
+                <Presence show={current && remote && !!m.provider_missing && !!providerName} kind="height">
+                    <Notice tone="warning" message={t('failedTurn.providerMissing', { provider: providerName ?? '', model: isolate(label) })} />
+                </Presence>
             </Stack>
         </Surface>
     );
