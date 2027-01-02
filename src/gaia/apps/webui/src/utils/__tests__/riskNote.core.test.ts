@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { bracketParts, stripIsolates } from '../../i18n/registry';
 import { translator } from '../../i18n/useT';
-import { relayedNoteText, riskNoteText, shownReachText, splitSummaryNote } from '../riskNote.core';
+import { isGaiaNote, relayedNoteText, riskNoteText, saysAnyCode, shownReachText, splitSummaryNote } from '../riskNote.core';
 
 const en = translator('en');
 const ar = translator('ar');
@@ -63,11 +63,19 @@ describe('riskNoteText', () => {
     });
 
     it('puts a fixed note in the UI language only when it is the whole note', () => {
-        const fixed = 'Can run any code, with your permissions.';
+        const fixed = 'Can run any code with your permissions.';
         expect(stripIsolates(riskNoteText(fixed, ar))).toBe(`يمكنه تشغيل أي برنامج بصلاحياتك. (${fixed})`);
-        for (const other of [`${fixed} Reads or changes files outside this project: /etc/hosts.`, `Really: ${fixed}`, 'Can run any code with your permissions.', fixed.toLowerCase()]) {
+        for (const other of [`${fixed} Reads or changes files outside this project: /etc/hosts.`, `Really: ${fixed}`, fixed.toLowerCase()]) {
             expect(riskNoteText(other, ar)).toBe(other);
         }
+    });
+
+    it('knows the wording an older PC sends, and shows the one of today', () => {
+        const older = 'Can run any code, with your permissions.';
+        expect(riskNoteText(older, en)).toBe('Can run any code with your permissions.');
+        expect(stripIsolates(riskNoteText(older, ar))).toContain('يمكنه تشغيل أي برنامج بصلاحياتك.');
+        expect(saysAnyCode(older)).toBe(true);
+        expect(isGaiaNote(older)).toBe(true);
     });
 
     it("names the card's own button, except where the card has none", () => {

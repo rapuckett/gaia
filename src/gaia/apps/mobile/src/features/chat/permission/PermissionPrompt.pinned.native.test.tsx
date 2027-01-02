@@ -335,10 +335,10 @@ describeNative('an approval at the largest text size', () => {
         const at = (id: string) => tree.indexOf(`"testID":"${id}"`);
         const heading = screen.getByRole('header');
         expect(heading.props.numberOfLines).toBeUndefined();
+        expect(at('perm-show-details')).toBeLessThan(at('perm-code-risk'));
+        expect(at('perm-show-details')).toBeLessThan(at('perm-hidden-note'));
         expect(at('perm-code-risk')).toBeLessThan(at('perm-allow'));
         expect(at('perm-hidden-note')).toBeLessThan(at('perm-allow'));
-        expect(at('perm-hidden-note')).toBeLessThan(at('perm-show-details'));
-        expect(at('perm-show-details')).toBeLessThan(at('perm-allow'));
         expect(at('perm-allow')).toBeLessThan(at('perm-always'));
         expect(at('perm-always')).toBeLessThan(at('perm-deny'));
     });

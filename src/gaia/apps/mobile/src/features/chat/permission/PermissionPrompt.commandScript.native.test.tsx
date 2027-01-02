@@ -130,7 +130,7 @@ describeNative.each(['run_shell_command', 'bash_execute', 'wait_for_condition'])
 
     it.each([[true, 'perm-script-unchecked'], [false, 'perm-cut-short']])('says once that it can run any code, though the PC says so too (switch %s)', async (on, noteId) => {
         mockSwitch.on = on;
-        await shownWhenAllowed(prompt(tool, { command: COMMAND, _risk_note: 'Can run any code, with your permissions.', _script: { text: SCRIPT, hidden_lines: 0, ...ENVIRONMENT } }), USUAL, jest.fn());
+        await shownWhenAllowed(prompt(tool, { command: COMMAND, _risk_note: 'Can run any code with your permissions.', _script: { text: SCRIPT, hidden_lines: 0, ...ENVIRONMENT } }), USUAL, jest.fn());
         expect(screen.getByTestId(noteId)).toBeTruthy();
         for (const id of ['perm-risk-note', 'perm-code-risk']) expect(screen.queryByTestId(id)).toBeNull();
     });

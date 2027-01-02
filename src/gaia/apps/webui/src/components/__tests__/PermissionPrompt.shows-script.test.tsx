@@ -199,7 +199,7 @@ describe('the card for a command that runs a Python file', () => {
 
     it.each([false, true])('says once that it can run any code, though the PC says so too (switch %s)', (on) => {
         held.on = on;
-        const card = showCommand({ text: 'print(1)', hidden_lines: 0, unsure: true, unsure_reason: 'environment' }, undefined, undefined, 'Can run any code, with your permissions.');
+        const card = showCommand({ text: 'print(1)', hidden_lines: 0, unsure: true, unsure_reason: 'environment' }, undefined, undefined, 'Can run any code with your permissions.');
         expect(screen.getAllByRole('note')).toHaveLength(1);
         expect(card).not.toHaveTextContent('Can run any code');
     });

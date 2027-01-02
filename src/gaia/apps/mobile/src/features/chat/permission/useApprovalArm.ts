@@ -82,8 +82,7 @@ export function useApprovalArm({ keyboard = false, hold = false, arriving = fals
     }
     const opacity = useSharedValue(0);
     const stopWait = useRef<() => void>(() => {});
-    // On performance.now()'s clock, as touches are: the card's commit, the end of its present wait, and when the app got to it.
-    const shownAt = useRef(0);
+    // On performance.now()'s clock, as touches are: the end of the present wait, and when the app got to it.
     const due = useRef(Infinity);
     const openedAt = useRef(0);
     const lastTouch = useRef(-Infinity);
@@ -205,7 +204,7 @@ export function useApprovalArm({ keyboard = false, hold = false, arriving = fals
     );
     const pressBegan = useCallback((at: number | undefined) => {
         const now = performance.now();
-        const began = touchBegan(at, { now, shown: shownAt.current, due: due.current, last: lastTouch.current });
+        const began = touchBegan(at, { now, due: due.current, last: lastTouch.current });
         if (began !== 'unknown') {
             lastTouch.current = at!;
             return ready.current && began === 'after' ? turn.current : 0;
@@ -219,7 +218,6 @@ export function useApprovalArm({ keyboard = false, hold = false, arriving = fals
     const pressIn = useCallback((e: GestureResponderEvent, was: PressTurn) => (slidBack(e) ? was ?? 0 : pressBegan(touchTime(e))), [pressBegan]);
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
     useLayoutEffect(() => {
-        shownAt.current = performance.now();
         denyReady.current = false;
         denyDue.current = Infinity;
         denyHeldSince.current = Date.now();

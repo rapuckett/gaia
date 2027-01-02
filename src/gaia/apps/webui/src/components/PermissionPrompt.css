@@ -346,7 +346,8 @@
 }
 
 /* What to do to answer: guidance in the warning tone. */
-.perm-card .is-refused {
+.perm-card .is-refused,
+.perm-card .is-needed {
     color: var(--accent-yellow);
 }
 
@@ -664,15 +665,15 @@
     padding-block: 3px;
 }
 
-.perm-card[data-short] .perm-card-actions {
+.perm-card:is([data-short], [data-scrolls]) .perm-card-actions {
     align-items: center;
 }
 
-.perm-card[data-short] .perm-card-actions .perm-btn {
+.perm-card:is([data-short], [data-scrolls]) .perm-card-actions .perm-btn {
     flex: none;
 }
 
-.perm-card[data-short] .perm-card-head .perm-btn.is-primary {
+.perm-card:is([data-short], [data-scrolls]) .perm-card-head .perm-btn.is-primary {
     justify-content: center;
     text-align: center;
 }
@@ -714,10 +715,10 @@
     --fade-bottom: 6px;
 }
 
-/* Too short even for that: the card scrolls as one, its heading and the way down staying put. */
+/* Too short even for that: the card scrolls as one, but for the way down and Deny. */
 .perm-card[data-scrolls] {
-    /* Its heading's line and the way down, where the composer leaves it no room. */
-    min-height: 48px;
+    /* Its heading's line and that row, where the composer leaves it no room. */
+    min-height: 54px;
     overflow-y: auto;
 }
 
@@ -726,25 +727,24 @@
     overflow: visible;
 }
 
-.perm-card[data-scrolls] > .perm-card-down {
+.perm-card[data-scrolls] > .perm-card-foot {
+    --perm-cut: 0px;
     position: sticky;
-    /* Down over the card's padding, where text would show under it. */
+    /* Down over the card's padding, where text would show under it, and no higher once the end is reached. */
     bottom: -3px;
+    margin-block-end: -3px;
     padding-block-end: 3px;
     z-index: 2;
     background: var(--bg-card);
-    pointer-events: none;
+    /* As wide as the focus ring of an answer under it. */
+    box-shadow: -4px 0 var(--bg-card), 4px 0 var(--bg-card);
 }
 
-/* Over the line of text a refusal cuts; the card measures how far as it scrolls. */
-.perm-card-down {
-    --perm-cut: 0px;
-}
-
-.perm-card[data-scrolls] > .perm-card-down.is-refused::before {
+/* Over the line of text or the button it cuts; the card measures how far as it scrolls. */
+.perm-card[data-scrolls] > .perm-card-foot::before {
     content: '';
     position: absolute;
-    inset-inline: 0;
+    inset-inline: -4px;
     bottom: 100%;
     height: var(--perm-cut);
     background: var(--bg-card);

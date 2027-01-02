@@ -29,8 +29,6 @@ export const TOUCH_LATE_MS = 5000;
 
 export interface TouchWindow {
     now: number;
-    /** When the card was first committed. */
-    shown: number;
     /** When its wait ended. */
     due: number;
     /** The touch before this one. */
@@ -38,12 +36,12 @@ export interface TouchWindow {
 }
 
 /**
- * Whether a touch began after the wait. `unknown` when it has no time, or one no touch on this card can have, so it is
- * from another clock: not a positive number, still to come, over TOUCH_LATE_MS old, from before the card appeared, or no
- * later than the touch before it. So a clock that runs behind can read as `early` for that long at most.
+ * Whether a touch began after the wait; one from before the card appeared is `early` too. `unknown` when it has no time, or
+ * one no touch on this card can have, so it is from another clock: not a positive number, still to come, over TOUCH_LATE_MS
+ * old, or no later than the touch before it. So a clock that runs behind can read as `early` for that long at most.
  */
-export function touchBegan(at: number | undefined, { now, shown, due, last }: TouchWindow): 'after' | 'early' | 'unknown' {
+export function touchBegan(at: number | undefined, { now, due, last }: TouchWindow): 'after' | 'early' | 'unknown' {
     if (at === undefined || !Number.isFinite(at) || at <= 0) return 'unknown';
-    if (at > now + ROUNDING_MS || now - at > TOUCH_LATE_MS || at < shown || at <= last) return 'unknown';
+    if (at > now + ROUNDING_MS || now - at > TOUCH_LATE_MS || at <= last) return 'unknown';
     return at >= due ? 'after' : 'early';
 }
