@@ -414,7 +414,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       // ChatView.tsx owns the turn's whole event stream; it reached 100KB with no room for a fix.
       // If it nears 120KB, split it rather than raise the cap again.
       // SetupScreen.tsx runs every first-run step; same rule: split it before it nears 120KB.
-      // This fork's ChatView.tsx carries ~10KB beyond upstream's (phone pairing and approvals); upstream's own copy
+      // This fork's ChatView.tsx carries ~10KB of fork-only features beyond upstream's; upstream's own copy
       // sits just under 120KB, so a fork-only split would conflict on every sync. Split it with upstream, not alone.
       const LARGE_FILE_LIMITS = { 'MemoryDashboard.tsx': 200 * 1024, 'ChatView.tsx': 136 * 1024, 'SetupScreen.tsx': 120 * 1024 };
       const DEFAULT_LIMIT = 100 * 1024;
