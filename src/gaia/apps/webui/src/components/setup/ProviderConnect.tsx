@@ -14,7 +14,7 @@ import { isKeyRefusal, requestErrorText } from '../../utils/requestErrors';
 import { isolate, type MessageKey } from '../../i18n/registry';
 import type { Translate } from '../../i18n/translator';
 import { RadioGroup } from '../RadioGroup';
-import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
+import { useFormNeeds } from '../FormNeed';
 import { TapReason, useTapReason } from '../TapReason';
 import { CloudPrices } from '../settings/CloudPrices';
 import { CustomProviderFields, NO_CUSTOM_FIELDS, PROVIDER_PRESETS, addProviderBody, type CustomFields, type ProviderPreset } from '../providers/customProvider';
@@ -268,15 +268,12 @@ export function ProviderConnect({
     const title: MessageKey = gateway ? 'setup.gateway.title' : 'setup.key.title';
     const noName = !!entry.other && !fields.name.trim();
     const noUrl = !!entry.other && !fields.baseUrl.trim();
-    const noKey = adding && !key.trim();
-    const keyNeed = needs.line('setup-key-input', noKey);
     const submit = () => {
         if (busy || blocked || offline) return;
         if (runGoing) { waitReason.show(t('tapReason.availableAfterStep')); return; }
         const ok = needs.check([
             { id: 'setup-provider-name', missing: noName, message: t('formNeed.providerName') },
             { id: 'setup-provider-url', missing: noUrl, message: t('formNeed.providerUrl', { example: isolate('https://api.example.com/v1', 'ltr') }) },
-            { id: 'setup-key-input', missing: noKey, message: name ? t('formNeed.apiKey', { name }) : t('formNeed.apiKeyAny') },
         ]);
         if (ok) void connect();
     };
@@ -321,8 +318,7 @@ export function ProviderConnect({
                             readOnly={busy}
                             onChange={(e) => setKey(e.target.value)}
                             placeholder={keyStatus ? undefined : t.bare(savedKey ? 'setup.key.placeholder' : 'setup.key.placeholderNew')}
-                            {...needProps('setup-key-input', keyNeed)}
-                            aria-describedby={[keyStatus ? 'setup-key-status' : adding ? 'setup-key-hint' : null, keyNeed ? 'setup-key-input-need' : null].filter(Boolean).join(' ') || undefined}
+                            aria-describedby={keyStatus ? 'setup-key-status' : adding ? 'setup-key-hint' : undefined}
                         />
                         <button type="button" className="btn-secondary setup-key-show" aria-label={t(showKey ? 'setup.key.hide' : 'setup.key.show')} title={t(showKey ? 'setup.key.hide' : 'setup.key.show')} onClick={() => setShowKey((s) => !s)}>
                             {showKey ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
@@ -340,7 +336,6 @@ export function ProviderConnect({
                             })}
                         </p>
                     )}
-                    <NeedLine id="setup-key-input" message={keyNeed} />
                 </>
             )}
             {envKey && !key && (
