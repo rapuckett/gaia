@@ -70,6 +70,7 @@ const IGNORED = new Map([
     ['--titlebar-controls-w', 'desktop window chrome'],
     ['--sidebar-toggle-clearance', "the web's hamburger offset"],
     ['--ease-step', 'cursor blink, not used on phones'],
+    ['--duration-hold', "desktop voice mode's returned question"],
     ['--action-fill', 'desktop primary-button fill; the phone uses accentFill'],
     ['--action-fill-text', 'desktop primary-button fill; the phone uses accentFill'],
     ['--action-fill-hover', 'desktop primary-button fill; the phone uses accentFill'],
