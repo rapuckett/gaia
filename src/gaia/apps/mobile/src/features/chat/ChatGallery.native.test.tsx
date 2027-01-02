@@ -83,6 +83,11 @@ async function mount(state: ChatGalleryState) {
         expect(screen.queryByTestId('composer-stop')).toBeNull();
     });
 
+    it('custom-model-failed: offers to clear the custom model ID', async () => {
+        await mount('custom-model-failed');
+        expect(await screen.findByTestId('clear-custom-model')).toBeTruthy();
+    });
+
     it('failed-no-retry-unknown: shows the plain no-retry body, no Try again, no Thinking line', async () => {
         await mount('failed-no-retry-unknown');
         expect(await screen.findByText(t('failedTurn.unknown.noRetryBody'))).toBeTruthy();

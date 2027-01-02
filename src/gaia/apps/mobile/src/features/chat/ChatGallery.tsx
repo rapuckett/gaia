@@ -298,7 +298,9 @@ const NATIVE_FAILED_REPLY = {
     ...FIXTURES.short.messages[0]!, id: 9102, role: 'assistant' as const, content: 'Error: the agent stopped before it answered', failed: true, failure: 'agent_failed', agent_program: 'gaiacpp',
 } as Message;
 const CUSTOM_MODEL = 'acme/custom-7b';
-const CUSTOM_MODEL_REPLY = { ...NATIVE_FAILED_REPLY, failure: 'model_unavailable', stats: { model: CUSTOM_MODEL } } as Message;
+const CUSTOM_MODEL_REPLY = {
+    ...FIXTURES.short.messages[0]!, id: 9105, role: 'assistant' as const, content: "Error: The model this agent needs isn't installed on the local LLM server. Download it in Settings, then send the message again.", failed: true, failure: 'model_unavailable', stats: { model: CUSTOM_MODEL },
+} as Message;
 const NO_RETRY_REPLY = {
     ...FIXTURES.short.messages[0]!, id: 9103, role: 'assistant' as const, content: "Error: The model this agent needs isn't installed on the local LLM server. Download it in Settings, then send the message again.", failed: true,
 };
@@ -323,7 +325,7 @@ function seedScene(state: ChatGalleryState) {
             status: 'streaming',
             pendingPermission: (state === 'permission-room' ? ROOM_PERMISSION : state.startsWith('permission-tall') ? TALL_PERMISSION : PERMISSION) as typeof IDLE_TURN.pendingPermission,
         });
-    } else if (state.startsWith('agent-') || ONE_PROGRAMS[state] || state.startsWith('empty') || WAITING_IN[state] || state.startsWith('not-sent') || state === 'panel-from-meter' || state === 'moved-model' || state === 'restore-failed' || state === 'lost-model' || state === 'long-chat' || state === 'failed-no-retry' || state === 'failed-no-retry-unknown') writeTurn('dev', { ...IDLE_TURN });
+    } else if (state.startsWith('agent-') || ONE_PROGRAMS[state] || state.startsWith('empty') || WAITING_IN[state] || state.startsWith('not-sent') || state === 'panel-from-meter' || state === 'moved-model' || state === 'restore-failed' || state === 'lost-model' || state === 'long-chat' || state === 'failed-no-retry' || state === 'failed-no-retry-unknown' || state === 'custom-model-failed') writeTurn('dev', { ...IDLE_TURN });
     else if (state === 'lost-reply') writeTurn('dev', { ...IDLE_TURN, error: new GaiaUnreachableError(new GaiaNetworkError('https://pc.local', new Error('connection reset'))) });
     else if (state === 'approval') writeTurn('dev', { ...IDLE_TURN, pendingConfirmation: CONFIRMATION as typeof IDLE_TURN.pendingConfirmation });
     else {
