@@ -72,6 +72,27 @@ function failureOf(err: unknown, t: Translate): { text: string; fixable: boolean
     };
 }
 
+/** A missing key and a key the OS has yet to release need different instructions. */
+export function gatewayKeyStatus(info?: ProviderInfo): MessageKey | null {
+    if (info?.key_state === 'waiting_for_os_permission') return 'settings.key.waitingOs';
+    if (info?.key_state === 'store_locked') return 'settings.key.storeLocked';
+    if (info?.key_source === 'stored') return 'setup.plan.gatewayWhy.saved';
+    return info?.key_source ? 'setup.plan.gatewayWhy.available' : null;
+}
+
+/** Retry the provider read without picking the surrounding card or submitting the form. */
+export function GatewayKeyRetry({ onRetry }: { onRetry: () => void }) {
+    const t = useT();
+    return (
+        <p className="setup-hint" id="setup-key-status" role="status">
+            {t('setup.key.gatewayCheckFailed')}{' '}
+            <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); onRetry(); }}>
+                {t('setup.key.checkAgain')}
+            </button>
+        </p>
+    );
+}
+
 function isAbort(err: unknown): boolean {
     return err instanceof DOMException && err.name === 'AbortError';
 }
@@ -94,6 +115,7 @@ interface Props {
     inUse: { provider: string; model: string | null } | null;
     /** Null until the backend has said whether the gateway answers. */
     gatewayReachable: boolean | null;
+    keyReadFailed: boolean;
     connected: Connected | null;
     onConnected: (c: Connected) => void;
     /** A provider row was picked. */
@@ -111,7 +133,7 @@ interface Props {
 
 /** Connect the AMD LLM Gateway, or a third-party provider: key, live status, Cancel, then Continue. */
 export function ProviderConnect({
-    mode, providers, initial, usersServer, inUse, gatewayReachable, connected, onConnected, onChoose, onBack, onContinue,
+    mode, providers, initial, usersServer, inUse, gatewayReachable, keyReadFailed, connected, onConnected, onChoose, onBack, onContinue,
     onProvidersChanged, onRecheckGateway, runGoing, extra,
 }: Props) {
     const t = useT();
@@ -132,7 +154,8 @@ export function ProviderConnect({
     const [ask, setAsk] = useState<string | null>(null);
     const asksKey = adding || !serverHas || ask !== null;
     const savedKey = info?.key_source === 'stored' || info?.key_source === 'lemonade';
-    const envKey = info?.key_source === 'environment' && info.key_hint ? info : undefined;
+    const envKey = !usersServer && info?.key_source === 'environment' && info.key_hint ? info : undefined;
+    const keyStatus = gateway && !envKey ? gatewayKeyStatus(info) : null;
     const [key, setKey] = useState('');
     const [showKey, setShowKey] = useState(false);
     const [fields, setFields] = useState<CustomFields>(NO_CUSTOM_FIELDS);
@@ -297,17 +320,30 @@ export function ProviderConnect({
                             value={key}
                             readOnly={busy}
                             onChange={(e) => setKey(e.target.value)}
-                            placeholder={savedKey ? t.bare('setup.key.placeholder') : t.bare('setup.key.placeholderNew')}
+                            placeholder={keyStatus ? undefined : t.bare(savedKey ? 'setup.key.placeholder' : 'setup.key.placeholderNew')}
                             {...needProps('setup-key-input', keyNeed)}
+                            aria-describedby={[keyStatus ? 'setup-key-status' : adding ? 'setup-key-hint' : null, keyNeed ? 'setup-key-input-need' : null].filter(Boolean).join(' ') || undefined}
                         />
                         <button type="button" className="btn-secondary setup-key-show" aria-label={t(showKey ? 'setup.key.hide' : 'setup.key.show')} title={t(showKey ? 'setup.key.hide' : 'setup.key.show')} onClick={() => setShowKey((s) => !s)}>
                             {showKey ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
                         </button>
                     </div>
+                    {adding && <p className="setup-hint" id="setup-key-hint">{t('settings.providers.keyHint')}</p>}
+                    {gateway && keyReadFailed ? <GatewayKeyRetry onRetry={onRecheckGateway} /> : keyStatus && (
+                        <p className="setup-hint" id="setup-key-status" role="status">
+                            {t.compose((say) => {
+                                const status = say(keyStatus);
+                                if (info?.key_state === 'store_locked') {
+                                    return `${status} ${say('setup.key.retryLocked', { action: say('setup.key.connect') })}`;
+                                }
+                                return info?.key_source ? `${status} ${say('setup.key.testAvailable')}` : status;
+                            })}
+                        </p>
+                    )}
                     <NeedLine id="setup-key-input" message={keyNeed} />
                 </>
             )}
-            {envKey && !usersServer && !key && (
+            {envKey && !key && (
                 <p className="setup-hint" role="status">{t('setup.key.foundEnv', { name: envKey.name, hint: envKey.key_hint ?? '' })}</p>
             )}
             {extra}
@@ -394,7 +430,7 @@ export function ProviderConnect({
             {offline && (
                 <p className="setup-hint" role="status">
                     {t('setup.key.gatewayOff')}{' '}
-                    <button type="button" className="link-btn" onClick={onRecheckGateway}>{t('setup.key.checkAgain')}</button>
+                    {(!keyReadFailed || shown) && <button type="button" className="link-btn" onClick={onRecheckGateway}>{t('setup.key.checkAgain')}</button>}
                 </p>
             )}
             {done || form}

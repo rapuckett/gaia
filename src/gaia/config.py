@@ -335,6 +335,19 @@ HYBRID_MODEL_KEYS = (
 )
 
 
+def _harness_parts_example() -> str:
+    """A ``harness_parts`` value quoted for the shells this OS has."""
+    plain = """'{"web":false}'"""
+    if sys.platform != "win32":
+        return plain
+    # Windows PowerShell 5.1 and cmd.exe drop inner quotes that aren't escaped.
+    return (
+        r"""'{\"web\":false}' in Windows PowerShell, """
+        r""""{\"web\":false}" in Command Prompt, """
+        f"or {plain} in PowerShell 7.3+ and Git Bash"
+    )
+
+
 @dataclass
 class GaiaConfig:
     """Persistent GAIA configuration.
@@ -365,8 +378,11 @@ class GaiaConfig:
             shows its banner on every frame while it is on.
         auto_mode: Start every new Agent UI chat in Auto, where GAIA decides
             which gated calls need asking (``gaia.ui.auto_mode``). Off by
-            default; ``full_access`` wins when both are set. The terminal UI
-            has no Auto yet and starts in ask.
+            default, so new chats start in Ask; ``full_access`` wins when both
+            are set. The terminal UI has no Auto yet; see ``ask_mode``.
+        ask_mode: Start every new terminal UI session in ask, even in a
+            trusted folder. Off by default. Only the terminal UI reads it; the
+            Agent UI's new chats follow ``auto_mode``.
         last_provider: Provider of the model last chosen in the TUI
             (``local``, ``fireworks``, ``amd``, ``claude``, ...). Saved with
             ``last_model`` after every switch the agent confirms.
@@ -430,6 +446,8 @@ class GaiaConfig:
         thinking_levels: How hard a local model thinks before it answers, as
             the user chose per model in the Agent UI (model id -> level). A
             model not listed thinks as it does by default.
+        chat_sampling: Per-model chat overrides shared by Agent UI, the TUI
+            and gaiacpp. Omitted controls retain their model defaults.
         undo_retention_days: Keep the copies that let a turn's file changes be
             undone for this many days.
         undo_max_mb: Keep at most this many megabytes of those copies; the
@@ -482,6 +500,9 @@ class GaiaConfig:
             from its view, in every harness mode. ``GAIA_HISTORY_COMPACTION``
             (``on`` or ``off``) overrides it. See
             :mod:`gaia.agents.base.history_compaction`.
+        feedback_after_errors: After an unexpected error, the apps offer to send
+            feedback about it and ``gaia`` prints a line naming ``gaia feedback``.
+            Nothing is sent by itself either way.
         developer_mode: Let GAIA work on its own source: the flagship loads
             its engineering skill and tools. Runs only on a DeepSeek model
             served by Fireworks; see :mod:`gaia.developer_mode`.
@@ -539,6 +560,7 @@ class GaiaConfig:
     vision_model: Optional[str] = None
     full_access: bool = False
     auto_mode: bool = False
+    ask_mode: bool = False
     last_provider: Optional[str] = None
     last_model: Optional[str] = None
     lemonade_mode: Optional[str] = None
@@ -554,6 +576,7 @@ class GaiaConfig:
     context_sizes: Dict[str, int] = field(default_factory=dict)
     max_context_tokens: int = 0
     thinking_levels: Dict[str, str] = field(default_factory=dict)
+    chat_sampling: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     undo_retention_days: int = 7
     undo_max_mb: int = 500
     chat_retention_days: int = 0
@@ -569,6 +592,7 @@ class GaiaConfig:
     dynamic_tools: bool = True
     device_pairing: bool = False
     history_compaction: bool = True
+    feedback_after_errors: bool = True
     developer_mode: bool = False
     developer_coder: str = "gaia"
     developer_coder_model: Optional[str] = None
@@ -1109,6 +1133,21 @@ class GaiaConfig:
             cls._check_context_sizes(data["context_sizes"], config_file)
         if "thinking_levels" in data:
             cls._check_thinking_levels(data["thinking_levels"], config_file)
+        if "chat_sampling" in data:
+            from gaia.llm.chat_sampling import validate_sampling
+
+            choices = data["chat_sampling"]
+            if not isinstance(choices, dict):
+                raise GaiaConfigError(
+                    f"GAIA config at {config_file}: chat_sampling must map model IDs to settings."
+                )
+            for model, values in choices.items():
+                try:
+                    validate_sampling(values, stored=True)
+                except ValueError as exc:
+                    raise GaiaConfigError(
+                        f"GAIA config at {config_file}: invalid chat_sampling for {model}: {exc}"
+                    ) from exc
         if "skipped_models" in data:
             skipped = data["skipped_models"]
             if not isinstance(skipped, list) or not all(
@@ -1442,7 +1481,7 @@ class GaiaConfig:
                 except json.JSONDecodeError as e:
                     raise GaiaConfigError(
                         "gaia config: harness_parts takes JSON, for example "
-                        "'{\"web\": false}'. Or choose parts in the Agent UI "
+                        f"{_harness_parts_example()}. Or choose parts in the Agent UI "
                         "under Settings › Abilities, or with /features in the TUI."
                     ) from e
             setattr(self, key, self._check_harness(None, raw, "gaia config")[key])
@@ -1460,6 +1499,10 @@ class GaiaConfig:
             raise GaiaConfigError(
                 "context_sizes is set per model: choose a context size in the "
                 "Agent UI under Settings › Models, or edit config.json by hand."
+            )
+        if key == "chat_sampling":
+            raise GaiaConfigError(
+                "Set chat_sampling per model in Agent UI under Settings › Models."
             )
         if key == "thinking_levels":
             raise GaiaConfigError(

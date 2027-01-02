@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 /** Mark an inline field or menu whose Escape must not reach the page-wide handlers. */
 export const CLAIMS_ESCAPE = { 'data-claims-escape': '' } as const;
@@ -69,7 +69,7 @@ export function isEscapeClaimed(e: KeyboardEvent): boolean {
  * `covers: false` is for something that takes the key without lying over the app.
  */
 export function useEscapeLayer(isOpen: boolean, { covers = true }: { covers?: boolean } = {}): void {
-    useEffect(() => (isOpen ? pushLayer({ covers }) : undefined), [isOpen, covers]);
+    useLayoutEffect(() => (isOpen ? pushLayer({ covers }) : undefined), [isOpen, covers]);
 }
 
 /**
@@ -81,11 +81,12 @@ export function useEscapeLayer(isOpen: boolean, { covers = true }: { covers?: bo
 export function useEscapeToClose(isOpen: boolean, onClose: () => void, enabled = true): void {
     const closeRef = useRef(onClose);
     const enabledRef = useRef(enabled);
-    useEffect(() => {
+    // A newly visible layer must claim the first Escape, even after a busy update.
+    useLayoutEffect(() => {
         closeRef.current = onClose;
         enabledRef.current = enabled;
     });
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!isOpen) return;
         return pushLayer({ close: () => { if (enabledRef.current) closeRef.current(); } });
     }, [isOpen]);

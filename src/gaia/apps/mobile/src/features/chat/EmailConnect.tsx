@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { PROVIDER_NAMES } from '@webui/utils/connectAccountCard.core';
-import { detectProvider, type EmailProvider } from '@webui/utils/connectorRetry.core';
+import { detectProvider } from '@webui/utils/connectorRetry.core';
 import { View } from 'react-native';
 
 import type { ConnectorRow } from '@/api/client.types';
@@ -11,6 +11,8 @@ import { ProviderConnect } from '@/features/connectors/ProviderConnect';
 import { useT } from '@/i18n/useT';
 import { Icon, Row, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
 import { CircleAlert } from '@/ui/icons';
+
+type EmailProvider = Exclude<ReturnType<typeof detectProvider>, 'all'>;
 
 const MAILBOXES: readonly EmailProvider[] = ['google', 'microsoft', 'microsoft_work'];
 

@@ -41,10 +41,11 @@ import sys
 import threading
 import time
 import urllib.error
-import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from gaia import this_pc
 
 DEFAULT_REPLY = "Hello from the dev backend."
 #: GB of GPU memory the fake machine has beyond what its models need to load.
@@ -657,7 +658,7 @@ def _wait_for(url: str, what: str, server: _Server, stop: threading.Event) -> No
                 "taken. Pick a free --port / --llm-port."
             )
         try:
-            with urllib.request.urlopen(url, timeout=2) as resp:
+            with this_pc.urlopen(url, timeout=2) as resp:
                 if resp.status == 200:
                     return
         except (urllib.error.URLError, OSError):

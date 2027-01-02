@@ -49,6 +49,9 @@ struct GAIA_API SkillRoot {
     bool projectPinned = false;  // the project path was resolved before checking trust
 };
 
+/// The parameters a skill's tool declares. An unknown or missing type accepts anything.
+GAIA_API std::vector<ToolParameter> declaredParameters(const SkillTool& tool);
+
 /// A `/<name>` or `/<plugin>:<name>` skill invocation found in a user message.
 struct GAIA_API SkillCommand {
     std::string name;
@@ -125,6 +128,7 @@ public:
     /// The system-prompt catalog ("==== SKILLS ====" + one line per listed
     /// skill), or "" when there are none. Bodies of skills loaded through the
     /// SkillLoader seam follow it.
+    /// Omit the catalog when this run cannot load skills.
     std::string renderPrompt() const;
 
     /// Full instructions for `name`, parsed from disk. Throws SkillError when
@@ -154,6 +158,9 @@ public:
     /// `applied` receives how many changes took effect.
     Skill loadEffective(const std::string& name, size_t* applied = nullptr) const;
 
+    /// A chat can turn off Python tools without closing the skill or unregistering its runner.
+    void setToolRunnerCheck(std::function<bool()> check) { toolRunnerCheck_ = std::move(check); }
+
     /// list_skills and load_skill.
     void registerTools(ToolRegistry& registry);
 
@@ -161,6 +168,8 @@ public:
     using BundleVerifier = std::function<bool(const Skill&)>;
     void setBundleVerifier(BundleVerifier verify) { verifyBundle_ = std::move(verify); }
     void setCatalogEnabled(bool enabled) { catalogEnabled_ = enabled; }
+    /// Give each listed skill one sentence when the prompt must stay short.
+    void setBriefCatalog(bool brief) { briefCatalog_ = brief; }
     bool offered(const Skill& skill) const;
     std::set<std::string> activeNames() const;
 
@@ -181,6 +190,9 @@ public:
     /// none of the tools it needs: a compact model improvises a stand-in for a missing tool, while a
     /// full model reads why and says what it can't do.
     void setCompact(bool compact) { compact_ = compact; }
+
+    /// Keep terminal diagnostics out of app replies without changing which skills may load.
+    void setAppGuidance(bool enabled) { appGuidance_ = enabled; }
 
     /// The user root (~/.gaia/skills, or $GAIA_HOME/skills).
     static std::string userRoot();
@@ -242,6 +254,9 @@ public:
     /// The folder of each skill loaded into requests or opened with load_skill, that came from disk.
     std::vector<std::string> loadedDirectories() const;
 
+    /// The Python tools of the skills open in this chat, by skill name. Empty where run_skill_tool can't run.
+    std::vector<std::pair<std::string, SkillTool>> openTools() const;
+
     /// Whether a skill loaded into requests or opened with load_skill declares `shell:execute:<binary>`
     /// and may hold it: bundled or installed, not imported, and not experimental.
     bool grantsBinary(const std::string& binary, bool fullAccess = false) const;
@@ -254,17 +269,28 @@ private:
     std::vector<std::string> shadowed_;
     BodyResolver resolver_;
     AvailabilityCheck availability_;
+    std::function<bool()> toolRunnerCheck_;
     Skill checkedPromptSkill(const std::string& name, const Skill& meta) const;
     Skill loadIntoPrompt(const std::string& name, const Skill& meta, bool userPin);
     std::string learnedBody(const Skill& authored, size_t* applied) const;
     /// What a skill needs and this agent lacks: its own tools, and built-in ones it names.
     std::string toolsNotice(const Skill& skill) const;
+    /// Prepend guidance for the tools named in the effective instructions.
+    std::string instructionsFor(const Skill& skill, const std::string& body) const;
+    /// Whether this agent can run the tools `skill` ships, through run_skill_tool.
+    bool runsToolsOf(const Skill& skill) const;
+    /// Keep known names for dispatch even when a chat setting temporarily prevents execution.
+    std::vector<std::pair<std::string, SkillTool>> toolsOfOpenSkills() const;
+    bool useCallToolForSkills() const;
+    /// How to call `name`, when it is a tool of a skill in use; else "".
+    std::string skillToolHint(const std::string& name) const;
     /// Why the skill can't be offered to this model, or empty: it needs a tool withheld on this PC or,
     /// with compact_, one the tier withholds, or it can run none of the tools it needs.
     std::string cannotOffer(const Skill& skill) const;
 
     const ToolRegistry* registry_ = nullptr;  // owned by the agent that owns this library
     std::atomic<bool> compact_{false};
+    std::atomic<bool> appGuidance_{false};
 
     mutable std::mutex loadedMutex_;
     std::map<std::string, Skill> loaded_;  // full skills loaded via the seam
@@ -273,6 +299,7 @@ private:
     bool trustedMatch(const Skill& skill) const;
     std::optional<Skill> checkedMatch(const std::string& name, bool fullAccess) const;
     bool catalogEnabled_ = true;
+    bool briefCatalog_ = false;
     std::map<std::string, int> autoLoaded_;  // turns left including the current turn
     std::set<std::string> userPins_;  // explicit session or slash-command activations
     std::set<std::string> deferred_;  // loaded but omitted from this turn's prompt

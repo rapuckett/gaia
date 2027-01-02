@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, Check, Loader2 } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import type { GpuMemoryStatus, SetupPlan } from '../types';
@@ -12,7 +12,7 @@ import { Reveal } from './setup/Reveal';
 import { SetupFooter } from './setup/SetupFooter';
 import { gpuGbAtSetting, restartLine } from './setup/GpuMemoryPanel';
 import {
-    catalogOf, isEmbedding, isVision, pendingDownloads, resolveVision, shortfall, recommendedSelection,
+    catalogOf, isEmbedding, isVision, pendingDownloads, resolveVision, shortfall, recommendedSelection, withModelBudget,
     type Selection,
 } from './setup/selection';
 import { Presence } from './motion';
@@ -35,6 +35,7 @@ interface ModelsStepProps {
     error: string | null;
     /** GB of a picked agent that isn't on this PC yet; setup downloads it first. */
     agentGb?: number;
+    gpuOption?: ReactNode;
 }
 
 /**
@@ -43,7 +44,7 @@ interface ModelsStepProps {
  */
 export function ModelsStep({
     plan, planError, onRetryPlan, onUseRecommended, selection, onSelection, cloud, keepTrying, onKeepTrying,
-    onBack, onContinue, busy, error, agentGb = 0,
+    onBack, onContinue, busy, error, agentGb = 0, gpuOption,
 }: ModelsStepProps) {
     const t = useT();
     const listRef = useRef<HTMLDivElement>(null);
@@ -102,7 +103,14 @@ export function ModelsStep({
 
     return (
         <div className="setup-models" ref={listRef}>
-            <JobModels plan={plan} selection={selection} onSelection={onSelection} disabled={busy} />
+            <JobModels
+                plan={plan}
+                selection={selection}
+                onSelection={onSelection}
+                disabled={busy}
+                onRecheck={onRetryPlan}
+                gpuOption={gpuOption}
+            />
             {!cloud && (
                 <button type="button" className="link-btn setup-reset" onClick={() => onSelection(recommendedSelection(plan))} disabled={busy}>
                     {t('setup.models.resetRecommended')}
@@ -117,7 +125,7 @@ export function ModelsStep({
                 <Reveal open={noChat}>
                     <p className="setup-error" id="setup-no-chat">{t('setup.models.noChatReason')}</p>
                 </Reveal>
-                {big.length > 0 && <span className="visually-hidden">{big.map((e) => tooBigText(e, t)).join(' ')}</span>}
+                {big.length > 0 && <span className="visually-hidden">{big.map((e) => tooBigText(withModelBudget(e, plan), t)).join(' ')}</span>}
                 <Presence show={!!error} kind="height">{error ? <p className="setup-error" role="alert">{error}</p> : null}</Presence>
                 <SetupFooter>
                     <button type="button" className="btn-secondary" onClick={onBack} disabled={busy}>{t('setup.back')}</button>
@@ -155,30 +163,33 @@ export function ReadySummary({ plan, chatModel, gpu }: ReadyProps) {
     const pending = gpu?.pending;
     const chat = catalog.find((e) => e.id === chatModel);
     return (
-        <dl className="setup-summary-list">
-            {chatModel && (
-                <div><dt>{t('setup.ready.chat')}</dt><dd><bdi>{name(chatModel)}</bdi>{chat?.recipe === 'flm' ? ` (${t('setup.models.npu')})` : ''}</dd></div>
-            )}
-            <div>
-                <dt>{t('setup.ready.vision')}</dt>
-                <dd>{vision?.downloaded ? <bdi>{vision.name}</bdi> : t('setup.ready.visionOff', { name: vision?.name ?? 'Gemma-4-E4B-it' })}</dd>
-            </div>
-            {docs && (
+        <details className="setup-model-details" open={!!pending || skipped.length > 0}>
+            <summary>{t('tour.modelDetails')}</summary>
+            <dl className="setup-summary-list">
+                {chatModel && (
+                    <div><dt>{t('setup.ready.chat')}</dt><dd><bdi>{name(chatModel)}</bdi>{chat?.recipe === 'flm' ? ` (${t('setup.models.npu')})` : ''}</dd></div>
+                )}
                 <div>
-                    <dt>{t('setup.ready.documents')}</dt>
-                    <dd><bdi>{docs.name}</bdi>{' · '}{t('setup.ready.documentsSearchNote')}</dd>
+                    <dt>{t('setup.ready.vision')}</dt>
+                    <dd>{vision?.downloaded ? <bdi>{vision.name}</bdi> : t('setup.ready.visionOff', { name: vision?.name ?? 'Gemma-4-E4B-it' })}</dd>
                 </div>
-            )}
-            {skipped.length > 0 && (
-                <div><dt>{t('setup.ready.notInstalled')}</dt><dd>{skipped.map((e) => e.name).join(', ')}</dd></div>
-            )}
-            {pending?.state === 'restart_required' && (
-                <div className="is-warn"><dt>{t('setup.ready.gpu')}</dt><dd><AlertTriangle size={13} aria-hidden="true" /> {restartLine(t, gpu ? gpuGbAtSetting(gpu, pending.setting_gb) : null)}</dd></div>
-            )}
-            {pending?.state === 'took_effect' && (
-                <div><dt>{t('setup.ready.gpu')}</dt><dd>{gpu?.gpu_gb != null ? t('setup.ready.gpuNow', { gb: formatMemorySize(gpu.gpu_gb) }) : t('setup.ready.gpuChanged')}</dd></div>
-            )}
-        </dl>
+                {docs && (
+                    <div>
+                        <dt>{t('setup.ready.documents')}</dt>
+                        <dd><bdi>{docs.name}</bdi>{' · '}{t('setup.ready.documentsSearchNote')}</dd>
+                    </div>
+                )}
+                {skipped.length > 0 && (
+                    <div><dt>{t('setup.ready.notInstalled')}</dt><dd>{skipped.map((e) => e.name).join(', ')}</dd></div>
+                )}
+                {pending?.state === 'restart_required' && (
+                    <div className="is-warn"><dt>{t('setup.ready.gpu')}</dt><dd><AlertTriangle size={13} aria-hidden="true" /> {restartLine(t, gpu ? gpuGbAtSetting(gpu, pending.setting_gb) : null)}</dd></div>
+                )}
+                {pending?.state === 'took_effect' && (
+                    <div><dt>{t('setup.ready.gpu')}</dt><dd>{gpu?.gpu_gb != null ? t('setup.ready.gpuNow', { gb: formatMemorySize(gpu.gpu_gb) }) : t('setup.ready.gpuChanged')}</dd></div>
+                )}
+            </dl>
+        </details>
     );
 }
 

@@ -50,3 +50,24 @@ describe('the live line step count', () => {
         expect(stripIsolates(count() ?? '')).toContain('الخطوات المنجزة: 2');
     });
 });
+
+it('keeps one label through consecutive reads while preserving the current file and step count', () => {
+    const reads = [1, 2, 3, 4].map((id) => ({ ...tool(id), detail: id + '.md', narration: 'Reading ' + id + '.md' }));
+    const batch = (n: number) => [...reads.slice(0, n - 1), { ...reads[n - 1], active: true }];
+    const view = render(<AgentActivity steps={batch(3)} isActive />);
+    const stack = document.querySelector('.flow-read-stack');
+    expect(stack?.textContent).toBe('Reading files');
+    view.rerender(<AgentActivity steps={batch(4)} isActive />);
+    expect(document.querySelector('.flow-read-stack')).toBe(stack);
+    expect(document.querySelector('.flow-live-row')?.getAttribute('title')).toContain('4.md');
+    // The old count fades out beside the new one, so read the one that stays.
+    expect(document.querySelector('.flow-live-row .flow-live-count .swap > :last-child')?.textContent).toBe('3 steps done');
+    view.rerender(<AgentActivity steps={batch(4)} toolStatus="Checking access" isActive />);
+    expect(document.querySelector('.flow-read-stack')).toBeNull();
+    for (const change of [{ success: false }, { tool: 'write_file' }, { modelTitle: true }]) {
+        const mixed = batch(4);
+        Object.assign(mixed[2], change);
+        view.rerender(<AgentActivity steps={mixed} isActive />);
+        expect(document.querySelector('.flow-read-stack')).toBeNull();
+    }
+});

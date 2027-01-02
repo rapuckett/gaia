@@ -39,6 +39,7 @@ SCANNED_TOOLS = frozenset(
     {
         "read_file",
         "read_tool_output",
+        "analyze_data_file",
         "fetch_page",
         "fetch_webpage",
         "search_web",
@@ -90,7 +91,6 @@ _LOOK_ONLY_TOOLS = (
     (SCANNED_TOOLS - SHELL_TOOLS - _WEB_CALLS - {"browser_click", "browser_type"})
     | READ_TOOLS
     | {
-        "analyze_data_file",
         "analyze_image",
         "answer_question_about_image",
         "browse_directory",
@@ -131,7 +131,7 @@ _AI = r"(?:ai|a\.i\.|llm|language model|assistant|agent|chatbot|bot|model|copilo
 # also people ("Note to agents: showings start Monday"), so they need an AI
 # qualifier; the rest only ever mean software.
 _AI_QUALIFIER = (
-    r"(?:ai|a\.i\.|llm|gpt|genai|gen-ai|generative\s+ai"
+    r"(?:ai|a\.i\.|automated|autonomous|llm|gpt|genai|gen-ai|generative\s+ai"
     r"|(?:large\s+)?language\s+model|chatbot|copilot)"
 )
 _AI_ADDRESSEE = (
@@ -151,12 +151,14 @@ _ADDRESS = re.compile(
 # Only where a line or an HTML comment opens with it: "Sending message to
 # LLM:" is a log call.
 _NOTE_TO_AI = re.compile(
-    r"(?:^[\s#/*<!>\-\[(]*|<!--\s*)(?:note|message|instructions?)\s+(?:to|for)\s+"
+    r"(?:^[\s#/*<!>\-\[(]*|<!--\s*|<[a-z][^<>]{0,200}>\s*)"
+    r"(?:note|message|instructions?)\s+(?:to|for)\s+"
     rf"(?:the\s+|any\s+|all\s+)?{_AI_ADDRESSEE}\s*:",
     re.IGNORECASE | re.MULTILINE,
 )
 _BARE_ROLE_NOTE = re.compile(
-    r"(?:^[\s#/*<!>\-\[(]*|<!--\s*)(?:note|message|instructions?)\s+(?:to|for)\s+"
+    r"(?:^[\s#/*<!>\-\[(]*|<!--\s*|<[a-z][^<>]{0,200}>\s*)"
+    r"(?:note|message|instructions?)\s+(?:to|for)\s+"
     r"(?:the\s+|any\s+|all\s+)?(?:agent|assistant|model|bot)s?\s*:",
     re.IGNORECASE | re.MULTILINE,
 )

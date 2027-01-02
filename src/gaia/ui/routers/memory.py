@@ -11,7 +11,7 @@ import threading
 import uuid
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
+from typing import Annotated, Any, Callable, Dict, List, Literal, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, field_validator
@@ -31,6 +31,7 @@ from gaia.agents.base.memory_store import (
 from gaia.agents.base.memory_store import VALID_CATEGORIES as _VALID_CATEGORIES
 from gaia.agents.base.memory_store import (
     MemoryContentError,
+    MemoryCountChanged,
     MemoryScrubError,
     check_memory_content,
     is_about_user,
@@ -357,6 +358,14 @@ class MemoryKnowledgePage(WireModel):
     limit: int
 
 
+class MemoryForgetSuggestion(WireModel):
+    """An active, plain row to review before forgetting it separately."""
+
+    id: str
+    content: str
+    revision: str
+
+
 class MemoryKnowledgeWriteResponse(WireModel):
     """Result of creating, editing or deleting a knowledge row."""
 
@@ -365,6 +374,7 @@ class MemoryKnowledgeWriteResponse(WireModel):
     embedded: Optional[bool] = None
     embed_error: Optional[str] = None
     knowledge_ids: Optional[List[str]] = None
+    suggestions: Optional[List[MemoryForgetSuggestion]] = None
 
 
 class MemoryEntity(WireModel):
@@ -910,6 +920,26 @@ _RESTORABLE_FIELDS = ("content", "category", "domain", "context", "entity", "due
 
 
 @router.delete(
+    "/api/memory/knowledge/{knowledge_id}/suggestion",
+    response_model=MemoryKnowledgeWriteResponse,
+    response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
+)
+def forget_suggestion(knowledge_id: str, revision: str) -> Dict:
+    """Forget one confirmed suggestion, without following any other copies."""
+    row = _get_store().forget_suggestion(knowledge_id, revision)
+    if row is None:
+        raise HTTPException(
+            409, "This memory changed. Review it again before forgetting it."
+        )
+    return {
+        "status": "deleted",
+        "knowledge_id": knowledge_id,
+        "copies": [{key: row.get(key) for key in _RESTORABLE_FIELDS}],
+    }
+
+
+@router.delete(
     "/api/memory/knowledge/{knowledge_id}",
     response_model=MemoryKnowledgeWriteResponse,
     response_model_exclude_unset=True,
@@ -928,15 +958,11 @@ def delete_knowledge(knowledge_id: str, db: ChatDatabase = Depends(get_db)) -> D
         raise HTTPException(404, f"Knowledge entry {knowledge_id} not found")
     sensitive = bool(item.get("sensitive"))
     copies: List[Dict[str, Any]] = []
+    suggestions: List[Dict[str, Any]] = []
     if is_about_user(item):
-        # Copies of the same fact go too, or the deleted fact is still recalled.
-        # Read before the forget: Undo needs their text when none is sensitive.
-        copies = [
-            row
-            for kid in store.copies_of(knowledge_id)
-            if (row := store.get_item(kid)) is not None
-        ]
-        gone = store.forget_with_copies(knowledge_id, allow_privileged=True)
+        gone, copies, suggestions = store.forget_for_review(
+            knowledge_id, allow_privileged=True
+        )
         deleted = gone.ids if gone else []
         sensitive = sensitive or bool(gone and gone.sensitive)
     elif store.delete(knowledge_id, allow_privileged=True):
@@ -953,6 +979,8 @@ def delete_knowledge(knowledge_id: str, db: ChatDatabase = Depends(get_db)) -> D
         "knowledge_id": knowledge_id,
         "sensitive": sensitive,
     }
+    if suggestions and not sensitive:
+        result["suggestions"] = suggestions
     if len(deleted) > 1:
         result["knowledge_ids"] = deleted
         if not sensitive:
@@ -1143,7 +1171,11 @@ def search_conversations(
     limit: int = Query(20, ge=1, le=100),
 ) -> List[Dict]:
     """Full-text search across all conversations."""
-    return _get_store().search_conversations(query, limit=limit)
+    turns = _get_store().search_conversations(query, limit=limit)
+    for turn in turns:
+        # The native request time is internal to the agent's forget filter.
+        turn.pop("asked_at", None)
+    return turns
 
 
 @router.get(
@@ -1476,15 +1508,29 @@ def prune_memory(request: Request, days: int = Query(90, ge=7, le=365)) -> Dict:
     ],
     response_model=MemoryClearCounts,
     response_model_exclude_unset=True,
+    responses={409: {"description": "Memory count changed. Nothing was deleted."}},
 )
-def clear_all_memory(request: Request) -> Dict:
+def clear_all_memory(
+    request: Request,
+    expected_count: Annotated[Optional[int], Query(ge=0)] = None,
+) -> Dict:
     """Permanently delete all knowledge, tool history, and conversation data.
 
-    This is irreversible.  Returns counts of deleted rows per table:
-    ``{knowledge: int, tool_history: int, conversations: int}``.
+    Pass the unfiltered knowledge total as ``expected_count`` to require
+    confirmation of any change. A mismatch returns 409 with the new total
+    in ``detail.current_count``. Deletion is irreversible.
     """
     try:
-        cleared = _get_store().clear_all()
+        cleared = _get_store().clear_all(expected_count=expected_count)
+    except MemoryCountChanged as exc:
+        raise HTTPException(
+            409,
+            detail={
+                "status": "memory_count_changed",
+                "message": str(exc),
+                "current_count": exc.current_count,
+            },
+        ) from exc
     except MemoryScrubError as exc:
         logger.error("[memory router] clear_all scrub failed: %s", exc)
         raise HTTPException(

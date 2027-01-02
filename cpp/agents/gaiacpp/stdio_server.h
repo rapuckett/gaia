@@ -33,6 +33,7 @@
 #include <gaia/types.h>
 #include <gaia/visible_text.h>
 
+#include "gaia_setup.h"
 #include "session_files.h"
 
 namespace gaia {
@@ -55,8 +56,8 @@ struct StdioOptions {
     std::string memoryPath;              // empty = MemoryStore::defaultPath()
     // What --native-tools asked for; a model switch falls back to it.
     NativeToolCalls nativeTools = NativeToolCalls::Auto;
-    // Effort set explicitly at launch; empty means read config.json's per model (applySavedEffort).
-    std::string launchEffort;
+    // Launch overrides survive rereading per-model settings on each chat turn.
+    ChatLaunch chat;
     // The window each model starts from when nobody set one; 0 = one was set at launch
     // (--ctx-size, GAIA_CONTEXT_SIZE, the settings file) and every model keeps it. A local
     // model's own size (localWindowFor) replaces it.
@@ -97,7 +98,7 @@ std::string workspaceGrantRoot(const std::string& folder);
 
 /// True when "accept edits" may write `target` without asking: inside one of
 /// `roots`, and not somewhere a write changes what runs (.git, a dotfile or
-/// dot-folder, a folder on PATH, a file cmd.exe would run in place of a
+/// dot-folder, a folder on PATH, an MCP server list, a file cmd.exe would run in place of a
 /// program). A home folder or a drive root never counts as a root.
 bool editIsInside(const std::string& target, const std::vector<std::string>& roots);
 
@@ -167,6 +168,7 @@ private:
     void holdImages(const ImageRule& rule);
     void reportUnread(const std::string& why, const std::string& path, const std::string& provider);
     json runApiRequest(const std::string& line);
+    bool applyTurnChoices(AgentConfig& cfg) const;
     bool documentControls() const;
     bool apiRequestSeen_ = false;
     /// post_event: hand the agent the event and write one status, queued or refused.

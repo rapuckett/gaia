@@ -8,9 +8,9 @@ only. So a Fireworks key typed into one TUI worked until that Lemonade stopped,
 and every TUI started afterwards — or pointed at a freshly started embedded
 Lemonade — had to be given it again.
 
-This keeps a copy in the OS credential store (DPAPI / Keychain / SecretService,
-never a GAIA file) and replays it into any Lemonade that has the provider
-registered but no key. ``LEMONADE_<PROVIDER>_API_KEY`` in Lemonade's own
+This saves a copy in the encrypted vault and replays it into any Lemonade
+that has the provider registered but no key. The OS credential store protects
+the vault key. ``LEMONADE_<PROVIDER>_API_KEY`` in Lemonade's own
 environment still takes precedence, and is the remedy where no credential store
 exists.
 
@@ -41,6 +41,7 @@ from gaia.llm.local_only import (
 )
 from gaia.llm.providers.fireworks import API_KEY_SECRET_NAME
 from gaia.logger import get_logger
+from gaia.this_pc import proxies_for
 
 log = get_logger(__name__)
 
@@ -102,7 +103,7 @@ def env_var_for(provider: str) -> str:
 
 
 def remember_key(provider: str, key: str, *, base_url: Optional[str] = None) -> None:
-    """Keep *key* in the OS credential store. Raises when it was not kept.
+    """Keep *key* in the encrypted vault. Raises when it was not kept.
 
     The gateway's key is bound to *base_url*, the gateway that accepted it, and
     is only ever handed to that gateway again; it is required there.
@@ -175,9 +176,22 @@ def recall_gateway_key() -> Optional[Any]:
 
 def forget_key(provider: str) -> bool:
     """Remove the kept key. True when one was stored."""
-    from gaia.connectors.store import delete_secret, secret_in_use
+    from gaia.connectors import keyring_access, vault
+    from gaia.connectors.errors import ConnectorsError
+    from gaia.connectors.store import delete_secret, no_credential_store, secret_in_use
 
     slot = _check(provider)
+    keyring_access.check_delete()
+    if no_credential_store():
+        path = vault.vault_path()
+        if not path.exists():
+            return False
+        # It can hold a key from when this PC had a store; null would ignore the delete.
+        raise ConnectorsError(
+            f"No credential store is available to open {path}, so a saved "
+            f"{provider} key in it could not be removed. Turn the credential store "
+            "back on (check PYTHON_KEYRING_BACKEND) and try again."
+        )
     if provider == GATEWAY_PROVIDER:
         from gaia.llm.gateway import forget_token
 
@@ -339,7 +353,8 @@ def rediscover_models(provider: str, client: Optional[LemonadeClient] = None) ->
 def reconnect_provider(provider: str, client: Optional[LemonadeClient] = None) -> bool:
     """Bring *provider* back on a Lemonade that restarted: register it, then key it.
 
-    A restarted Lemonade forgets its cloud providers as well as their keys, and
+    A restarted Lemonade forgets its keys but keeps its providers in its
+    ``config.json``. One that was reset or replaced has neither, and
     :func:`ensure_authenticated` keys only a provider that is still registered.
     Fireworks and providers the user added are registered again, only on a
     Lemonade GAIA runs itself and only when GAIA holds a key for it (saved,
@@ -521,6 +536,7 @@ def _request(
             headers=headers,
             timeout=_TIMEOUT,
             allow_redirects=False,
+            proxies=proxies_for(url),
         )
     except requests.RequestException as e:
         raise CloudKeyError(

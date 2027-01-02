@@ -197,6 +197,26 @@ gaia::ToolParameter makeParam(const std::string& name, gaia::ToolParamType type,
 
 namespace gaia {
 
+std::string gitHooksFolder(const std::string& folder) {
+    // Outside a repository git says so on stderr, which a running command's live output would show.
+#ifdef _WIN32
+    static const std::string kQuiet = " 2>NUL";
+#else
+    static const std::string kQuiet = " 2>/dev/null";
+#endif
+    std::string git, close, failure;
+    if (!gitCommandLine(git, close, failure)) return "";
+    if (folder.empty() || folder.find_first_of("\r\n%\"") != std::string::npos) return "";
+    const auto found = gaia::ProcessRunner::run(git + " -C " + gaia::detail::shellQuote(folder) +
+                                                    " -c core.fsmonitor=false rev-parse --path-format=absolute "
+                                                    "--git-path hooks" + kQuiet + close,
+                                                30000, "", {}, 64 * 1024);
+    if (found.timedOut || found.exitCode != 0) return "";  // not in a repository
+    std::string path = found.stdout_output;
+    while (!path.empty() && (path.back() == '\n' || path.back() == '\r')) path.pop_back();
+    return path;
+}
+
 bool gitRepoSettingsNameAProgram(const std::string& folder) {
     // The shell may find a git GAIA can't (Git Bash adds its own), so no git here proves nothing.
     return repoSettingsNameAProgram(GitStartedBy::Shell, folder);
@@ -455,7 +475,7 @@ json GitTools::doGitShow(const json& args) {
     const size_t colon = ref.find(':');
     if (colon != std::string::npos) {
         const std::string name = ref.substr(ref.find_last_of(":/\\") + 1);
-        if (isCredentialFileName(name)) {
+        if (isCredentialFileName(name) || isCredentialSettingsName(name)) {
             return json{{"error", "'" + name + "' holds credentials, keys or secrets, so the agent may not show it. "
                                   "Open it yourself if you need its contents."}};
         }

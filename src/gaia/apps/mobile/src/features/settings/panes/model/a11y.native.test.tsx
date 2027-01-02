@@ -148,7 +148,7 @@ const plan: SetupPlan = {
     lemonade: { mode: 'gaia', url: null, reachable: true },
     chat_model: { id: 'chat', user_set: false, size_gb: 10, downloaded: true },
     recommended_model: 'chat', decided_after_server: false, memory_gb: 64, memory_source: null, options: [], models: [],
-    download_gb: 0, disk: { path: '/', free_gb: 100, source: 'local' },
+    download_gb: 0, disk: { path: '/', free_gb: 100, reserve_gb: 0, source: 'local' },
     catalog: [
         entry({ id: 'chat', name: 'Chat-GGUF' }),
         entry({ id: 'embed', name: 'Embed-GGUF', roles: ['embedding'], chat_choice: false, size_gb: 2, full_size_gb: 2 }),

@@ -17,6 +17,7 @@ from typing import Any, Dict, Optional
 from uuid import uuid4
 
 from gaia.agents.base.file_snapshots import SnapshotError, before_change
+from gaia.canonical_path import is_off_this_pc
 from gaia.llm.lemonade_client import LemonadeClient, LemonadeClientError
 from gaia.logger import get_logger
 
@@ -36,11 +37,12 @@ class AudioGenerationToolsMixin:
         from gaia.config import GAIA_CONFIG_DIR
 
         self.audio_gen_client = LemonadeClient(verbose=False)
-        self.audio_gen_output_dir = (
-            Path(output_dir or GAIA_CONFIG_DIR / "cache" / "audio" / "generations")
-            .expanduser()
-            .resolve()
+        output = (
+            Path(output_dir).expanduser()
+            if output_dir
+            else GAIA_CONFIG_DIR / "cache" / "audio" / "generations"
         )
+        self.audio_gen_output_dir = output.resolve()
         self.audio_gen_output_dir.mkdir(parents=True, exist_ok=True)
 
         @tool(atomic=True)
@@ -272,7 +274,9 @@ class AudioGenerationToolsMixin:
                     f"{_SAVE_TO_HELP}"
                 ),
             }
-        target = target.resolve()
+        # A share stays as written; the access check refuses it.
+        if not is_off_this_pc(target):
+            target = target.resolve()
         if target.suffix.lower() != ".wav":
             target = target / file_name
         validator = getattr(self, "path_validator", None)

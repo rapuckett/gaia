@@ -165,7 +165,7 @@ struct JsonEventOutputHandler::State {
         const std::optional<std::string> offered = grantOffer ? grantOffer(tool) : std::nullopt;
         const std::string key = startsPython || noteBars                  ? ""
                                 : offered                                 ? *offered
-                                : info && !chained && riskNote.empty()    ? grantKeyOf(*info, args)
+                                : info && !chained                        ? alwaysOffer(info, args, riskNote)
                                                                           : "";
         const std::string extra = toolNote ? toolNote(tool) : "";
         const std::string notes = (extra.empty() ? "" : "\n\n" + visible(extra, Shown::Line)) +
@@ -439,7 +439,8 @@ void JsonEventOutputHandler::emitRunResult(const json& result) {
     flushTokens();
     resetStream();
     // The text already streamed stands: a `final` would replace it with the reason it ends there.
-    if (status == "error" && result.contains("reply_cut")) {
+    // A full context is the request's doing: the server did answer.
+    if (status == "error" && (result.contains("reply_cut") || result.value("context_full", false))) {
         emit({{"type", "error"}, {"detail", answer}});
         return;
     }
@@ -484,6 +485,10 @@ void JsonEventOutputHandler::emitRunResult(const json& result) {
     if (result.value("cleared_tool_results", 0) > 0) {
         usage["cleared_tool_results"] = result["cleared_tool_results"];
         usage["cleared_tool_tokens"] = result.value("cleared_tool_tokens", 0L);
+    }
+    if (status == "error") {
+        terminal["failed"] = true;
+        if (result.contains("provider_error")) terminal["provider_error"] = result["provider_error"];
     }
     if (!usage.empty()) terminal["usage"] = usage;
     emit(terminal);
@@ -542,6 +547,7 @@ void JsonEventOutputHandler::printProcessingStart(const std::string& /*query*/,
     stepsLimit_ = maxSteps;
     toolsUsed_ = 0;
     currentTool_.clear();
+    ranTool_.clear();
     if (!stdio()) return;  // No event — matches Python SSEOutputHandler behavior.
     {
         std::lock_guard<std::mutex> lock(state_->m);
@@ -615,7 +621,7 @@ void JsonEventOutputHandler::printPlan(const json& plan, int currentStep) {
 // ---------------------------------------------------------------------------
 
 void JsonEventOutputHandler::printToolUsage(const std::string& toolName) {
-    currentTool_ = toolName;
+    currentTool_ = ranTool_ = toolName;
     ++toolsUsed_;
     if (stdio()) {
         flushTokens();
@@ -637,6 +643,9 @@ void JsonEventOutputHandler::prettyPrintJson(const json& data,
         // The checklist itself is the plan event; its bookkeeping call is not a step of the work.
         if (currentTool_ == "update_plan") return;
         if (title == "Tool Args") {
+            if (currentTool_ == "call_tool" && data.is_object() && data.contains("name") && data["name"].is_string()) {
+                ranTool_ = data["name"].get<std::string>();
+            }
             json event = {{"type", "tool_call"}, {"tool", currentTool_},
                           {"args", data.is_object() ? data : json::object()}};
             const std::string narration = toolNarration(currentTool_, data);
@@ -665,7 +674,7 @@ void JsonEventOutputHandler::prettyPrintJson(const json& data,
                 }
             }
             emit({{"type", "tool_result"}, {"tool", currentTool_}, {"data", shown},
-                  {"preview", toolResultPreview(currentTool_, data)}});
+                  {"preview", toolResultPreview(ranTool_, data)}});
         }
         return;
     }

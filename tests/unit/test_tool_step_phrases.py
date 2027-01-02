@@ -61,9 +61,11 @@ def cpp_tools() -> dict[str, str]:
 def _is_tool_decorator(node: ast.expr) -> bool:
     if isinstance(node, ast.Call):
         node = node.func
+    # file_tool registers through tool; see file_registration.py.
+    names = ("tool", "file_tool")
     if isinstance(node, ast.Name):
-        return node.id == "tool"
-    return isinstance(node, ast.Attribute) and node.attr == "tool"
+        return node.id in names
+    return isinstance(node, ast.Attribute) and node.attr in names
 
 
 def python_tools() -> dict[str, str]:

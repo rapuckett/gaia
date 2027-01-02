@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { breakableAtFolders } from '../utils/breakableAtFolders';
-import { createContext, useState, useCallback, useContext, useEffect, useId, useMemo, useRef, useLayoutEffect } from 'react';
+import { createContext, useState, useCallback, useContext, useEffect, useId, useMemo } from 'react';
 import {
     ChevronRight,
     Wrench,
@@ -10,6 +10,7 @@ import {
     AlertCircle,
     Search,
     FileText,
+    Files,
     Terminal,
     BookOpen,
     Database,
@@ -34,12 +35,14 @@ import {
     Clock,
     type LucideIcon,
 } from 'lucide-react';
+import type { Components } from 'react-markdown';
 import { drawMarkdown } from './render/drawMarkdown';
+import { isolateFilenames } from './render/filenameDirection';
 import remarkGfm from 'remark-gfm';
 import { SAFE_DISALLOWED_ELEMENTS, rehypeRemoteImageLinks, safeUrlTransform } from '../utils/markdown';
 import type { AgentStep } from '../types';
 import { CodeBlock } from './PermissionPrompt';
-import { useFollowScroll } from '../hooks/useFollowScroll';
+import { StepsWindow, useRevealSteps } from './StepsWindow';
 import { StepResult } from './LongContent';
 import { QuietNote } from './QuietNote';
 import { Presence, Swap } from './motion';
@@ -47,7 +50,7 @@ import { isMessageKey, ref, type MessageKey, type MessageRef } from '../i18n/reg
 import {
     AUTO_APPROVAL, SKILL_USE_TOOLS, autoApprovalMode, bareToolName, stepInput,
     declinedCall, formatToolLatency, getToolLabels, matchesStepFilter, readableListValue,
-    stepsSummary, thoughtLabel, toTimeline, toolRowText, consolidateSteps, stagesOf, withoutStageLists,
+    stepsSummary, stepResultText, thoughtLabel, toTimeline, toolRowText, consolidateSteps, stagesOf, withoutStageLists,
     type ActivityRow, type PlanItemStatus, type StageView, type TimelineItem, type ToolLabels,
 } from '../utils/agentActivity.core';
 import { tEn, useT, type Translate } from '../i18n/useT';
@@ -687,31 +690,6 @@ function StageIcon({ status }: { status: StageMark }) {
 
 const STEPS_WINDOW_MIN_ROWS = 8;
 
-/** A capped, scrollable run of steps; a live one sticks to its newest row until the user scrolls up. */
-function StepsWindow({ rows, follow, label, children }: { rows: number; follow: boolean; label: string; children: React.ReactNode }) {
-    const scrollRef = useRef<HTMLDivElement>(null);
-    const followRef = useRef(follow);
-    // An edge fades only while rows sit past it, so the first and newest rows are never dimmed.
-    const markFade = useCallback(() => {
-        const el = scrollRef.current;
-        if (!el) return;
-        el.classList.toggle('scrolled', el.scrollTop > 0);
-        el.classList.toggle('more', el.scrollHeight - el.scrollTop - el.clientHeight > 1);
-    }, []);
-    const { userScrolling, listProps } = useFollowScroll(scrollRef, followRef, markFade);
-    useLayoutEffect(() => {
-        const el = scrollRef.current;
-        if (el && follow && followRef.current && !userScrolling()) el.scrollTop = el.scrollHeight;
-        markFade();
-    }, [rows, follow, userScrolling, markFade]);
-    return (
-        // Focusable so the keyboard can scroll it.
-        <div ref={scrollRef} className="flow-steps-rows flow-steps-window" role="region" aria-label={label} tabIndex={0} {...listProps}>
-            {children}
-        </div>
-    );
-}
-
 function StepsActivity({ steps, isActive, running = isActive, awaitingUser = false, liveLine, modelWorking: workingProp, moodHost = false, finalGlyph = 'brain', toolStatus = null, answer, workedMs, keepOpen = false, livePhase = 'think', flat = false, startedAt, staged = false }: AgentActivityProps & {
     /** A stage the user opened: its steps show at once, with no line to fold behind. */
     flat?: boolean;
@@ -724,6 +702,7 @@ function StepsActivity({ steps, isActive, running = isActive, awaitingUser = fal
     const [openGroups, setOpenGroups] = useState<Set<number>>(new Set());
     // The live line is one line for the whole turn, so the card the user opened stays open as a stage is ticked off.
     const [liveOpen, setLiveOpen] = useState(false);
+    const liveCard = useRevealSteps(liveOpen);
     const [earlierOpen, setEarlierOpen] = useState(false);
     const cardIdBase = useId();
     const [expandedTools, setExpandedTools] = useState<Set<number>>(new Set());
@@ -915,7 +894,7 @@ function StepsActivity({ steps, isActive, running = isActive, awaitingUser = fal
                 {/* The live line above already wears the eyes, so the steps in its card keep still. */}
                 {cardOpen && (
                     <EyesOnLine.Provider value={live}>
-                        <div className={`flow-card${!live && rows.length === 1 ? ' lone' : ''}`} id={cardId}>
+                        <div className={`flow-card${!live && rows.length === 1 ? ' lone' : ''}`} id={cardId} ref={live ? liveCard : undefined}>
                             {live || shown.length >= STEPS_WINDOW_MIN_ROWS ? (
                                 <StepsWindow rows={shown.length} follow={live} label={t('activity.stepsWindow')}>
                                     {history}
@@ -1071,8 +1050,15 @@ function LiveRow({ rows, now, awaitingUser, status, open, controls, host, betwee
     const steps = rows.filter((r) => r.type === 'tool' || r.type === 'thinking');
     const current = [...steps].reverse().find((r) => r.active) ?? steps[steps.length - 1];
     const waiting = !!current?.active && current.type === 'tool' && awaitingUser;
+    // Keep a stable line through a batch. A specific status or the model's own
+    // explanation always wins, and each filename stays in the disclosure.
+    const reading = !between && !waiting && !status && !writing && steps.length >= 3
+        && current === steps[steps.length - 1] && steps.slice(-3).every((r) =>
+            r.type === 'tool' && (r.tool === 'read_file' || r.tool === 'file_read')
+            && !r.modelTitle && r.success !== false && !r.skipped && !r.timedOut && !declinedCall(r));
     let title: string;
-    if (writing && !current?.active) title = t('activity.writing');
+    if (reading) title = t('activity.readingFiles');
+    else if (writing && !current?.active) title = t('activity.writing');
     else if (!current) title = t('activity.thinking');
     // The line's clock already counts, so the title never carries a second time.
     else if (current.type === 'thinking') title = t('activity.thinking');
@@ -1106,8 +1092,10 @@ function LiveRow({ rows, now, awaitingUser, status, open, controls, host, betwee
                     settled={Icon ? <Icon size={13} className="flow-tool-icon" /> : 'brain'}
                 />
                 {/* Keyed by what runs, so the words fade over when the turn moves on. */}
-                <span key={between ? 'between' : current?.id ?? 'start'} className="flow-live-title" dir="auto">
-                    {between ? <InLiveRow.Provider value={{ clock: ms >= 1000 }}>{between}</InLiveRow.Provider> : <RowLine text={title} />}
+                <span key={reading ? 'reads' : between ? 'between' : current?.id ?? 'start'} className="flow-live-title" dir="auto">
+                    {between ? <InLiveRow.Provider value={{ clock: ms >= 1000 }}>{between}</InLiveRow.Provider> : reading ? (
+                        <span className="flow-read-stack"><Files size={15} />{title}</span>
+                    ) : <RowLine text={title} />}
                 </span>
                 <UnaskedMark mode={call?.autoApproved} />
                 <Presence as="span" show={doneSteps > 0} appear={false} className="flow-live-count">
@@ -1200,10 +1188,16 @@ function FlowDone({ step }: { step: AgentStep }) {
 
 // ── Flow: a note the agent wrote between steps ────────────────────────────
 
+const NOTE_COMPONENTS: Components = {
+    p: ({ children }) => <p>{isolateFilenames(children)}</p>,
+    li: ({ children, className }) => <li className={className}>{isolateFilenames(children)}</li>,
+};
+
 function FlowNote({ text, className = 'flow-note' }: { text: string; className?: string }) {
     const note = useMemo(() => drawMarkdown({
         remarkPlugins: [remarkGfm],
         rehypePlugins: [rehypeRemoteImageLinks],
+        components: NOTE_COMPONENTS,
         disallowedElements: [...SAFE_DISALLOWED_ELEMENTS],
         urlTransform: safeUrlTransform,
         children: text,
@@ -1306,7 +1300,9 @@ function FlowToolCard({ step, isExpanded, onToggle, now, awaitingUser = false, s
                 title={
                     ran ? markStrayDirection(ran)
                     : waiting || live ? toolRowText(step, t)
-                    : step.narration && step.narration !== line ? markStrayDirection(step.narration) : undefined
+                    : step.narration && step.narration !== line
+                        ? localizeNarration(t, markStrayDirection(step.narration), step.tool && bareToolName(step.tool))
+                        : undefined
                 }
             >
                 <div className="flow-tool-left">
@@ -1395,7 +1391,7 @@ function StepBody({ step, thoughtMs, failed, reason, autoNote }: { step: Activit
             )}
             {step.result && !output && !step.mcpOutput && (
                 <div className={`flow-io flow-io-out ${failed ? 'is-error' : ''}`}>
-                    <StepResult text={step.result} renderShort={(text) => linkifyPaths(text, t)} />
+                    <StepResult text={stepResultText(step.result, t)} renderShort={(text) => linkifyPaths(text, t)} />
                 </div>
             )}
             {step.retrievalChunks && step.retrievalChunks.length > 0 && <ChunksView chunks={step.retrievalChunks} />}

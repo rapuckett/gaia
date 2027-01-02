@@ -46,6 +46,9 @@ def model_dir() -> Path:
     return gaia_home() / "models" / "diarization"
 
 
+#: Import-time snapshot, for callers and tests that want a constant.
+MODEL_DIR = model_dir()
+
 _SEGMENTATION_ARCHIVE = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
     "speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"

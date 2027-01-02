@@ -183,6 +183,12 @@ ToolConfirmCallback makeStdinConfirmCallback() {
 // AllowedToolsStore
 // ---------------------------------------------------------------------------
 
+namespace {
+// A connector tool's grant (mcpGrantKey in tool_registry.cpp) is the chat's:
+// the tool can do something different next time, so it is never written here.
+bool isChatOnlyGrant(const std::string& key) { return key.rfind("mcp:", 0) == 0; }
+}  // namespace
+
 std::string gaiaHome() { return paths::gaiaHome(); }
 
 // ---------------------------------------------------------------------------
@@ -348,14 +354,50 @@ bool AllowedToolsStore::isAlwaysAllowed(const std::string& toolName) const {
     return allowed_.count(toolName) > 0;
 }
 
+bool AllowedToolsStore::isChatGrant(const std::string& toolName) const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return chatOnly_.count(toolName) > 0;
+}
+
+bool AllowedToolsStore::covers(const std::string& key) const {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (allowed_.count(key)) return true;
+    // Every program a shell key names, "bash_execute:mkdir"; none for any other key.
+    const auto programs = [](const std::string& of) {
+        std::set<std::string> out;
+        const size_t kind = of.find(':');
+        if (kind == std::string::npos || !isShellTool(of.substr(0, kind))) return out;
+        for (const char* named : {":cmd:", ":chat:"}) {
+            if (of.compare(kind, std::strlen(named), named) != 0) continue;
+            for (size_t at = kind + std::strlen(named); at < of.size();) {
+                const size_t end = (std::min)(of.find(", ", at), of.size());
+                out.insert(of.substr(0, kind + 1) + of.substr(at, end - at));
+                at = end + 2;
+            }
+        }
+        return out;
+    };
+    std::set<std::string> granted;
+    for (const auto& grant : allowed_) granted.merge(programs(grant));
+    const std::set<std::string> asked = programs(key);
+    return !asked.empty() && std::includes(granted.begin(), granted.end(), asked.begin(), asked.end());
+}
+
 void AllowedToolsStore::addAlwaysAllowed(const std::string& toolName) {
     std::lock_guard<std::mutex> lock(mu_);
+    if (isChatOnlyGrant(toolName)) {
+        // Kept for this chat only: the same connector tool can do something
+        // else on its next call, so it never reaches the file.
+        chatOnly_.insert(toolName);
+        return;
+    }
     allowed_.insert(toolName);
     save();
 }
 
 void AllowedToolsStore::removeAlwaysAllowed(const std::string& toolName) {
     std::lock_guard<std::mutex> lock(mu_);
+    chatOnly_.erase(toolName);
     allowed_.erase(toolName);
     save();
 }
@@ -363,12 +405,15 @@ void AllowedToolsStore::removeAlwaysAllowed(const std::string& toolName) {
 void AllowedToolsStore::clearAll() {
     std::lock_guard<std::mutex> lock(mu_);
     allowed_.clear();
+    chatOnly_.clear();
     save();
 }
 
 std::vector<std::string> AllowedToolsStore::allAllowed() const {
     std::lock_guard<std::mutex> lock(mu_);
-    return std::vector<std::string>(allowed_.begin(), allowed_.end());
+    std::set<std::string> all = allowed_;
+    all.insert(chatOnly_.begin(), chatOnly_.end());
+    return std::vector<std::string>(all.begin(), all.end());
 }
 
 void AllowedToolsStore::load() {
@@ -381,7 +426,7 @@ void AllowedToolsStore::load() {
         json j = parseBoundedJson(f);
         if (j.contains("allowed_tools") && j["allowed_tools"].is_array()) {
             for (const auto& item : j["allowed_tools"]) {
-                if (item.is_string()) {
+                if (item.is_string() && !isChatOnlyGrant(item.get<std::string>())) {
                     allowed_.insert(item.get<std::string>());
                 }
             }
@@ -399,6 +444,7 @@ void AllowedToolsStore::save() const {
     j["version"] = 1;
     j["allowed_tools"] = json::array();
     for (const auto& name : allowed_) {
+        if (name.find(":chat:") != std::string::npos) continue;  // ends with the chat
         j["allowed_tools"].push_back(name);
     }
     // Write beside the file and rename, so a crash never leaves half a list.
@@ -644,6 +690,7 @@ bool namesDotPath(const std::string& word, bool backslashBreaks, const std::file
             if (backslashBreaks) return true;
             const std::string prefix = paths::fromShellPath(word.substr(0, stop));
             for (const std::string& spelled : {prefix, paths::expandUser(prefix)}) {
+                if (paths::namesShare(spelled)) return true;  // decided without looking it up
                 std::error_code ec;
                 fs::path named = fs::u8path(spelled);
                 if (named.is_relative()) named = cwd / named;
@@ -1111,11 +1158,13 @@ size_t programIndex(const std::vector<std::string>& seg) {
 namespace {
 
 // Why the file `word` names from `cwd` is a credential file; "" when it isn't one.
-std::string credentialWord(const std::string& word, const std::filesystem::path& cwd) {
+std::string credentialWord(const std::string& word, const std::filesystem::path& cwd,
+                           const std::function<bool(const std::string&)>& outsideShare) {
     namespace fs = std::filesystem;
     if (word.empty() || word.find_first_of("*?[") != std::string::npos) return "";
     fs::path p = fs::u8path(paths::expandUser(word));
     if (p.is_relative()) p = cwd / p;
+    if (outsideShare && outsideShare(p.u8string())) return credentialFileReason(p.u8string(), /*bySpelling=*/true);
     // A bare word may be a search pattern or a name: it counts once a file by that name is there.
     if (word.find_first_of("/\\") == std::string::npos && word[0] != '~') {
         std::error_code ec;
@@ -1123,9 +1172,24 @@ std::string credentialWord(const std::string& word, const std::filesystem::path&
     }
     return credentialFileReason(p.u8string());
 }
+
+// The file a curl-style word uploads: after a leading or attached @ (`@f`, `-d@f`, `part=@f`), or `part=<f`.
+std::string attachedUpload(const std::string& word) {
+    const size_t contents = word.find("=<");
+    const size_t mark = (std::min)(word.find('@'), contents == std::string::npos ? contents : contents + 1);
+    if (mark == std::string::npos) return "";
+    const auto partOfName = [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) || std::string("-_.=[]:").find(c) != std::string::npos;
+    };
+    // Anything else before the mark is text or a web address.
+    if (!std::all_of(word.begin(), word.begin() + static_cast<std::ptrdiff_t>(mark), partOfName)) return "";
+    const std::string file = word.substr(mark + 1);
+    return !file.empty() && file[0] == '"' ? file.substr(1) : file;
+}
 }  // namespace
 
-std::string shellCredentialReadRefusal(const std::string& command, const std::string& cwd) {
+std::string shellCredentialReadRefusal(const std::string& command, const std::string& cwd,
+                                       const std::function<bool(const std::string&)>& outsideShare) {
     namespace fs = std::filesystem;
     // gaiapy's _CREDENTIAL_READERS plus `source` and `.`; test_gaiacpp_credential_readers_parity.py pins it.
     static const std::set<std::string> readers = {
@@ -1143,7 +1207,7 @@ std::string shellCredentialReadRefusal(const std::string& command, const std::st
     };
     const detail::ShellWords parsed = detail::shellWords(command);
     for (const auto& word : parsed.inputs) {
-        const std::string why = credentialWord(word, base);
+        const std::string why = credentialWord(word, base, outsideShare);
         if (!why.empty()) return refusal("reading", word, why);
     }
     for (const auto& seg : parsed.segments) {
@@ -1155,9 +1219,13 @@ std::string shellCredentialReadRefusal(const std::string& command, const std::st
         const bool uploads = uploaders.count(program) != 0;
         if (!reads && !uploads) continue;
         std::vector<std::string> operands;
+        std::vector<std::string> sent;
         for (size_t i = at + 1; i < seg.size(); ++i) {
             const std::string& w = seg[i];
             if (uploads) {
+                // curl sends the value of these two as typed, @ and all.
+                const bool asTyped = w[0] != '-' && (seg[i - 1] == "--data-raw" || seg[i - 1] == "--form-string");
+                if (!asTyped) sent.push_back(attachedUpload(w));
                 // curl -F f=@x, -d @x, --data-binary @x, -T x
                 const size_t mark = w.find('@');
                 if (mark != std::string::npos && mark + 1 < w.size()) operands.push_back(w.substr(mark + 1));
@@ -1165,9 +1233,12 @@ std::string shellCredentialReadRefusal(const std::string& command, const std::st
                 const bool sends = w == "-T" || detail::mayBeLongOption(w, "--upload-file") ||
                                    detail::mayBeLongOption(w, "--post-file") || detail::mayBeLongOption(w, "--body-file");
                 const size_t eq = w.find('=');
-                if (sends && eq != std::string::npos) operands.push_back(w.substr(eq + 1));
-                else if (sends && i + 1 < seg.size()) operands.push_back(seg[i + 1]);
-                else if (w.size() > 2 && w.rfind("-T", 0) == 0) operands.push_back(w.substr(2));
+                std::string whole;
+                if (sends && eq != std::string::npos) whole = w.substr(eq + 1);
+                else if (sends && i + 1 < seg.size()) whole = seg[i + 1];
+                else if (w.size() > 2 && w.rfind("-T", 0) == 0) whole = w.substr(2);
+                if (!whole.empty()) operands.push_back(whole);
+                sent.push_back(whole);
                 continue;
             }
             if (w == "--") continue;
@@ -1178,10 +1249,16 @@ std::string shellCredentialReadRefusal(const std::string& command, const std::st
             }
             operands.push_back(w);
         }
+        for (const auto& file : sent) {
+            if (file.empty() || !outsideShare || !outsideShare(file)) continue;
+            return "Not run: `" + seg[at] + "` would send '" + file + "', a file on a network share outside the folders "
+                   "this chat may use. Shell commands may not upload it, even after approval. The user can copy "
+                   "the file into one of those folders, or add its folder to this chat.";
+        }
         // A copy's last operand is where it writes.
         if (copiers.count(program) && operands.size() > 1) operands.pop_back();
         for (const auto& word : operands) {
-            const std::string why = credentialWord(word, base);
+            const std::string why = credentialWord(word, base, outsideShare);
             if (!why.empty()) return refusal("`" + seg[at] + "` reading", word, why);
         }
     }
@@ -2095,152 +2172,5 @@ std::string humanOnlyRefusal(const std::string& command, const std::string& spel
 }
 
 // internetRefusal and webFetchRefusal are in internet_refusal.cpp.
-
-namespace {
-std::string oneCommandScope(const std::string& cmd);
-
-}  // namespace
-
-std::string shellCommandScope(const std::string& command, bool posixShell) {
-    const std::string cmd = detail::trim(command);
-    if (cmd.empty()) return "exact:";
-    // A second line is a second command; checked before the words below are rejoined with spaces.
-    if (cmd.find_first_of("\r\n") != std::string::npos) return "exact:" + cmd;
-    // `2>&1` as a word of its own only joins the two outputs; it writes nothing.
-    std::string plain;
-    {
-        std::istringstream words(cmd);
-        bool merged = false;
-        for (std::string w; words >> w;) {
-            if (w == "2>&1") merged = true;
-            else plain += (plain.empty() ? "" : " ") + w;
-        }
-        if (!merged) plain = cmd;  // spacing as written
-    }
-    // Approved only as written: as the user saw it, `2>&1` and all.
-    const std::string exact = "exact:" + cmd;
-    // Split at && || ; |. A quote, & or anything else oneCommandScope refuses leaves a part it rejects.
-    std::vector<std::string> parts(1);
-    for (size_t i = 0; i < plain.size(); ++i) {
-        const char c = plain[i];
-        const bool dbl = i + 1 < plain.size() && plain[i + 1] == c;
-        if (c == ';' || c == '|' || (c == '&' && dbl)) {
-            parts.emplace_back();
-            if (dbl && c != ';') ++i;
-        } else {
-            parts.back() += c;
-        }
-    }
-    // A line grants every program in it, like Full-featured, and a delete in a line is never granted.
-    // cd and a read filter (| head) are left out only where that part would run without asking on its own.
-    static const std::set<std::string> filters = {"cd", "head", "tail", "grep", "wc", "cat", "echo"};
-    static const std::set<std::string> deletes = {"rm",          "del",           "rmdir",     "git clean",
-                                                  "git reset",   "git restore",   "git push",  "git branch",
-                                                  "git stash",   "git checkout"};
-    std::vector<std::string> families, readers;
-    for (const std::string& part : parts) {
-        const std::string scope = oneCommandScope(detail::trim(part));
-        if (scope.rfind("cmd:", 0) != 0) return exact;
-        const std::string family = scope.substr(4);
-        if (parts.size() > 1 && deletes.count(family)) return exact;
-        const bool quiet = filters.count(family) && isReadOnlyShellCommand(part, posixShell);
-        if (quiet && family == "cd") continue;
-        auto& list = quiet ? readers : families;
-        if (std::find(list.begin(), list.end(), family) == list.end()) list.push_back(family);
-    }
-    // A line that only reads (`cat a | head`) is granted as its first program.
-    if (families.empty()) families.push_back(readers.empty() ? "cd" : readers.front());
-    std::string joined;
-    for (const auto& family : families) joined += (joined.empty() ? "" : ", ") + family;
-    return "cmd:" + joined;
-}
-
-namespace {
-// The grant one command with no `cd` before it falls under.
-std::string oneCommandScope(const std::string& cmd) {
-    if (cmd.empty()) return "exact:";
-    // Anything that runs a second thing or hides a word is approved only as written.
-    // cmd.exe expands %VAR% and !VAR! and drops ^ before the program sees its words.
-    for (const char* op : {";", "&", "|", "`", "$", ">", "<", "\n", "(", "\\", "\"", "'", "%", "^", "!"}) {
-        if (cmd.find(op) != std::string::npos) return "exact:" + cmd;
-    }
-    std::istringstream words(cmd);
-    std::string program, sub;
-    words >> program;
-#ifdef _WIN32
-    program = lowerAscii(program);
-    if (program.size() > 4 && program.compare(program.size() - 4, 4, ".exe") == 0) program.resize(program.size() - 4);
-#endif
-    // Tools whose subcommands differ in risk: the grant covers one subcommand.
-    static const std::set<std::string> withSubcommand = {
-        "git", "npm", "pnpm", "yarn", "pip", "pip3", "uv", "cargo", "go", "docker",
-        "kubectl", "gh", "make", "dotnet", "brew", "apt", "apt-get", "winget"};
-    // Programs that do one thing, whatever their arguments.
-    static const std::set<std::string> plain = {
-        "ls", "dir", "cat", "type", "head", "tail", "wc", "grep", "rg", "pwd", "echo", "cd", "which",
-        "stat", "du", "df", "tree", "diff", "sort", "uniq", "mkdir", "md", "touch", "cp", "copy",
-        "mv", "move", "ren", "rm", "del", "rmdir", "chmod", "pytest", "ctest", "cmake", "ninja", "tsc",
-        "gcc", "g++", "cc", "c++", "clang", "clang++"};
-    // They build what they are given; these flags make them run or load something else.
-    static const std::set<std::string> compilers = {"gcc", "g++", "cc", "c++", "clang", "clang++"};
-    static const std::vector<std::string> compilerRuns = {
-        "-wrapper", "-fplugin", "-specs", "--specs", "-B", "-Wl,", "-Wa,", "-Wp,", "-Xlinker", "-Xclang",
-        "-Xassembler", "-Xpreprocessor", "-fuse-ld", "--config", "-load", "-fpass-plugin", "--ld-path"};
-    if (withSubcommand.count(program)) {
-        // A flag before the subcommand (git -C elsewhere ...) changes what runs.
-        if (!(words >> sub) || sub[0] == '-') return "exact:" + cmd;
-        // gh's verbs differ in risk too: "always" for `gh issue comment` is not one for `gh issue close`.
-        if (program == "gh") {
-            std::string action;
-            if (!(words >> action) || action[0] == '-') return "exact:" + cmd;
-            return "cmd:gh " + sub + " " + action;
-        }
-        return "cmd:" + program + " " + sub;
-    }
-    if (plain.count(program)) {
-        // A flag that runs another program or writes a file is approved only as written.
-        for (std::string w; words >> w;) {
-            // A grant for a program covers work in the folder, not a path that climbs out of it or names home.
-            if (w[0] == '~') return "exact:" + cmd;
-            // A wildcard in an absolute path (/*, /h*/me) can match any folder on the machine.
-            const bool absolute = w[0] == '/' || (w.size() > 1 && w[1] == ':');
-            if (absolute && w.find_first_of("*?[{") != std::string::npos) return "exact:" + cmd;
-            for (size_t dots = w.find(".."); dots != std::string::npos; dots = w.find("..", dots + 1)) {
-                // C:..\x climbs from the drive's current folder.
-                const bool starts = dots == 0 || w[dots - 1] == '/' || w[dots - 1] == '\\' || w[dots - 1] == '=' ||
-                                    w[dots - 1] == ':';
-                const size_t next = dots + 2;
-                if (starts && (next == w.size() || w[next] == '/' || w[next] == '\\')) return "exact:" + cmd;
-            }
-            // A response file holds more flags; -o../x climbs without a path of its own.
-            if (compilers.count(program) && (w[0] == '@' || w.find("..") != std::string::npos)) return "exact:" + cmd;
-            if (w.size() < 2) continue;
-#ifdef _WIN32
-            if (program == "sort" && w[0] == '/' && (w[1] == 'o' || w[1] == 'O')) return "exact:" + cmd;
-#endif
-            if (w[0] != '-') continue;
-            const bool longOpt = w[1] == '-';
-            bool risky = false;
-            if (program == "rg") {
-                risky = w.rfind("--pre", 0) == 0 || w.rfind("--hostname-bin", 0) == 0;
-            } else if (program == "sort") {
-                risky = (!longOpt && w.find('o') != std::string::npos) || detail::mayBeLongOption(w, "--output") ||
-                        detail::mayBeLongOption(w, "--compress-program");
-            } else if (program == "tree") {
-                risky = (!longOpt && w.find('o') != std::string::npos) || detail::mayBeLongOption(w, "--output");
-            } else if (program == "cmake") {
-                risky = !longOpt && (w[1] == 'P' || w[1] == 'E' || w[1] == 'C');
-            } else if (compilers.count(program)) {
-                risky = std::any_of(compilerRuns.begin(), compilerRuns.end(),
-                                    [&](const std::string& flag) { return w.rfind(flag, 0) == 0; });
-            }
-            if (risky) return "exact:" + cmd;
-        }
-        return "cmd:" + program;
-    }
-    // Interpreters, wrappers (env, xargs, sudo), a path to a program, VAR=x cmd.
-    return "exact:" + cmd;
-}
-}  // namespace
 
 } // namespace gaia

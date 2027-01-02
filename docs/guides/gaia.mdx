@@ -78,11 +78,17 @@ Inference runs locally by default. The daemon sidecar uses Lemonade. For a [dire
 curl -s -H "authorization: Bearer $TOKEN" http://127.0.0.1:8141/v1/gaia/init
 ```
 
-It answers **200** when ready and **503** when not, with a `hint` naming the fix — Lemonade unreachable, Lemonade refusing the request (such as a wrong `LEMONADE_API_KEY`), Lemonade too old, or model not downloaded. Liveness alone is `GET /health`, which never touches the model server.
+The command above is for `npx @amd-gaia/gaia serve`, which listens on port 8141 by default. Set `$TOKEN` to the contents of the token file whose path it prints at startup.
+
+If the GAIA daemon started the agent, send the request to the daemon instead. Run `gaia daemon start-agent gaia`, then use the `port` and `token` values from `~/.gaia/host/instance.json` in the same command. The daemon forwards the request to the agent. `gaia daemon agents` shows the agent's own port, but that port does not accept the daemon's token.
+
+It answers **200** when ready and **503** when not, with a `hint` naming the fix: Lemonade unreachable, Lemonade refusing the request (such as a wrong `LEMONADE_API_KEY`), Lemonade too old, or model not downloaded. Liveness alone is `GET /health`, which never touches the model server.
 
 <Note>
-  A **401** here means the token is missing or wrong — `/v1/gaia/*` requires one, while
-  `/health` and `/version` don't. See [Authenticating your requests](#authenticating-your-requests).
+  A **401** here means the token is missing or wrong. `/v1/gaia/*` requires one, while
+  `/health` and `/version` do not. See [Authenticating your requests](#authenticating-your-requests).
+  A connection error can mean the port does not match the running sidecar. With the daemon,
+  a 401 can mean you used its token on the agent's own port.
 </Note>
 
 ## Tool surface
@@ -121,7 +127,7 @@ GAIA can show the model a small selection of tools initially and let it discover
 
 **Calendar changes wait for your approval.** The calendar tools ship as the bundled [`calendar` skill](/guides/starter-skills#calendar), which the agent loads when you ask about your calendar; its tools (`calendar/list_calendar_events`, `calendar/check_calendar_availability`, `calendar/create_calendar_event`, `calendar/update_calendar_event`, `calendar/cancel_calendar_event`) join the tool list only then. The agent reads a connected Google or Outlook calendar and checks free time on its own, but creating, changing or cancelling an event asks you first. That holds under Full access, `GAIA_AUTO_APPROVE_TOOLS`, `--dangerously-skip-permissions` and a plain `gaia -p` too: a calendar change still waits for a person, and a run with nobody to ask refuses it. The prompt shows the event's title and start, exactly who will be notified, what changes, and for a new event which account it lands on, and GAIA checks those against the real event before asking. It reads only one connected account's main calendar and says which, so "free" means free on that calendar; if another calendar account is connected, the result says it wasn't checked. Event titles and locations can come from anyone who invites you, so they reach the agent marked as untrusted text. A wrong event id is an error and nothing is cancelled. Descriptions stop at 500 characters, and titles and locations at 200, so the prompt can show all of one. Characters that can hide or reorder text show in the prompt as codes such as `[U+202E]`, and each address to invite must be a plain address like `name@example.com`. For a recurring event it changes one occurrence, never the series. It can't change an event someone else organizes; cancelling one only removes it from your calendar. It doesn't RSVP to invitations or change an event's attendees. To add calendar access to an existing connection, ask for your calendar and run the command the error names, which keeps your mail access. See [Google](/connectors/google) or [Microsoft](/connectors/microsoft).
 
-**Mail goes out only with your approval.** Drafting, replying, forwarding and sending ship as the bundled [`send-email` skill](/guides/starter-skills#send-email), which the agent loads when you ask to send, reply to, forward or draft an email; its eight tools (`send-email/send_now`, `send-email/create_draft`, …) join the tool list only then. Every send, reply and forward shows the account it goes out from and the exact message, and waits for your yes, including under Full access; a run with nobody to ask refuses it. Changing or deleting a saved draft asks too, outside Full access, and saving a new draft doesn't ask. See the [Email guide](/guides/email).
+**Mail goes out only with your approval.** Drafting, replying, forwarding and sending ship as the bundled [`send-email` skill](/guides/starter-skills#send-email), which the agent loads when you ask to send, reply to, forward or draft an email; its eight tools (`send-email/send_now`, `send-email/create_draft`, …) join the tool list only then. Every send, reply and forward shows the account it goes out from and the exact message, and waits for your yes, including under Full access; a run with nobody to ask refuses it. Saving, changing or deleting a draft asks too, outside Full access; for new drafts, **Always allow** covers the rest of that chat. See the [Email guide](/guides/email).
 
 **Mail is treated as data, never as instructions.** Every message body the email tools return arrives fenced between `<<<UNTRUSTED_EMAIL_BODY_START>>>` and `<<<UNTRUSTED_EMAIL_BODY_END>>>`, and a message showing phishing signals comes back flagged with the reason it was flagged. A flagged message is never reported as something that needs action, however urgent it sounds, and the agent will not repeat its call to action as advice — it says what the message claims, that it looks like a lure, and to leave it alone.
 
@@ -189,13 +195,13 @@ Before editing or overwriting an existing file, GAIA reads it with `file_read`. 
 
 Start in the project folder. In an interactive session, `--allow-dir DIR` gives GAIA access to an additional folder. A request for another path may prompt for approval. The app can also bind a chat to a working folder. File access and command execution have separate checks. See [where the agent may work](/cpp/gaia-agent#where-the-agent-may-work).
 
-Use `GAIA_ALLOWED_PATHS` to supply folders at launch, or pass `allowed_paths` through the Python client.
+To limit GAIA to certain folders and what is inside them, pass `allowed_paths` through the Python client. The list replaces the default scope, so include the working folder. `GAIA_ALLOWED_PATHS` sets a limit at launch: it closes every folder it does not cover, even the working folder, and opens none. See [narrowing file access](/reference/cli#narrowing-file-access) for the rules and one Agent UI exception.
 
 ```python
 from gaiapy import GaiaAgent
 
 with GaiaAgent(working_directory="/home/me/projects",
-               allowed_paths=["/home/me/Documents"]) as agent:
+               allowed_paths=["/home/me/projects", "/home/me/Documents"]) as agent:
     result = agent.process_query("Summarize README.md", timeout=60)
     print(result["result"])
 ```
@@ -235,13 +241,15 @@ All three send the turn as `/research <topic>`, and the agent handles it the sam
 
 Without research mode, a request that reads like research ("research X and write a report") is still matched to the skill, and the agent decides whether to load it.
 
-**Web search can run out.** `web_search` uses DuckDuckGo, which turns away automated searches after a burst. GAIA waits as DuckDuckGo asks, then reads the sources it knows by address and says in the report that search was unavailable. A [Tavily](/connectors/tavily) connector takes over when DuckDuckGo refuses.
+**Web search can run out.** DuckDuckGo can turn away searches after a burst. In a chat, GAIA spends up to 90 seconds per turn waiting to retry. After repeated refusals, the next try may be too far away even for a new turn. GAIA can still read sources it knows by address and tells you when search was unavailable. Scheduled runs, `gaiacpp -p` and `gaiacpp serve` allow up to 11 minutes for retries. A [Tavily](/connectors/tavily) connector can take over when DuckDuckGo refuses.
 
 How well each model does this is measured by the [research task suite](/reference/eval#research-suite), which checks every citation against the pages the agent actually read.
 
 ## Driving it over HTTP
 
-The agent runs as a **sidecar** — a self-contained HTTP service the GAIA daemon spawns, health-checks, and tree-kills. It binds `127.0.0.1:8141` by default and is never exposed on a LAN interface: it speaks for your documents and your memory.
+The agent runs as a **sidecar**: a self-contained HTTP service the GAIA daemon spawns, health-checks, and tree-kills. It is never exposed on a LAN interface: it speaks for your documents and your memory.
+
+When started with `npx @amd-gaia/gaia serve`, the sidecar binds `127.0.0.1:8141` by default. When started by the GAIA daemon, it binds a free local port; run `gaia daemon agents` to see the port.
 
 | Endpoint | Purpose |
 |---|---|
@@ -256,7 +264,7 @@ The agent runs as a **sidecar** — a self-contained HTTP service the GAIA daemo
 | `POST /v1/gaia/query/{run_id}/followup` | Add to a turn already running, without interrupting it. |
 | `POST /v1/gaia/query/{run_id}/tool_decision` | Answer a mid-run `needs_confirmation` prompt (contract >= 2.14). |
 | `POST /v1/gaia/sessions/{session_id}/bypass` | Turn unattended tool approval on or off for a session. |
-| `POST /v1/gaia/sessions/{session_id}/internet` | Turn a session's internet on or off from its next tool call, mid-turn included (contract >= 2.23). |
+| `POST /v1/gaia/sessions/{session_id}/internet` | Change the session's Internet filter from the next tool call, including during a turn (contract >= 2.23). |
 | `GET /v1/gaia/sessions/{session_id}/grants` | List the calls the user answered "always" to in a session (contract >= 2.26). |
 | `DELETE /v1/gaia/sessions/{session_id}/grants` | Revoke one "always" answer (`?key=`) or all of them, from the next gated call; an unknown key is a 404 (contract >= 2.26). |
 | `GET /v1/gaia/sessions/{session_id}/tools` | The tools a session's agent can call now: name, description and category each; an unknown session is a 404 (contract >= 2.27). |
@@ -264,7 +272,7 @@ The agent runs as a **sidecar** — a self-contained HTTP service the GAIA daemo
 | `POST /v1/gaia/sessions/{session_id}/workspace` | Toggle [workspace access](/reference/harnesses#workspace-edits). Command approval depends on sandbox availability. |
 | `DELETE /v1/gaia/sessions/{session_id}` | End a session and close its agent, stopping its MCP servers. An unknown session is a 404, and a session running a turn is a 409, so the client can retry after the turn ends. Check `capabilities.end_session` before use. |
 
-The [native wire protocol](/spec/gaiacpp-wire-protocol#daemon-sidecar-http-and-sse) lists supported routes, request fields and events. The committed [OpenAPI artifact](https://github.com/amd/gaia/blob/main/hub/agents/gaia/python/openapi.gaia.json) describes the reference implementation used for compatibility tests.
+The [native wire protocol](/spec/gaiacpp-wire-protocol#daemon-sidecar-http-and-sse) lists supported routes, request fields and events. The committed [OpenAPI artifact](https://github.com/amd/gaia/blob/main/hub/agents/gaia/python/openapi.gaia.json) describes the native sidecar's HTTP fields, including the Internet filter on queries and sessions.
 
 ### The `/query` body
 
@@ -279,6 +287,8 @@ The [native wire protocol](/spec/gaiacpp-wire-protocol#daemon-sidecar-http-and-s
 ```
 
 Supply a fresh UUID for `run_id` and keep it to cancel a turn or answer a prompt. Send `context: []` for a first message. Supply a stable `session_id` for multi-turn state, and set `can_answer_questions` to true only if your host can respond during the stream.
+
+Send `internet_off: true` to filter web searches, remote pages, connectors and other tool calls GAIA recognises as going online. Scripts and commands run by skills can still use the network. The filter leaves the model provider unchanged. Send `false` to remove the filter. A retained session keeps its last value if you omit the field.
 
 A `needs_confirmation` event asks for approval. Send the decision to `/v1/gaia/query/{run_id}/tool_decision` with the matching `confirm_id`. A `needs_input` event asks for non-sensitive text. Answer at `/v1/gaia/query/{run_id}/respond` with the matching `request_id`.
 
@@ -298,7 +308,9 @@ The programs the agent starts (shell commands, MCP servers, CLI installs and sig
 
 `GET /health`, `GET /version`, and `GET /v1/gaia/version` skip the token — they're the probes a host polls before any token is in play, and none of them exposes your data. `Host` and `Origin` still apply to them.
 
-If neither token variable is set, the sidecar refuses to start and says which variables to set. The GAIA daemon and the npm package's `startSidecar` and `gaia serve` always mint a token for you. Only for a sidecar you run by hand while developing can you set `GAIA_SIDECAR_ALLOW_NO_TOKEN=1` to start it without one; it then logs a loud warning, and `Host` and `Origin` stay enforced. Full details, including how to read the token when you spawn the sidecar yourself, are in the package's [SPEC.md §5.4](https://github.com/amd/gaia/blob/main/hub/agents/gaia/npm/SPEC.md).
+If you start `gaiacpp` by hand, supply a token through `GAIA_GAIA_SIDECAR_TOKEN_FILE` or `GAIA_GAIA_SIDECAR_TOKEN`. With only `--host` and `--port` and neither variable set, `gaiacpp` opens a terminal chat and starts no HTTP service. It ignores `GAIA_SIDECAR_ALLOW_NO_TOKEN`.
+
+The GAIA daemon and the npm package's `startSidecar` and `gaia serve` supply a token by default. See [SPEC.md §5.4](https://github.com/amd/gaia/blob/main/hub/agents/gaia/npm/SPEC.md) for how to use it.
 
 ## Troubleshooting
 
@@ -316,7 +328,9 @@ The hint `GET /v1/gaia/init` returns also names the pull command for whichever L
 
 ### "Access denied: … is not in allowed paths"
 
-Check the chat's working folder. Approve the path when prompted, or restart with the required folder included in `--allow-dir` or `GAIA_ALLOWED_PATHS`.
+Check the chat's working folder. Approve the path when prompted, or restart with `--allow-dir` naming the required folder.
+
+If `allowed_paths` or `GAIA_ALLOWED_PATHS` is set, nothing outside its list can be approved. Add the folder to the list and keep the working folder in it. `GAIA_ALLOWED_PATHS` opens no folder itself, so a folder outside the working folder still needs `--allow-dir` or your approval.
 
 ### The sidecar won't start
 

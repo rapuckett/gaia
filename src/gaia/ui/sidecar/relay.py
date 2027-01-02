@@ -42,6 +42,7 @@ import uuid
 from typing import Any, Callable, ContextManager, Dict, List, Optional, TypeGuard
 
 from gaia.agents.base.call_risk import (
+    NEW_FILES_ARG,
     RISK_NOTE_ARG,
     SCRIPT_ARG,
     script_cut,
@@ -60,6 +61,7 @@ from gaia.agents.base.tool_grants import (
 )
 from gaia.agents.base.tools import reasoning_progress_message
 from gaia.agents.tools.app_help import APP_HELP_CARD_KIND, APP_HELP_TOOL, app_card_in
+from gaia.agents.tools.connect_card import CONNECT_CARD_KIND, chat_connect_card
 from gaia.daemon.sidecars.errors import SidecarError, SidecarHTTPError
 from gaia.logger import get_logger
 from gaia.ui import saved_grants
@@ -67,8 +69,10 @@ from gaia.ui.error_wording import plain_error
 from gaia.ui.event_narration import (
     MEMORY_WRITE_TOOLS,
     derive_narration,
-    forget_result_narration,
     is_private_memory_write,
+    memory_result_narration,
+    private_memory_detail,
+    private_memory_summary,
     sanitize_memory_args,
     sanitize_memory_result,
     step_reason,
@@ -85,6 +89,8 @@ from gaia.ui.sidecar.native_tools import (
     native_prompt_summary,
     native_result_summary,
     normalize_native_result,
+    skill_tool_call,
+    skill_tool_result,
     unwrap_call_tool,
 )
 from gaia.ui.sidecar.profiles import GAIA_PROFILE, RelayProfile
@@ -98,6 +104,7 @@ from gaia.ui.sse_handler import (
 )
 from gaia.ui.sse_translation import MCP_TOOL_FIELDS, SUMMARY_VIEW_KEYS
 from gaia.ui.turn_insights import turn_record_problem
+from gaia.unexpected import is_unexplained_reply
 
 logger = get_logger(__name__)
 
@@ -108,6 +115,12 @@ _DAEMON_RELAY_SOURCE = "daemon_relay"
 #: A turn's cause (``done.failure``) when the agent itself stopped: it
 #: couldn't start, crashed, or its stream ended. Switching agents may help.
 AGENT_FAILED = "agent_failed"
+
+PROVIDER_FAILURES = {
+    404: "provider_model_missing",
+    403: "provider_refused",
+    429: "provider_rate_limited",
+}
 
 #: GAIA's own model server failing to start, in the outage bar's words. The
 #: daemon starts it again on the next message, so that comes first.
@@ -292,8 +305,13 @@ def _is_summary_view(data: Any) -> bool:
     )
 
 
-def _derive_summary(tool: str, data: Any, profile: RelayProfile = GAIA_PROFILE) -> str:
-    """Short, human summary for a ``tool_result`` — never a bare "Done"."""
+def _derive_summary(
+    tool: str, data: Any, profile: RelayProfile = GAIA_PROFILE, preview: str = ""
+) -> str:
+    """Short, human summary for a ``tool_result`` — never a bare status word.
+
+    *preview* is the sidecar's own line, for a result whose fields say nothing readable.
+    """
     if _is_summary_view(data) and data["summary"]:
         # The sidecar already summarized it; re-summarizing names its keys.
         return data["summary"]
@@ -310,7 +328,16 @@ def _derive_summary(tool: str, data: Any, profile: RelayProfile = GAIA_PROFILE) 
                 return data["summary"] + " (word and semantic search)"
         return data["summary"]
     if isinstance(data, dict) and data:
-        return _summarize_tool_result(data)
+        words = _summarize_tool_result(data)
+        generic = ("", "Done", "success", "ok")
+        line = preview.strip()
+        # The number of visible matches alone omits private matches.
+        if tool == "recall" and data.get("sensitive_withheld") and line not in generic:
+            return line
+        if words not in generic:
+            return words
+        if line not in generic:
+            return line
     return f"Ran {_tool_label(tool, profile).lower()}"
 
 
@@ -397,6 +424,22 @@ def _user_wait(
                 return None
         return confirm_id
     return None
+
+
+#: ``failure`` codes a sidecar names; each has its own remedy in the UI.
+_FAILURE_CODE_RE = re.compile(r"[a-z]+(?:_[a-z]+)+")
+
+
+def _is_refusal(status: Any) -> bool:
+    """Whether *status* says the request was refused, such as a wrong key or no credit."""
+    return isinstance(status, int) and 400 <= status < 500
+
+
+def _unexplained(failure: Optional[str], text: str) -> bool:
+    """Whether a relayed failure has no cause GAIA can name."""
+    if failure and _FAILURE_CODE_RE.fullmatch(failure):
+        return False
+    return is_unexplained_reply(RuntimeError(failure or text))
 
 
 def _with_relayed_failure_record(
@@ -630,6 +673,9 @@ def _dispatch_one(
             ):
                 args[SCRIPT_ARG] = {"unreadable": "unreadable"}
             _, args = as_flagship_call(tool, args)
+            # Only the agent's own finding counts, never one among the arguments.
+            args.pop(NEW_FILES_ARG, None)
+            new_files = context.get("new_files") if isinstance(context, dict) else None
             # Part of the call isn't on the card, so it can be denied and nothing else.
             deny_only = (
                 bool(reserved) or bool(event.get("args_truncated")) or script_cut(args)
@@ -645,19 +691,54 @@ def _dispatch_one(
                 tool == PATH_ACCESS_PROMPT_TOOL and is_chat_only_scope(offered)
             )
             # A re-run of a declined call is allowed once or not at all.
-            grantable_scope = (
-                offered
-                if not fresh_consent
-                and not is_chat_only_scope(offered)
+            grantable = (
+                bool(offered)
+                and not fresh_consent
                 and rerun_question is None
                 and event.get("needs_person") is not True
                 and not _has_risk_note(event)
                 and not deny_only
-                else ""
             )
-            # Covered by an "always allow" the person kept for every chat.
-            if grantable_scope and saved_grants.allows(
-                grant_tool(tool), grantable_scope
+            asked_args = event.get("args")
+            command = asked_args.get("command") if isinstance(asked_args, dict) else ""
+            # The eval's scripted user (#8851): its no beats a saved grant and
+            # auto-approval alike, as on the in-process path. Spending happens
+            # only once the deny is delivered, so a prompt that falls through
+            # to the card below does not burn a limited script's decline.
+            from gaia.ui import scripted_user
+
+            if isinstance(asked_args, dict) and scripted_user.declines(
+                tool, asked_args
+            ):
+                handler.set_relay_confirmation(
+                    confirm_id,
+                    None,
+                    [],
+                    grant_tool(tool),
+                    None,
+                    None,
+                    _has_risk_note(event),
+                )
+                if handler.resolve_relay_confirmation(False, confirm_id):
+                    scripted_user.take_decline(tool, asked_args)
+                    shown_tool, _ = as_flagship_call(tool, None)
+                    from gaia.agents.base.console import user_denial_message
+
+                    handler._emit(
+                        {
+                            "type": "tool_confirm_denied",
+                            "tool": shown_tool,
+                            "reason": "scripted_user",
+                            "message": user_denial_message(shown_tool),
+                        }
+                    )
+                    return False
+            # Covered by an "always allow" the person kept for every chat: this
+            # scope, or this very command from before its programs had a name.
+            if grantable and any(
+                saved_grants.allows(grant_tool(tool), scope)
+                for scope in (offered, f"{tool}:exact:{str(command or '').strip()}")
+                if not is_chat_only_scope(scope)
             ):
                 if handler.allow_relay_without_asking(confirm_id):
                     return False
@@ -757,7 +838,7 @@ def _dispatch_one(
             if auto_verdict is not None and "needs_person" not in request:
                 verdict = auto_verdict(
                     shown_tool,
-                    args,
+                    {**args, NEW_FILES_ARG: new_files} if new_files else args,
                     request.get("risk"),
                     truncated=deny_only,
                 )
@@ -912,6 +993,7 @@ def _dispatch_one(
         sent_tool = str(event.get("tool") or "unknown")
         ran_tool, args = unwrap_call_tool(sent_tool, event.get("args") or {})
         tool, args = as_flagship_call(ran_tool, args)
+        tool, args = skill_tool_call(tool, args)
         # The result carries no arguments, so it is named as its call was.
         handler.relay_shown_tool = (sent_tool, ran_tool, tool)
         handler.relay_command = args.get("command") if isinstance(args, dict) else None
@@ -951,6 +1033,10 @@ def _dispatch_one(
         elif tool == "run_shell_command":
             # gaiacpp narrates the raw command; GAIA titles it in plain words.
             narration = derived
+        elif ran_tool == "run_skill_tool" and tool != ran_tool:
+            # The tool's name only: the UI swaps this wording for its own label.
+            words = re.split(r"[_\-.\s]+", tool)
+            narration = f"Running {' '.join(filter(None, words)).lower()}"
         else:
             native_label = NATIVE_TOOL_LABELS.get(tool)
             if raw_narration:
@@ -979,7 +1065,7 @@ def _dispatch_one(
             start["model_title"] = args_event["model_title"] = True
         handler._emit(start)
         handler._emit(args_event)
-        if tool in profile.mutating_tools or ran_tool in NATIVE_MUTATING_TOOLS:
+        if {tool, ran_tool} & (profile.mutating_tools | NATIVE_MUTATING_TOOLS):
             handler._emit(
                 {
                     "type": "status",
@@ -996,10 +1082,15 @@ def _dispatch_one(
             ran_tool = sent_tool
             tool, _ = as_flagship_call(sent_tool, None)
         data = normalize_native_result(event.get("data"))
+        preview = event.get("preview")
+        if not isinstance(preview, str):
+            preview = ""
         was_sensitive = getattr(handler, "relay_sensitive_memory", False)
         handler.relay_sensitive_memory = False
+        private_summary = private_memory_summary(tool, data, was_sensitive)
+        data = sanitize_memory_result(tool, data, was_sensitive)
         if was_sensitive:
-            data = sanitize_memory_result(tool, data)
+            preview = ""  # it can quote the memory
         if unread_images is not None:
             unread_images.tool_returned(tool, data)
         success = _derive_success(data)
@@ -1007,14 +1098,17 @@ def _dispatch_one(
         out: Dict[str, Any] = {
             "type": "tool_result",
             "tool": tool,
-            "summary": native_result_summary(ran_tool, data)
-            or _derive_summary(tool, data, profile),
+            "summary": private_summary
+            or native_result_summary(ran_tool, data)
+            or _derive_summary(tool, data, profile, preview),
             "success": success,
             "data": data if data is not None else {},
         }
-        finished = forget_result_narration(tool, data)
+        finished = memory_result_narration(tool, data)
         if finished:
             out["narration"] = finished
+        if masked := private_memory_detail(tool, data):
+            out["detail"] = _format_tool_args(tool, masked)
         # The call's time, so its row shows it live and in a reopened chat.
         if latency_ms is not None:
             out["latency_ms"] = latency_ms
@@ -1031,7 +1125,16 @@ def _dispatch_one(
         # itself (``media_card``) from the path the payload carries.
         if render and render != "media":
             out["render"] = render
-        # gaiacpp sends app_help's card inside its raw result, as the tool returned it.
+        # gaiacpp sends a card inside its raw result, and the registered name
+        # of the tool in ``ran``: the call may spell it another way.
+        elif (
+            connect := chat_connect_card(
+                event.get("ran"), skill_tool_result(event.get("ran"), data), success
+            )
+        ) is not None:
+            out["summary"] = connect["display_message"]
+            out["render"] = CONNECT_CARD_KIND
+            out["data"] = connect
         elif tool == APP_HELP_TOOL and (app_card := app_card_in(data)):
             app_card = {
                 **app_card,
@@ -1102,6 +1205,7 @@ def _dispatch_one(
             )
             if failure_text is not None:
                 out["failure"] = failure_text
+            refusal = event.get("provider_error")
             # Set when a reply broke off: the answer is what it had written, so
             # the log and the report take the technical reason, never the text.
             failure_detail = event.get("failure_detail")
@@ -1115,6 +1219,25 @@ def _dispatch_one(
                 )
                 # Judged here: the partial answer's own words say nothing about it.
                 out["retryable"] = True
+            elif isinstance(refusal, dict):
+                # A provider can still list a model it no longer serves.
+                status = refusal.get("status_code")
+                model = refusal.get("model")
+                if (
+                    isinstance(status, int)
+                    and status in PROVIDER_FAILURES
+                    and isinstance(model, str)
+                    and model
+                ):
+                    out["failure"] = PROVIDER_FAILURES[status]
+                    out["retryable"] = status == 429
+                    model_id = model  # the model that answered, also for the report
+                    out["provider_model"] = model_id
+            if not failure_detail and out.get("failure") == failure_text:
+                refused = isinstance(refusal, dict) and _is_refusal(
+                    refusal.get("status_code")
+                )
+                out["unexpected"] = not refused and _unexplained(failure_text, cleaned)
             # A native sidecar writes no GF-* fault record of its own.
             out["content"] = _with_relayed_failure_record(
                 cleaned,
@@ -1161,6 +1284,23 @@ def _dispatch_one(
         if isinstance(route, dict) and isinstance(route.get("model"), str):
             # Contract >= 2.29: a hybrid turn is billed to the model it ran on.
             handler.relayed_route = route
+        # Update the same record as direct Python requests. Replaying an old
+        # chat in a new UI process must never overwrite a later success.
+        if not event.get("cancelled"):
+            from gaia.llm.lemonade_client import (
+                cloud_model_provider,
+                remember_cloud_availability,
+            )
+
+            if (
+                out.get("provider_model")
+                and out.get("failure") == "provider_model_missing"
+            ):
+                remember_cloud_availability(out["provider_model"], ok=False)
+            elif cleaned and not out.get("failed"):
+                answered = route.get("model") if isinstance(route, dict) else model_id
+                if isinstance(answered, str) and cloud_model_provider(answered):
+                    remember_cloud_availability(answered, ok=True)
         performance = event.get("performance")
         problem = None if performance is None else turn_record_problem(performance)
         if performance is not None and problem is None:
@@ -1186,17 +1326,22 @@ def _dispatch_one(
             )
             content = profile.stream_ended_text()
             failure = AGENT_FAILED
+            unexpected = True
         else:
             detail = (
                 event.get("detail")
                 or f"Unknown error from the {profile.display_name} agent."
             )
             content = _augment_error_detail(str(detail), profile)
+            unexpected = not _is_refusal(event.get("status")) and _unexplained(
+                None, str(detail)
+            )
         error = {
             "type": "agent_error",
             "content": content,
             # Ends the turn, unlike an in-process tool's agent_error.
             "fatal": True,
+            "unexpected": unexpected,
         }
         if failure:
             error["failure"] = failure
@@ -1278,8 +1423,8 @@ def _send_internet_switch(
             ) from exc
         handler.print_warning(
             f"Internet was turned on as this message started, but the "
-            f"{profile.display_name} agent couldn't be told ({exc}), so this "
-            "turn stays offline. It is on from the next message."
+            f"{profile.display_name} agent couldn't be told ({exc}), so "
+            "Internet stays off for this turn. It is on from the next message."
         )
 
 
@@ -1339,6 +1484,7 @@ def relay_query(
     offers_always: bool = False,
     documents: Optional[List[str]] = None,
     library_files: Optional[Dict[str, Any]] = None,
+    document_status: Optional[List[Dict[str, str]]] = None,
     allowed_paths: Optional[List[str]] = None,
     working_directory: Optional[str] = None,
     memory: Optional[str] = None,
@@ -1355,7 +1501,10 @@ def relay_query(
     unattended: bool = False,
     images_kept: Optional[List[Dict[str, Any]]] = None,
     reasoning_effort: Optional[str] = None,
+    sampling: Optional[dict] = None,
     ctx_size: Optional[int] = None,
+    browser_pane_file: Optional[str] = None,
+    scripted_declines: Optional[List[str]] = None,
     on_followup_taken: Optional[Callable[[str], None]] = None,
     reply_style: Optional[str] = None,
     warm_up: bool = False,
@@ -1372,6 +1521,13 @@ def relay_query(
     *allowed_paths* — the chat's file scope, for a sidecar the caller has
     established takes it (``profiles.scope_supported``); ``None`` leaves the
     sidecar on its own default.
+
+    *browser_pane_file* — where this window's browser pane says how to reach it,
+    for a sidecar that lists ``capabilities.browser_pane_file``.
+
+    *scripted_declines*: the eval scripted user's commands for this turn, for
+    a sidecar that lists ``capabilities.scripted_declines``. ``None`` omits the
+    field; a missing or null field clears that chat's script.
 
     *working_directory* — the chat workspace for relative file paths; sent only
     when the sidecar contract advertises support.
@@ -1408,6 +1564,8 @@ def relay_query(
     and reports the images it left out.
     *images_kept* — for gaiacpp: the library files (``path``, ``sha256``) whose
     images *vision_model* may not have.
+    *sampling* — explicit local chat overrides after per-model defaults.
+
     *reasoning_effort* — how hard the model thinks this turn, for a sidecar
     that lists ``capabilities.reasoning_effort`` (gaiacpp).
 
@@ -1503,6 +1661,8 @@ def relay_query(
         body["documents"] = list(documents)
     if library_files is not None:
         body["library_files"] = library_files
+    if document_status:
+        body["document_status"] = document_status
     if allowed_paths is not None:
         body["allowed_paths"] = list(allowed_paths)
     if working_directory is not None:
@@ -1521,6 +1681,8 @@ def relay_query(
         body["surface"] = surface
     if reply_style is not None:
         body["reply_style"] = reply_style
+    if browser_pane_file:
+        body["browser_pane_file"] = browser_pane_file
     if turns is not None:
         body["turns"] = turns
         body["context"] = []
@@ -1538,12 +1700,18 @@ def relay_query(
         body["unattended"] = True
     if images_kept:
         body["images_kept"] = images_kept
+    if sampling:
+        body["sampling"] = sampling
     if reasoning_effort is not None:
         body["reasoning_effort"] = reasoning_effort
     if ctx_size is not None:
         body["ctx_size"] = ctx_size
     if warm_up:
         body["warm_up"] = True
+    if scripted_declines is not None:
+        # Sent on turns where a script is active. A missing or null field
+        # clears the sidecar's list for that chat (#8851).
+        body["scripted_declines"] = list(scripted_declines)
 
     syncs_mode = full_access is not None and bool(session_id)
     enable_after_start = False
@@ -1752,6 +1920,7 @@ def relay_query(
                 "content": handler.relay_answer_lost or crash_message,
                 "fatal": True,
                 "failure": AGENT_FAILED,
+                "unexpected": True,
             }
         )
 

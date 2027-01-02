@@ -22,7 +22,7 @@ const { BridgeError } = require("./bridge-error.cjs");
 const { KEYS } = require("./input.cjs");
 const { appendBrowserTrace } = require("./trace-log.cjs");
 
-const TRACED_OPS = new Set(["tabs", "navigate", "act", "evaluate", "screenshot", "dialog", "script"]);
+const TRACED_OPS = new Set(["tabs", "navigate", "reopen", "act", "evaluate", "screenshot", "dialog", "script"]);
 const { envNameAllowed } = require("./dev-servers.cjs");
 
 /** @typedef {import("./contract").BridgeDiscovery} BridgeDiscovery */
@@ -264,6 +264,7 @@ const PARSERS = {
     return { sessionId, op };
   },
   navigate: (b) => ({ sessionId: session(b), tabId: tabIdOrActive(b), to: str(b, "to"), allowedOrigins: origins(b) }),
+  reopen: (b) => ({ sessionId: session(b), tabId: tabIdOrActive(b), allowedOrigins: origins(b) }),
   evaluate: (b) => {
     if (!("args" in b)) throw bad('"args" is required (use null for none).');
     const label = typeof b.label === "string" && b.label.trim() ? b.label.trim().slice(0, 80) : null;
@@ -385,14 +386,17 @@ function devServerOrigins(port) {
 
 function createHandlers({ getHost, devServers, appVersion, getTerminals = () => null }) {
   // The chat's own running dev servers need no approval; any other page, localhost included, does.
-  const scope = (req) => [
-    ...req.allowedOrigins,
-    ...devServers.list(req.sessionId).filter((s) => LIVE_SERVER.has(s.status)).flatMap((s) => devServerOrigins(s.port)),
-  ];
-  // Every op after attach is checked again: the user may have switched chats since.
-  const host = (sessionId) => {
+  const liveOrigins = (sessionId) =>
+    devServers.list(sessionId).filter((s) => LIVE_SERVER.has(s.status)).flatMap((s) => devServerOrigins(s.port));
+  const scope = (req) => [...req.allowedOrigins, ...liveOrigins(req.sessionId)];
+  const desktop = () => {
     const h = getHost();
     if (!h) throw new BridgeError("no_page", "GAIA desktop's window is closed, so its browser pane is too. Ask the user to reopen it.");
+    return h;
+  };
+  // Every page operation rechecks the shown chat, even after attach.
+  const host = (sessionId) => {
+    const h = desktop();
     h.requireSession(sessionId);
     return h;
   };
@@ -410,12 +414,14 @@ function createHandlers({ getHost, devServers, appVersion, getTerminals = () => 
     tabs: async (req) => {
       const h = host(req.sessionId);
       if (req.op === "open") return h.agentOpen(req.sessionId, req.url, scope(req));
-      if (req.op === "select") return h.agentSelect(req.sessionId, req.tabId);
       if (req.op === "show") return h.agentShow(req.sessionId);
       if (req.op === "pause_for_login") return h.agentPauseForLogin(req.sessionId, req.tabId, req.reason);
-      return h.listTabs(req.sessionId);
+      const listing = req.op === "select" ? h.agentSelect(req.sessionId, req.tabId) : h.listTabs(req.sessionId);
+      const devServerOrigins = liveOrigins(req.sessionId);
+      return devServerOrigins.length ? { ...listing, devServerOrigins } : listing;
     },
     navigate: async (req) => host(req.sessionId).agentNavigate(req.sessionId, req.tabId, req.to, scope(req)),
+    reopen: async (req) => host(req.sessionId).agentReopen(req.sessionId, req.tabId, scope(req)),
     evaluate: async (req) => host(req.sessionId).agentEvaluate(req.sessionId, req.tabId, req.script, req.args, req.frames, scope(req), req.label),
     origin: async (req) => host(req.sessionId).agentOrigin(req.sessionId, req.tabId),
     screenshot: async (req) => host(req.sessionId).agentScreenshot(req.sessionId, req.tabId, req.clip, req.maxWidth, scope(req)),
@@ -428,8 +434,9 @@ function createHandlers({ getHost, devServers, appVersion, getTerminals = () => 
       ),
     act: async (req) => host(req.sessionId).agentAct(req.sessionId, req.tabId, req.action, req.target, scope(req)),
     dialog: async (req) => {
+      // A hidden chat may finish its turn, but cannot read or answer a box.
+      if (req.op === "release") return desktop().endTurn(req.sessionId);
       const h = host(req.sessionId);
-      if (req.op === "release") return h.releaseDialogs(req.sessionId);
       if (req.op === "get") return h.agentDialog(req.sessionId, req.tabId);
       return h.agentAnswerDialog(req.sessionId, req.tabId, req.accept, req.text, scope(req));
     },
@@ -483,7 +490,9 @@ function send(res, status, payload) {
 }
 
 function sendError(res, err) {
-  send(res, STATUS[err.code] || 409, { error: { code: err.code, message: err.message, data: err.data || {} } });
+  // A press refused before input did nothing. Other timeouts can leave the outcome unknown.
+  const refused = err.code === "timeout" && err.data?.beforeInput === true;
+  send(res, refused ? 409 : STATUS[err.code] || 409, { error: { code: err.code, message: err.message, data: err.data || {} } });
 }
 
 function tokenMatches(header, token) {

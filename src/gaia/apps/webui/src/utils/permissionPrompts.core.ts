@@ -157,6 +157,7 @@ export const PLAIN_TITLES: Record<string, MessageKey> = {
   'send-email/send_draft': 'prompt.title.send_now',
   'send-email/reply_to_message': 'prompt.title.send_now',
   'send-email/forward_message': 'prompt.title.send_now',
+  'send-email/create_draft': 'prompt.title.create_draft',
   'send-email/discard_draft': 'prompt.title.discard_draft',
   'send-email/update_draft': 'prompt.title.update_draft',
   'calendar/create_calendar_event': 'prompt.title.calendar_create',
@@ -377,6 +378,18 @@ const BASH_EXACT_SCOPE = 'bash_execute:exact:';
 const BASH_CMD_SCOPE = 'bash_execute:cmd:';
 /** A connector's tool grant (`MCP_SCOPE_PREFIX` in tool_grants.py): this chat only. */
 const MCP_SCOPE = "mcp:";
+/** A grant for a skill's tool, gaiacpp's `run_skill_tool:<skill>/<tool>`; it ends with the chat. */
+const SKILL_TOOL_SCOPE = 'run_skill_tool:';
+/** Programs that run any code they are given, allowed for this chat only. */
+const CHAT_COMMAND_SCOPE = /^(?:bash_execute|wait_for_condition):chat:/;
+const CODE_LANGUAGES: Record<string, string> = {
+  python: 'Python', node: 'JavaScript', perl: 'Perl', ruby: 'Ruby', php: 'PHP', rscript: 'R',
+};
+
+/** A shell grant that ends with the chat. */
+export function chatOnlyCommand(scope: string | undefined): boolean {
+  return !!scope && CHAT_COMMAND_SCOPE.test(scope);
+}
 
 /**
  * Localized message ref for a gaiacpp shell grant (`bash_execute:exact:` / `bash_execute:cmd:`),
@@ -392,6 +405,12 @@ export function alwaysCommandScopeRef(
   }
   if (alwaysScope?.startsWith(BASH_CMD_SCOPE)) {
     const command = alwaysScope.slice(BASH_CMD_SCOPE.length);
+    if (command) return ref('prompt.always.commands', { command: formatCommand(command) });
+  }
+  if (alwaysScope && chatOnlyCommand(alwaysScope)) {
+    const command = alwaysScope.replace(CHAT_COMMAND_SCOPE, '');
+    const language = CODE_LANGUAGES[command];
+    if (language) return ref('prompt.always.code', { language });
     if (command) return ref('prompt.always.commands', { command: formatCommand(command) });
   }
   return null;
@@ -414,6 +433,8 @@ export function alwaysScopeRef(
   for (const [start, key] of [[NEW_FILES_SCOPE, 'prompt.always.newFiles'], [READING_SCOPE, 'prompt.always.reading']] as const) {
     if (n.alwaysScope?.startsWith(start)) return ref(key, { folder: formatName(n.alwaysScope.slice(start.length)) });
   }
+  if (n.alwaysScope === `${SKILL_TOOL_SCOPE}send-email/create_draft`) return ref('prompt.always.drafts');
+  if (n.alwaysScope === `${SKILL_TOOL_SCOPE}slide-decks/update_deck_prefs`) return ref('prompt.always.deckStyle');
   const found = toolActionKey(n);
   const prefix = `${n.tool} `;
   if (!found?.isAction || !n.alwaysScope?.startsWith(prefix)) return null;
@@ -629,6 +650,9 @@ export function requiresFreshConsent(tool: string | undefined): boolean {
   return tool === 'share_engineering_context'
     || tool === 'append_engineering_context'
     || tool === 'approve_engineering_code'
+    || tool === 'start_gaia_fix'
+    || tool === 'open_engineering_app'
+    || tool === 'revoke_engineering_context'
     || tool === PATH_ACCESS_TOOL
     || tool === PROJECT_TRUST_TOOL
     || tool === SEND_IMAGE_TOOL;
@@ -654,6 +678,7 @@ export function isChatOnlyGrant(
 ): boolean {
   return (
     chatOnlyScope(n.alwaysScope) !== null ||
+    n.alwaysScope?.startsWith(SKILL_TOOL_SCOPE) === true ||
     n.alwaysScope?.startsWith(MCP_SCOPE) === true ||
     mcpCall(n) !== null
   );
@@ -870,9 +895,12 @@ export const PROMPT_ONLY_ARGS: ReadonlySet<string> = new Set([
   '_image_reader',
   '_resolved_file_path',
   '_needs_person',
+  '_new_files',
   '_rerun_question',
   '_script',
   '_site',
+  '_grant',
+  '_shown',
 ]);
 
 /**
@@ -1059,6 +1087,81 @@ export function mcpSummaryArgs(n: GaiaNotification): string {
 export function summaryIsArgs(n: GaiaNotification): boolean {
   const call = mcpCall(n);
   return !!call && ![call.tool, n.toolLabel ?? ""].some((name) => mcpToolWords(name).toLowerCase() === mcpToolWords(mcpSummaryArgs(n)).toLowerCase());
+}
+
+/** Nesting past this depth prints as an ellipsis, the cap `argsText` uses too. */
+const MAX_ARG_DEPTH = 64;
+
+/**
+ * *value* as one line of JSON, built with a stack and a depth cap, never recursion:
+ * an argument nested deeply enough to overflow `JSON.stringify` still renders.
+ */
+function inlineArg(value: unknown): string {
+  type Step = { text: string } | { value: unknown; depth: number };
+  const out: string[] = [];
+  const steps: Step[] = [{ value, depth: 0 }];
+  while (steps.length) {
+    const step = steps.pop()!;
+    if ('text' in step) {
+      out.push(step.text);
+      continue;
+    }
+    const { value: v, depth } = step;
+    if (v === null || typeof v !== 'object') {
+      out.push(JSON.stringify(v) ?? String(v));
+      continue;
+    }
+    if (depth >= MAX_ARG_DEPTH) {
+      out.push(Array.isArray(v) ? '[…]' : '{…}');
+      continue;
+    }
+    const list = Array.isArray(v);
+    const entries: Array<[string, unknown]> = list
+      ? (v as unknown[]).map((item, i) => [String(i), item])
+      : Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined && typeof x !== 'function');
+    // Reading order, then pushed last-to-first below so the stack pops it in
+    // that same order: open, each key and value, close.
+    const next: Step[] = [{ text: list ? '[' : '{' }];
+    entries.forEach(([k, x], i) => {
+      next.push({ text: `${i ? ',' : ''}${list ? '' : `${JSON.stringify(k)}:`}` });
+      next.push({ value: x, depth: depth + 1 });
+    });
+    next.push({ text: list ? ']' : '}' });
+    for (let i = next.length - 1; i >= 0; i--) steps.push(next[i]);
+  }
+  return out.join('');
+}
+
+/** A connector call's arguments as entries. GAIA's own risk note rides along in the args for the relay to speak; it is not sent to the server, so it is never an entry. */
+function mcpArgEntries(args: Record<string, unknown>): Array<{ key: string; value: unknown }> {
+  return Object.entries(args)
+    .filter(([key, value]) => value !== undefined && key !== '_risk_note')
+    .map(([key, value]) => ({ key, value }));
+}
+
+/** A connector call's arguments on one line, e.g. `harbour: Whitby`. */
+function mcpArgsLine(args: Record<string, unknown>): string {
+  return mcpArgEntries(args)
+    .map(({ key, value }) => `${key}: ${typeof value === 'string' ? value : inlineArg(value)}`)
+    .join(' · ');
+}
+
+/** A connector call split for the card to mark up: its tool in words, and each argument the server gets. */
+export function mcpCallParts(n: GaiaNotification): { head: string; args: Array<{ key: string; value: unknown }> } {
+  const call = mcpCall(n);
+  return {
+    head: call?.tool ? mcpToolWords(call.tool) : '',
+    args: mcpArgEntries(n.toolArgs ?? {}),
+  };
+}
+
+/** A connector call in one line: its tool, then the arguments sent, e.g. `tide height · harbour: Whitby`. */
+export function mcpCallLine(n: GaiaNotification): string {
+  const call = mcpCall(n);
+  return [
+    call?.tool ? mcpToolWords(call.tool) : '',
+    mcpArgsLine(n.toolArgs ?? {}),
+  ].filter(Boolean).join(' · ');
 }
 
 /** Tools whose relayed summary is a command and its risk note (`COMMAND_SUMMARY_TOOLS` in sse_translation.py). */

@@ -17,17 +17,21 @@
 #include <random>
 
 #include "support/env.h"
+#include "support/pdf_with_blank_pages.h"
+#include "support/pdf_with_damaged_pages.h"
+#include "support/stored_zip.h"
 
 using namespace gaia;
+using testsupport::buildStoredZip;
 namespace fs = std::filesystem;
 
 namespace {
 
 struct TempDir {
     fs::path path;
-    TempDir() {
+    explicit TempDir(const fs::path& base = fs::temp_directory_path()) {
         std::mt19937_64 rng(std::random_device{}());
-        path = fs::temp_directory_path() / ("gaia-docidx-" + std::to_string(rng()));
+        path = base / ("gaia-docidx-" + std::to_string(rng()));
         fs::create_directories(path);
     }
     ~TempDir() {
@@ -76,6 +80,37 @@ const fs::path kNorthwind =
     fs::path(GAIA_REPO_FIXTURES_DIR) / "gaia" / "tiers_documents" / "northwind_annual_report.pdf";
 
 }  // namespace
+
+TEST(DocumentIndexTest, SettingsSecretsNeverReachEmbeddingsOrSearchResults) {
+    std::ifstream in(fs::path(GAIA_REPO_FIXTURES_DIR) / "config_secret_cases.json");
+    ASSERT_TRUE(in);
+    const json fixture = json::parse(in);
+    TempDir d;
+    for (const auto& suffix : fixture.at("extensions")) {
+        const std::string file = d.write("app" + suffix.get<std::string>(),
+                                         "server.port=8443\ndb.password=fixture-blue\n"
+                                         "password:\n  fixture:blue\npassword:\n  Zml4dHVyZQ==\n"
+                                         "- {name: DB_PASSWORD, kind: text, value: fixture-green}\n");
+        SCOPED_TRACE(file);
+        std::vector<std::string> sent;
+        DocumentIndex idx([&sent](const std::vector<std::string>& texts) {
+            sent.insert(sent.end(), texts.begin(), texts.end());
+            return letterEmbed(texts);
+        }, "letters");
+        ASSERT_GT(idx.indexFile(file), 0u);
+        ASSERT_FALSE(sent.empty());
+        for (const auto& text : sent) {
+            for (const auto* secret : {"fixture-blue", "fixture:blue", "Zml4dHVyZQ==", "fixture-green"}) {
+                EXPECT_EQ(text.find(secret), std::string::npos);
+            }
+        }
+        const auto hits = idx.query("password", 1);
+        ASSERT_EQ(hits.size(), 1u);
+        EXPECT_NE(hits[0].chunk.text.find("db.password=[redacted]"), std::string::npos);
+        EXPECT_NE(hits[0].chunk.text.find("8443"), std::string::npos);
+        EXPECT_EQ(hits[0].chunk.text.find("fixture-blue"), std::string::npos);
+    }
+}
 
 TEST(DocumentIndexTest, WatchedFolderTracksChangesAndEnforcesReadScope) {
     TempDir d;
@@ -398,6 +433,86 @@ TEST(DocumentIndexTest, EvaluationUsesOnlyReturnedPassagesAndCountsCharacters) {
     EXPECT_EQ(result["evaluation"]["confidence"], "low");
 }
 
+TEST(DocumentIndexTest, KeywordSearchInOneLineFindsTheRecordInTheMiddle) {
+    TempDir d;
+    std::string records = "[";
+    for (int i = 0; i < 8000; ++i) {
+        if (i) records += ",";
+        records += "{\"name\":\"customer" + std::to_string(i) + "\"}";
+    }
+    DocumentIndex idx;
+    idx.indexFile(d.write("customers.json", records + "]"));
+    const auto hits = idx.query("customer3777", 1);
+    ASSERT_EQ(hits.size(), 1u);
+    const auto& passage = hits.front().chunk.text;
+    EXPECT_NE(passage.find("\"customer3777\""), std::string::npos);
+    EXPECT_LE(passage.size(), 2100u);
+}
+
+TEST(DocumentIndexTest, LiteralSearchInAOneLineFileReturnsOnlyThePassageWithTheMatch) {
+    TempDir d;
+    std::string text = "[";
+    for (int i = 0; i < 20000; ++i) text += "{\"id\":" + std::to_string(i) + ",\"name\":\"bird\"},";
+    text += "{\"id\":-1}]";
+    DocumentIndex idx;
+    ToolRegistry reg;
+    idx.registerTools(reg);
+    idx.indexFile(d.write("export.json", text));
+    const auto found = reg.executeTool("query_documents", {{"query", "\"id\":7777,"}, {"literal", true}});
+    ASSERT_GE(found["results"].size(), 1u) << found;
+    ASSERT_LE(found["results"].size(), 2u) << "only the overlap may repeat a record";
+    for (const auto& hit : found["results"]) {
+        const std::string passage = hit["text"].get<std::string>();
+        EXPECT_NE(passage.find("\"id\":7777,"), std::string::npos);
+        EXPECT_LE(passage.size(), 2100u);
+    }
+}
+
+TEST(DocumentIndexTest, ExactSearchFindsAPhraseThatWrapsAndSaysWhenTheWholeTextHasNone) {
+    TempDir d;
+    DocumentIndex idx;
+    ToolRegistry reg;
+    idx.registerTools(reg);
+    idx.indexFile(d.write("report.txt", "Reservoir B usable storage capacity: 18.4 million\n  gallons. Laboratory staff."));
+    const auto search = [&](const std::string& text, const std::string& file = "") {
+        return reg.executeTool("query_documents", {{"query", text}, {"literal", true}, {"file", file}});
+    };
+    for (const char* phrase : {"18.4 million gallons", "18.4 million\ngallons", "Million  Gallons"}) {
+        const auto found = search(phrase);
+        EXPECT_EQ(found["count"], 1) << phrase;
+        EXPECT_FALSE(found.contains("note")) << found;
+    }
+    EXPECT_NE(search("employees").value("note", "").find("All of the indexed text was searched"), std::string::npos);
+    EXPECT_EQ(search("employees", "other.txt")["status"], "error") << "no file was searched";
+    idx.indexFile(d.write("staff.txt", "The authority has 212 employees."));
+    const std::string oneFile = search("employees", "report.txt").value("note", "");
+    EXPECT_NE(oneFile.find("The other indexed files were not searched"), std::string::npos) << oneFile;
+    EXPECT_EQ(oneFile.find("don't state it"), std::string::npos) << oneFile;
+    EXPECT_EQ(search(" \n ")["status"], "error");
+}
+
+TEST(DocumentIndexTest, AFilteredLiteralMissDoesNotRuleOutTextInOtherFiles) {
+    TempDir d;
+    DocumentIndex idx;
+    ToolRegistry reg;
+    idx.registerTools(reg);
+    const auto report = d.write("report.txt", "Staffing is listed in the appendix.");
+    idx.indexFile(report);
+    idx.indexFile(d.write("appendix.txt", "There are 17 employees."));
+    const json query = {{"query", "employees"}, {"literal", true}};
+    for (const char* field : {"file", "exact_file"}) {
+        auto scoped = query;
+        scoped[field] = std::string(field) == "file" ? "report.txt" : report;
+        const auto miss = reg.executeTool("query_documents", scoped);
+        ASSERT_EQ(miss.at("count"), 0) << miss;
+        const auto note = miss.value("note", "");
+        EXPECT_NE(note.find("The other indexed files were not searched"), std::string::npos) << miss;
+        EXPECT_EQ(note.find("All of the indexed text"), std::string::npos) << miss;
+    }
+    const auto all = reg.executeTool("query_documents", query);
+    EXPECT_EQ(all.at("count"), 1) << all;
+}
+
 TEST(DocumentIndexTest, LiteralSearchPreservesOriginalTextAndNeverEmbedsQuery) {
     TempDir d;
     std::vector<std::string> embedded;
@@ -451,6 +566,18 @@ TEST(DocumentIndexTest, ExactFileCanRankBelowGlobalVectorCutoff) {
     EXPECT_EQ(hits.front().chunk.file, selected);
 }
 
+TEST(DocumentIndexTest, ARelativeIndexReportsTheAbsoluteFileItRead) {
+    TempDir d(fs::current_path());
+    d.write("manual.txt", "The filter needs replacing in September.");
+    const auto relative = d.path.filename() / "manual.txt";
+    DocumentIndex idx;
+    ToolRegistry reg;
+    idx.registerTools(reg);
+    const auto result = reg.executeTool("index_document", {{"path", relative.u8string()}});
+    ASSERT_EQ(result["indexed"].size(), 1u) << result;
+    EXPECT_EQ(result["indexed"][0]["file"], (d.path / "manual.txt").u8string());
+}
+
 TEST(DocumentIndexTest, FolderDepthAndExactPathConstrainSearch) {
     TempDir d;
     d.write("report.txt", "Quarterly revenue from books.");
@@ -480,10 +607,38 @@ TEST(DocumentIndexTest, FolderDepthAndExactPathConstrainSearch) {
     EXPECT_EQ(one["results"][0]["file"], query["exact_file"]);
     query["exact_file"] = "report.txt";
     const auto missing = reg.executeTool("query_documents", query);
-    EXPECT_EQ(missing["results"], json::array()) << missing;
+    EXPECT_NE(missing.value("error", "").find("several indexed documents fit report.txt"), std::string::npos) << missing;
     query["exact_file"] = "";
     const auto empty = reg.executeTool("query_documents", query);
     EXPECT_EQ(empty["status"], "error");
+}
+
+// "No results" for a name that fits no document reads as "the document doesn't say".
+TEST(DocumentIndexTest, ADocumentIsFoundByNameAndANameThatFitsNoneIsNotAnEmptySearch) {
+    TempDir d;
+    fs::create_directories(d.path / "docs");
+    const std::string file = d.write("docs/Report.txt", "Revenue was 40 dollars.");
+    d.write("docs/notes.txt", "Nothing about money.");
+    DocumentIndex idx;
+    ToolRegistry reg;
+    idx.registerTools(reg);
+    reg.executeTool("index_document", {{"path", d.path.string()}});
+    std::string slashed = file;
+    std::replace(slashed.begin(), slashed.end(), '\\', '/');
+    for (const bool literal : {false, true}) {
+        for (const std::string& name : {std::string("Report.txt"), std::string("report.txt"), std::string("./docs/Report.txt"),
+                                        slashed, file}) {
+            const auto found = reg.executeTool("query_documents", {{"query", "revenue"}, {"literal", literal}, {"exact_file", name}});
+            ASSERT_EQ(found.value("results", json::array()).size(), 1u) << name << found;
+        }
+        EXPECT_EQ(reg.executeTool("query_documents", {{"query", "revenue"}, {"literal", literal}, {"file", "docs/report"}})["results"].size(), 1u);
+        for (const char* key : {"file", "exact_file"}) {
+            const auto none = reg.executeTool("query_documents", {{"query", "revenue"}, {"literal", literal}, {key, "budget.pdf"}});
+            const std::string said = none.value("error", "");
+            EXPECT_NE(said.find("no indexed document fits budget.pdf"), std::string::npos) << none;
+            EXPECT_NE(said.find("notes.txt"), std::string::npos) << "names what is indexed: " << said;
+        }
+    }
 }
 
 TEST(DocumentIndexTest, FolderToolSkipsDependencyAndIgnoredFolders) {
@@ -842,37 +997,126 @@ TEST(DocumentIndexTest, APdfIsReadWithoutPdftotext) {
 }
 #endif
 
-TEST(DocumentIndexTest, PagesWithoutTextAreNamed) {
-    // Pages 1 and 4 draw text; 2, 3 and 5 are what a scanner leaves: no text layer.
-    const std::string content = "BT /F1 12 Tf 72 700 Td (The deposit is forty dollars) Tj ET";
-    const std::string text = " /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R";
-    std::vector<std::string> objects = {
-        "<< /Type /Catalog /Pages 2 0 R >>",
-        "<< /Type /Pages /Kids [5 0 R 6 0 R 7 0 R 8 0 R 9 0 R] /Count 5 >>",
-        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-        "<< /Length " + std::to_string(content.size()) + " >>\nstream\n" + content + "\nendstream"};
-    for (int page = 1; page <= 5; ++page) {
-        objects.push_back("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]" +
-                          (page == 1 || page == 4 ? text : std::string()) + " >>");
-    }
-    std::string pdf = "%PDF-1.4\n";
-    std::vector<size_t> offsets;
-    for (size_t i = 0; i < objects.size(); ++i) {
-        offsets.push_back(pdf.size());
-        pdf += std::to_string(i + 1) + " 0 obj\n" + objects[i] + "\nendobj\n";
-    }
-    const size_t xref = pdf.size();
-    pdf += "xref\n0 " + std::to_string(objects.size() + 1) + "\n0000000000 65535 f \n";
-    for (size_t offset : offsets) {
-        const std::string digits = std::to_string(offset);
-        pdf += std::string(10 - digits.size(), '0') + digits + " 00000 n \n";
-    }
-    pdf += "trailer\n<< /Size " + std::to_string(objects.size() + 1) + " /Root 1 0 R >>\nstartxref\n" +
-           std::to_string(xref) + "\n%%EOF\n";
-
+#if !defined(_WIN32) && !defined(__APPLE__)
+TEST(DocumentIndexTest, ADamagedPageIsNamedAndTheRestIsSearched) {
+    NoPdftotextOnPath path;
     TempDir d;
-    const std::string mixed = d.write("mixed.pdf", pdf);
+    const std::string pdf = (d.path / "report.pdf").string();
+    std::ofstream(pdf, std::ios::binary) << test::pdfWithDamagedPages(25, {23}, {}, {24}, {5});
+    DocumentIndex idx({}, "", {}, true);
+    ToolRegistry registry;
+    idx.registerTools(registry);
+    const json indexed = registry.executeTool("index_document", {{"path", pdf}});
+    ASSERT_EQ(indexed.value("status", ""), "success") << indexed.dump();
+    EXPECT_EQ(indexed["indexed"][0].value("pages_damaged", ""), "23") << indexed.dump();
+    EXPECT_EQ(indexed["indexed"][0].value("pages_partly_read", ""), "5") << indexed.dump();
+    EXPECT_EQ(indexed["indexed"][0].value("pages_without_text", ""), "24") << indexed.dump();
+    EXPECT_NE(indexed.value("note", "").find("not blank"), std::string::npos) << indexed.dump();
+    // Said whether or not the search found something: the answer may be on that page.
+    for (const json& args : {json{{"query", "Marker25"}}, json{{"query", "Marker23"}, {"literal", true}}}) {
+        const json found = registry.executeTool("query_documents", args);
+        ASSERT_EQ(found["pages_damaged"].size(), 1u) << found.dump();
+        EXPECT_EQ(found["pages_damaged"].begin().value(), "23");
+        EXPECT_NE(found.value("note", "").find("pages_damaged"), std::string::npos) << found.dump();
+        ASSERT_EQ(found["pages_partly_read"].size(), 1u) << found.dump();
+        EXPECT_EQ(found["pages_partly_read"].begin().value(), "5");
+        EXPECT_NE(found.value("note", "").find("may be incomplete"), std::string::npos) << found.dump();
+    }
+    const json kept = registry.executeTool("query_documents", {{"query", "Marker5."}, {"literal", true}});
+    EXPECT_EQ(kept.value("count", 0), 1) << "what a partly read page kept is searched: " << kept.dump();
+    EXPECT_FALSE(registry.executeTool("query_documents", {{"query", "Marker25"}, {"file", "other"}}).contains("pages_damaged"));
+    const json listed = registry.executeTool("list_indexed_documents", json::object());
+    EXPECT_EQ(listed["documents"][0].value("pages_damaged", ""), "23") << listed.dump();
+    const auto coverage = idx.pageCoverage(pdf, idx.exportRevision(pdf), 1u << 20);
+    EXPECT_EQ(coverage.damaged, "23");
+    EXPECT_EQ(coverage.partlyRead, "5");
+    EXPECT_EQ(coverage.withoutText, "24");
+    EXPECT_THROW(DocumentIndex::extractPages(pdf), std::runtime_error) << "a caller that can't report it";
+    std::ofstream(pdf, std::ios::binary) << test::pdfWithDamagedPages(25, {});
+    EXPECT_FALSE(registry.executeTool("index_document", {{"path", pdf}}).contains("note"));
+    EXPECT_TRUE(idx.damagedPages(pdf).empty());
+    EXPECT_TRUE(idx.partlyReadPages(pdf).empty());
+    // Damage beside blank pages only is damage, not a scan.
+    std::ofstream(pdf, std::ios::binary) << test::pdfWithDamagedPages(2, {1}, {}, {2});
+    const json none = registry.executeTool("index_document", {{"path", pdf}});
+    EXPECT_NE(none.value("error", "").find("page 1 is damaged"), std::string::npos) << none.dump();
+}
+#endif
+
+TEST(DocumentIndexTest, PdftotextMustBeAskedForUtf8OnEveryPlatform) {
+    TempDir d;
+    const std::string text = "Café … 12 €";
+    const std::string pdf = d.write("cafe prices.pdf", text);
+    const fs::path bin = d.path / "pdf tools";
+    fs::create_directories(bin);
+#ifdef _WIN32
+    std::ofstream(bin / "pdftotext.cmd")
+        << "@echo off\nif not \"%~1 %~2 %~3 %~5\"==\"-layout -enc UTF-8 -\" exit /b 41\n"
+           "type \"%~4\"\n";
+#else
+    std::ofstream(bin / "pdftotext")
+        << "#!/bin/sh\n[ \"$1 $2 $3 $5\" = '-layout -enc UTF-8 -' ] || exit 41\n/bin/cat \"$4\"\n";
+    fs::permissions(bin / "pdftotext", fs::perms::owner_exec, fs::perm_options::add);
+#endif
+    testsupport::EnvGuard path("PATH");
+    path.set(bin.u8string());
+    const auto pages = DocumentIndex::extractPages(pdf);
+    ASSERT_EQ(pages.size(), 1u);
+    EXPECT_EQ(pages.front().second, text);
+}
+
+TEST(DocumentIndexTest, AReaderThatExitsSilentlyCannotIndexPartialText) {
+    TempDir d;
+    const std::string pdf = d.write("report.pdf", "%PDF-1.4\n");
+#ifdef _WIN32
+    std::ofstream(d.path / "pdftotext.cmd")
+        << "@echo off\necho partial\nexit /b " << static_cast<int>(0xC0000374u) << '\n';
+    const std::string code = "exit code 0xC0000374";
+    const std::string advice = "Update or remove that program";
+#else
+    std::ofstream(d.path / "pdftotext") << "#!/bin/sh\necho partial\nexit 17\n";
+    fs::permissions(d.path / "pdftotext", fs::perms::owner_exec, fs::perm_options::add);
+    const std::string code = "exit code 17";
+    const std::string advice = "save a new copy";
+#endif
+    testsupport::EnvGuard path("PATH");
+    path.set(d.path.u8string());
     DocumentIndex idx;
+    ToolRegistry registry;
+    idx.registerTools(registry);
+    const json r = registry.executeTool("index_document", {{"path", pdf}});
+    ASSERT_EQ(r.value("status", ""), "error") << r.dump();
+    EXPECT_TRUE(idx.files().empty());
+    const auto why = r.value("error", "");
+    EXPECT_NE(why.find(code), std::string::npos) << why;
+    EXPECT_NE(why.find(advice), std::string::npos) << why;
+}
+
+TEST(DocumentIndexTest, ExactSearchFindsAPhraseThatRunsOverAPageBreak) {
+    TempDir d;
+    const std::string file = (d.path / "report.pdf").string();
+    std::ofstream(file, std::ios::binary) << test::pdfWithPages(
+        {"Usable storage capacity: 18.4 million", "gallons in Reservoir B", "", "Laboratory staff"});
+    DocumentIndex idx;
+    ToolRegistry reg;
+    idx.registerTools(reg);
+    ASSERT_EQ(reg.executeTool("index_document", {{"path", file}}).value("status", ""), "success");
+    const auto search = [&](const char* text) {
+        return reg.executeTool("query_documents", {{"query", text}, {"literal", true}});
+    };
+    const json over = search("18.4 million gallons");
+    ASSERT_EQ(over["count"], 1) << over;
+    EXPECT_EQ(over["results"][0]["page"], 1);
+    EXPECT_EQ(over["results"][0]["to_page"], 2);
+    EXPECT_EQ(search("gallons")["count"], 1) << "a phrase on one page is one hit";
+    EXPECT_EQ(search("Reservoir B Laboratory")["count"], 0) << "a blank page lies between";
+}
+
+TEST(DocumentIndexTest, PagesWithoutTextAreNamed) {
+    TempDir d;
+    const std::string mixed = (d.path / "mixed.pdf").string();
+    std::ofstream(mixed, std::ios::binary) << test::pdfWithBlankPages();
+    DocumentIndex idx({}, "", {}, true);
     ToolRegistry registry;
     idx.registerTools(registry);
     const json indexed = registry.executeTool("index_document", {{"path", mixed}});
@@ -884,10 +1128,25 @@ TEST(DocumentIndexTest, PagesWithoutTextAreNamed) {
     EXPECT_EQ(found["pages_without_text"].begin().value(), "2-3, 5");
     const json listed = registry.executeTool("list_indexed_documents", json::object());
     EXPECT_EQ(listed["documents"][0].value("pages_without_text", ""), "2-3, 5") << listed.dump();
+    const auto revision = idx.exportRevision(mixed);
+    const auto extracted = idx.exportText(mixed, revision);
+    const auto first = extracted.find("dollars");
+    ASSERT_NE(first, std::string::npos);
+    const auto midPage = idx.pageCoverage(mixed, revision, first);
+    EXPECT_EQ(midPage.covered, "");
+    EXPECT_EQ(midPage.partial, "1");
+    EXPECT_EQ(midPage.missing, "4");
+    EXPECT_EQ(midPage.withoutText, "2-3, 5");
+    const auto onePage = idx.pageCoverage(mixed, revision, first + std::string("dollars").size());
+    EXPECT_EQ(onePage.covered, "1");
+    EXPECT_EQ(onePage.partial, "");
+    EXPECT_EQ(onePage.missing, "4");
+    EXPECT_EQ(idx.pageCoverage(mixed, revision, extracted.size()).covered, "1, 4");
     // Once the file has text throughout, nothing is left over from the earlier version.
     d.write("mixed.pdf", "");
     fs::copy_file(kNorthwind, fs::u8path(mixed), fs::copy_options::overwrite_existing);
     EXPECT_FALSE(registry.executeTool("index_document", {{"path", mixed}}).contains("note"));
+    EXPECT_THROW(idx.pageCoverage(mixed, revision, extracted.size()), std::invalid_argument);
 }
 
 #ifndef _WIN32
@@ -967,6 +1226,8 @@ TEST(DocumentIndexTest, ToolsIndexFolderQueryAndRespectPathCheck) {
     const std::string note = none["note"].get<std::string>();
     EXPECT_EQ(note.find("Call index_document"), std::string::npos) << "a removed document must not be re-indexed";
     EXPECT_NE(note.find("isn't attached"), std::string::npos) << note;
+    EXPECT_NE(note.find("index_document only when the user names it"), std::string::npos)
+        << "a small model isn't given index_document up front: " << note;
 
     json refused = reg.executeTool("index_document", json{{"path", "/etc"}});
     EXPECT_EQ(refused["status"], "error");
@@ -1082,83 +1343,6 @@ void expectDocxIsRead(const fs::path& docx) {
     EXPECT_NE(text.find("The owner is Marit Oksanen."), std::string::npos) << text;
 }
 
-std::uint32_t zipCrc32(const std::string& data) {
-    std::uint32_t crc = 0xFFFFFFFFu;
-    for (unsigned char b : data) {
-        crc ^= b;
-        for (int i = 0; i < 8; ++i) crc = (crc & 1u) ? (crc >> 1) ^ 0xEDB88320u : (crc >> 1);
-    }
-    return ~crc;
-}
-
-std::string buildStoredZip(const std::vector<std::pair<std::string, std::string>>& entries) {
-    auto put16 = [](std::string& out, std::uint16_t v) {
-        out.push_back(static_cast<char>(v & 0xFFu));
-        out.push_back(static_cast<char>((v >> 8) & 0xFFu));
-    };
-    auto put32 = [](std::string& out, std::uint32_t v) {
-        for (int i = 0; i < 4; ++i) out.push_back(static_cast<char>((v >> (i * 8)) & 0xFFu));
-    };
-
-    std::string body;
-    std::string central;
-    for (const auto& [name, data] : entries) {
-        const std::uint32_t offset = static_cast<std::uint32_t>(body.size());
-        const std::uint32_t crc = zipCrc32(data);
-        const std::uint32_t size = static_cast<std::uint32_t>(data.size());
-        const std::uint16_t nameLen = static_cast<std::uint16_t>(name.size());
-
-        put32(body, 0x04034B50u);
-        put16(body, 20);
-        put16(body, 0);
-        put16(body, 0);
-        put16(body, 0);
-        put16(body, 0x5C21);
-        put32(body, crc);
-        put32(body, size);
-        put32(body, size);
-        put16(body, nameLen);
-        put16(body, 0);
-        body += name;
-        body += data;
-
-        put32(central, 0x02014B50u);
-        put16(central, 20);
-        put16(central, 20);
-        put16(central, 0);
-        put16(central, 0);
-        put16(central, 0);
-        put16(central, 0x5C21);
-        put32(central, crc);
-        put32(central, size);
-        put32(central, size);
-        put16(central, nameLen);
-        put16(central, 0);
-        put16(central, 0);
-        put16(central, 0);
-        put16(central, 0);
-        put32(central, 0);
-        put32(central, offset);
-        central += name;
-    }
-
-    const std::uint32_t cdOffset = static_cast<std::uint32_t>(body.size());
-    const std::uint32_t cdSize = static_cast<std::uint32_t>(central.size());
-    const std::uint16_t count = static_cast<std::uint16_t>(entries.size());
-
-    std::string eocd;
-    put32(eocd, 0x06054B50u);
-    put16(eocd, 0);
-    put16(eocd, 0);
-    put16(eocd, count);
-    put16(eocd, count);
-    put32(eocd, cdSize);
-    put32(eocd, cdOffset);
-    put16(eocd, 0);
-
-    return body + central + eocd;
-}
-
 std::string writeBinary(const fs::path& file, const std::string& bytes) {
     std::ofstream(file, std::ios::binary).write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     return file.string();
@@ -1258,6 +1442,60 @@ TEST(DocumentIndexTest, XlsxExtractsMultipleSheetsSharedAndInlineStringsNumbersA
     EXPECT_NE(hits[0].chunk.text.find("38.5"), std::string::npos) << hits[0].chunk.text;
 }
 
+TEST(DocumentIndexTest, XlsxCellLineBreaksStayInsideTheirRow) {
+    TempDir d;
+    const std::string shared = "<sst><si><t>Payment&#13;&#10;notes</t></si></sst>";
+    const std::string labeled =
+        "<worksheet><sheetData>"
+        R"(<row><c t="inlineStr"><is><t>Quarterly&#13;report</t></is></c></row>)"
+        R"(<row><c t="str"><v>Region</v></c><c t="s"><v>0</v></c><c t="str"><v>Total</v></c></row>)"
+        R"(<row><c t="str"><v>North</v></c><c t="inlineStr"><is><t>Late)"
+        "\n"
+        R"(Paid</t></is></c><c><v>40</v></c></row>)"
+        R"(<row><c t="str"><v>South</v></c><c t="str"><v>&#10;</v></c><c><v>0</v></c></row>)"
+        R"(<row><c t="str"><v>East</v></c><c t="str"><v>A  B&#9;C&#13;&#10;D</v></c><c><v>8</v></c></row>)"
+        "</sheetData></worksheet>";
+    const std::string raw =
+        R"(<worksheet><sheetData><row><c t="str"><v>No&#10;header</v></c><c><v>42</v></c></row></sheetData></worksheet>)";
+    const auto path = writeBinary(d.path / "invoices.xlsx",
+                                  buildStoredZip({{"xl/sharedStrings.xml", shared},
+                                                  {"xl/worksheets/sheet1.xml", labeled},
+                                                  {"xl/worksheets/sheet2.xml", raw}}));
+    const auto pages = DocumentIndex::extractPages(path);
+    ASSERT_EQ(pages.size(), 2u);
+    EXPECT_EQ(pages[0].second, "Sheet: Sheet1\nQuarterly report\nColumns: Region, Payment notes, Total\n"
+                               "Region: North | Payment notes: Late Paid | Total: 40\nRegion: South | Total: 0\n"
+                               "Region: East | Payment notes: A  B\tC D | Total: 8");
+    EXPECT_EQ(pages[1].second, "Sheet: Sheet2\nNo header | 42");
+}
+
+TEST(DocumentIndexTest, XlsxFormulasWithNoSavedResultShowTheFormula) {
+    TempDir d;
+    const std::string budget =
+        "<worksheet><sheetData>"
+        R"(<row><c t="str"><v>Budget</v></c></row>)"
+        R"(<row><c t="str"><v>Month</v></c><c t="str"><v>Rent</v></c><c t="str"><v>Total</v></c><c t="str"><v>Note</v></c></row>)"
+        // openpyxl writes an empty <v/>, other exporters write none.
+        R"(<row><c t="str"><v>Jan</v></c><c><v>900</v></c><c><f>B3*2</f><v /></c><c t="str"><f>IF(B3&gt;1,"","x")</f><v></v></c></row>)"
+        R"(<row><c t="str"><v>Feb</v></c><c><v>900</v></c><c><f t="shared" si="0"/></c></row>)"
+        R"(<row><c t="str"><v>Mar</v></c><c><v>900</v></c><c><f>B5*2</f><v>1800</v></c></row>)"
+        R"(<row><c t="str"><v>Sum</v></c><c><f>SUM(B3:B5)&amp;""</f></c></row>)"
+        "</sheetData></worksheet>";
+    const std::string noHeader =
+        R"(<worksheet><sheetData><row><c><v>1</v></c><c><f>A1*2</f><v/></c></row><row><c><v>3</v></c><c><v>4</v></c></row></sheetData></worksheet>)";
+    const auto path = writeBinary(d.path / "budget.xlsx",
+                                  buildStoredZip({{"xl/worksheets/sheet1.xml", budget},
+                                                  {"xl/worksheets/sheet2.xml", noHeader}}));
+    const auto pages = DocumentIndex::extractPages(path);
+    ASSERT_EQ(pages.size(), 2u);
+    EXPECT_EQ(pages[0].second, "Sheet: Sheet1\nBudget\nColumns: Month, Rent, Total, Note\n"
+                               "Month: Jan | Rent: 900 | Total: =B3*2 (not calculated)\n"
+                               "Month: Feb | Rent: 900 | Total: formula (not calculated)\n"
+                               "Month: Mar | Rent: 900 | Total: 1800\n"
+                               "Month: Sum | Rent: =SUM(B3:B5)&\"\" (not calculated)");
+    EXPECT_EQ(pages[1].second, "Sheet: Sheet2\n1 | =A1*2 (not calculated)\n3 | 4");
+}
+
 TEST(DocumentIndexTest, XlsxFallsBackToNumericWorksheetOrderWithoutWorkbookXml) {
     TempDir d;
     const std::string s10 =
@@ -1326,12 +1564,30 @@ TEST(DocumentIndexTest, PptxExtractsSlidesInNumericOrderWithNotesAndTables) {
     EXPECT_NE(pages[2].second.find("EMEA | $4.2M"), std::string::npos) << pages[2].second;
     EXPECT_EQ(pages[3].second.find("Speaker Notes:"), std::string::npos) << pages[3].second;
 
-    DocumentIndex idx;
+    DocumentIndex idx({}, "", {}, true);
     EXPECT_GE(idx.indexFile(pptx), 10u);
+    EXPECT_TRUE(idx.pageCoverage(pptx, idx.exportRevision(pptx), 0).missing.empty());
     auto hits = idx.query("Q3 runway investors", 3);
     ASSERT_FALSE(hits.empty());
     EXPECT_EQ(hits[0].chunk.page, 2);
     EXPECT_NE(hits[0].chunk.text.find("Slide 2"), std::string::npos);
+}
+
+TEST(DocumentIndexTest, PptxLineBreakInATableCellStaysInItsRow) {
+    TempDir d;
+    const std::string xml =
+        R"(<p:sld><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Plans</a:t></a:r><a:br/>)"
+        R"(<a:r><a:t>2026</a:t></a:r></a:p></p:txBody></p:sp><a:tbl>)"
+        R"(<a:tr><a:tc><a:p><a:r><a:t>Pro</a:t></a:r></a:p></a:tc>)"
+        R"(<a:tc><a:p><a:r><a:t>SSO</a:t></a:r><a:br/><a:r><a:t>Audit  log</a:t></a:r></a:p>)"
+        R"(<a:p><a:r><a:t>Support</a:t></a:r></a:p></a:tc></a:tr>)"
+        R"(<a:tr><a:tc><a:p><a:r><a:t>Free</a:t></a:r></a:p></a:tc>)"
+        R"(<a:tc><a:p><a:r><a:t>Chat</a:t></a:r></a:p></a:tc></a:tr>)"
+        R"(</a:tbl></p:spTree></p:cSld></p:sld>)";
+    const auto pages =
+        DocumentIndex::extractPages(writeBinary(d.path / "plans.pptx", buildStoredZip({{"ppt/slides/slide1.xml", xml}})));
+    ASSERT_EQ(pages.size(), 1u);
+    EXPECT_EQ(pages[0].second, "Slide 1\nPlans\n2026\nPro | SSO Audit log Support\nFree | Chat");
 }
 
 TEST(DocumentIndexTest, PptxRespectsPresentationSlideOrder) {
@@ -1387,6 +1643,150 @@ TEST(DocumentIndexTest, PptxDoesNotAttachNotesSlide1ToSlide1WhenRelsLinkItToSlid
     ASSERT_EQ(pages.size(), 2u);
     EXPECT_EQ(pages[0].second.find("runway"), std::string::npos) << pages[0].second;
     EXPECT_NE(pages[1].second.find("Slide 2 private runway note."), std::string::npos) << pages[1].second;
+}
+
+std::string mathRun(const std::string& text) { return "<m:r><m:t>" + text + "</m:t></m:r>"; }
+
+std::string mathArg(const std::string& tag, const std::string& text) {
+    return "<m:" + tag + ">" + mathRun(text) + "</m:" + tag + ">";
+}
+
+std::string slideEquation(const std::string& omml) { return "<a14:m><m:oMath>" + omml + "</m:oMath></a14:m>"; }
+
+std::string slideRun(const std::string& text) { return "<a:r><a:t>" + text + "</a:t></a:r>"; }
+
+const std::string kXSquared = "<m:sSup>" + mathArg("e", "x") + mathArg("sup", "2") + "</m:sSup>";
+
+// The text of a one-slide deck, without its "Slide 1" heading.
+std::string slideText(const TempDir& d, const std::string& shapes, const std::string& notes = "") {
+    std::vector<std::pair<std::string, std::string>> entries = {
+        {"ppt/slides/slide1.xml", "<p:sld><p:cSld><p:spTree>" + shapes + "</p:spTree></p:cSld></p:sld>"}};
+    if (!notes.empty()) {
+        entries.emplace_back("ppt/notesSlides/notesSlide1.xml", "<p:notes><p:cSld>" + notes + "</p:cSld></p:notes>");
+    }
+    const auto pages = DocumentIndex::extractPages(writeBinary(d.path / "equation.pptx", buildStoredZip(entries)));
+    const std::string heading = "Slide 1\n";
+    EXPECT_EQ(pages.at(0).second.rfind(heading, 0), 0u) << pages.at(0).second;
+    return pages.at(0).second.substr(heading.size());
+}
+
+TEST(PptxEquationTest, AnEquationIsPartOfItsSentence) {
+    TempDir d;
+    const std::string limit =
+        "<m:limLow>" + mathArg("e", "lim") + mathArg("lim", u8"x\u2192" "0") + "</m:limLow>";
+    const std::vector<std::pair<std::string, std::string>> cases = {
+        {kXSquared, "x^2"},
+        {"<m:f><m:fPr><m:ctrlPr><a:rPr i='1'/></m:ctrlPr></m:fPr><m:num>" +
+             std::string("<m:sSup>") + mathArg("e", "v") + mathArg("sup", "2") + "</m:sSup></m:num>" +
+             mathArg("den", "2a") + "</m:f>",
+         "(v^2)/(2a)"},
+        {"<m:f>" + mathArg("num", "1") + mathArg("den", "2") + "</m:f>", "1/2"},
+        {"<m:sSup>" + mathArg("e", u8"\U0001D465") + mathArg("sup", "2") + "</m:sSup>", u8"\U0001D465^2"},
+        {"<m:sSup>" + mathArg("e", "(a)+(b)") + mathArg("sup", "2") + "</m:sSup>", "((a)+(b))^2"},
+        {"<m:sSubSup>" + mathArg("e", "x") + mathArg("sub", "i+1") + mathArg("sup", "2") + "</m:sSubSup>",
+         "x_(i+1)^2"},
+        {"<m:rad><m:deg/>" + mathArg("e", "x") + "</m:rad>", u8"\u221A(x)"},
+        {"<m:rad>" + mathArg("deg", "3") + mathArg("e", "x") + "</m:rad>", "root 3 of (x)"},
+        {u8"<m:nary><m:naryPr><m:chr m:val='\u2211'/></m:naryPr>" + mathArg("sub", "i=1") + mathArg("sup", "n") +
+             mathArg("e", "i") + "</m:nary>",
+         u8"\u2211_(i=1)^n i"},
+        {"<m:func><m:fName>" + limit + "</m:fName>" + mathArg("e", "f") + "</m:func>", u8"lim_(x\u2192" "0)(f)"},
+        {"<m:d>" + mathArg("e", "a") + mathArg("e", "b") + "</m:d>", "(a|b)"},
+        {"<m:d><m:dPr><m:begChr m:val='['/><m:endChr m:val=''/></m:dPr>" + mathArg("e", "a") + "</m:d>", "[a"},
+        {"<m:m><m:mr>" + mathArg("e", "1") + mathArg("e", "2") + "</m:mr><m:mr>" + mathArg("e", "3") +
+             mathArg("e", "4") + "</m:mr></m:m>",
+         "[1, 2; 3, 4]"},
+        {mathRun("a &lt; b"), "a < b"},
+    };
+    for (const auto& [omml, expected] : cases) {
+        EXPECT_EQ(slideText(d, "<p:sp><a:p>" + slideRun("It grows with ") + slideEquation(omml) +
+                                   slideRun(" per lap") + "</a:p></p:sp>"),
+                  "It grows with " + expected + " per lap")
+            << omml;
+    }
+    EXPECT_EQ(slideText(d, "<p:sp><a:p><a14:m><m:oMathPara><m:oMath>" + mathRun("a=1") + "</m:oMath><m:oMath>" +
+                               mathRun("b=2") + "</m:oMath></m:oMathPara></a14:m></a:p></p:sp>"),
+              "a=1\nb=2");
+}
+
+TEST(PptxEquationTest, TableCellsAndSpeakerNotesKeepTheirEquations) {
+    TempDir d;
+    EXPECT_EQ(slideText(d,
+                        "<a:tbl><a:tr><a:tc><a:p>" + slideRun("Area") + "</a:p></a:tc><a:tc><a:p>" +
+                            slideEquation(kXSquared) + "</a:p></a:tc></a:tr></a:tbl>",
+                        "<p:sp><a:p>" + slideRun("Explain ") + slideEquation(kXSquared) + "</a:p></p:sp>"),
+              "Area | x^2\n\nSpeaker Notes:\nExplain x^2");
+}
+
+TEST(PptxEquationTest, OnlyTheFallbackCopyOfAnEquationShapeIsSkipped) {
+    TempDir d;
+    const auto wrapped = [](const std::string& choice, const std::string& other) {
+        return "<mc:AlternateContent><mc:Choice Requires=\"a14\"><p:sp><a:p>" + choice +
+               "</a:p></p:sp></mc:Choice><mc:Fallback><p:sp><a:p>" + other +
+               "</a:p></p:sp></mc:Fallback></mc:AlternateContent>";
+    };
+    EXPECT_EQ(slideText(d, wrapped(slideRun("Grows with ") + slideEquation(kXSquared), slideRun("Grows with x2")) +
+                               wrapped("", slideRun("Only here")) + "<p:sp><a:p>" + slideRun("Last") + "</a:p></p:sp>"),
+              "Grows with x^2\nOnly here\nLast");
+}
+
+TEST(PptxEquationTest, ADamagedOrVeryDeepEquationKeepsTheSlide) {
+    TempDir d;
+    EXPECT_EQ(slideText(d, "<p:sp><a:p>" + slideRun("A ") + "<m:oMath><m:f>" + mathRun("x") + slideRun(" B") +
+                               "</a:p><a:p>" + slideRun("After ") + slideEquation(kXSquared) + "</a:p></p:sp>"),
+              "A x B\nAfter x^2");
+    std::string open, close, many;
+    for (int i = 0; i < 100000; ++i) {
+        open += "<m:d><m:e>";
+        close += "</m:e></m:d>";
+        many += "<m:oMath>";
+    }
+    const auto start = std::chrono::steady_clock::now();
+    const std::string deep =
+        slideText(d, "<a:p>" + slideEquation(open + mathRun("x") + close) + slideRun(" End") + "</a:p>");
+    EXPECT_NE(deep.find("(x)"), std::string::npos);
+    EXPECT_NE(deep.find(" End"), std::string::npos);
+    EXPECT_EQ(slideText(d, "<a:p>" + many + slideRun("End") + "</a:p>"), "End");
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(5));
+}
+
+TEST(PptxEquationTest, ManyUnclosedFallbacksKeepTheSlide) {
+    TempDir d;
+    std::string many;
+    for (int i = 0; i < 100000; ++i) many += "<mc:Choice><m:oMath/></mc:Choice><mc:Fallback>";
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_EQ(slideText(d, many + "<p:sp><a:p>" + slideRun("End") + "</a:p></p:sp>"), "End");
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(5));
+}
+
+// An equation whose 1 MiB separator stands between each of its `parts` parts.
+std::string longEquation(int parts) {
+    std::string omml = "<m:d><m:dPr><m:sepChr m:val='" + std::string(size_t{1} << 20, '-') + "'/></m:dPr>";
+    for (int i = 0; i < parts; ++i) omml += mathArg("e", "a");
+    return slideEquation(omml + "</m:d>");
+}
+
+TEST(PptxEquationTest, AnEquationTooLongForOneLineKeepsItsCharactersAndTheSlide) {
+    TempDir d;
+    EXPECT_EQ(slideText(d, "<p:sp><a:p>" + slideRun("A ") + longEquation(70) + slideRun(" B") + "</a:p><a:p>" +
+                               slideRun("After ") + slideEquation(kXSquared) + "</a:p></p:sp>"),
+              "A " + std::string(70, 'a') + " B\nAfter x^2");
+}
+
+TEST(PptxEquationTest, EquationTextCountsTowardTheDecksSizeLimit) {
+    TempDir d;
+    const std::string shape = "<p:sp><a:p>" + longEquation(41) + "</a:p></p:sp>";
+    EXPECT_GT(slideText(d, shape).size(), size_t{40} << 20);
+    const std::string slide = "<p:sld><p:cSld><p:spTree>" + shape + "</p:spTree></p:cSld></p:sld>";
+    const std::string deck = writeBinary(
+        d.path / "long.pptx", buildStoredZip({{"ppt/slides/slide1.xml", slide}, {"ppt/slides/slide2.xml", slide}}));
+    try {
+        DocumentIndex::extractPages(deck);
+        FAIL() << "two slides with 40 MB of equation text each were read";
+    } catch (const std::runtime_error& e) {
+        EXPECT_NE(std::string(e.what()).find("long.pptx: it holds more than 64 MB of text"), std::string::npos)
+            << e.what();
+    }
 }
 
 TEST(DocumentIndexTest, CorruptAndPasswordProtectedXlsxAndPptxFailLoudly) {
@@ -1553,12 +1953,64 @@ TEST(DocumentIndexTest, EpubUsesTheSpineOnceInReadingOrder) {
         EXPECT_EQ(chapters[0].second.find(hidden), std::string::npos);
     EXPECT_EQ(chapters[1].first, 2);
     EXPECT_EQ(chapters[1].second, "Second page.");
-    DocumentIndex idx;
+    DocumentIndex idx({}, "", {}, true);
     ToolRegistry reg;
     idx.registerTools(reg, nullptr);
     const auto result = reg.executeTool("index_document", json{{"path", d.path.string()}});
     ASSERT_EQ(result["status"], "success") << result.dump();
     EXPECT_EQ(result["indexed"].size(), 1u);
+    EXPECT_TRUE(idx.pageCoverage(book, idx.exportRevision(book), 0).missing.empty());
+}
+
+TEST(DocumentIndexTest, ASavedWebPageIsIndexedAsItsReadableText) {
+    TempDir d;
+    const std::string page =
+        "<!DOCTYPE html><html><head><!-- <title>Draft</title> -->"
+        "<title lang='en'>Invoice 4471 &amp; fees</title><style>.x{color:red}</style>"
+        "<script>var secret = \"JSVAR\";</script></head><body>\n"
+        "<!-- old price > 12 -->\n"
+        "<h1 data-mw='{\"wt\":\"<b>ATTRVALUE</b>\"}'>Plans &amp; fees</h1>\n"
+        "<table class=\"wide\">\n<tr>\n<th>Plan</th>\n<th>Fee</th>\n</tr>\n"
+        "<tr>\n<td><p>Gold</p></td>\n<td>\n<span title=\"a > b\">&euro;49.90</span></td>\n</tr>\n"
+        "<tr>\n<td>Silver</td>\n<td>&#8364;19.90</td>\n</tr>\n</table>\n"
+        "<ul><li>Ask for <a href=\"https://example.com/LINKTARGET\">Maren&nbsp;B&uuml;low</a></li></ul>\n"
+        "<svg><text>SHAPE</text></svg></body></html>";
+    const std::string euro = "\xE2\x82\xAC";
+    for (const char* name : {"page.html", "page.htm", "page.xhtml", "PAGE2.HTML"}) {
+        const auto pages = DocumentIndex::extractPages(d.write(name, page));
+        ASSERT_EQ(pages.size(), 1u);
+        const std::string& text = pages[0].second;
+        EXPECT_EQ(text.find("# Invoice 4471 & fees\n\n"), 0u) << name << ": " << text;
+        EXPECT_NE(text.find("Plans & fees"), std::string::npos) << name << ": " << text;
+        EXPECT_NE(text.find("Gold\t" + euro + "49.90\n"), std::string::npos) << name << ": " << text;
+        EXPECT_NE(text.find("Silver\t" + euro + "19.90"), std::string::npos) << name << ": " << text;
+        EXPECT_NE(text.find("Ask for Maren B\xC3\xBClow"), std::string::npos) << name << ": " << text;
+        for (const char* hidden : {"JSVAR", "color:red", "ATTRVALUE", "LINKTARGET", "12 --", "SHAPE", "title=", "<"}) {
+            EXPECT_EQ(text.find(hidden), std::string::npos) << name << " kept " << hidden << ": " << text;
+        }
+    }
+    DocumentIndex idx;
+    ToolRegistry reg;
+    idx.registerTools(reg);
+    ASSERT_EQ(reg.executeTool("index_document", {{"path", d.path.string()}})["indexed"].size(), 4u);
+    const auto found = reg.executeTool("query_documents", {{"query", "gold plan fee"}});
+    ASSERT_GE(found["results"].size(), 1u) << found;
+    EXPECT_NE(found["results"][0]["text"].get<std::string>().find(euro + "49.90"), std::string::npos) << found;
+    const auto invoice = reg.executeTool("query_documents", {{"query", "4471"}});
+    ASSERT_GE(invoice["results"].size(), 1u) << invoice;
+    EXPECT_NE(invoice["results"][0]["text"].get<std::string>().find("Invoice 4471 & fees"), std::string::npos) << invoice;
+}
+
+TEST(DocumentIndexTest, AWebPageWithNoReadableTextSaysSo) {
+    TempDir d;
+    const auto file = d.write("app.html", "<html><head><title>Dashboard</title></head>"
+                                         "<body><div id=root></div><script>render()</script></body></html>");
+    try {
+        DocumentIndex::extractPages(file);
+        FAIL() << "an empty page must not be indexed as if it had been read";
+    } catch (const std::runtime_error& e) {
+        EXPECT_NE(std::string(e.what()).find("no readable text"), std::string::npos) << e.what();
+    }
 }
 
 TEST(DocumentIndexTest, EpubRejectsMissingEncryptedAndUnreadableChapters) {
@@ -2085,12 +2537,500 @@ TEST(DocxTextTest, UnmatchedMoveMarkersRejectTheDocumentWithoutPartialText) {
     EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(5));
 }
 
+std::string noteRef(const std::string& kind, int id) {
+    return "<w:r><w:" + kind + "Reference w:id=\"" + std::to_string(id) + "\"/></w:r>";
+}
+
+std::string wordRun(const std::string& text) { return "<w:r><w:t>" + text + "</w:t></w:r>"; }
+
+std::string wordCell(const std::string& runs) { return "<w:tc><w:p>" + runs + "</w:p></w:tc>"; }
+
+// A notes part the way Word writes it: a separator, then a numbered note per text.
+std::string notesPart(const std::string& kind, const std::vector<std::string>& runs) {
+    std::string xml = "<w:" + kind + "s><w:" + kind +
+                      R"( w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:)" + kind + ">";
+    for (size_t i = 0; i < runs.size(); ++i) {
+        xml += "<w:" + kind + " w:id=\"" + std::to_string(i + 1) + "\"><w:p><w:r><w:" + kind + "Ref/></w:r>" + runs[i] +
+               "</w:p></w:" + kind + ">";
+    }
+    return xml + "</w:" + kind + "s>";
+}
+
+using ZipEntries = std::vector<std::pair<std::string, std::string>>;
+
+// The notes parts are not named footnotes.xml and endnotes.xml, so only their relationships find them.
+ZipEntries docxWithNotes(const std::string& body, const std::string& footnotes, const std::string& endnotes) {
+    const std::string type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+    return {{"word/document.xml", "<w:document><w:body>" + body + "</w:body></w:document>"},
+            {"word/_rels/document.xml.rels",
+             "<Relationships><Relationship Id=\"rId1\" Type=\"" + type + "footnotes\" Target=\"notes1.xml\"/>" +
+                 "<Relationship Id=\"rId2\" Type=\"" + type + "endnotes\" Target=\"/word/notes2.xml\"/></Relationships>"},
+            {"word/notes1.xml", footnotes},
+            {"word/notes2.xml", endnotes}};
+}
+
+std::string docxZipText(const TempDir& d, const std::string& zip) {
+    std::vector<std::pair<int, std::string>> pages;
+    EXPECT_EQ(extractError(writeBinary(d.path / "notes.docx", zip), &pages), "");
+    return pages.empty() ? "" : pages[0].second;
+}
+
+std::string docxNotesText(const TempDir& d, const std::string& body, const std::vector<std::string>& footnotes,
+                          const std::vector<std::string>& endnotes = {}) {
+    return docxZipText(d, buildStoredZip(docxWithNotes(body, notesPart("footnote", footnotes),
+                                                       notesPart("endnote", endnotes))));
+}
+
+TEST(DocxTextTest, PageNumbersAndBrokenHeadersDoNotMakeAScanReadable) {
+    TempDir d;
+    ZipEntries parts = {
+        {"word/document.xml", R"(<w:document><w:body><w:p><w:r><w:drawing/></w:r></w:p><w:sectPr>
+            <w:headerReference w:type="default" r:id="h"/>
+            <w:footerReference w:type="default" r:id="f"/></w:sectPr></w:body></w:document>)"},
+        {"word/_rels/document.xml.rels", R"(<Relationships>
+            <Relationship Id="h" Target="h.xml"
+                Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"/>
+            <Relationship Id="f" Target="f.xml"
+                Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"/>
+            </Relationships>)"},
+        {"word/f.xml", ""}};
+    for (const auto& number : {"1", "Page 1 of 3", "1 / 3"}) {
+        parts.back().second = "<w:ftr><w:p>" + wordRun(number) + "</w:p></w:ftr>";
+        EXPECT_EQ(docxZipText(d, buildStoredZip(parts)), "");
+    }
+    parts.emplace_back("word/h.xml", "<w:hdr><w:p>" + wordRun("https://example.org INV-487") + "</w:p></w:hdr>");
+    EXPECT_EQ(docxZipText(d, buildStoredZip(parts)), "Header: https://example.org INV-487\nFooter: 1 / 3");
+}
+
+TEST(DocxTextTest, HeadersAndFootersFollowSectionReferencesOnce) {
+    TempDir d;
+    const std::string type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+    const auto rel = [&](const std::string& id, const std::string& kind, const std::string& target) {
+        return "<Relationship Id=\"" + id + "\" Type=\"" + type + kind + "\" Target=\"" + target + "\"/>";
+    };
+    const std::string body = R"xml(
+        <w:p><w:pPr><w:sectPr>
+          <w:headerReference w:type="default" r:id="h"/>
+          <w:headerReference w:type="first" r:id="first"/>
+          <w:headerReference w:type="even" r:id="even"/>
+          <w:footerReference w:type="default" r:id="f"/>
+          <w:footerReference w:type="first" r:id="copy"/>
+          <w:footerReference w:type="even" r:id="table"/>
+        </w:sectPr></w:pPr><w:r><w:t>Body</w:t><w:footnoteReference w:id="1"/></w:r></w:p>
+        <w:p><w:pPr><w:sectPr/></w:pPr><w:r><w:t>Linked</w:t></w:r></w:p>
+        <w:sectPr>
+          <w:headerReference w:type="default" r:id="alias"/>
+          <w:footerReference w:type="first" r:id="copy"/>
+          <w:footerReference w:type="default" x:id="last"
+            xmlns:x="http://purl.oclc.org/ooxml/officeDocument/relationships"/>
+          <w:sectPrChange><w:sectPr><w:headerReference r:id="old"/></w:sectPr></w:sectPrChange>
+        </w:sectPr>)xml";
+    auto parts = docxWithNotes(body, notesPart("footnote", {wordRun("Terms")}), notesPart("endnote", {}));
+    auto& links = parts[1].second;
+    links.insert(links.find("</Relationships>"),
+                 rel("h", "header", "../pages/letter.xml") + rel("alias", "header", "/pages/letter.xml") +
+                 rel("first", "header", "cover.xml") + rel("even", "header", "even.xml") +
+                 rel("old", "header", "old.xml") + rel("f", "footer", "private.xml") +
+                 rel("copy", "footer", "copy.xml") + rel("table", "footer", "table.xml") +
+                 rel("last", "footer", "last.xml"));
+    parts.emplace_back("pages/letter.xml", "<w:hdr><w:p>" + wordRun("Invoice GAIA11880") + "</w:p></w:hdr>");
+    parts.emplace_back("word/cover.xml", "<w:hdr><w:p>" + wordRun("Cover") + "</w:p></w:hdr>");
+    parts.emplace_back("word/even.xml", "<w:hdr><w:p>" + wordRun("Even") + "</w:p></w:hdr>");
+    parts.emplace_back("word/old.xml", "<w:hdr><w:p>" + wordRun("Old") + "</w:p></w:hdr>");
+    parts.emplace_back("word/private.xml", "<w:ftr><w:p>" + wordRun("Private Copy") + "</w:p></w:ftr>");
+    parts.emplace_back("word/copy.xml", "<w:ftr><w:p>" + wordRun("Cover copy") + "</w:p></w:ftr>");
+    parts.emplace_back("word/table.xml", "<w:ftr><w:tbl><w:tr>" + wordCell(wordRun("Page")) +
+                                        wordCell(wordRun("Two")) + "</w:tr></w:tbl></w:ftr>");
+    parts.emplace_back("word/last.xml", "<w:ftr><w:p>" + wordRun("Appendix") + "</w:p></w:ftr>");
+    const auto file = writeBinary(d.path / "sections.docx", buildStoredZip(parts));
+    EXPECT_EQ(DocumentIndex::extractPages(file).at(0).second,
+              "Header: Invoice GAIA11880\nHeader: Cover\nHeader: Even\nBody\nFootnote: Terms\nLinked\n"
+              "Footer: Private Copy\nFooter: Cover copy\nFooter: Page | Two\nFooter: Appendix");
+    EXPECT_EQ(DocumentIndex::extractPages(file, nullptr, true).at(0).second, "Body\nFootnote: Terms\nLinked");
+    DocumentIndex index;
+    index.indexFile(file);
+    EXPECT_FALSE(index.query("GAIA11880").empty());
+    EXPECT_FALSE(index.query("Appendix").empty());
+}
+
+TEST(DocxTextTest, WrappedSectionBreakKeepsHeaderAndFooter) {
+    TempDir d;
+    const std::string paragraph = R"(<w:p><w:pPr><w:sectPr>
+        <w:headerReference w:type="default" r:id="h"/>
+        <w:footerReference w:type="default" r:id="f"/>
+        </w:sectPr></w:pPr></w:p>)";
+    const auto control = [](const std::string& p) {
+        return "<w:sdt><w:sdtContent>" + p + "</w:sdtContent></w:sdt>";
+    };
+    const std::string custom = R"(<w:customXml w:element="section">)" + paragraph + "</w:customXml>";
+    for (const auto& wrapped : {control(paragraph), custom, control(custom)}) {
+        SCOPED_TRACE(wrapped);
+        const std::string body = "<w:p>" + wordRun("Body") + "</w:p>" + wrapped +
+                                 "<w:p>" + wordRun("Linked") + "</w:p><w:sectPr/>";
+        const auto zip = buildStoredZip({
+            {"word/document.xml", "<w:document><w:body>" + body + "</w:body></w:document>"},
+            {"word/_rels/document.xml.rels", R"(<Relationships>
+                <Relationship Id="h" Target="h.xml"
+                    Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"/>
+                <Relationship Id="f" Target="f.xml"
+                    Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"/>
+                </Relationships>)"},
+            {"word/h.xml", "<w:hdr><w:p>" + wordRun("Invoice R-471") + "</w:p></w:hdr>"},
+            {"word/f.xml", "<w:ftr><w:p>" + wordRun("Private") + "</w:p></w:ftr>"}});
+        EXPECT_EQ(docxZipText(d, zip), "Header: Invoice R-471\nBody\nLinked\nFooter: Private");
+    }
+}
+
+TEST(DocxTextTest, UnreadableHeadersConsumeTheExtractionBudget) {
+    TempDir d;
+    std::string body = "<w:document><w:body><w:p>" + wordRun("Body") + "</w:p>";
+    std::string links = "<Relationships>";
+    ZipEntries parts;
+    for (const std::string id : {"a", "b", "c", "last"}) {
+        body += "<w:p><w:pPr><w:sectPr><w:headerReference w:type=\"default\" r:id=\"" + id +
+                "\"/></w:sectPr></w:pPr></w:p>";
+        links += "<Relationship Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" "
+                 "Id=\"" + id + "\" Target=\"" + id + ".xml\"/>";
+        parts.emplace_back("word/" + id + ".xml", "broken");
+    }
+    // Two failed reads leave less than 8 KiB of the 64 MiB budget. The third
+    // exceeds it, and even a valid header of 8 KiB can no longer be read.
+    parts.back().second = "<w:hdr><w:p>" + wordRun("Last") + "</w:p></w:hdr>";
+    parts.back().second.resize(8192, ' ');
+    parts.emplace_back("word/document.xml", body + "</w:body></w:document>");
+    parts.emplace_back("word/_rels/document.xml.rels", links + "</Relationships>");
+    auto zip = buildStoredZip(parts);
+    const std::string warning = "Header: [not readable: the file's header part is damaged or too large]\n";
+    EXPECT_EQ(docxZipText(d, zip), warning + warning + warning + "Header: Last\nBody");
+    for (size_t i = 0; i < 3; ++i) {
+        patchCentral32(zip, i, 24, 32u * 1024u * 1024u - 4096u);
+    }
+    EXPECT_EQ(docxZipText(d, zip), warning + warning + warning + warning + "Body");
+}
+
+TEST(DocxTextTest, UnreadableHeadersKeepTheBodyAndFooter) {
+    TempDir d;
+    ZipEntries parts = {
+        {"word/document.xml", R"(<w:document><w:body><w:p><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr>
+            <w:headerReference w:type="default" r:id="h"/><w:headerReference w:type="even" r:id="external"/>
+            <w:footerReference w:type="default" r:id="f"/></w:sectPr></w:body></w:document>)"},
+        {"word/_rels/document.xml.rels", R"(<Relationships>
+            <Relationship Id="h" Target="h.xml"
+                Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"/>
+            <Relationship Id="external" Target="h.xml" TargetMode="External"
+                Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"/>
+            <Relationship Id="f" Target="f.xml"
+                Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"/>
+            </Relationships>)"},
+        {"word/f.xml", "<w:ftr><w:p>" + wordRun("Private") + "</w:p></w:ftr>"},
+        {"word/h.xml", "<w:hdr><w:p>" + wordRun("Partial")}};
+    const std::string expected = "Header: [not readable: the file's header part is damaged or too large]\n"
+                                 "Header: [not readable: the file's header part is missing]\nBody\nFooter: Private";
+    EXPECT_EQ(docxZipText(d, buildStoredZip(parts)), expected);
+    parts.back().second = parts[2].second;
+    EXPECT_EQ(docxZipText(d, buildStoredZip(parts)), expected);
+    parts.back().second = "<w:hdr><w:p>" + wordRun("Oversized") + "</w:p></w:hdr>";
+    auto zip = buildStoredZip(parts);
+    patchCentral32(zip, 3, 24, 0x7FFFFFFFu);
+    EXPECT_EQ(docxZipText(d, zip), expected);
+}
+
+TEST(DocxTextTest, NotesFollowTheirParagraph) {
+    TempDir d;
+    EXPECT_EQ(docxNotesText(d, "<w:p>" + wordRun("The fee is 5%") + noteRef("footnote", 1) + wordRun(" of sales.") +
+                                   noteRef("endnote", 1) + "</w:p><w:p>" + wordRun("End.") + "</w:p>",
+                            {wordRun(" Except in January &amp; May.")}, {wordRun(" See the 2024 report.")}),
+              "The fee is 5% of sales.\nFootnote: Except in January & May.\nEndnote: See the 2024 report.\nEnd.");
+}
+
+TEST(DocxTextTest, ANoteWithTwoParagraphsStaysInItsTableRow) {
+    TempDir d;
+    EXPECT_EQ(docxNotesText(d, "<w:tbl><w:tr>" + wordCell(wordRun("Rent")) +
+                                   wordCell(wordRun("900") + noteRef("footnote", 1)) + wordCell(wordRun("Due")) +
+                                   "</w:tr></w:tbl>",
+                            {wordRun("First.") + "</w:p><w:p>" + wordRun("Second.")}),
+              "Rent | 900 Footnote: First. Second. | Due");
+}
+
+TEST(DocxTextTest, NotesInATextboxAndAnEquationFollowTheOuterParagraph) {
+    TempDir d;
+    EXPECT_EQ(docxNotesText(d, "<w:p>" + wordRun("Before.") + "<w:r><w:txbxContent><w:p>" + wordRun("Boxed.") +
+                                   noteRef("footnote", 1) + "</w:p></w:txbxContent></w:r><m:oMath>" + mathRun("x") +
+                                   noteRef("footnote", 2) + "</m:oMath></w:p>",
+                            {wordRun("Note."), "<m:oMath>" + mathRun("x=2") + "</m:oMath>"}),
+              "Before.x\nBoxed.\nFootnote: Note.\nFootnote: x=2");
+}
+
+TEST(DocxTextTest, TextboxesAndNotesStayInReferenceOrderInsideACell) {
+    TempDir d;
+    const auto box = "<w:r><w:txbxContent><w:p>" + wordRun("Box.") + noteRef("footnote", 2) +
+                     "</w:p></w:txbxContent></w:r>";
+    const auto cell = wordRun("See") + noteRef("footnote", 1) + box + wordRun(" page 4.") + noteRef("endnote", 1);
+    EXPECT_EQ(docxNotesText(d, "<w:tbl><w:tr>" + wordCell(cell) + wordCell(wordRun("Next")) + "</w:tr></w:tbl>",
+                            {wordRun("First."), wordRun("Inside.")}, {wordRun("Last.")}),
+              "See page 4. Footnote: First. Box. Footnote: Inside. Endnote: Last. | Next");
+}
+
+TEST(DocxTextTest, ADeletedNoteIsNotRead) {
+    TempDir d;
+    // Track Changes keeps the reference of a deleted note.
+    EXPECT_EQ(docxNotesText(d, "<w:p>" + wordRun("Kept.") + R"(<w:del w:id="9" w:author="me">)" + noteRef("footnote", 1) +
+                                   "</w:del></w:p>",
+                            {wordRun("Old note.")}),
+              "Kept.");
+}
+
+TEST(DocxTextTest, ADeletedRowLeavesItsNotesForTheLiveReferences) {
+    TempDir d;
+    const std::string old = "<w:tr><w:trPr><w:del w:id='8' w:author='me'/></w:trPr>" +
+                            wordCell(wordRun("Old") + noteRef("footnote", 1) + noteRef("endnote", 1)) + "</w:tr>";
+    const std::string live = "<w:tr>" + wordCell(wordRun("Dose")) +
+                             wordCell("<m:oMath>" + mathRun("x=2") + "</m:oMath>" + noteRef("footnote", 1)) +
+                             wordCell(wordRun("Daily")) + "</w:tr>";
+    const auto body = "<w:tbl>" + old + live + "</w:tbl><w:p>" + wordRun("Source.") + noteRef("endnote", 1) + "</w:p>";
+    EXPECT_EQ(docxNotesText(d, body, {wordRun("With food.")}, {wordRun("Chart.")}),
+              "Dose | x=2 Footnote: With food. | Daily\nSource.\nEndnote: Chart.");
+}
+
+TEST(DocxTextTest, NotesAndReferencesUseTheWordIdInScope) {
+    TempDir d;
+    const std::string body =
+        "<w:p><w:r><w:t>Rent.</w:t><w:footnoteReference xmlns:x='urn:metadata' x:id='2' "
+        "xmlns:n='http://schemas.openxmlformats.org/wordprocessingml/2006/main' n:id='007'/></w:r></w:p>";
+    const std::string notes =
+        "<w:footnotes xmlns:x='urn:metadata'><w:footnote x:id='3' w:id='7' w:type='normal'><w:p>" +
+        wordRun("Due Monday.") + "</w:p></w:footnote><w:footnote w:id='2'><w:p>" + wordRun("Other.") +
+        "</w:p></w:footnote></w:footnotes>";
+    EXPECT_EQ(docxZipText(d, buildStoredZip(docxWithNotes(body, notes, ""))), "Rent.\nFootnote: Due Monday.");
+}
+
+TEST(DocxTextTest, OnlyAnUnambiguousNoteOfTheRightKindIsRead) {
+    TempDir d;
+    const auto body = "<w:p>" + wordRun("Terms.") + noteRef("footnote", 1) + noteRef("footnote", 2) +
+                      noteRef("endnote", 1) + "</w:p>";
+    const auto part = [](const std::string& attrs, const std::string& text) {
+        return "<w:footnote " + attrs + "><w:p>" + wordRun(text) + "</w:p></w:footnote>";
+    };
+    const std::string notes = "<w:footnotes>" + part("w:id='1'", "Old.") + part("w:id='01'", "New.") +
+                              part("w:id='2'", "Kept.") + part("w:id='2' w:type='separator'", "Separator.") +
+                              "<w:endnote w:id='1'><w:p>" + wordRun("Wrong part.") + "</w:p></w:endnote></w:footnotes>";
+    const auto entries = docxWithNotes(body, notes, notesPart("endnote", {wordRun("Source.")}));
+    EXPECT_EQ(docxZipText(d, buildStoredZip(entries)),
+              "Terms.\nFootnote: [not readable: more than one note has this id]\nFootnote: Kept.\nEndnote: Source.");
+}
+
+TEST(DocxTextTest, AStrictNotesRelationshipCanPointToAnotherFolder) {
+    TempDir d;
+    const ZipEntries entries = {
+        {"word/document.xml",
+         "<d:document xmlns:d='http://purl.oclc.org/ooxml/wordprocessingml/main'><d:body><d:p>"
+         "<d:r><d:t>Fee.</d:t></d:r><d:r><d:footnoteReference d:id='0'/></d:r></d:p></d:body></d:document>"},
+        {"word/_rels/document.xml.rels",
+         "<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'>"
+         "<Relationship Id='extension' Type='urn:other/footnotes' Target='notes1.xml'/>"
+         "<Relationship Id='notes' Type='http://purl.oclc.org/ooxml/officeDocument/relationships/footnotes' "
+         "Target='../notes/terms.xml'/></Relationships>"},
+        {"word/notes1.xml", "<other/>"},
+        {"notes/terms.xml",
+         "<n:footnotes xmlns:n='http://purl.oclc.org/ooxml/wordprocessingml/main'><n:footnote n:id='0'>"
+         "<n:p><n:r><n:t>120 euros.</n:t></n:r></n:p></n:footnote></n:footnotes>"}};
+    EXPECT_EQ(docxZipText(d, buildStoredZip(entries)), "Fee.\nFootnote: 120 euros.");
+}
+
+TEST(DocxTextTest, NotesThatReferToEachOtherAreReadOnce) {
+    TempDir d;
+    EXPECT_EQ(docxNotesText(d, "<w:p>" + wordRun("Body") + noteRef("footnote", 1) + noteRef("footnote", 1) + "</w:p>",
+                            {wordRun("One.") + noteRef("footnote", 2), wordRun("Two.") + noteRef("footnote", 1)}),
+              "Body\nFootnote: One.");
+}
+
+TEST(DocxTextTest, UnreadableNotesAreNamedBesideTheirSentenceAndTheRestIsRead) {
+    TempDir d;
+    const std::string body = "<w:p>" + wordRun("The tenant pays a cleaning fee.") + noteRef("footnote", 1) + "</w:p><w:p>" +
+                             wordRun("Pets are welcome.") + noteRef("endnote", 1) + "</w:p>";
+    const std::string good = notesPart("footnote", {wordRun("It is 120 euros.")});
+    const std::string ends = notesPart("endnote", {wordRun("Except snakes.")});
+    const auto withFootnote = [](const std::string& said) {
+        return "The tenant pays a cleaning fee.\nFootnote: " + said + "\nPets are welcome.\nEndnote: Except snakes.";
+    };
+    const auto read = [&](const ZipEntries& entries) { return docxZipText(d, buildStoredZip(entries)); };
+    const std::string damaged = "[not readable: the file's footnotes part is damaged or too large]";
+
+    ASSERT_EQ(read(docxWithNotes(body, good, ends)), withFootnote("It is 120 euros."));
+
+    auto missing = docxWithNotes(body, good, ends);
+    missing.erase(missing.begin() + 2);
+    EXPECT_EQ(read(missing), withFootnote("[not readable: the file's footnotes part is missing]"));
+
+    EXPECT_EQ(read(docxWithNotes(body, good.substr(0, good.size() - 20), ends)), withFootnote(damaged)) << "cut short";
+    EXPECT_EQ(read(docxWithNotes(body, "not XML", ends)), withFootnote(damaged));
+    EXPECT_EQ(read(docxWithNotes(body, notesPart("footnote", {}), ends)),
+              withFootnote("[not readable: the file's footnotes part doesn't contain it]"));
+
+    std::string bomb = buildStoredZip(docxWithNotes(body, good, ends));
+    patchCentral32(bomb, 2, 24, 0x7FFFFFFFu);  // says it holds 2 GB
+    EXPECT_EQ(docxZipText(d, bomb), withFootnote(damaged));
+    std::string flipped = buildStoredZip(docxWithNotes(body, good, ends));
+    flipped[flipped.find("120 euros")] = '9';  // no longer matches its checksum
+    EXPECT_EQ(docxZipText(d, flipped), withFootnote(damaged));
+
+    auto noLinks = docxWithNotes(body, good, ends);
+    noLinks.erase(noLinks.begin() + 1);
+    const std::string text = read(noLinks);
+    EXPECT_NE(text.find("fee.\nFootnote: [not readable: the file's footnotes part is missing]\nPets"), std::string::npos)
+        << text;
+}
+
+TEST(DocxTextTest, DamagedNotesNothingRefersToAreNoProblem) {
+    TempDir d;
+    // Word adds a notes part to files that have no notes.
+    EXPECT_EQ(docxZipText(d, buildStoredZip(docxWithNotes("<w:p>" + wordRun("Body.") + "</w:p>", "not XML", "not XML"))),
+              "Body.");
+}
+
+TEST(DocumentIndexTest, AQuestionFindsAnAmountThatIsOnlyInAFootnote) {
+    TempDir d;
+    const std::string file = writeBinary(
+        d.path / "lease.docx",
+        buildStoredZip(docxWithNotes("<w:p>" + wordRun("The tenant pays a cleaning fee.") + noteRef("footnote", 1) + "</w:p>",
+                                     notesPart("footnote", {wordRun("It is 120 euros.")}), notesPart("endnote", {}))));
+    DocumentIndex index;
+    index.indexFile(file);
+    const auto hits = index.query("cleaning fee");
+    ASSERT_FALSE(hits.empty());
+    EXPECT_NE(hits[0].chunk.text.find("120 euros"), std::string::npos) << hits[0].chunk.text;
+}
+
+// The same equations as tests/unit/rag/test_docx_extraction.py, and three more.
+TEST(DocxTextTest, AnEquationIsPartOfItsSentence) {
+    TempDir d;
+    const std::string limit =
+        "<m:limLow>" + mathArg("e", "lim") + mathArg("lim", u8"x\u2192" "0") + "</m:limLow>";
+    const std::vector<std::pair<std::string, std::string>> cases = {
+        {mathRun("D=5 mg"), "D=5 mg"},
+        {"<m:f>" + mathArg("num", "a+b") + mathArg("den", "c") + "</m:f>", "(a+b)/c"},
+        {"<m:sSup>" + mathArg("e", "x") + mathArg("sup", "2") + "</m:sSup>", "x^2"},
+        {"<m:sSup>" + mathArg("e", "x") + mathArg("sup", "2a") + "</m:sSup>", "x^(2a)"},
+        {"<m:sSup>" + mathArg("e", "(a+b)") + mathArg("sup", "2") + "</m:sSup>", "(a+b)^2"},
+        {"<m:sSup>" + mathArg("e", "(a)+(b)") + mathArg("sup", "2") + "</m:sSup>", "((a)+(b))^2"},
+        {"<m:func><m:fName>" + limit + "</m:fName>" + mathArg("e", "f") + "</m:func>", u8"lim_(x\u2192" "0)(f)"},
+        {"<m:limUpp>" + mathArg("e", "x") + mathArg("lim", "n") + "</m:limUpp>", "x^n"},
+        {"<m:sSub>" + mathArg("e", "x") + mathArg("sub", "i+1") + "</m:sSub>", "x_(i+1)"},
+        {"<m:rad><m:deg/>" + mathArg("e", "x") + "</m:rad>", u8"\u221A(x)"},
+        {"<m:rad>" + mathArg("deg", "3") + mathArg("e", "x") + "</m:rad>", "root 3 of (x)"},
+        {u8"<m:nary><m:naryPr><m:chr m:val='\u2211'/></m:naryPr>" + mathArg("sub", "i=1") + mathArg("sup", "n") +
+             mathArg("e", "i") + "</m:nary>",
+         u8"\u2211_(i=1)^n i"},
+        {"<m:d>" + mathArg("e", "a") + mathArg("e", "b") + "</m:d>", "(a|b)"},
+        {"<m:d><m:dPr><m:begChr m:val='['/><m:endChr m:val=''/></m:dPr>" + mathArg("e", "a") + "</m:d>", "[a"},
+        {"<m:func>" + mathArg("fName", "sin") + mathArg("e", "x") + "</m:func>", "sin(x)"},
+        {"<m:m><m:mr>" + mathArg("e", "1") + mathArg("e", "2") + "</m:mr><m:mr>" + mathArg("e", "3") +
+             mathArg("e", "4") + "</m:mr></m:m>",
+         "[1, 2; 3, 4]"},
+        {"<w:del w:id='1' w:author='me'>" + mathRun("9") + "</w:del>" + mathRun("8"), "8"},
+        {"<m:sSup>" + mathArg("e", u8"\u03B1") + mathArg("sup", u8"\u00E9") + "</m:sSup>", u8"\u03B1^\u00E9"},
+        {"<m:nary>" + mathArg("e", "x") + "</m:nary>", u8"\u222B x"},
+        {mathRun("a &lt; b &amp;amp; c"), "a < b &amp; c"},
+    };
+    for (const auto& [omml, expected] : cases) {
+        EXPECT_EQ(docxBodyText(d, "<w:p><w:r><w:t>Dose </w:t></w:r><m:oMath>" + omml +
+                                      "</m:oMath><w:r><w:t> per day</w:t></w:r></w:p>"),
+                  "Dose " + expected + " per day")
+            << omml;
+    }
+}
+
+TEST(DocxTextTest, OnlyTheLiveSideOfATrackedEquationIsRead) {
+    TempDir d;
+    const auto tracked = [](const std::string& tag, const std::string& text) {
+        return "<w:" + tag + " w:id='1' w:author='me'><m:oMath>" + mathRun(text) + "</m:oMath></w:" + tag + ">";
+    };
+    const auto word = [](const std::string& text) { return "<w:r><w:t>" + text + "</w:t></w:r>"; };
+    const auto row = [](const std::string& properties, const std::string& text) {
+        return "<w:tr>" + properties + "<w:tc><w:p><m:oMath>" + mathRun(text) + "</m:oMath></w:p></w:tc></w:tr>";
+    };
+    EXPECT_EQ(docxBodyText(d, "<w:p>" + word("Dose ") + tracked("del", "D=5") + tracked("ins", "D=10") + "</w:p>"),
+              "Dose D=10");
+    EXPECT_EQ(docxBodyText(d, "<w:p>" + word("A ") + tracked("moveFrom", "x=1") + "</w:p><w:p>" + word("B ") +
+                                  tracked("moveTo", "x=1") + "</w:p>"),
+              "A\nB x=1");
+    EXPECT_EQ(docxBodyText(d, "<w:p><w:pPr><w:rPr><w:del w:id='2'/></w:rPr></w:pPr>" + tracked("del", "x=1") +
+                                  "</w:p><w:p>" + word("B") + "</w:p>"),
+              "B");
+    EXPECT_EQ(docxBodyText(d, "<w:tbl>" + row("<w:trPr><w:del w:id='2'/></w:trPr>", "x=1") + row("", "y=2") +
+                                  "</w:tbl>"),
+              "y=2");
+    EXPECT_EQ(docxBodyText(d, "<w:p><m:oMath>" + mathRun("a") +
+                                  "<m:f><m:fPr><m:ctrlPr><w:del w:id='2'/></m:ctrlPr></m:fPr><m:num><w:del w:id='3'>" +
+                                  mathRun("b") + "</w:del></m:num><m:den><w:del w:id='4'>" + mathRun("c") +
+                                  "</w:del></m:den></m:f></m:oMath></w:p>"),
+              "a");
+}
+
+TEST(DocxTextTest, DisplayEquationsAreOnePerLine) {
+    TempDir d;
+    EXPECT_EQ(docxBodyText(d, "<w:p><m:oMathPara><m:oMath><m:r><m:t>a=1</m:t></m:r></m:oMath><m:oMath><m:r>"
+                              "<m:t>b=2</m:t></m:r></m:oMath></m:oMathPara></w:p>"),
+              "a=1\nb=2");
+}
+
+TEST(DocxTextTest, WordTextInsideAnEquationStaysInPlaceAfterAnEdit) {
+    TempDir d;
+    EXPECT_EQ(docxBodyText(d, "<w:p><m:oMath>" + mathRun("x=") +
+                                  "<w:del><w:r><w:t>2</w:t></w:r></w:del>"
+                                  "<w:ins><w:r><w:t>5</w:t></w:r></w:ins>"
+                                  "<mc:Fallback><w:r><w:t>fallback</w:t></w:r></mc:Fallback>"
+                                  "<w:t xmlns:w='urn:other'>foreign</w:t>" + mathRun("+y") + "</m:oMath></w:p>"),
+              "x=5+y");
+}
+
+TEST(DocxTextTest, EquationsFollowScopedNamespacesAndTableCells) {
+    TempDir d;
+    const std::string math = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+    EXPECT_EQ(docxBodyText(d, "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Length</w:t></w:r></w:p></w:tc>"
+                              "<w:tc><w:p><eq:oMath xmlns:eq='" + math + "'><eq:sSup><eq:e><eq:r><eq:t>x</eq:t>"
+                              "</eq:r></eq:e><eq:sup><eq:r><eq:t>2</eq:t></eq:r></eq:sup></eq:sSup></eq:oMath>"
+                              "<m:oMath xmlns:m='urn:other'><m:r><m:t>foreign</m:t></m:r></m:oMath>"
+                              "<m:oMath><m:r><m:t>+y</m:t></m:r></m:oMath></w:p></w:tc></w:tr></w:tbl>"),
+              "Length | x^2+y");
+    EXPECT_EQ(docxBodyText(d, "<w:p><eq:oMath xmlns:eq='" + math + "'><eq:d><eq:dPr><eq:begChr eq:val='['/>"
+                              "<eq:endChr eq:val=']'/></eq:dPr><eq:e><eq:r><eq:t>a</eq:t></eq:r></eq:e>"
+                              "</eq:d></eq:oMath></w:p>"),
+              "[a]");
+}
+
+TEST(DocxTextTest, DamagedOrExcessivelyNestedEquationsRejectTheDocument) {
+    TempDir d;
+    const auto broken = docxBodyFile(d, "<w:p><m:oMath><m:f></w:p><w:p><w:r><w:t>After.</w:t></w:r></w:p>");
+    EXPECT_EQ(extractError(broken), "Unmatched closing tag in Word document.");
+    std::string open, close;
+    for (int i = 0; i < 128; ++i) {
+        open += "<m:d><m:e>";
+        close += "</m:e></m:d>";
+    }
+    const auto deep = docxBodyFile(d, "<w:p><m:oMath>" + open + mathRun("x") + close + "</m:oMath></w:p>");
+    EXPECT_EQ(extractError(deep), "Invalid Word document structure.");
+}
+
 TEST(DocxTextTest, LineBreaksBecomeNewlines) {
     TempDir d;
     EXPECT_EQ(docxBodyText(d, "<w:p><w:r><w:t>Total</w:t><w:br/><w:t>100</w:t></w:r></w:p>"), "Total\n100");
     EXPECT_EQ(docxBodyText(d, R"(<w:p><w:r><w:t>Page one</w:t><w:br w:type="page"/><w:t>Page two</w:t>)"
                               R"(<w:cr/><w:t>End</w:t></w:r></w:p>)"),
               "Page one\nPage two\nEnd");
+}
+
+TEST(DocxTextTest, LineBreakInATableCellStaysInItsRow) {
+    TempDir d;
+    const auto cell = [](const std::string& run) { return "<w:tc><w:p><w:r>" + run + "</w:r></w:p></w:tc>"; };
+    const auto table = [](const std::string& cells) { return "<w:tbl><w:tr>" + cells + "</w:tr></w:tbl>"; };
+    const std::string pro = cell("<w:t>Pro</w:t>");
+    EXPECT_EQ(docxBodyText(d, table(pro + cell("<w:t>SSO</w:t><w:br/><w:t>Audit log</w:t><w:cr/><w:t>Support</w:t>"))),
+              "Pro | SSO Audit log Support");
+    EXPECT_EQ(docxBodyText(d, table(pro + "<w:tc><w:p/>" + table(cell("<w:t>a</w:t><w:br/><w:t>b</w:t>")) + "</w:tc>")),
+              "Pro | a b");
+    // A cell with only a break is an empty column, and a row of them is an empty row.
+    EXPECT_EQ(docxBodyText(d, table(cell("<w:br/>") + pro) + table(cell("<w:br/>"))), " | Pro");
 }
 
 TEST(DocxTextTest, TextboxIsReadOnceNotFromItsFallbackCopy) {
@@ -2101,9 +3041,60 @@ TEST(DocxTextTest, TextboxIsReadOnceNotFromItsFallbackCopy) {
                               R"(<w:txbxContent><w:p><w:r><w:t>Boxed.</w:t></w:r></w:p></w:txbxContent></v:textbox>)"
                               R"(</w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>)"
                               R"(<w:p><w:r><w:t>After.</w:t></w:r></w:p>)"),
-              "Before.Boxed.\nAfter.");
+              "Before.\nBoxed.\nAfter.");
     const auto broken = docxBodyFile(d, R"(<w:p><mc:Fallback><w:r><w:t>Kept.</w:t></w:r></w:p>)");
     EXPECT_EQ(extractError(broken), "Unmatched closing tag in Word document.");
+}
+
+TEST(DocxTextTest, TextboxParagraphsAndRowsFollowTheWholeSentence) {
+    TempDir d;
+    const auto file = docxBodyFile(d, R"xml(
+        <w:p><w:r><w:t xml:space="preserve">Orders ship </w:t></w:r>
+          <w:r><w:drawing><wps:txbx><w:txbxContent>
+            <w:p><w:r><w:t>Refund policy</w:t></w:r></w:p>
+            <w:customXml><w:p><w:r><w:t>30 days</w:t></w:r></w:p></w:customXml>
+            <w:tbl>
+              <w:tr><w:tc><w:p><w:r><w:t>Fee</w:t></w:r></w:p></w:tc>
+                    <w:tc><w:p><w:r><w:t>5%</w:t></w:r></w:p></w:tc></w:tr>
+              <w:tr><w:tc><w:p><w:r><w:t>Express</w:t></w:r></w:p></w:tc>
+                    <w:tc><w:p><w:r><w:t>10%</w:t></w:r></w:p></w:tc></w:tr>
+            </w:tbl>
+          </w:txbxContent></wps:txbx></w:drawing></w:r>
+          <w:r><w:t>on Monday.</w:t></w:r></w:p>
+        <w:p><w:r><w:t>Next paragraph.</w:t></w:r></w:p>)xml");
+    const auto pages = DocumentIndex::extractPages(file);
+    ASSERT_EQ(pages.size(), 1u);
+    EXPECT_EQ(pages.front().second,
+              "Orders ship on Monday.\nRefund policy\n30 days\nFee | 5%\nExpress | 10%\nNext paragraph.");
+    DocumentIndex index;
+    index.indexFile(file);
+    EXPECT_FALSE(index.query("policy").empty());
+    EXPECT_FALSE(index.query("days").empty());
+    EXPECT_TRUE(index.query("policy30 dayson").empty());
+}
+
+TEST(DocxTextTest, AnEmptyAnchorKeepsVisibleBoxesInOrder) {
+    TempDir d;
+    EXPECT_EQ(docxBodyText(d, R"xml(
+        <w:p><w:r><w:txbxContent/></w:r><w:r><w:txbxContent>
+          <w:p/><w:p><w:r><w:t>First</w:t></w:r></w:p><w:p><w:r><w:t>Second</w:t></w:r></w:p>
+        </w:txbxContent></w:r>
+        <w:del><w:r><w:txbxContent><w:p><w:r><w:t>Deleted</w:t></w:r></w:p></w:txbxContent></w:r></w:del>
+        <w:r><x:txbxContent xmlns:x="http://purl.oclc.org/ooxml/wordprocessingml/main">
+          <x:p><x:r><x:t>Third</x:t></x:r></x:p>
+        </x:txbxContent></w:r></w:p>)xml"),
+              "First\nSecond\nThird");
+}
+
+TEST(DocxTextTest, ATextboxInATableCellStaysInThatCell) {
+    TempDir d;
+    EXPECT_EQ(docxBodyText(d, R"xml(
+        <w:tbl><w:tr><w:tc><w:p><w:r><w:t>Return</w:t><w:pict><v:textbox><w:txbxContent>
+          <w:p><w:r><w:t>Policy</w:t></w:r></w:p><w:p><w:r><w:t>30 days</w:t></w:r></w:p>
+        </w:txbxContent></v:textbox></w:pict><w:t>s</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>Open</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+        <w:p><w:r><w:t>Next</w:t></w:r></w:p>)xml"),
+              "Returns Policy 30 days | Open\nNext");
 }
 
 TEST(OfficeReaderHardeningTest, ASheetOrSlideNamedManyTimesIsReadOnce) {

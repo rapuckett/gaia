@@ -37,7 +37,7 @@ const DEFAULT_MODES: Array<{ mode: DefaultPermissionMode; label: MessageKey; hin
     { mode: 'full_access', label: 'perm.full', hint: 'settings.permissions.on' },
 ];
 
-/** The mode new chats start in, every chat not in ask or with "always allow" grants, those kept for every chat, and the way to take them back. */
+/** The mode new chats start in, every chat with more access than new chats get or "always allow" grants, those kept for every chat, and the way to take them back. */
 export function PermissionsSettings() {
     const t = useT();
     const sessions = useChatStore((s) => s.sessions);
@@ -50,6 +50,9 @@ export function PermissionsSettings() {
     const revokedToast = useRef<HTMLDivElement>(null);
     const stopRevoked = useRef<(() => void) | null>(null);
     useEffect(() => () => stopRevoked.current?.(), []);
+
+    // Auto alone is extra access only when new chats start in Ask.
+    const extra = rows?.filter((r) => r.grants.length > 0 || r.mode !== 'auto' || defaultMode === 'ask') ?? [];
 
     const load = useCallback(async () => {
         setError(null);
@@ -181,9 +184,9 @@ export function PermissionsSettings() {
             <Presence show={defaultMode === 'ask' && rows?.length === 0 && saved?.length === 0} kind="height">
                 <p className="settings-hint">{t('settings.permissions.none')}</p>
             </Presence>
-            {!!rows?.length && (
-                <SettingsDisclosure title={t('settings.permissions.chats')} count={rows.length} defaultOpen>
-                {rows.map((r) => (
+            {extra.length > 0 && (
+                <SettingsDisclosure title={t('settings.permissions.chats')} count={extra.length} defaultOpen>
+                {extra.map((r) => (
                     <section key={r.session_id} className="settings-field permission-chat" aria-label={title(r.session_id)}>
                         <div className="settings-row settings-row-between">
                             <bdi className="settings-label">{title(r.session_id)}</bdi>

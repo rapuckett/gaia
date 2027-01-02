@@ -4,12 +4,13 @@
 /** API client for GAIA Agent UI backend. */
 
 import type { Session, Message, FeaturedLibrary, LinkAddResult, LinkPreview, Document, SystemStatus, Settings, StreamEvent, TunnelStatus, BrowseResponse, IndexFolderResponse, IndexJob, MCPServerStatus, AgentInfo, CloudPriceList, SpendingReport, ChatSpending, SkillInfo, WarmUpStatus, LemonadeTarget, LemonadeFound, LemonadeTargetBody, ResourceUsage, AgentPrograms, AgentDownload, UsageReport } from '../types';
-import type { LogReadResponse, LogSourcesResponse, ModelServerInfo, SessionSearchResponse } from '../types/api.gen';
+import type { LogReadResponse, LogSourcesResponse, ModelServerInfo, SessionSearchResponse, SettingsUpdateRequest } from '../types/api.gen';
 import type { FileDiff, TurnChanges, UndoResult, UndoSettings } from '../types/changes';
 import type { PageElementWire } from '../../services/browser-pane/contract';
 import { getApiBase } from '../utils/apiBase';
-import { isKeyStoreWait } from '../utils/keyStore';
+import { uploadName } from '../utils/markdown';
 import { log } from '../utils/logger';
+import { reportUnexpected } from '../utils/unexpectedErrors';
 import { noteBackendAnswer } from '../stores/uiAuthStore';
 import { chatDraftKey, clearSavedDraft } from '../utils/savedDraft';
 import { getT, type Translate } from '../i18n/useT';
@@ -62,7 +63,7 @@ export async function getSettings(): Promise<Settings> {
     return apiFetch<Settings>('GET', '/settings');
 }
 
-export async function updateSettings(data: Partial<Settings>): Promise<Settings> {
+export async function updateSettings(data: Partial<Settings> & Pick<SettingsUpdateRequest, 'expected_custom_model'>): Promise<Settings> {
     return apiFetch<Settings>('PUT', '/settings', data);
 }
 
@@ -108,11 +109,13 @@ export async function downloadModel(
     modelName: string,
     force = false,
     loadAfter = false,
+    acknowledgeLowDisk = false,
 ): Promise<{ status: string; model: string }> {
     return apiFetch('POST', '/system/download-model', {
         model_name: modelName,
         force,
         load_after: loadAfter,
+        acknowledge_low_disk: acknowledgeLowDisk,
     });
 }
 
@@ -271,12 +274,12 @@ export * from './connectorsApi';
 export const SESSION_PAGE_SIZE = 200;
 
 /** Every chat, newest first, fetched page by page so none past the first page go missing. */
-export async function listSessions(): Promise<{ sessions: Session[]; total: number }> {
+export async function listSessions(signal?: AbortSignal): Promise<{ sessions: Session[]; total: number }> {
     const byId = new Map<string, Session>();
     let total = 0;
     for (let offset = 0; ; offset += SESSION_PAGE_SIZE) {
         const page: { sessions: Session[]; total: number } = await apiFetch(
-            'GET', `/sessions?limit=${SESSION_PAGE_SIZE}&offset=${offset}`,
+            'GET', `/sessions?limit=${SESSION_PAGE_SIZE}&offset=${offset}`, undefined, undefined, signal,
         );
         total = page.total;
         // A chat updated between two page reads can shift into both; keep one.
@@ -459,7 +462,7 @@ export function sendMessageStream(
         .then((res) => {
             headers.received();
             headers.connected();
-            return consumeSSEResponse(res, callbacks, t, { silentCloseIsError: true });
+            return consumeSSEResponse(res, callbacks, t, sessionId, { silentCloseIsError: true });
         })
         .catch((err) => {
             headers.received();
@@ -551,6 +554,7 @@ async function consumeSSEResponse(
     res: Response,
     callbacks: StreamCallbacks,
     t: ReturnType<typeof log.stream.time>,
+    sessionId: string,
     { silentCloseIsError = false }: { silentCloseIsError?: boolean } = {},
 ): Promise<void> {
     log.stream.info(`SSE connection opened -> HTTP ${res.status}`);
@@ -640,6 +644,7 @@ async function consumeSSEResponse(
                         } else if (event.type === 'error') {
                             log.stream.error(`Stream error event:`, event.content);
                             errorReceived = true;
+                            if (event.unexpected && event.content) reportUnexpected(event.content, sessionId);
                             callbacks.onError(new Error(event.content || 'Unknown error'));
                         } else if (event.type === 'mcp_status') {
                             // Settings reads the same report from GET /mcp/status; here it is only logged.
@@ -720,7 +725,7 @@ export function attachToRun(
                 callbacks.onDone({ type: 'done', content: '' } as StreamEvent);
                 return;
             }
-            return consumeSSEResponse(res, callbacks, t);
+            return consumeSSEResponse(res, callbacks, t, sessionId);
         })
         .catch((err) => {
             headers.received();
@@ -803,7 +808,7 @@ export async function deleteDocument(id: string): Promise<void> {
 import type { IndexProgress } from '../utils/documentLibrary.core';
 export type { IndexProgress };
 
-export async function getDocumentStatus(id: string): Promise<{
+export async function getDocumentStatus(id: string, signal?: AbortSignal): Promise<{
     id: string;
     indexing_status: string;
     chunk_count: number;
@@ -811,7 +816,7 @@ export async function getDocumentStatus(id: string): Promise<{
     /** Null unless the document is being indexed right now. */
     progress: IndexProgress | null;
 }> {
-    return apiFetch('GET', `/documents/${id}/status`);
+    return apiFetch('GET', `/documents/${id}/status`, undefined, undefined, signal);
 }
 
 /**
@@ -939,15 +944,26 @@ export async function getFileStatus(paths: string[]): Promise<{
     return apiFetch('POST', '/files/status', { paths });
 }
 
-/** Upload a file (image/document) to the server. */
-export async function uploadFile(file: File): Promise<{
+interface UploadedFile {
     filename: string;
     original_name: string;
     url: string;
     size: number;
     content_type: string;
     is_image: boolean;
-}> {
+}
+
+/** Without a link the file would be listed as ready but missing from the message. */
+function parseUpload(body: string): UploadedFile {
+    const data = JSON.parse(body);
+    if (typeof data?.url !== 'string' || !uploadName(data.url)) {
+        throw new SyntaxError('The upload response has no usable file link.');
+    }
+    return data;
+}
+
+/** Upload a file (image/document) to the server. */
+export async function uploadFile(file: File, signal?: AbortSignal): Promise<UploadedFile> {
     const url = `${getApiBase()}/files/upload`;
     const t = log.api.time();
     log.api.info(`POST ${url}`, { fileName: file.name, size: file.size });
@@ -959,6 +975,7 @@ export async function uploadFile(file: File): Promise<{
         method: 'POST',
         headers: UI_HEADER,
         body: formData,
+        signal,
     });
 
     if (!res.ok) {
@@ -967,17 +984,17 @@ export async function uploadFile(file: File): Promise<{
         throw uploadError(res.status, errorText);
     }
 
-    const data = await res.json();
+    const data = parseUpload(await res.text());
     log.api.timed(`POST ${url} -> ${res.status}`, t, data);
     return data;
 }
 
 /** Upload a recording, reporting progress: it can take minutes, and fetch cannot say. */
-export function uploadMedia(file: File, onProgress: (percent: number) => void, signal?: AbortSignal): ReturnType<typeof uploadFile> {
+export async function uploadMedia(file: File, onProgress: (percent: number) => void, signal?: AbortSignal): Promise<UploadedFile> {
     const url = `${getApiBase()}/files/upload-media?name=${encodeURIComponent(file.name)}`;
     log.api.info(`POST ${url}`, { fileName: file.name, size: file.size });
 
-    return new Promise((resolve, reject) => {
+    const body = await new Promise<string>((resolve, reject) => {
         const request = new XMLHttpRequest();
         request.open('POST', url);
         for (const [name, value] of Object.entries(UI_HEADER)) request.setRequestHeader(name, value);
@@ -990,7 +1007,7 @@ export function uploadMedia(file: File, onProgress: (percent: number) => void, s
         signal?.addEventListener('abort', () => request.abort());
         request.onload = () => {
             if (request.status >= 200 && request.status < 300) {
-                resolve(JSON.parse(request.responseText));
+                resolve(request.responseText);
                 return;
             }
             log.api.error(`POST ${url} - HTTP ${request.status}`, { errorText: request.responseText });
@@ -999,6 +1016,8 @@ export function uploadMedia(file: File, onProgress: (percent: number) => void, s
         };
         request.send(file);
     });
+    // Parsing inside onload would leave the upload pending if the response is incomplete.
+    return parseUpload(body);
 }
 
 // -- File Search & Preview ----------------------------------------------------------

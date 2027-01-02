@@ -72,7 +72,7 @@ const PLAN: SetupPlan = {
     lemonade: { mode: 'gaia', url: 'http://127.0.0.1:13305/api/v1', reachable: true },
     chat_model: { id: GEMMA_ID, user_set: false, size_gb: 5.97, downloaded: false },
     recommended_model: GEMMA_ID, decided_after_server: false, memory_gb: 16, memory_source: 'AMD iGPU',
-    capacity_gb: 16, left_for_apps_gb: 7.8, disk: { path: 'C:\\Users\\you\\.cache\\huggingface\\hub', free_gb: 25.3, source: 'lemonade' },
+    capacity_gb: 16, left_for_apps_gb: 7.8, disk: { path: 'C:\\Users\\you\\.cache\\huggingface\\hub', free_gb: 25.3, reserve_gb: 0, source: 'lemonade' },
     download_gb: 6.3, disk_warning: null, skipped_models: [], options: [], models: [], catalog: CATALOG,
     components: COMPONENTS,
     backends: [
@@ -101,7 +101,7 @@ const PLAN_TIGHT: SetupPlan = {
 const PLAN_COLD: SetupPlan = { ...PLAN, lemonade: { mode: 'gaia', url: null, reachable: false }, decided_after_server: true, catalog: [] };
 const PLAN_PRESENT: SetupPlan = { ...PLAN, download_gb: 0, catalog: CATALOG.map((e) => (e.planned ? { ...e, downloaded: true, size_gb: 0 } : e)) };
 const PLAN_FOUND: SetupPlan = { ...PLAN, download_gb: 0, catalog: CATALOG.map((e) => (e.planned ? { ...e, size_gb: 0 } : e)) };
-const PLAN_SHORT: SetupPlan = { ...PLAN, disk: { ...PLAN.disk, path: PLAN.disk?.path ?? null, source: 'lemonade', free_gb: 2.1 } };
+const PLAN_SHORT: SetupPlan = { ...PLAN, disk: { ...PLAN.disk, path: PLAN.disk?.path ?? null, reserve_gb: PLAN.disk?.reserve_gb ?? 0, source: 'lemonade', free_gb: 2.1 } };
 const PLAN_NPU_NOT_READY: SetupPlan = {
     ...PLAN,
     npu: {

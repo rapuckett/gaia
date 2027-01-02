@@ -83,7 +83,7 @@ GAIA_API bool knownThinkFirstReply(const std::string& modelId);
 /// Whether ``modelId`` runs with thinking on when ``reasoningEffort`` is sent
 /// on the request, mirroring Python's ``requested_thinking``. Models without
 /// the ``enable_thinking`` switch still return nothing; for models with the
-/// switch, a non-empty ``reasoningEffort`` overrides the default ("off" is
+/// switch, a non-empty ``reasoningEffort`` overrides the default ("off" or "none" is
 /// false, any other level is true) so the switch never contradicts the effort.
 GAIA_API std::optional<bool> knownThinking(const std::string& modelId,
                                            const std::string& reasoningEffort);
@@ -142,5 +142,9 @@ GAIA_API std::string unavailableFeaturesPrompt(const std::string& modelId,
                                                const ToolAvailable& available,
                                                bool picturesOff = false, bool helpersOff = false,
                                                bool emailOff = false, bool mediaOff = false);
+
+/// One short prompt line naming the parts of `notOffered` this model isn't offered, for the short
+/// prompt. "" when none of them needs saying.
+GAIA_API std::string notOfferedLine(const std::vector<std::string>& notOffered, const ToolAvailable& available);
 
 } // namespace gaia

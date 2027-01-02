@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { AlertCircle, ArrowRight, Check, ChevronDown, ChevronRight, Download, HelpCircle, KeyRound, Loader2, RotateCw, Search, SlidersHorizontal, TriangleAlert } from 'lucide-react';
+import { AlertCircle, ArrowRight, Check, ChevronDown, ChevronRight, Download, HelpCircle, Keyboard, KeyRound, Loader2, RotateCw, Search, SlidersHorizontal, Sparkles, TriangleAlert, Wrench } from 'lucide-react';
 import { Popover } from './Popover';
 import './ModelPicker.css';
 import './setup/setup.css';
@@ -16,8 +16,9 @@ import {
 } from '../stores/modelStore';
 import { MODE_ICONS, RECOMMENDED_NOTES, isDownloading, modelState, placementText, sameListedModel } from './modelMeta';
 import { InfoBubble } from './InfoBubble';
-import { SupportTag } from './SupportTag';
+import { ProviderModelWarning, SupportTag } from './SupportTag';
 import { formatPrice } from './settings/cloudPrice';
+import { useModelDownload } from '../hooks/useModelDownload';
 import { useT, type Translate } from '../i18n/useT';
 import { isolate, keepTogether } from '../i18n/registry';
 import { keyStoreOf } from '../utils/keyStore';
@@ -151,7 +152,13 @@ const NO_MODE_EXPANDED: Record<RunModeId, boolean> = { local: false, gateway: fa
 
 /** Where GAIA runs, Local, AMD LLM Gateway or Cloud, with a menu to switch and to pick each mode's chat model. */
 export function RunModeChip() {
+    // Both popovers need their own positioned wrapper as the status row wraps.
+    return <><ModePicker /><AdvancedMenu /></>;
+}
+
+function ModePicker() {
     const t = useT();
+    const { requestDownload, downloadPrompt } = useModelDownload();
     const active = useModelStore((s) => s.active);
     const select = useModelStore((s) => s.select);
     const queued = useModelStore((s) => s.queued);
@@ -202,6 +209,11 @@ export function RunModeChip() {
     const closeInfo = useCallback(() => setInfoRow(null), []);
     // Stable, so Popover's focus-on-open doesn't re-run (and refocus its first button) on each render.
     const close = useCallback(() => setOpen(false), []);
+    useEffect(() => {
+        const show = () => setOpen(true);
+        window.addEventListener('gaia:open-model-menu', show);
+        return () => window.removeEventListener('gaia:open-model-menu', show);
+    }, []);
     // Set when a fresh list lands after opening, so focus moves to the current model once.
     const focusOnLoad = useRef(false);
     // Set when the Fireworks list expands, so focus moves to its first newly visible model.
@@ -424,7 +436,10 @@ export function RunModeChip() {
         setRequestsPending((n) => n + 1);
         setError(null);
         try {
-            await api.downloadModel(model);
+            if (!(await requestDownload(model))) {
+                setPickAfterDownload((p) => (p?.model === model ? null : p));
+                return;
+            }
             await load(true);
         } catch (err) {
             setPickAfterDownload((p) => (p?.model === model ? null : p));
@@ -433,7 +448,7 @@ export function RunModeChip() {
             setDownloading(null);
             setRequestsPending((n) => n - 1);
         }
-    }, [load]);
+    }, [load, requestDownload]);
 
     const startDownload = useCallback((model: string, provider: ProviderInfo, pick: boolean) => {
         setPendingDownload(null);
@@ -691,6 +706,7 @@ export function RunModeChip() {
 
     return (
         <div className="composer-chip-wrap run-mode-chip-wrap">
+            {downloadPrompt}
             <button
                 ref={anchor}
                 type="button"
@@ -717,16 +733,6 @@ export function RunModeChip() {
                 {notDownloaded && <Download size={12} aria-label={t('modelChip.notDownloaded')} />}
                 {autoSwitchError && <AlertCircle size={12} aria-label={t('modelChip.switchFailed')} />}
                 <ChevronDown size={12} aria-hidden="true" />
-            </button>
-            <button
-                type="button"
-                className="composer-chip run-mode-customize"
-                onClick={() => openSettings('model')}
-                aria-label={t('runMode.customize')}
-                title={t('runMode.customize')}
-            >
-                <SlidersHorizontal size={13} aria-hidden="true" />
-                <span className="run-mode-customize-word">{t('runMode.customizeWord')}</span>
             </button>
             <Popover open={open} onClose={close} anchor={anchor} label={t('runMode.menuLabel')} align="end" className="model-menu run-mode-menu">
                 {turnRunning && (
@@ -901,6 +907,7 @@ export function RunModeChip() {
                                             </span>
                                             <span className="popover-item-body is-inline">
                                                 <span className="popover-item-title is-model">{modelName}</span>
+                                                {provider.remote && <ProviderModelWarning model={m} />}
                                                 {!provider.remote && <SupportTag support={m.support} experimental={!!m.experimental} backendUntested={!!m.backend_untested} />}
                                                 {!provider.remote && m.size_gb ? (
                                                     <span className="popover-item-meta"><bdi dir="ltr">{m.size_gb} GB</bdi></span>
@@ -1020,6 +1027,61 @@ export function RunModeChip() {
                         <span className="popover-item-title">{t('runMode.customizeMenu')}</span>
                     </span>
                 </button>
+            </Popover>
+        </div>
+    );
+}
+
+/** Shortcuts to the actual settings panes, never a second copy of their switches. */
+function AdvancedMenu() {
+    const t = useT();
+    const openSettings = useChatStore((s) => s.openSettings);
+    const jumpToSetting = useChatStore((s) => s.jumpToSetting);
+    const anchor = useRef<HTMLButtonElement>(null);
+    const [open, setOpen] = useState(false);
+    const close = useCallback(() => setOpen(false), []);
+    const label = t('settings.section.advanced');
+    const choices = [
+        { section: 'model', Icon: SlidersHorizontal, title: 'runMode.customize', target: 'run-mode' },
+        { section: 'features', Icon: Sparkles, title: 'settings.section.features', target: null },
+        { section: 'general', Icon: Keyboard, title: 'settings.shortcuts', target: 'shortcuts' },
+        { section: 'advanced', Icon: Wrench, title: 'composer.advanced.server', target: null },
+    ] as const;
+    const move = (e: KeyboardEvent<HTMLButtonElement>) => {
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const item = e.currentTarget;
+        let next: Element | null | undefined;
+        switch (e.key) {
+            case 'ArrowDown': next = item.nextElementSibling; break;
+            case 'ArrowUp': next = item.previousElementSibling; break;
+            case 'Home': next = item.parentElement?.firstElementChild; break;
+            case 'End': next = item.parentElement?.lastElementChild; break;
+            default: return;
+        }
+        e.preventDefault();
+        if (next instanceof HTMLButtonElement) next.focus();
+    };
+    return (
+        <div className="composer-chip-wrap composer-advanced">
+            <button type="button" ref={anchor} className="composer-chip run-mode-customize"
+                onClick={() => setOpen((v) => !v)} aria-haspopup="dialog" aria-expanded={open}
+                aria-label={label} title={label}>
+                <SlidersHorizontal size={13} aria-hidden="true" />
+                <span className="run-mode-customize-word">{label}</span>
+                <ChevronDown size={12} aria-hidden="true" />
+            </button>
+            <Popover open={open} onClose={close} anchor={anchor} label={label} placement="below" className="composer-options">
+                {choices.map(({ section, Icon, title, target }) => (
+                    <button key={section} type="button" className="popover-item" onKeyDown={move} onClick={() => {
+                        close();
+                        anchor.current?.focus();
+                        if (target) jumpToSetting({ section, target: `[data-settings-target="${target}"]` });
+                        else openSettings(section);
+                    }}>
+                        <Icon size={15} aria-hidden="true" />
+                        <span className="popover-item-title">{t(title)}</span>
+                    </button>
+                ))}
             </Popover>
         </div>
     );

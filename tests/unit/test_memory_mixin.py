@@ -592,6 +592,7 @@ class TestSystemContext:
         """Prompt has a nudge to build personal memories when none exist yet."""
         prompt = mixin_host.get_memory_system_prompt()
         assert "No personal memories stored yet" in prompt
+        assert "gaia memory bootstrap" not in prompt
 
     def test_reminder_instruction_does_not_promise_an_alert(self, mixin_host):
         prompt = mixin_host.get_memory_system_prompt()
@@ -821,6 +822,7 @@ class TestSystemPrompt:
         assert "remember" in prompt.lower()
         # System context is auto-populated at init; personal memories are absent.
         assert "No personal memories stored yet" in prompt
+        assert "gaia memory bootstrap" not in prompt
 
     def test_system_prompt_says_to_remember_environment_blockers(self, mixin_host):
         """An environment blocker found mid-task is saved as an error memory."""
@@ -878,6 +880,129 @@ class TestToolRegistration:
 # ===========================================================================
 # 5. Remember Tool
 # ===========================================================================
+
+
+class TestPrivateMemoryLogs:
+    """Exercise the registered tools, including the logger behind tool dispatch."""
+
+    LOGGER = "gaia.agents.base.memory"
+
+    def test_recall_keeps_timing_and_count_without_filters(
+        self, mixin_with_tools, caplog
+    ):
+        host = mixin_with_tools
+        host.memory_store.store(
+            category="fact", content="Violetbridge library", domain="botanynotes"
+        )
+        recall = host._registered_tools["recall"]["function"]
+        with caplog.at_level(logging.DEBUG, logger=self.LOGGER):
+            result = recall(query="Violetbridge")
+            recall(category="fact", domain="botanynotes")
+        assert result["count"] >= 1
+        assert "recall: total=" in caplog.text and "results=" in caplog.text
+        assert "get_by_category" in caplog.text
+        for private in ("Violetbridge", "botanynotes", "cat='fact'", "cat=fact"):
+            assert private not in caplog.text
+
+    def test_refusals_log_why_without_the_text(self, mixin_with_tools, caplog):
+        host = mixin_with_tools
+        remember = host._registered_tools["remember"]["function"]
+        update = host._registered_tools["update_memory"]["function"]
+        kid = host.memory_store.store(category="note", content="Review the timeline")
+        material = "The master schedule for Brackenridge contains four private bookings"
+        with caplog.at_level(logging.DEBUG, logger=self.LOGGER):
+            host._original_user_input = "Remember my phone is 555-1234 leave it out"
+            assert remember(fact="Phone number is 555-1234")["status"] == "skipped"
+            host._original_user_input = "Summarize this file."
+            host._session_tool_record = [material]
+            assert remember(fact=material)["status"] == "skipped"
+            assert update(knowledge_id=kid, content=material)["status"] == "skipped"
+            transient = "MarigoldTool times out intermittently on reportlab PDF scripts"
+            assert remember(fact=transient, category="error")["status"] == "skipped"
+        assert "user said to leave out" in caplog.text
+        assert caplog.text.count("session read, unasked") == 2
+        assert "transient self-observation" in caplog.text
+        for private in ("555-1234", "Brackenridge", "MarigoldTool"):
+            assert private not in caplog.text
+
+    def test_invalid_extraction_logs_location_without_reply(self, mixin_host, caplog):
+        mixin_host.chat = MagicMock()
+        mixin_host.chat.send_messages.return_value = MagicMock(
+            text='[{"content":"Nightjar orchard",}]'
+        )
+        with caplog.at_level(logging.WARNING, logger=self.LOGGER):
+            assert mixin_host._extract_via_llm("Please save this", "Okay", []) == []
+        assert "invalid JSON" in caplog.text and "line 1" in caplog.text
+        assert "Nightjar" not in caplog.text
+
+    def test_valid_extraction_refusal_logs_the_reason_without_the_memory(
+        self, mixin_host, caplog
+    ):
+        mixin_host.chat = MagicMock()
+        mixin_host.chat.send_messages.return_value = MagicMock(
+            text=json.dumps(
+                [
+                    {
+                        "op": "add",
+                        "category": "fact",
+                        "grounded": "user",
+                        "content": "Phone number is 555-1234",
+                    },
+                    {
+                        "op": "add",
+                        "grounded": "fabricatedPrivateTag",
+                        "content": "Hillside greenhouse",
+                    },
+                ]
+            )
+        )
+        with caplog.at_level(logging.DEBUG, logger=self.LOGGER):
+            assert (
+                mixin_host._extract_via_llm(
+                    "Remember my phone is 555-1234 leave it out", "Okay", []
+                )
+                == []
+            )
+        assert "user said to leave out" in caplog.text
+        assert "ungrounded" in caplog.text
+        for private in ("555-1234", "fabricatedPrivateTag", "Hillside"):
+            assert private not in caplog.text
+
+    def test_resolved_error_logs_no_path_or_arguments(self, mixin_host, caplog):
+        args = {"path": "Hearthstone/private-file.csv"}
+        mixin_host.memory_store.store(
+            category="error",
+            content="read_file: file does not exist",
+            metadata={"operation": mixin_host._operation_key("read_file", args)},
+        )
+        with caplog.at_level(logging.DEBUG, logger=self.LOGGER):
+            mixin_host._forget_errors_for_operation("read_file", args)
+        assert "dropped a stale error" in caplog.text
+        assert "Hearthstone" not in caplog.text
+
+    def test_background_writes_do_not_copy_contents_to_logs(
+        self, mixin_with_tools, monkeypatch, caplog
+    ):
+        host = mixin_with_tools
+        monkeypatch.setattr(host.memory_store, "is_forgotten", lambda *a, **kw: True)
+        with caplog.at_level(logging.DEBUG, logger=self.LOGGER):
+            host._execute_extraction_operations(
+                [{"op": "add", "category": "fact", "content": "Hiddenbay travel"}],
+                [],
+                said_at="2026-05-22T11:31:00",
+            )
+            assert host._store_lesson("Always use Rosetree for schedules", {}, [])
+            host._auto_store_error("read_file", "Frostmill format requires UTF-8")
+            host._auto_store_error(
+                "read_file", "Pineford access denied", result={"executed": False}
+            )
+        assert "user forgot" in caplog.text and "learned" in caplog.text
+        assert (
+            "auto-stored error" in caplog.text
+            and "not persisting a refusal" in caplog.text
+        )
+        for private in ("Hiddenbay", "Rosetree", "Frostmill", "Pineford"):
+            assert private not in caplog.text
 
 
 class TestRememberTool:
@@ -1823,6 +1948,17 @@ class TestToolExecutionLogging:
         stats = mixin_with_tools.memory_store.get_tool_stats("remember")
         assert stats["total_calls"] == 0
 
+    @pytest.mark.parametrize(
+        ("name", "args"),
+        [
+            (" ReMeMbEr() ", {"fact": "silver-quince"}),
+            ("call_tool", {"tool": "remember", "args": {"fact": "silver-quince"}}),
+        ],
+    )
+    def test_memory_aliases_stay_out_of_history(self, mixin_host, name, args):
+        assert mixin_host._execute_tool(name, args)["status"] == "ok"
+        assert mixin_host.memory_store.get_tool_history(name) == []
+
     def test_execute_tool_records_duration(self, mixin_host):
         """_execute_tool records execution duration in milliseconds."""
         mixin_host._execute_tool("slow_tool", {"arg": "value"})
@@ -1891,40 +2027,73 @@ class TestPostQueryHooks:
 
     def test_heuristic_extracts_preference(self, mixin_host):
         """'I prefer X' pattern is auto-extracted as a preference."""
+        mixin_host._extract_via_llm = MagicMock(
+            return_value=[
+                {
+                    "op": "add",
+                    "category": "preference",
+                    "content": "User prefers concise responses with code examples.",
+                    "grounded_in_user": True,
+                }
+            ]
+        )
         mixin_host._after_process_query(
             user_input="I prefer concise responses with code examples.",
             assistant_response="Got it, I'll keep things concise.",
         )
+        assert mixin_host.wait_for_memory_extraction(timeout=5)
 
         prefs = mixin_host.memory_store.get_by_category("preference")
-        # May or may not extract — test that it doesn't crash
-        # and if it does extract, the category is correct
-        for p in prefs:
-            assert p["category"] == "preference"
+        assert prefs
+        assert any("concise" in p["content"].lower() for p in prefs)
+        assert all(p["category"] == "preference" for p in prefs)
 
     def test_heuristic_extracts_name(self, mixin_host):
         """'my name is X' pattern is auto-extracted as a global fact."""
+        mixin_host._extract_via_llm = MagicMock(
+            return_value=[
+                {
+                    "op": "add",
+                    "category": "fact",
+                    "content": "User's name is Alex.",
+                    "entity": "user",
+                    "scope": "user",
+                    "grounded_in_user": True,
+                }
+            ]
+        )
         mixin_host._after_process_query(
-            user_input="My name is Alex.",
+            user_input="My name is Alex and I like building software.",
             assistant_response="Nice to meet you, Alex!",
         )
+        assert mixin_host.wait_for_memory_extraction(timeout=5)
 
         facts = mixin_host.memory_store.search("Alex")
-        # If extracted, should be a fact in global context
-        for f in facts:
-            if "Alex" in f["content"]:
-                assert f["context"] == "global"
+        matches = [f for f in facts if "Alex" in f["content"]]
+        assert matches
+        assert all(f["context"] == "global" for f in matches)
 
     def test_heuristic_extracts_always_never(self, mixin_host):
         """'always/never X' patterns are auto-extracted as preferences."""
+        mixin_host._extract_via_llm = MagicMock(
+            return_value=[
+                {
+                    "op": "add",
+                    "category": "preference",
+                    "content": "Always use dark mode for code examples.",
+                    "grounded_in_user": True,
+                }
+            ]
+        )
         mixin_host._after_process_query(
             user_input="Always use dark mode for code examples.",
             assistant_response="Will do.",
         )
+        assert mixin_host.wait_for_memory_extraction(timeout=5)
 
         prefs = mixin_host.memory_store.get_by_category("preference")
-        if len(prefs) > 0:
-            assert any("dark mode" in p["content"].lower() for p in prefs)
+        assert prefs
+        assert any("dark mode" in p["content"].lower() for p in prefs)
 
     def test_short_messages_no_false_positives(self, mixin_host):
         """Short/trivial messages don't produce false positive extractions."""
@@ -1942,16 +2111,25 @@ class TestPostQueryHooks:
     def test_heuristic_extraction_inherits_active_context(self, mixin_host):
         """Auto-extracted items inherit the active context."""
         mixin_host.set_memory_context("work")
+        mixin_host._extract_via_llm = MagicMock(
+            return_value=[
+                {
+                    "op": "add",
+                    "category": "preference",
+                    "content": "User prefers TypeScript over JavaScript for this project.",
+                    "grounded_in_user": True,
+                }
+            ]
+        )
         mixin_host._after_process_query(
             user_input="I prefer TypeScript over JavaScript for this project.",
             assistant_response="Noted, TypeScript it is.",
         )
+        assert mixin_host.wait_for_memory_extraction(timeout=5)
 
         prefs = mixin_host.memory_store.get_by_category("preference", context="work")
-        # If extracted, should be in work context
-        if len(prefs) > 0:
-            for p in prefs:
-                assert p["context"] == "work"
+        assert prefs
+        assert all(p["context"] == "work" for p in prefs)
 
 
 # ===========================================================================
@@ -2440,6 +2618,7 @@ class TestSystemPromptSizeCap:
         assert "MEMORY" in prompt
         # System context is always present after init; personal memories absent.
         assert "No personal memories stored yet" in prompt
+        assert "gaia memory bootstrap" not in prompt
 
 
 # ===========================================================================
@@ -3322,11 +3501,8 @@ class TestLLMExtraction:
         )
         assert by_content["User prefers dark mode in every editor"][0] is None
         assert "User reviews deploys on Thursdays" not in by_content
-        assert any(
-            "'domain' must be a single string" in r.getMessage()
-            and "Thursdays" in r.getMessage()
-            for r in caplog.records
-        )
+        assert "'domain' must be a single string" in caplog.text
+        assert "Thursdays" not in caplog.text
 
     def test_update_dedup_does_not_self_supersede(self, extract_host):
         """Update-consolidation over near-identical content stays recallable.
@@ -4203,7 +4379,8 @@ class TestDynamicContextTemporal:
         )
 
         ctx = mixin_host.get_memory_dynamic_context()
-        assert "overdue" in ctx.lower() or "due" in ctx.lower() or ctx != ""
+        assert "Overdue reminder for dynamic context test" in ctx
+        assert "[OVERDUE " in ctx
 
     def test_dynamic_context_includes_upcoming_items(self, mixin_host):
         """Upcoming items due within 7 days appear in the dynamic context."""
@@ -4214,10 +4391,9 @@ class TestDynamicContextTemporal:
         )
 
         ctx = mixin_host.get_memory_dynamic_context()
-        # Should include either the reminder text or time info
-        assert (
-            ctx != "" or True
-        )  # Dynamic context may or may not be empty depending on implementation
+        assert "Upcoming reminder for dynamic context test" in ctx
+        assert "[DUE " in ctx
+        assert "[OVERDUE " not in ctx
 
     def test_dynamic_context_includes_current_time(self, mixin_host):
         """Dynamic context includes the current date/time."""
@@ -6057,29 +6233,46 @@ class TestBackgroundExtraction:
         bg_host.chat = self._blocking_chat(never)
         user, assistant = self._turn()
 
-        start = time.monotonic()
-        bg_host._after_process_query(user, assistant)
-        assert bg_host.wait_for_memory_extraction(timeout=5) is True
-        elapsed = time.monotonic() - start
+        try:
+            bg_host._after_process_query(user, assistant)
+            # The call is still blocked, so only giving up on it can end the wait.
+            assert bg_host.wait_for_memory_extraction(timeout=10) is True
+            assert self._stored_contents(bg_host) == []
+        finally:
+            never.set()
 
-        assert elapsed < 3.0, f"abandonment took {elapsed:.2f}s"
-        assert self._stored_contents(bg_host) == []
-        never.set()
+    def test_a_hung_extraction_does_not_delay_the_next_turn(self, bg_host):
+        """Turn two returns while turn one's extraction is still blocked."""
+        release = threading.Event()
+        extracting = threading.Event()
+        chat = self._blocking_chat(release)
+        blocked_send = chat.send_messages.side_effect
 
-    def test_a_hung_extraction_does_not_delay_the_next_turn(self, bg_host, monkeypatch):
-        """Turn two is as fast as turn one even while turn one's call hangs."""
-        monkeypatch.setattr("gaia.agents.base.memory.EXTRACTION_TIMEOUT_S", 0.5)
-        never = threading.Event()
-        bg_host.chat = self._blocking_chat(never)
+        def _send(*args, **kwargs):
+            extracting.set()
+            return blocked_send(*args, **kwargs)
+
+        chat.send_messages.side_effect = _send
+        bg_host.chat = chat
         user, assistant = self._turn()
+        returned = threading.Event()
 
-        bg_host._after_process_query(user, assistant)
-        start = time.monotonic()
-        bg_host._after_process_query(user, assistant)
-        elapsed = time.monotonic() - start
+        def second_turn() -> None:
+            bg_host._after_process_query(user, assistant)
+            returned.set()
 
-        assert elapsed < 1.0, f"second turn waited {elapsed:.2f}s"
-        never.set()
+        try:
+            bg_host._after_process_query(user, assistant)
+            assert extracting.wait(timeout=10), "extraction never started"
+            threading.Thread(target=second_turn, daemon=True).start()
+            assert returned.wait(timeout=10), "second turn waited for the extraction"
+            # The first call still holds the worker, so the second is only queued.
+            assert chat.send_messages.call_count == 1
+            assert bg_host.pending_memory_extractions() == 2
+        finally:
+            release.set()
+
+        assert bg_host.wait_for_memory_extraction(timeout=10) is True
 
     def test_back_to_back_turns_do_not_pile_up_threads(self, bg_host):
         """Ten fast turns run on one extraction thread, not ten."""
@@ -6188,10 +6381,8 @@ class TestBackgroundExtraction:
         assert "extraction skipped" in caplog.text
 
     def test_wait_returns_true_when_nothing_is_running(self, bg_host):
-        """Waiting on an idle agent returns immediately."""
-        start = time.monotonic()
-        assert bg_host.wait_for_memory_extraction(timeout=5) is True
-        assert time.monotonic() - start < 2.5
+        """An idle agent needs no waiting time at all."""
+        assert bg_host.wait_for_memory_extraction(timeout=0) is True
 
     def test_extraction_reads_the_turn_captured_at_turn_end(self, bg_host):
         """Mutating the host after the turn cannot change what was extracted."""

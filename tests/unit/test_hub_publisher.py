@@ -168,9 +168,40 @@ def test_skill_publish_prints_the_keyring_error(monkeypatch, capsys, tmp_path):
         raise publisher.PublisherError("could not read the hub token: locked")
 
     monkeypatch.setattr(publisher, "get_hub_token", _locked)
-    rc = skill_cli._handle_publish(argparse.Namespace(directory=str(tmp_path)))
+    rc = skill_cli._handle_publish(
+        argparse.Namespace(directory=str(tmp_path), dry_run=False)
+    )
     assert rc == skill_cli.EXIT_INVALID
     assert "could not read the hub token: locked" in capsys.readouterr().err
+
+
+def test_skill_publish_dry_run_needs_no_keyring(
+    clean_env, monkeypatch, capsys, tmp_path
+):
+    import argparse
+
+    from gaia.skills import cli as skill_cli
+
+    _failing_keyring(monkeypatch, RuntimeError("No recommended backend was available"))
+    skill = tmp_path / "notes"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text(
+        "---\nname: notes\ndescription: Take notes.\nversion: 1.0.0\n---\n\n# Notes\n",
+        encoding="utf-8",
+    )
+    rc = skill_cli._handle_publish(
+        argparse.Namespace(
+            directory=str(skill),
+            hub_url=None,
+            key_name="publisher",
+            publisher="",
+            unsigned=True,
+            audit_report=None,
+            dry_run=True,
+        )
+    )
+    assert rc == skill_cli.EXIT_OK
+    assert "Nothing was uploaded" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------
@@ -186,7 +217,7 @@ def test_publish_posts_to_r2_and_twine(
 
     posted = {}
 
-    def _fake_post(url, headers=None, files=None, timeout=None):
+    def _fake_post(url, headers=None, files=None, timeout=None, proxies=None):
         posted["url"] = url
         posted["auth"] = headers["Authorization"]
         posted["files"] = set(files)
@@ -233,7 +264,7 @@ def test_publish_r2_includes_readme_when_present(
 
     posted = {}
 
-    def _fake_post(url, headers=None, files=None, timeout=None):
+    def _fake_post(url, headers=None, files=None, timeout=None, proxies=None):
         posted["files"] = dict(files)
         return _FakeResponse(201, "{}")
 
@@ -258,7 +289,7 @@ def test_publish_r2_omits_readme_when_absent(
     publisher.store_token("hub", "hub-tok")
     posted = {}
 
-    def _fake_post(url, headers=None, files=None, timeout=None):
+    def _fake_post(url, headers=None, files=None, timeout=None, proxies=None):
         posted["files"] = set(files)
         return _FakeResponse(201, "{}")
 
@@ -282,7 +313,7 @@ def test_publish_r2_includes_changelog_when_present(
 
     posted = {}
 
-    def _fake_post(url, headers=None, files=None, timeout=None):
+    def _fake_post(url, headers=None, files=None, timeout=None, proxies=None):
         posted["files"] = dict(files)
         return _FakeResponse(201, "{}")
 

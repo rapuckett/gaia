@@ -5,6 +5,7 @@ import { useRef } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Popover } from '../Popover';
+import motionCss from '../../styles/motion.css?raw';
 
 function Harness({ placement }: { placement?: 'above' | 'below' }) {
     const anchor = useRef<HTMLButtonElement>(null);
@@ -35,6 +36,27 @@ afterEach(() => {
 });
 
 describe('Popover placement', () => {
+    it('tracks a button that moves before the first frame and stops tracking on close', () => {
+        let frame: FrameRequestCallback;
+        vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frame = cb; return 9; });
+        const cancel = vi.fn();
+        vi.stubGlobal('cancelAnimationFrame', cancel);
+        vi.stubGlobal('ResizeObserver', undefined);
+        layout(700, 730, 300);
+        const { unmount } = render(<Harness />);
+        const menu = screen.getByRole('dialog', { name: 'Menu' });
+        expect(menu).toHaveClass('popover-above');
+
+        vi.mocked(HTMLButtonElement.prototype.getBoundingClientRect).mockReturnValue(
+            { top: 80, bottom: 110 } as DOMRect,
+        );
+        act(() => frame(16));
+        expect(menu).toHaveClass('popover-below');
+        expect(menu.style.getPropertyValue('--popover-room')).toBe('836px');
+        unmount();
+        expect(cancel).toHaveBeenCalledWith(9);
+    });
+
     it('opens above when the menu fits there', () => {
         layout(700, 730, 300);
         render(<Harness />);
@@ -135,19 +157,79 @@ describe('Popover sideways shift', () => {
 
     afterEach(() => { document.documentElement.dir = ''; });
 
+    it.each(['ltr', 'rtl'])('keeps a phone-width menu inside the gutter during its opening animation (%s)', (dir) => {
+        const natural = { value: dir === 'rtl' ? 64 : -28 };
+        place(natural, 358, dir);
+        render(<Harness />);
+        const menu = screen.getByRole('dialog', { name: 'Menu' });
+        // jsdom doesn't play animations. Apply the actual keyframes' transforms to the menu.
+        const frames = motionCss.split('@keyframes popoverIn {')[1].split('\n}')[0];
+        const transforms = Array.from(frames.matchAll(/transform:\s*([^;]+);/g), match => match[1]);
+        expect(transforms).toHaveLength(2);
+        expect(frames).not.toMatch(/\btranslate\s*:/);
+        for (const transform of transforms) {
+            menu.style.transform = transform;
+            const left = natural.value + Number.parseFloat(menu.style.translate || '0');
+            expect(left).toBeGreaterThanOrEqual(14);
+            expect(left + menu.offsetWidth).toBeLessThanOrEqual(window.innerWidth - 14);
+        }
+    });
+
+    it.each(['ltr', 'rtl'])('fits the chat as a side pane opens and closes without resizing the window (%s)', (dir) => {
+        const natural = { value: dir === 'rtl' ? 420 : 140 };
+        place(natural, 440, dir);
+        vi.stubGlobal('innerWidth', 1000);
+        const observed = new Set<Element>();
+        let resize: () => void;
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(callback: () => void) { resize = callback; }
+            observe(target: Element) { observed.add(target); }
+            disconnect() { observed.clear(); }
+        });
+        const bounds = dir === 'rtl' ? { left: 0, right: 740 } : { left: 260, right: 1000 };
+        vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockImplementation(
+            () => ({ ...bounds, top: 0, bottom: 960 }) as DOMRect,
+        );
+        // jsdom has no layout. Model a 440px menu responding to its CSS width limit.
+        vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            return Math.min(440, parseFloat(this.style.getPropertyValue('--popover-span')) || 440);
+        });
+        const { container, unmount } = render(<div style={{ overflowX: 'hidden' }}><Harness /></div>);
+        const menu = screen.getByRole('dialog', { name: 'Menu' });
+        expect(observed.has(container.firstElementChild!)).toBe(true);
+        expect(menu.offsetWidth).toBe(440);
+        act(() => {
+            if (dir === 'rtl') bounds.left = 360;
+            else bounds.right = 640;
+            resize();
+        });
+        const left = natural.value + parseFloat(menu.style.translate || '0');
+        expect(left).toBe(bounds.left + 14);
+        expect(left + menu.offsetWidth).toBe(bounds.right - 14);
+
+        act(() => {
+            if (dir === 'rtl') bounds.left = 0;
+            else bounds.right = 1000;
+            resize();
+        });
+        expect(menu.offsetWidth).toBe(440);
+        unmount();
+        expect(observed.size).toBe(0);
+    });
+
     it('measures from the shift on screen when it re-places before React commits one', () => {
         const natural = { value: 64 };
         place(natural);
         render(<Harness />);
         const menu = screen.getByRole('dialog', { name: 'Menu' });
-        expect(menu.style.transform).toBe('translateX(-46px)');
+        expect(menu.style.translate).toBe('-46px');
 
         natural.value = 100;
         act(() => {
             window.dispatchEvent(new Event('resize'));
             window.dispatchEvent(new Event('resize'));
         });
-        expect(menu.style.transform).toBe('translateX(-82px)');
+        expect(menu.style.translate).toBe('-82px');
     });
 
     it('keeps its shift when the painted box still carries the old one', () => {
@@ -158,7 +240,7 @@ describe('Popover sideways shift', () => {
         render(<Harness />);
         const menu = screen.getByRole('dialog', { name: 'Menu' });
         act(() => { window.dispatchEvent(new Event('resize')); });
-        expect(menu.style.transform).toBe('translateX(-46px)');
+        expect(menu.style.translate).toBe('-46px');
     });
 
     it.each(['ltr', 'rtl'])('pulls a box past either window edge inside the gutter (%s)', (dir) => {
@@ -166,18 +248,18 @@ describe('Popover sideways shift', () => {
         place(natural, 200, dir);
         render(<Harness />);
         const menu = screen.getByRole('dialog', { name: 'Menu' });
-        expect(menu.style.transform).toBe('translateX(54px)');
+        expect(menu.style.translate).toBe('54px');
 
         natural.value = 300;
         act(() => { window.dispatchEvent(new Event('resize')); });
-        expect(menu.style.transform).toBe('translateX(-124px)');
+        expect(menu.style.translate).toBe('-124px');
     });
 
     it.each([['ltr', 14], ['rtl', -24]])('pins a box wider than the window to its inline start (%s)', (dir, left) => {
         const natural = { value: 0 };
         place(natural, 400, dir);
         render(<Harness />);
-        expect(screen.getByRole('dialog', { name: 'Menu' }).style.transform).toBe(`translateX(${left}px)`);
+        expect(screen.getByRole('dialog', { name: 'Menu' }).style.translate).toBe(`${left}px`);
     });
 });
 

@@ -5,8 +5,8 @@
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChangesSection, totalText } from '../ChangesSection';
-import { isolate, stripIsolates } from '../../../i18n/registry';
+import { ChangesSection, totalText, useChanges } from '../ChangesSection';
+import { isolate, ref, stripIsolates } from '../../../i18n/registry';
 import { translator } from '../../../i18n/translator';
 import { tEn } from '../../../i18n/useT';
 import { useChatStore } from '../../../stores/chatStore';
@@ -82,8 +82,13 @@ beforeEach(() => {
     mocked.getSessionChanges.mockResolvedValue(CHANGES);
 });
 
+function Section({ busy, onJump }: { busy: boolean; onJump: (id: number) => boolean }) {
+    const data = useChanges(SID, busy);
+    return <ChangesSection sessionId={SID} busy={busy} data={data} outputPaths={new Set()} onJumpToMessage={onJump} />;
+}
+
 function renderSection(onJump = vi.fn(() => true), busy = false) {
-    return render(<ChangesSection sessionId={SID} busy={busy} onJumpToMessage={onJump} />);
+    return render(<Section busy={busy} onJump={onJump} />);
 }
 
 describe('ChangesSection', () => {
@@ -129,10 +134,17 @@ describe('ChangesSection', () => {
     it('reviews every file as one diff across turns', async () => {
         renderSection();
         fireEvent.click(await screen.findByRole('button', { name: tEn('chg.review') }));
-        const dialog = screen.getByRole('dialog', { name: tEn('mobileApp.changes.chat.reviewTitle') });
+        const dialog = screen.getByRole('dialog', { name: tEn('chg.review') });
         expect(dialog).toHaveTextContent('C:\\repo\\app.py');
         expect(dialog).toHaveTextContent('x = 2');
         expect(dialog).toHaveTextContent('C:\\repo\\util.py');
+        const filter = within(dialog).getByRole('searchbox');
+        expect(filter).toHaveFocus();
+        fireEvent.change(filter, { target: { value: 'UTIL' } });
+        expect(dialog).not.toHaveTextContent('app.py');
+        expect(dialog).toHaveTextContent('1 / 3');
+        fireEvent.change(filter, { target: { value: '' } });
+        expect(dialog).toHaveTextContent('app.py');
     });
 
     it('undoes everything only after confirmation', async () => {
@@ -259,8 +271,8 @@ describe('ChangesSection', () => {
     it('re-reads totals when a reply ends', async () => {
         const { rerender } = renderSection();
         await waitFor(() => expect(mocked.getSessionChanges).toHaveBeenCalledTimes(1));
-        rerender(<ChangesSection sessionId={SID} busy onJumpToMessage={() => true} />);
-        rerender(<ChangesSection sessionId={SID} busy={false} onJumpToMessage={() => true} />);
+        rerender(<Section busy onJump={() => true} />);
+        rerender(<Section busy={false} onJump={() => true} />);
         await waitFor(() => expect(mocked.getSessionChanges).toHaveBeenCalledTimes(2));
     });
 });
@@ -273,26 +285,26 @@ describe('ChangesSection git', () => {
     it('commits only after the drafted message is shown and confirmed, with the user’s edits', async () => {
         mocked.commitChanges.mockResolvedValue({ root: REPO.root, commit: 'abc1234', files: ['app.py', 'util.py', 'old.txt'], ignored: [] });
         renderSection();
-        fireEvent.click(await screen.findByRole('button', { name: tEn('mobileApp.changes.git.commit') }));
+        fireEvent.click(await screen.findByRole('button', { name: tEn('chatGit.commit') }));
         expect(mocked.commitChanges).not.toHaveBeenCalled();
-        const dialog = screen.getByRole('dialog', { name: tEn('mobileApp.changes.git.commitTitle') });
-        const summary = within(dialog).getByLabelText(tEn('mobileApp.changes.git.summary'));
+        const dialog = screen.getByRole('dialog', { name: tEn('chatGit.commitTitle') });
+        const summary = within(dialog).getByLabelText(tEn('chatGit.summary'));
         expect(summary).toHaveValue('Add a helper for the totals');
         fireEvent.change(summary, { target: { value: 'Add totals helper' } });
-        fireEvent.click(within(dialog).getByRole('button', { name: tEn('mobileApp.changes.git.commitGo.other', { n: 3 }) }));
+        fireEvent.click(within(dialog).getByRole('button', { name: tEn('chatGit.commitFiles', { files: tEn('chg.files.other', { n: 3 }) }) }));
         await waitFor(() => expect(mocked.commitChanges).toHaveBeenCalledWith(
             SID, 'C:\\repo', 'Add totals helper\n\nFiles:\n- app.py\n- util.py\n- old.txt',
         ));
-        expect(await screen.findByText(tEn('mobileApp.changes.git.committedAs.other', { n: 3, hash: isolate('abc1234', 'ltr') }), { exact: false })).toBeInTheDocument();
+        expect(await screen.findByText(tEn('chatGit.saved', { files: tEn('chg.files.other', { n: 3 }), id: isolate('abc1234', 'ltr') }), { exact: false })).toBeInTheDocument();
     });
 
     it('answers Commit with an empty title by marking the title, focusing it and saying what to do', async () => {
         renderSection();
-        fireEvent.click(await screen.findByRole('button', { name: tEn('mobileApp.changes.git.commit') }));
-        const dialog = screen.getByRole('dialog', { name: tEn('mobileApp.changes.git.commitTitle') });
-        const summary = within(dialog).getByLabelText(tEn('mobileApp.changes.git.summary'));
+        fireEvent.click(await screen.findByRole('button', { name: tEn('chatGit.commit') }));
+        const dialog = screen.getByRole('dialog', { name: tEn('chatGit.commitTitle') });
+        const summary = within(dialog).getByLabelText(tEn('chatGit.summary'));
         fireEvent.change(summary, { target: { value: '  ' } });
-        const go = within(dialog).getByRole('button', { name: tEn('mobileApp.changes.git.commitGo.other', { n: 3 }) });
+        const go = within(dialog).getByRole('button', { name: tEn('chatGit.commitFiles', { files: tEn('chg.files.other', { n: 3 }) }) });
         expect(go).toBeEnabled();
 
         fireEvent.click(go);
@@ -307,14 +319,27 @@ describe('ChangesSection git', () => {
 
     it('answers Open PR with an empty title the same way', async () => {
         renderSection();
-        fireEvent.click(await screen.findByRole('button', { name: tEn('mobileApp.changes.git.pr') }));
-        const dialog = screen.getByRole('dialog', { name: tEn('mobileApp.changes.git.prTitle') });
-        const title = within(dialog).getByLabelText(tEn('mobileApp.changes.git.prTitleField'));
+        fireEvent.click(await screen.findByRole('button', { name: tEn('chatGit.createPr') }));
+        const dialog = screen.getByRole('dialog', { name: tEn('chatGit.prTitle') });
+        const title = within(dialog).getByLabelText(tEn('chatGit.title'));
         fireEvent.change(title, { target: { value: '' } });
-        fireEvent.click(within(dialog).getByRole('button', { name: tEn('mobileApp.changes.git.prGo') }));
+        fireEvent.click(within(dialog).getByRole('button', { name: tEn('chatGit.publish') }));
         expect(mocked.createPullRequest).not.toHaveBeenCalled();
         expect(title).toHaveFocus();
         expect(within(dialog).getByRole('alert')).toHaveTextContent('Add a title first.');
+    });
+
+    it('shows every eligible commit path even if only one had edits at the last status check', async () => {
+        mocked.getSessionGit.mockResolvedValue({
+            available: true, repos: [{ ...REPO, uncommitted: ['util.py'] }],
+        });
+        renderSection();
+        fireEvent.click(await screen.findByRole('button', { name: /Commit…/ }));
+        const dialog = screen.getByRole('dialog', { name: 'Commit this chat’s changes' });
+        expect(within(dialog).getAllByRole('listitem')).toHaveLength(3);
+        expect(within(dialog).getByText('Uncommitted').parentElement).toHaveTextContent('util.py');
+        expect(within(dialog).getByRole('button', { name: 'Commit changes' })).toBeEnabled();
+        expect(dialog).toHaveTextContent('including any you made outside GAIA');
     });
 
     it('names the files git ignores as left out of the commit', async () => {
@@ -323,11 +348,10 @@ describe('ChangesSection git', () => {
             repos: [{ ...REPO, files: ['app.py'], uncommitted: ['app.py'], ignored: ['out/summary.csv'] }],
         });
         renderSection();
-        fireEvent.click(await screen.findByRole('button', { name: tEn('mobileApp.changes.git.commit') }));
-        const dialog = screen.getByRole('dialog', { name: tEn('mobileApp.changes.git.commitTitle') });
-        expect(within(dialog).getByText(tEn('mobileApp.changes.git.ignored.one'))).toBeInTheDocument();
-        expect(within(dialog).getByText('out/summary.csv')).toBeInTheDocument();
-        expect(within(dialog).getByRole('button', { name: tEn('mobileApp.changes.git.commitGo.one', { n: 1 }) })).toBeInTheDocument();
+        fireEvent.click(await screen.findByRole('button', { name: tEn('chatGit.commit') }));
+        const dialog = screen.getByRole('dialog', { name: tEn('chatGit.commitTitle') });
+        expect(within(dialog).getByText('out/summary.csv').parentElement).toHaveTextContent(tEn('chatGit.ignore'));
+        expect(within(dialog).getByRole('button', { name: 'Commit 1 file' })).toBeInTheDocument();
     });
 
     it('a repo whose only changes are ignored is not shown as committed', async () => {
@@ -336,14 +360,14 @@ describe('ChangesSection git', () => {
             repos: [{ ...REPO, files: [], uncommitted: [], ignored: ['build/a.bin'] }],
         });
         renderSection();
-        expect(await screen.findByRole('button', { name: tEn('mobileApp.changes.git.commit') })).toBeDisabled();
-        expect(screen.queryByText(new RegExp(`· ${tEn('mobileApp.changes.git.committed')}`))).not.toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: tEn('chatGit.commit') })).toBeDisabled();
+        expect(screen.queryByText(new RegExp(`· ${tEn('chatGit.committed')}`))).not.toBeInTheDocument();
     });
 
     it('closing the commit dialog runs nothing', async () => {
         renderSection();
-        fireEvent.click(await screen.findByRole('button', { name: tEn('mobileApp.changes.git.commit') }));
-        fireEvent.click(within(screen.getByRole('dialog', { name: tEn('mobileApp.changes.git.commitTitle') })).getByRole('button', { name: tEn('sp.cancel') }));
+        fireEvent.click(await screen.findByRole('button', { name: tEn('chatGit.commit') }));
+        fireEvent.click(within(screen.getByRole('dialog', { name: tEn('chatGit.commitTitle') })).getByRole('button', { name: tEn('turnChanges.cancel') }));
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         expect(mocked.commitChanges).not.toHaveBeenCalled();
     });
@@ -351,13 +375,53 @@ describe('ChangesSection git', () => {
     it('opens a pull request only after confirmation, and shows where', async () => {
         mocked.createPullRequest.mockResolvedValue({ root: REPO.root, url: 'https://github.com/o/r/pull/7' });
         renderSection();
-        fireEvent.click(await screen.findByRole('button', { name: tEn('mobileApp.changes.git.pr') }));
-        const dialog = screen.getByRole('dialog', { name: tEn('mobileApp.changes.git.prTitle') });
-        expect(dialog).toHaveTextContent(tEn('chg.git.prNote', { branch: isolate('feature/totals', 'ltr'), remote: isolate('origin', 'ltr') }));
+        fireEvent.click(await screen.findByRole('button', { name: tEn('chatGit.createPr') }));
+        const dialog = screen.getByRole('dialog', { name: tEn('chatGit.prTitle') });
+        expect(within(dialog).getByText('feature/totals')).toBeVisible();
+        expect(within(dialog).getByText('origin')).toBeVisible();
+        expect(dialog).toHaveTextContent(tEn('chatGit.prHelp'));
+        expect(dialog).toHaveTextContent(tEn('chatGit.localEdits'));
+        expect(dialog).toHaveTextContent(/Files touched in this chat.*3/);
+        expect(within(dialog).getAllByText(tEn('chatGit.uncommitted'))).toHaveLength(3);
         expect(mocked.createPullRequest).not.toHaveBeenCalled();
-        fireEvent.click(within(dialog).getByRole('button', { name: tEn('mobileApp.changes.git.prGo') }));
+        fireEvent.click(within(dialog).getByRole('button', { name: tEn('chatGit.publish') }));
         await waitFor(() => expect(mocked.createPullRequest).toHaveBeenCalledWith(SID, 'C:\\repo', REPO.draft.title, REPO.draft.body));
-        expect(await screen.findByText(tEn('mobileApp.changes.git.opened', { url: isolate('https://github.com/o/r/pull/7', 'ltr') }), { exact: false })).toBeInTheDocument();
+        expect(await screen.findByText(tEn('chatGit.opened', { url: isolate('https://github.com/o/r/pull/7', 'ltr') }), { exact: false })).toBeInTheDocument();
+    });
+
+    it.each([false, true])('never guesses the commit status when it has no pending paths (unchecked %s)', async (unknown) => {
+        const why = 'Git status was unavailable.';
+        mocked.getSessionGit.mockResolvedValue({
+            available: true, repos: [{ ...REPO, uncommitted: [], status_unchecked: unknown ? why : undefined }],
+        });
+        renderSection();
+        fireEvent.click(await screen.findByRole('button', { name: /Create PR…/ }));
+        const dialog = screen.getByRole('dialog', { name: 'Create a pull request' });
+        expect(Boolean(within(dialog).queryByText(why))).toBe(unknown);
+        expect(dialog).not.toHaveTextContent('Uncommitted');
+        expect(within(dialog).getAllByRole('listitem')).toHaveLength(3);
+    });
+
+    it.each([
+        ["You're on main. Switch to a new branch to open a pull request.", /Du bist auf main/],
+        ['Install the GitHub CLI (gh) to open a pull request from here.', /Installiere GitHub/],
+        ['This repository has no remote to push to.', /kein Remote/],
+        ['Server refused this repository.', /Server refused/],
+    ] as const)('explains %s in the selected language when known', async (reason, translated) => {
+        const locale = useChatStore.getState().locale;
+        useChatStore.setState({ locale: 'de' });
+        try {
+            mocked.getSessionGit.mockResolvedValue({
+                available: true,
+                repos: [{ ...REPO, branch: 'main', pr_blocked: reason,
+                    status_unchecked: "This repository's git settings name programs that `git status` would run, so GAIA didn't check which of these files are committed." }],
+            });
+            renderSection();
+            expect(await screen.findByText(translated)).toBeVisible();
+            expect(screen.getByText(/Programme starten/)).toBeVisible();
+        } finally {
+            act(() => useChatStore.setState({ locale }));
+        }
     });
 
     it('explains why a PR cannot be opened from here', async () => {
@@ -366,7 +430,7 @@ describe('ChangesSection git', () => {
             repos: [{ ...REPO, branch: 'main', pr_blocked: "You're on main. Switch to a new branch to open a pull request." }],
         });
         renderSection();
-        expect(await screen.findByRole('button', { name: tEn('mobileApp.changes.git.pr') })).toBeDisabled();
+        expect(await screen.findByRole('button', { name: tEn('chatGit.createPr') })).toBeDisabled();
         expect(screen.getByText(/Switch to a new branch/)).toBeInTheDocument();
     });
 
@@ -378,22 +442,22 @@ describe('ChangesSection git', () => {
         });
         renderSection();
         const commit = await screen.findByRole('button', { name: /Commit…/ });
-        expect(screen.getByText(tEn('mobileApp.changes.git.statusUnchecked'))).toBeInTheDocument();
-        expect(screen.queryByText(why)).not.toBeInTheDocument();
+        expect(screen.getByText(why)).toBeInTheDocument();
         expect(screen.queryByText(/· committed/)).not.toBeInTheDocument();
         expect(commit).toBeEnabled();
         fireEvent.click(commit);
         const dialog = screen.getByRole('dialog', { name: 'Commit this chat’s changes' });
-        expect(within(dialog).getByRole('button', { name: 'Commit 3 files' })).toBeInTheDocument();
+        expect(within(dialog).getByRole('button', { name: 'Commit changes' })).toBeInTheDocument();
+        expect(within(dialog).getAllByRole('listitem')).toHaveLength(3);
         expect(mocked.commitChanges).not.toHaveBeenCalled();
     });
 
     it('shows a refused commit in the dialog and keeps it open', async () => {
         mocked.commitChanges.mockRejectedValue(new Error('`git commit -F` failed: pre-commit hook failed'));
         renderSection();
-        fireEvent.click(await screen.findByRole('button', { name: tEn('mobileApp.changes.git.commit') }));
-        const dialog = screen.getByRole('dialog', { name: tEn('mobileApp.changes.git.commitTitle') });
-        await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: tEn('mobileApp.changes.git.commitGo.other', { n: 3 }) })); });
+        fireEvent.click(await screen.findByRole('button', { name: tEn('chatGit.commit') }));
+        const dialog = screen.getByRole('dialog', { name: tEn('chatGit.commitTitle') });
+        await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: tEn('chatGit.commitFiles', { files: tEn('chg.files.other', { n: 3 }) }) })); });
         expect(within(dialog).getByRole('alert')).toHaveTextContent('pre-commit hook failed');
     });
 
@@ -401,7 +465,7 @@ describe('ChangesSection git', () => {
         mocked.getSessionGit.mockResolvedValue({ available: true, repos: [] });
         renderSection();
         await screen.findByText(readsAs('3 files changed, +13 −4'));
-        expect(screen.queryByRole('button', { name: tEn('mobileApp.changes.git.commit') })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: tEn('chatGit.commit') })).not.toBeInTheDocument();
     });
 });
 
@@ -412,10 +476,10 @@ describe('ChangesSection in Arabic', () => {
         try {
             const ar = translator('ar');
             renderSection();
-            fireEvent.click(await screen.findByRole('button', { name: ar('mobileApp.changes.git.commit') }));
-            const dialog = screen.getByRole('dialog', { name: ar('mobileApp.changes.git.commitTitle') });
-            expect(dialog).toHaveTextContent(ar('chg.git.commitNote', { root: isolate(REPO.root, 'ltr'), branch: isolate(REPO.branch, 'ltr') }));
-            expect(within(dialog).getByRole('button', { name: ar.plural('mobileApp.changes.git.commitGo', 3) })).toBeInTheDocument();
+            fireEvent.click(await screen.findByRole('button', { name: ar('chatGit.commit') }));
+            const dialog = screen.getByRole('dialog', { name: ar('chatGit.commitTitle') });
+            expect(dialog).toHaveTextContent(ar('chatGit.commitHelp', { root: isolate(REPO.root, 'ltr'), branch: isolate(REPO.branch, 'ltr') }));
+            expect(within(dialog).getByRole('button', { name: ar('chatGit.commitFiles', { files: ref('chg.files.other', { n: 3 }) }) })).toBeInTheDocument();
         } finally {
             useChatStore.setState({ locale: 'en' });
         }
@@ -450,7 +514,7 @@ describe('ChangesSection marks hidden characters in names', () => {
         expect(name.getAttribute('title')).toBe('C:\\repo\\invoice[U+202E]txt.md');
 
         fireEvent.click(screen.getByRole('button', { name: /Review changes/ }));
-        const dialog = screen.getByRole('dialog', { name: "Review this chat's changes" });
+        const dialog = screen.getByRole('dialog', { name: 'Review changes' });
         expect(dialog).toHaveTextContent('C:\\repo\\invoice[U+202E]txt.md');
         expect(document.body.textContent).not.toContain('\u202E');
     });

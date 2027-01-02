@@ -115,6 +115,10 @@ class FakeLemonade:
                     entry.update(
                         runtime_key_set=True, models_discovered=fake.auth_models
                     )
+                if path == "uninstall" and isinstance(body, dict):
+                    fake.providers = [
+                        p for p in fake.providers if p["name"] != body.get("provider")
+                    ]
                 self._reply(
                     {
                         "status": "success",
@@ -169,8 +173,13 @@ def _clean_env(monkeypatch, tmp_path):
     for name in ("LEMONADE_AMD_API_KEY", "LEMONADE_FIREWORKS_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GAIA_HOME", str(tmp_path / "gaia-home"))
-    # The AMD gateway's network check must not reach the real network.
+    # Keep both provider checks offline. These tests simulate a rejected key.
+    # During a list outage GAIA would keep the key for a later retry.
+    from gaia.llm.providers import fireworks
     from gaia.ui.routers import providers
+
+    rejected = fireworks.ModelListCheck(fireworks.ModelListState.REJECTED)
+    monkeypatch.setattr(fireworks, "check_model_list", lambda _key: rejected)
 
     monkeypatch.setattr(
         providers, "check_gateway_reachable", lambda base_url=None: None
@@ -465,7 +474,7 @@ class TestSetupConnect:
             "/api/providers/fireworks/connect",
             json={"api_key": "pasted", "allow_server_change": True},
         )
-        assert r.status_code >= 400, r.text
+        assert r.status_code == 422, r.text
         # GAIA added it there under the yes, so it takes it off again.
         assert users_server.posts("uninstall") == [
             {"backend": "cloud", "provider": "fireworks"}
@@ -473,13 +482,33 @@ class TestSetupConnect:
         assert _yeses() == []
         assert keyring == {}
 
+    def test_list_outage_rolls_back_new_consent_but_keeps_the_key_for_retry(
+        self, client, users_server, keyring, monkeypatch
+    ):
+        from gaia.llm.providers import fireworks
+
+        outage = fireworks.ModelListCheck(fireworks.ModelListState.FAILING, "HTTP 503")
+        monkeypatch.setattr(fireworks, "check_model_list", lambda _key: outage)
+        users_server.auth_models = 0
+        r = client.post(
+            "/api/providers/fireworks/connect",
+            json={"api_key": "pasted", "allow_server_change": True},
+        )
+        assert r.status_code == 503, r.text
+        assert users_server.posts("uninstall") == [
+            {"backend": "cloud", "provider": "fireworks"}
+        ]
+        assert _yeses() == []
+        assert "pasted" in keyring.values()
+        assert "pasted" not in r.text
+
     def test_a_failed_connect_on_a_yes_from_before_removes_nothing(
         self, client, users_server, keyring
     ):
         _yes("fireworks")
         users_server.auth_models = 0
         r = client.post("/api/providers/fireworks/connect", json={"api_key": "pasted"})
-        assert r.status_code >= 400, r.text
+        assert r.status_code == 422, r.text
         assert users_server.posts("uninstall") == []
         assert _yeses() == ["fireworks"]
 
@@ -542,6 +571,19 @@ class TestSetupConnect:
         assert _yeses() == []
         assert cloud_providers.find("venice") is None
         assert keyring == {}
+
+    def test_a_provider_their_server_has_is_added_without_a_question_or_a_change(
+        self, client, users_server, keyring
+    ):
+        users_server.providers = [
+            {**_provider("venice"), "base_url": self.ADD["base_url"]}
+        ]
+        r = client.post("/api/providers", json={**self.ADD, "api_key": ""})
+        assert r.status_code == 200, r.text
+        assert users_server.setup_writes() == []
+        assert _yeses() == []
+        assert keyring == {}
+        assert cloud_providers.find("venice") is not None
 
     def test_a_yes_adds_the_provider_on_the_users_server(
         self, client, users_server, keyring

@@ -17,7 +17,7 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import urlsplit
 
 from gaia.daemon.sidecars import fetch
-from gaia.harness_cli import GAIACPP_PRINT_SWITCHES
+from gaia.harness_cli import GAIACPP_PRINT_SWITCHES, native_server_from_env
 
 # parseArgs in cpp/agents/gaiacpp/main.cpp consumes the next argument of
 # these switches even when it looks like a second switch. Include the
@@ -98,6 +98,9 @@ def settings_flags(
         # no saved mode, leave the native defaults alone. Applying the Python
         # host's automatic low-RAM mode here can disable an SDK's memory.
         cfg = GaiaConfig.load(profile)
+        if cfg.harness_mode is None and not cfg.harness_parts:
+            # A chosen "full" would pass --all-features and lift gaiacpp's own limits.
+            return argv, ()
         setup = harness_modes.resolve(cfg.harness_mode or "full", cfg.harness_parts)
     flags, left_on = harness_modes.gaiacpp_flags(setup), ()
     if flags:
@@ -139,7 +142,7 @@ def external_key_env(
         return {}
     # external_api_key compares the complete normalized URL before touching
     # the credential store, including the port and any path prefix.
-    key = external_api_key(target_url or env.get("GAIA_BASE_URL") or url)
+    key = external_api_key(target_url or native_server_from_env(env) or url)
     if not key:
         return {}
     return {
@@ -149,7 +152,7 @@ def external_key_env(
     }
 
 
-def _launch_options(argv: Sequence[str]) -> Tuple[Dict[str, str], int]:
+def launch_options(argv: Sequence[str]) -> Tuple[Dict[str, str], int]:
     """Return the switches and where defaults can go before the prompt."""
     options = {}
     i = 1
@@ -172,6 +175,29 @@ def _launch_options(argv: Sequence[str]) -> Tuple[Dict[str, str], int]:
             )
         options[name] = value
     return options, i
+
+
+def print_update_hint(argv: Sequence[str]) -> Optional[str]:
+    """Explain a rejected print command without retrying the prompt."""
+    from gaia.daemon.sidecars.errors import PlatformError
+
+    options, _ = launch_options(argv)
+    if "-p" not in options or "--deny-gated" not in options:
+        return None
+    binary = Path(argv[0])
+    try:
+        if "--deny-gated" in fetch.native_flagship_flags(binary):
+            return None
+    except (PlatformError, UnicodeDecodeError) as exc:
+        raise PlatformError(
+            f"could not check the installed gaiacpp options: {exc}"
+        ) from exc
+    return (
+        f"The gaiacpp at {binary} lacks --deny-gated, required for this run. "
+        "Update it with `gaia agent-program download` or point GAIA_GAIACPP_PATH "
+        "at a matching build. If your Python code passes binary=, change that path "
+        "or omit it."
+    )
 
 
 def _native_settings(
@@ -285,7 +311,12 @@ def _saved_flags(
         options
     ):
         skip.add("--no-documents")
-    if "--image-model" in options or "--transcribe-model" in options:
+    if {
+        "--image-model",
+        "--transcribe-model",
+        "--enable-3d-tools",
+        "--enable-sd-edit-tools",
+    }.intersection(options):
         skip.add("--no-media")
     defaults = []
     pending = iter(flags)
@@ -345,7 +376,7 @@ def prepare_launch(
                 overrides.setdefault(name, os.environ[name])
     try:
         env = child_env(overrides)
-        options, index = _launch_options(command)
+        options, index = launch_options(command)
         profile = _alternate_profile(options, env)
         if profile is not None:
             for name in (

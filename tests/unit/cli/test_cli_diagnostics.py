@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tarfile
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -27,6 +28,7 @@ def install(tmp_path, monkeypatch, in_memory_keyring):
         d.mkdir(parents=True)
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
     monkeypatch.setenv("GAIA_HOME", str(gaia_dir))
+    monkeypatch.delenv("GAIA_LOG_FILE", raising=False)
     monkeypatch.setenv("GAIA_DAEMON_HOME", str(daemon_dir))
     monkeypatch.delenv("GAIA_CONFIG_DIR", raising=False)
 
@@ -85,6 +87,21 @@ def test_bundles_daemon_lemonade_and_sidecar_logs(install):
     assert members["lemonade/lemond.log"] == b"lemond\n"
 
 
+def test_a_moved_home_bundles_its_logs_and_the_older_ones(install, monkeypatch):
+    tmp_path, _ = install
+    logs = tmp_path / ".gaia" / "logs"
+    logs.mkdir()
+    (logs / "gaia-tui.log").write_bytes(b"older\n")
+    moved = tmp_path / "moved"
+    (moved / "logs").mkdir(parents=True)
+    (moved / "logs" / "gaia-tui.log").write_bytes(b"current\n")
+    monkeypatch.setenv("GAIA_HOME", str(moved))
+
+    members = _bundle(tmp_path)
+    assert members["logs/gaia-tui.log"] == b"current\n"
+    assert members["older-logs/gaia-tui.log"] == b"older\n"
+
+
 def test_no_secrets_and_no_state_files(install):
     tmp_path, _ = install
     members = _bundle(tmp_path)
@@ -105,7 +122,8 @@ def test_no_logs_omits_every_log(install):
 
 def test_macos_uses_macos_tools_and_gaias_real_ports(install, monkeypatch):
     tmp_path, calls = install
-    monkeypatch.setattr(sys, "platform", "darwin")
+    # Only change the CLI's tool selection. GPU and PID checks need the real OS.
+    monkeypatch.setattr("gaia.cli.sys", Mock(wraps=sys, platform="darwin"))
     info = _bundle(tmp_path)["system-info.txt"].decode()
 
     tools = {cmd[0] for cmd in calls}
@@ -123,7 +141,7 @@ def test_macos_uses_macos_tools_and_gaias_real_ports(install, monkeypatch):
 
 def test_linux_keeps_its_tools(install, monkeypatch):
     tmp_path, calls = install
-    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr("gaia.cli.sys", Mock(wraps=sys, platform="linux"))
     _bundle(tmp_path)
 
     assert ["lsb_release", "-a"] in calls
@@ -132,12 +150,8 @@ def test_linux_keeps_its_tools(install, monkeypatch):
 
 
 def test_windows_skips_posix_tools(install, monkeypatch):
-    from gaia.llm import lemonade_embedded
-
     tmp_path, calls = install
-    monkeypatch.setattr(sys, "platform", "win32")
-    # The real check calls the Windows API, which a faked platform doesn't have.
-    monkeypatch.setattr(lemonade_embedded, "pid_exists", lambda pid: True)
+    monkeypatch.setattr("gaia.cli.sys", Mock(wraps=sys, platform="win32"))
     _bundle(tmp_path)
 
     tools = {cmd[0] for cmd in calls}

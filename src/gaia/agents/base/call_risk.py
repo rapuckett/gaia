@@ -163,6 +163,10 @@ def script_refusal(args: Any) -> Optional[str]:
     return COMMAND_UNCHECKED if unchecked else SCRIPT_CANT_READ
 
 
+#: Prompt argument GAIA adds to a skill call that only saves new files in the
+#: chat's folders: their resolved paths. Never taken from the model.
+NEW_FILES_ARG = "_new_files"
+
 SHELL_TOOLS = frozenset({"run_shell_command", "wait_for_condition"})
 
 _FILE_WRITE_TOOLS = frozenset(
@@ -555,6 +559,7 @@ __all__ = [
     "EXACT_TEXT_ARG",
     "IMAGE_READER_ARG",
     "NEEDS_PERSON_ARG",
+    "NEW_FILES_ARG",
     "READ",
     "RERUN_QUESTION_ARG",
     "RISK_NOTE_ARG",

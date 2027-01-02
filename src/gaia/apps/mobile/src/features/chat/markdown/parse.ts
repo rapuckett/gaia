@@ -28,7 +28,7 @@ export function parseAnswer(text: string, streaming: boolean, math = true, file 
     // Text the parser would take seconds on, or overflow on, has its marks hidden while it is parsed.
     const source = untangle(written);
     const tree = processor.runSync(processor.parse(source), { value: source }) as Root;
-    if (source !== written) remarkShowHidden()(tree);
+    if (source !== written) remarkShowHidden()(tree as Parameters<ReturnType<typeof remarkShowHidden>>[0]);
     return tree;
 }
 

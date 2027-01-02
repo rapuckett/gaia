@@ -205,9 +205,19 @@ def test_the_cloud_notice_is_one_line_naming_the_model_once():
 @pytest.mark.parametrize(
     "kwargs,name",
     [
+        ({"model": "amd.Llama-4/Maverick"}, "Llama-4/Maverick"),
+        (
+            {"model": "lab.team/model", "cloud_provider_lookup": lambda _: "lab"},
+            "team/model",
+        ),
         ({"model": "fireworks.accounts/fireworks/models/glm-4p6"}, "glm-4p6"),
         ({"model": "claude-sonnet-4-5", "use_claude": True}, "claude-sonnet-4-5"),
         ({"model": "Gemma-4-E4B-it-GGUF"}, "Gemma-4-E4B-it-GGUF"),
+        # A path is only "on this PC" once proven; the catalog isn't read here.
+        (
+            {"model": "/models/local/model.gguf", "proven_local": lambda _: True},
+            "model.gguf",
+        ),
     ],
 )
 def test_the_notice_names_the_model_without_its_routing_prefix(kwargs, name):

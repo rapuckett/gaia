@@ -158,6 +158,7 @@ type ChatModel struct {
 	updateCheckOnLaunch bool
 
 	providerPanel *providers.Model
+	missingModels map[string]bool
 	// modelSetup is /models, /gpu or first-run setup. It outlives its screen
 	// while a /models download runs in the background; modelSetupOpen is
 	// whether it is on screen.
@@ -461,7 +462,8 @@ type ChatModel struct {
 	modelRemote  bool
 	// modelPlace is the agent's model_place: "local", "cloud", "unknown", or
 	// "" when no agent has placed the model the header names.
-	modelPlace string
+	modelPlace       string
+	samplingRevision uint64 // a later choice or reset supersedes a pending level lookup
 	// plan is the running turn's plan checklist (plan.go).
 	plan livePlan
 	// stageCall is true while the legacy stream is inside an update_plan call.
@@ -572,6 +574,8 @@ type ChatModel struct {
 	// discordSetup is the in-flight Discord setup: the token prompt, then the
 	// pairing step it watches. Nil when no setup is open.
 	discordSetup *discordSetupState
+	// turnsAsked counts the questions typed here, so the Discord tip can wait.
+	turnsAsked int
 	// discordOffered stops a second launch-time offer within one run.
 	discordOffered bool
 	// automationRefs are the ids /automations last listed, so
@@ -1078,6 +1082,9 @@ func (m ChatModel) updateChat(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case updateSavedMsg:
 		return m.handleUpdateSaved(msg)
+
+	case samplingLevelsMsg:
+		return m.showSamplingLevels(msg)
 
 	case imageResultMsg:
 		return m.handleImageResult(msg)
@@ -1931,7 +1938,9 @@ func (m ChatModel) submit(query string) (tea.Model, tea.Cmd) {
 	if isUpdateCommand(query) {
 		return m.runUpdateCommand(updateCommandArg(query))
 	}
-	// `/image` takes free-form arguments too: a model id, a size.
+	if word, ok := commandWord(query); ok && word == samplingCommand {
+		return m.runSamplingCommand(commandArg(query, samplingCommand))
+	}
 	if isImageCommand(query) {
 		return m.runImageCommand(query)
 	}
@@ -2024,10 +2033,7 @@ func (m ChatModel) submit(query string) (tea.Model, tea.Cmd) {
 			m.updateViewport()
 			return m, nil
 		}
-		panel := providers.New(m.lemonadeBaseURL, m.width, m.height).WithCurrent(providerOfBackend(m.modelBackend)).WithCurrentModel(m.modelID)
-		m.providerPanel = &panel
-		m.palette.open = false
-		return m, panel.Init()
+		return m.openModelPicker()
 
 	case "/agents":
 		if m.hubClient == nil {
@@ -2142,6 +2148,9 @@ func (m ChatModel) submit(query string) (tea.Model, tea.Cmd) {
 	case "/full-access never":
 		return m.setFullAccessDefault(false)
 
+	case "/trust":
+		return m.trustProject()
+
 	case "/workspace", "/workspace on":
 		return m.toWorkspace()
 
@@ -2233,6 +2242,7 @@ func (m ChatModel) sendQuery(query string) (tea.Model, tea.Cmd) {
 		Role:    RoleUser,
 		Content: query,
 	})
+	m.turnsAsked++
 	return m.startTurn(query)
 }
 
@@ -2271,6 +2281,7 @@ func (m ChatModel) startTurn(query string) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(
 		m.spinner.Tick,
 		func() tea.Msg {
+			m.bindSavedSampling()
 			ch, err := c.Send(ctx, query)
 			if err != nil {
 				return errMsg{err: err, turnSeq: seq}
@@ -2850,10 +2861,12 @@ func (m *ChatModel) updateViewport() {
 	// already builds the whole transcript.
 	m.msgSpans = make([]msgSpan, 0, len(m.messages))
 
-	// Show welcome message if no messages yet
-	if len(m.messages) == 0 && !m.streaming && !m.memoryLoading && m.memoryView == nil {
+	if m.onlyStartupNotes() && !m.streaming && !m.memoryLoading && m.memoryView == nil {
 		sb.WriteString(m.renderWelcome())
 		sb.WriteString("\n")
+		if len(m.messages) > 0 {
+			sb.WriteString("\n")
+		}
 	}
 
 	// Counted as the transcript is written rather than measured afterwards:
@@ -2952,6 +2965,17 @@ func (m *ChatModel) updateViewport() {
 	if m.followTail {
 		m.viewport.GotoBottom()
 	}
+}
+
+// onlyStartupNotes reports a session nothing has happened in yet, which is when
+// the welcome screen is shown.
+func (m ChatModel) onlyStartupNotes() bool {
+	for _, msg := range m.messages {
+		if !msg.Startup {
+			return false
+		}
+	}
+	return true
 }
 
 func (m ChatModel) renderWelcome() string {
@@ -3886,7 +3910,7 @@ func (m ChatModel) agentIdentity() string {
 			version = live
 		}
 	}
-	identity := "agent " + strings.ToLower(m.agentID)
+	identity := m.agentLabel()
 	if version != "" {
 		identity += " v" + version
 	}
@@ -3896,6 +3920,10 @@ func (m ChatModel) agentIdentity() string {
 	}
 	return identity
 }
+
+// agentLabel is the status bar's name for the agent. The header has the version
+// and program; repeating them here left no room for the permission mode.
+func (m ChatModel) agentLabel() string { return "agent " + strings.ToLower(m.agentID) }
 
 // versionMax caps a reported version so a broken agent cannot crowd the header.
 const versionMax = 32
@@ -3924,7 +3952,7 @@ func (m ChatModel) renderIdentityChip() string {
 // renderStatusBar is the one-row bar at the foot of the chat screen.
 func (m ChatModel) renderStatusBar() string {
 	barState := components.StatusBarState{
-		AgentName:        m.agentIdentity(),
+		AgentName:        m.agentLabel(),
 		Connected:        m.connected,
 		Streaming:        m.streaming,
 		AwaitingDecision: m.confirmation != nil && m.confirmation.Pending(),

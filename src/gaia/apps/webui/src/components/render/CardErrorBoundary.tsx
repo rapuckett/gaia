@@ -4,6 +4,7 @@
 import { Component } from 'react';
 import type { ReactNode } from 'react';
 import { getT } from '../../i18n/useT';
+import { crashText, reportUnexpected } from '../../utils/unexpectedErrors';
 
 interface CardErrorBoundaryProps {
     children: ReactNode;
@@ -29,6 +30,7 @@ export class CardErrorBoundary extends Component<CardErrorBoundaryProps, CardErr
 
     componentDidCatch(error: unknown): void {
         console.error('[CardErrorBoundary] card render failed:', error);
+        reportUnexpected(crashText(error, 'card'));
     }
 
     render(): ReactNode {

@@ -21,12 +21,9 @@ import (
 
 // --- discoverability: "/" opens, mid-word doesn't ---------------------------
 
-// Uses gaiaTestModel, not newTestModel: only the flagship agent is offered
-// every command (availability.go gates /setup, /model, /provider to it), so
-// an empty filter offering all 7 needs a flagship-capable session.
+// Only the native flagship on an integrated-GPU PC offers every command.
 func TestSlashOnAnEmptyComposerOpensThePalette(t *testing.T) {
-	m := gaiaTestModel(t)
-	m.gpuApplies = true // /gpu is offered only on an integrated-GPU PC
+	m := gaiacppChat(t)
 	m = typeInto(t, m, "/")
 
 	if !m.palette.open {
@@ -375,6 +372,7 @@ func TestPaletteListsEverySubmitCommand(t *testing.T) {
 	seen["/skills"] = true   // dispatched by isSkillsCommand, like /model
 	seen[quitCommand] = true // dispatched by isQuitCommand (commandgate.go)
 	seen["/research"] = true // dispatched by isResearchCommand (research.go)
+	seen["/sampling"] = true // dispatched with its arguments by runSamplingCommand
 	seen["/model"] = true
 	seen["/mode"] = true // dispatched by isModeCommand (runmode.go)
 	if !known["/model"] {
@@ -499,9 +497,10 @@ func containsAll(haystack []string, want ...string) bool {
 // With room to spare, every description shows whole and starts in one column.
 func TestPaletteShowsDescriptionsWholeAndAligned(t *testing.T) {
 	items := filterPaletteCommands("/", nil)
-	box, _, ok := buildPaletteBox("/", items, 0, 160, 40)
+	// Tall enough for every command, so none scrolls out of view.
+	box, _, ok := buildPaletteBox("/", items, 0, 160, len(items)+10)
 	if !ok {
-		t.Fatal("palette did not render on a 160x40 window")
+		t.Fatal("palette did not render on a window tall enough for every command")
 	}
 	plain := ansi.Strip(box)
 	col := -1

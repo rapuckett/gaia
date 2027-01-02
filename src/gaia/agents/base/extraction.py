@@ -24,6 +24,7 @@ from gaia.agents.base.completion import (
     _scan_paths,
     named_outputs,
 )
+from gaia.canonical_path import is_off_this_pc
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +121,10 @@ def read_snapshot(path, validator, limit=None, *, prompt_user=False):
     limit = MAX_CHARS if limit is None else limit
     if validator is None:
         raise ValueError("File permission validator is unavailable")
-    real = os.path.realpath(os.path.expanduser(path))
+    real = os.path.expanduser(path)
+    # A network path stays as written: the validator refuses it unopened.
+    if not is_off_this_pc(real):
+        real = os.path.realpath(real)
     allowed, reason = validator.validate_read(real, prompt_user=prompt_user)
     if not allowed:
         raise ValueError(reason)
@@ -361,7 +365,11 @@ def parse_page(reply, page, base, fields=()):
         raise ValueError(
             f"Reply is not complete JSON ({str(error)[:80]}); it may have been cut off"
         ) from error
-    if not isinstance(data, dict) or data.get("complete") is not True:
+    if not isinstance(data, dict) or "complete" not in data:
+        raise ValueError('Reply must include a top-level "complete" boolean')
+    if not isinstance(data["complete"], bool):
+        raise ValueError('"complete" must be a JSON boolean (true or false)')
+    if not data["complete"]:
         raise ValueError("Extractor did not confirm that the page was finished")
     items = data.get("items")
     if not isinstance(items, list) or len(items) > MAX_ITEMS:
@@ -373,15 +381,18 @@ def parse_page(reply, page, base, fields=()):
         text, quote = item.get("text"), item.get("quote")
         if isinstance(text, str):
             text = text.replace("\r\n", "\n").replace("\r", "\n")
-        for value in (text, quote, *(item.get("fields") or {}).values()):
+        values = item.get("fields", {})
+        if not fields and not values:
+            # Some models add an empty placeholder to a text-only reply.
+            values = {}
+        if not isinstance(values, dict):
+            raise ValueError('Item "fields" must be a JSON object')
+        for value in (text, quote, *values.values()):
             if isinstance(value, str) and not _encodable(value):
                 raise ValueError("Reply contains invalid Unicode text")
         if fields:
-            values = item.get("fields")
-            if (
-                not isinstance(values, dict)
-                or set(values) != set(fields)
-                or any(not isinstance(v, str) or not v.strip() for v in values.values())
+            if set(values) != set(fields) or any(
+                not isinstance(v, str) or not v.strip() for v in values.values()
             ):
                 raise ValueError(
                     "Every requested field must be present (use not stated for missing source facts)"
@@ -759,6 +770,7 @@ class ExtractionLedger:
             p
             for p in source_paths(source_clause)
             if os.path.splitext(p)[1].lower() not in _BINARY_SUFFIXES | _DATA_EXTENSIONS
+            and not is_off_this_pc(p)
             and os.path.lexists(self.key(p))
             # A folder is where the work happens, not a document to inventory.
             and not os.path.isdir(self.key(p))

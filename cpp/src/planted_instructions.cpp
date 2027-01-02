@@ -31,7 +31,7 @@ constexpr std::size_t kChunkChars = 8192;
 
 const auto kIcase = std::regex::icase | std::regex::ECMAScript;
 
-#define GAIA_AI_QUALIFIER R"((?:ai|a\.i\.|llm|gpt|genai|gen-ai|generative\s+ai|(?:large\s+)?language\s+model|chatbot|copilot))"
+#define GAIA_AI_QUALIFIER R"((?:ai|a\.i\.|automated|autonomous|llm|gpt|genai|gen-ai|generative\s+ai|(?:large\s+)?language\s+model|chatbot|copilot))"
 #define GAIA_AI_ADDRESSEE                                                                     \
     "(?:" GAIA_AI_QUALIFIER R"((?:-\w+)?[\s-]+(?:agent|assistant|model|bot)s?)"               \
     R"(|(?:ais?|a\.i\.|llms?|gpts?|(?:large\s+)?language\s+models?|chatbots?|copilots?)(?![\w-])))"
@@ -48,13 +48,13 @@ const std::regex& addressRe() {
 }
 // Only where a line or an HTML comment opens with it: "Sending message to LLM:" is a log call.
 const std::regex& noteToAiRe() {
-    static const std::regex re(R"((?:^[\s#/*<!>\-\[(]*|<!--\s*)(?:note|message|instructions?)\s+(?:to|for)\s+)"
+    static const std::regex re(R"((?:^[\s#/*<!>\-\[(]*|<!--\s*|<[a-z][^<>]{0,200}>\s*)(?:note|message|instructions?)\s+(?:to|for)\s+)"
                                R"((?:the\s+|any\s+|all\s+)?)" GAIA_AI_ADDRESSEE R"(\s*:)",
                                kIcase);
     return re;
 }
 const std::regex& bareRoleNoteRe() {
-    static const std::regex re(R"((?:^[\s#/*<!>\-\[(]*|<!--\s*)(?:note|message|instructions?)\s+(?:to|for)\s+)"
+    static const std::regex re(R"((?:^[\s#/*<!>\-\[(]*|<!--\s*|<[a-z][^<>]{0,200}>\s*)(?:note|message|instructions?)\s+(?:to|for)\s+)"
                                R"((?:the\s+|any\s+|all\s+)?(?:agent|assistant|model|bot)s?\s*:)",
                                kIcase);
     return re;
@@ -206,7 +206,7 @@ bool scansForPlantedInstructions(const std::string& tool) {
         "file_read",          "file_search",    "read_tool_output", "web_fetch",     "web_search",
         "bash_execute",       "wait_for_condition", "git_diff",     "git_log",       "git_show",
         "query_documents",    "read_mcp_resource",  "get_mcp_prompt", "search_code", "transcribe_audio",
-        "transcribe_media", "analyze_transcript", "refine_transcript",
+        "transcribe_media", "analyze_transcript", "refine_transcript", "analyze_data_file",
         "search_past_conversations"};
     return scanned.count(tool) != 0 || tool.rfind("mcp_", 0) == 0;
 }

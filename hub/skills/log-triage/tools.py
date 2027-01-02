@@ -49,8 +49,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 from gaia.agents.base.tools import tool
+from gaia.canonical_path import is_off_this_pc
 from gaia.logger import get_logger
 from gaia.skills.errors import SkillPermissionError
+from gaia.skills.saves import SavesFiles
 
 # A reload re-imports tools.py; drop the cached engine so it is re-read with it.
 for _name in [m for m in sys.modules if m.split(".")[0] == "log_triage_engine"]:
@@ -69,16 +71,19 @@ log = get_logger(__name__)
 
 def _output_refusal(out: Path, inputs: Sequence[Path]) -> Optional[str]:
     """Why the output file may not be written, before the scope check."""
-    resolved = out.resolve()
-    if any(resolved == p.resolve() for p in inputs):
-        return (
-            f"output_path '{out}' is one of the input logs; inputs are never written."
-        )
-    if resolved.exists():
-        return (
-            f"'{out}' already exists: triage_logs never overwrites a file and never "
-            "writes to its input logs. Pick a new name."
-        )
+    # A share is not looked up: the write's scope check decides about it.
+    if not is_off_this_pc(out):
+        resolved = out.resolve()
+        if any(resolved == p.resolve() for p in inputs):
+            return (
+                f"output_path '{out}' is one of the input logs; inputs are never "
+                "written."
+            )
+        if resolved.exists():
+            return (
+                f"'{out}' already exists: triage_logs never overwrites a file and "
+                "never writes to its input logs. Pick a new name."
+            )
     if out.suffix.lower() not in (".json", ".csv", ".txt"):
         return (
             "output_path must end in .json (full detail), or .csv or .txt (the "
@@ -103,7 +108,16 @@ def _not_written(compact: Dict[str, Any], reason: str) -> Dict[str, Any]:
     }
 
 
-@tool(timeout=DEFAULT_TIME_BUDGET_S + 120, display_label="Triaging logs")
+def _list_to_save(args: Dict[str, Any]) -> List[Path]:
+    given = str(args.get("output_path") or "").strip().strip('"')
+    return [Path(os.path.expanduser(given))] if given else []
+
+
+@tool(
+    timeout=DEFAULT_TIME_BUDGET_S + 120,
+    display_label="Triaging logs",
+    preflight=SavesFiles("triage_logs", _list_to_save),
+)
 def triage_logs(
     paths: List[str],
     glob: str = "",

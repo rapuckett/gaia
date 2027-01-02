@@ -65,6 +65,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any, Callable, Dict, Iterator, List, Optional, Sequence
 
+from gaia.canonical_path import is_off_this_pc
 from gaia.logger import get_logger
 from gaia.skills.errors import SkillError, SkillPermissionError
 from gaia.skills.preferences import (
@@ -140,6 +141,9 @@ class SkillCall:
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _in_flight: bool = field(default=False, repr=False)
     _released: bool = field(default=False, repr=False)
+    #: Set while a call allowed only to save these files runs (gaia.skills.saves).
+    _only_files: Optional[List[str]] = field(default=None, repr=False)
+    _created: List[str] = field(default_factory=list, repr=False)
 
     @property
     def skill_name(self) -> str:
@@ -162,6 +166,35 @@ class SkillCall:
                 "SKILL.md, then reload the skill."
             )
 
+    def check_save(self, path: Path) -> None:
+        """Refuse a file the call was not cleared for, or one that has appeared."""
+        from gaia.skills.saves import file_key, replaces_nothing
+
+        key = file_key(path)
+        if key in self._created:
+            return
+        new = replaces_nothing(self.agent, key)
+        if self._only_files is not None and (key not in self._only_files or not new):
+            raise SkillPermissionError(
+                f"Not saved: {path} "
+                + (
+                    "was created or changed by something else since GAIA checked it"
+                    if key in self._only_files
+                    else "is not the file this call was allowed to save"
+                )
+                + ". Call the tool again."
+            )
+        if new:
+            self._created.append(key)
+
+    def _note_created(self) -> None:
+        from gaia.skills.saves import file_hash, made_by_gaia
+
+        for key in self._created:
+            digest = file_hash(key)
+            if digest is not None:
+                made_by_gaia(self.agent)[key] = digest
+
     def wrap(self, tool: Callable[..., Any]) -> Callable[..., Any]:
         """*tool*, deleting the temporary folder itself if :func:`bind` gave up.
 
@@ -173,9 +206,13 @@ class SkillCall:
 
         @functools.wraps(tool)
         def run(*args: Any, **kwargs: Any) -> Any:
+            from gaia.skills.saves import take_checked_files
+
+            self._only_files = take_checked_files(self.agent, tool.__name__)
             try:
                 return tool(*args, **kwargs)
             finally:
+                self._note_created()
                 with self._lock:
                     self._in_flight = False
                     abandoned = self._released
@@ -277,6 +314,12 @@ def path_argument_refusal(agent: Any, tool_args: Dict[str, Any]) -> Optional[dic
     return None
 
 
+def _resolved(path: str | os.PathLike) -> Path:
+    """*path* with links followed; a share stays as written, for the access check."""
+    given = Path(os.path.expanduser(str(path)))
+    return given if is_off_this_pc(given) else given.resolve()
+
+
 def check_read(path: str | os.PathLike) -> Path:
     """*path*, resolved, if the agent may read it.
 
@@ -286,7 +329,7 @@ def check_read(path: str | os.PathLike) -> Path:
     from gaia.agents.tools.path_access import read_access_error
 
     call = current()
-    resolved = Path(os.path.expanduser(str(path))).resolve()
+    resolved = _resolved(path)
     refusal = read_access_error(call.agent, str(resolved))
     if refusal is not None:
         raise SkillPermissionError(refusal["error"])
@@ -304,17 +347,20 @@ def check_write(path: str | os.PathLike, *, content_size: int = 0) -> Path:
         SkillPermissionError: outside the agent's allowed folders, a protected
             location, or the user declined.
     """
+    from gaia.agents.base.tool_outcome import note_change
     from gaia.agents.tools.path_access import write_access_error
 
     call = current()
-    resolved = Path(os.path.expanduser(str(path))).resolve()
+    resolved = _resolved(path)
     refusal = write_access_error(call.agent, str(resolved), content_size=content_size)
     if refusal is not None:
         raise SkillPermissionError(refusal["error"])
+    call.check_save(resolved)
     # So the turn's completion check counts the file this tool saves.
     evidence = getattr(call.agent, "_completion_evidence", None)
     if evidence is not None:
         evidence.expect_skill_write(str(resolved))
+    note_change(str(resolved))
     return resolved
 
 
@@ -493,11 +539,15 @@ def _temp_root(call: SkillCall) -> Path:
         from gaia.config import gaia_home
 
         base = gaia_home() / "skill-temp" / call.skill_name
-        if os.name == "nt" and len(str(base)) > _MAX_TEMP_BASE:
-            base = Path(tempfile.gettempdir()) / "gaia-skill-temp" / call.skill_name
+        if os.name == "nt":
+            # Programs see the resolved path in UTF-16 units, even for a relative home.
+            units = len(str(base.resolve()).encode("utf-16-le", "surrogatepass")) // 2
+            if units > _MAX_TEMP_BASE:
+                # Keep only the private call folder when TEMP itself is long.
+                base = Path(tempfile.gettempdir())
         base.mkdir(parents=True, exist_ok=True)
         # Resolved, so _inside compares like with like when GAIA_HOME is a link.
-        call._temp_root = Path(tempfile.mkdtemp(prefix="call-", dir=base)).resolve()
+        call._temp_root = Path(tempfile.mkdtemp(prefix="gaia-", dir=base)).resolve()
     return call._temp_root
 
 

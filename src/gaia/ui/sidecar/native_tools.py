@@ -21,8 +21,15 @@ _DENIED_BY_USER_RE = re.compile(r"^Tool '[^']+' execution denied by user$")
 WRITE_FILES_PROMPT = "write_files"
 
 #: What an "always" answer covers when it also opens a place outside the chat's
-#: folders. It ends with the chat, so it is never kept for every chat.
-_CHAT_ONLY_SCOPES = ("new files in ", "reading files in ")
+#: folders, runs any code of a language or uses a skill's tool. It ends with the
+#: chat, so it is never kept for every chat.
+_CHAT_ONLY_SCOPES = (
+    "new files in ",
+    "reading files in ",
+    "bash_execute:chat:",
+    "wait_for_condition:chat:",
+    "run_skill_tool:",
+)
 
 
 _CHANGES_SCOPE = "changes to files in "
@@ -139,6 +146,18 @@ def unwrap_call_tool(tool: str, args: Any) -> Tuple[str, Any]:
     return tool, args
 
 
+def skill_tool_call(tool: str, args: Any) -> Tuple[str, Any]:
+    """``run_skill_tool`` as the ``skill/tool`` it ran, the name the apps have words for."""
+    if tool == "run_skill_tool" and isinstance(args, dict):
+        skill, inner = args.get("skill"), args.get("tool")
+        if isinstance(skill, str) and isinstance(inner, str) and skill and inner:
+            inner_args = args.get("arguments")
+            return f"{skill}/{inner}", (
+                inner_args if isinstance(inner_args, dict) else {}
+            )
+    return tool, args
+
+
 def as_flagship_call(tool: str, args: Any) -> Tuple[str, Any]:
     """*tool* and *args* under the flagship's names; unchanged for any other tool."""
     tool, args = unwrap_call_tool(tool, args)
@@ -240,6 +259,13 @@ def normalize_native_result(data: Any) -> Any:
     return {**data, "status": "denied"}
 
 
+def skill_tool_result(tool: str, data: Any) -> Any:
+    """What a skill's own tool returned, out of ``run_skill_tool``'s wrapper; else *data*."""
+    if tool == "run_skill_tool" and isinstance(data, dict):
+        return data.get("result")
+    return data
+
+
 def native_command_output(
     tool: str, command: Any, data: Any
 ) -> Optional[Dict[str, Any]]:
@@ -313,6 +339,11 @@ def native_result_summary(tool: str, data: Any) -> Optional[str]:
         total = data.get("total")
         found = total if isinstance(total, int) else len(data["matches"])
         return f"Found {_count(found, 'match', 'matches')}"
+    if tool == "file_search" and "largest_folders" in data:
+        so_far = " so far" if data.get("incomplete") else ""
+        return (
+            f"Added up {_count(data['files'], 'file', 'files')}: {data['size']}{so_far}"
+        )
     if tool == "bash_execute" and "exit_code" in data:
         return _shell_summary(data)
     if tool == "web_fetch" and isinstance(data.get("total_chars"), int):

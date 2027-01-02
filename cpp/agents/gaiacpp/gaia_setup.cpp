@@ -17,11 +17,13 @@
 #include <array>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iomanip>
+#include <tuple>
 #include <iostream>
 #include <limits>
 #include <optional>
@@ -518,9 +520,47 @@ std::string savedEmbeddingModel() {
     throw std::runtime_error("Unknown embedding_device in " + path.u8string() + ". Choose gpu, npu or auto.");
 }
 
-std::string savedThinkingLevel(const std::string& modelId) {
-    const fs::path path = gaiaConfigFile();
-    const json cfg = readJsonObject(path);
+static std::string choiceKey(std::string id) {
+    // Lemonade lists a user-added model with and without its "user." prefix.
+    id = detail::lowerAscii(detail::trim(id));
+    return id.rfind("user.", 0) == 0 ? id.substr(5) : id;
+}
+
+ChatSampling parseChatSampling(const json& sampling) {
+    ChatSampling result;
+    if (!sampling.is_object()) throw std::invalid_argument("sampling must be an object");
+    for (const auto& item : sampling.items()) {
+        const auto& key = item.key();
+        const auto& value = item.value();
+        if (key == "enable_thinking") {
+            if (!value.is_boolean()) throw std::invalid_argument("sampling.enable_thinking must be true or false");
+            result.enableThinking = value.get<bool>();
+        } else if (key == "top_k") {
+            if (!value.is_number_integer() || value.get<double>() < 0 ||
+                value.get<double>() > (std::numeric_limits<int>::max)()) {
+                throw std::invalid_argument("sampling.top_k must be a whole number from 0 to 2147483647");
+            }
+            result.topK = value.get<int>();
+        } else {
+            const auto number = [&](int limit = 0) {
+                const double n = value.is_number() ? value.get<double>() : -1;
+                if (!std::isfinite(n) || n < 0 || (limit && n > limit)) {
+                    const std::string range = limit ? "from 0 to " + std::to_string(limit) : "at least 0";
+                    throw std::invalid_argument("sampling." + key + " must be a number " + range);
+                }
+                return n;
+            };
+            if (key == "temperature") result.temperature = number(2);
+            else if (key == "top_p") result.topP = number(1);
+            else if (key == "min_p") result.minP = number(1);
+            else if (key == "repeat_penalty") result.repeatPenalty = number();
+            else throw std::invalid_argument("unknown sampling field: " + key);
+        }
+    }
+    return result;
+}
+
+static std::string thinkingLevel(const json& cfg, const fs::path& path, const std::string& modelId) {
     const auto levels = cfg.find("thinking_levels");
     if (levels == cfg.end() || levels->is_null() || modelId.empty()) return "";
     const std::string fix = " Choose a thinking level under Settings > Models, or remove \"thinking_levels\" "
@@ -548,6 +588,11 @@ std::string savedThinkingLevel(const std::string& modelId) {
         return chosen;
     }
     return "";
+}
+
+std::string savedThinkingLevel(const std::string& modelId) {
+    const fs::path path = gaiaConfigFile();
+    return thinkingLevel(readJsonObject(path), path, modelId);
 }
 
 std::string savedCloudEffort(const std::string& modelId) {
@@ -581,6 +626,69 @@ void applySavedEffort(AgentConfig& cfg, const std::function<bool()>& hosted) {
     if (effort.empty() || !hosted()) return;
     cfg.reasoningEffort = effort;
     cfg.reasoningEffortOptional = true;
+}
+
+bool applyChatChoices(AgentConfig& cfg, const ChatLaunch& launch, const std::function<bool()>& hosted,
+                      bool explicitTarget) {
+    const fs::path path = gaiaConfigFile();
+    json doc = json::object();
+    try {
+        doc = readJsonObject(path);
+    } catch (const std::runtime_error& e) {
+        // Naming both model and server is the documented way around an unreadable file.
+        if (!explicitTarget) throw;
+        std::cerr << "gaiacpp: cannot read saved chat settings: " << e.what() << '\n';
+    }
+    json choices = json::object();
+    if (auto rows = doc.find("chat_sampling"); rows != doc.end()) {
+        if (!rows->is_object()) throw std::invalid_argument(path.u8string() + ": chat_sampling must map model IDs to settings");
+        for (const auto& [name, row] : rows->items()) {
+            if (choiceKey(name) != choiceKey(cfg.modelId)) continue;
+            if (!row.is_object()) throw std::invalid_argument(path.u8string() + ": chat_sampling for " + name + " must be an object");
+            if (!hosted()) choices = row;
+            break;
+        }
+    }
+    const std::string before = cfg.reasoningEffort;
+    const bool optional = cfg.reasoningEffortOptional;
+    cfg.reasoningEffort = launch.effort;
+    cfg.reasoningEffortOptional = false;
+    if (launch.automaticThinking || !launch.effort.empty() || launch.sampling.contains("enable_thinking")) {
+        choices.erase("enable_thinking");
+        choices.erase("reasoning_effort");
+    } else {
+        cfg.reasoningEffort = thinkingLevel(doc, path, cfg.modelId);
+        if (auto effort = choices.find("reasoning_effort"); effort != choices.end()) {
+            const std::string level = effort->is_string() ? effort->get<std::string>() : "";
+            if (!cfg.reasoningEffort.empty() || level.empty() || level == "auto" || !validReasoningEffort(level)) {
+                throw std::invalid_argument("Invalid or conflicting thinking level for " + cfg.modelId +
+                                            ". Reset it in Settings > Models.");
+            }
+            cfg.reasoningEffort = level;
+            choices.erase(effort);
+        }
+        if (choices.contains("enable_thinking") && !cfg.reasoningEffort.empty()) {
+            throw std::invalid_argument("Conflicting thinking settings for " + cfg.modelId + ". Reset them in Settings > Models.");
+        }
+        if (cfg.reasoningEffort.empty() && !choices.contains("enable_thinking") && doc.contains("cloud_reasoning_effort")) {
+            const std::string effort = savedCloudEffort(cfg.modelId);
+            if (!effort.empty() && hosted()) {
+                cfg.reasoningEffort = effort;
+                cfg.reasoningEffortOptional = true;
+            }
+        }
+    }
+    choices.update(launch.sampling);
+    const auto previous = cfg.chatSampling;
+    try {
+        cfg.chatSampling = parseChatSampling(choices);
+    } catch (const std::invalid_argument& e) {
+        throw std::invalid_argument(path.u8string() + ": chat_sampling for " + cfg.modelId + ": " + e.what());
+    }
+    const auto fields = [](const ChatSampling& c) {
+        return std::tie(c.temperature, c.topP, c.topK, c.minP, c.repeatPenalty, c.enableThinking);
+    };
+    return fields(previous) != fields(cfg.chatSampling) || before != cfg.reasoningEffort || optional != cfg.reasoningEffortOptional;
 }
 
 int localWindowFor(LemonadeClient& client, const std::string& modelId, int automatic) {
@@ -659,6 +767,32 @@ int apiMinor(const std::string& version) {
     }
 }
 
+// The daemon detail can include a URL, terminal commands and the tail of a
+// server log. Recognize its startup failures without copying that text to chat.
+std::string appStartFailure(int status, const std::string& why) {
+    const auto starts = [&](const char* prefix) { return why.rfind(prefix, 0) == 0; };
+    const std::string setup = " Check Settings > Models > Setup.";
+    if (starts("GAIA does not run its own Lemonade Server") || starts("LEMONADE_BASE_URL is set to") ||
+        starts("GAIA is set to use your Lemonade Server at")) {
+        return "GAIA is set to use a separate model server. Start that server or check Settings > Models > Setup.";
+    }
+    if (starts("GAIA's Lemonade Server is not installed") || starts("GAIA's Lemonade Server install is incomplete")) {
+        return "The model server installation is missing or incomplete." + setup;
+    }
+    if (starts("Embedded Lemonade could not bind port")) {
+        return "Another program is using the model server's port." + setup;
+    }
+    const std::string retry = " Wait a moment. " + startGaia(Surface::App);
+    if (starts("lemond exited with code ") || starts("Embedded Lemonade exited immediately")) {
+        return "The model server exited during startup." + retry;
+    }
+    if (starts("Embedded Lemonade did not answer") || starts("GAIA's Lemonade Server (pid ")) {
+        return "The model server didn't respond during startup." + retry;
+    }
+    return "GAIA's background service couldn't start the model server (HTTP " + std::to_string(status) + ")." +
+           (status == 503 ? retry : setup);
+}
+
 // Asks GAIA's running daemon to start GAIA's stopped server, as the TUI and
 // gaiapy do. False when no daemon runs; throws when one runs and can't start it.
 bool daemonStartedServer() {
@@ -675,8 +809,11 @@ bool daemonStartedServer() {
     const std::string log = (host / "daemon.log").u8string();
     const std::string version = inst.value("api_version", std::string());
     if (apiMinor(version) < 2) {
-        throw GaiaServerStartFailed("GAIA's model server isn't running, and the GAIA daemon (host API v" + version +
-                                 ") is too old to start it. Run `gaia daemon restart`, then try again.");
+        throw GaiaServerStartFailed(
+            "GAIA's model server isn't running, and the GAIA daemon (host API v" + version +
+                ") is too old to start it. Run `gaia daemon restart`, then try again.",
+            "GAIA's background service is too old to start the model server. "
+            "Choose Quit GAIA in Settings, then open GAIA again.");
     }
     const std::string addr = inst.contains("host") && inst["host"].is_string() ? inst["host"].get<std::string>()
                                                                                : std::string("127.0.0.1");
@@ -705,12 +842,16 @@ bool daemonStartedServer() {
             const std::string next = e.status() == 503 ? " Try again in a moment; if this persists, run "
                                                          "`gaia daemon status`"
                                                        : " Run `gaia daemon status`";
-            throw GaiaServerStartFailed("GAIA's model server isn't running, and the GAIA daemon couldn't start it: " +
-                                     why + next + " and check the daemon log at " + log + ".");
+            throw GaiaServerStartFailed(
+                "GAIA's model server isn't running, and the GAIA daemon couldn't start it: " +
+                    why + next + " and check the daemon log at " + log + ".",
+                appStartFailure(e.status(), why));
         }
-        throw GaiaServerStartFailed("GAIA's model server isn't running, and the GAIA daemon at " + url +
-                                 " didn't answer when asked to start it (" + e.what() +
-                                 "). Run `gaia daemon status` and check the daemon log at " + log + ".");
+        throw GaiaServerStartFailed(
+            "GAIA's model server isn't running, and the GAIA daemon at " + url +
+                " didn't answer when asked to start it (" + e.what() +
+                "). Run `gaia daemon status` and check the daemon log at " + log + ".",
+            "GAIA's background service didn't answer the start request. " + startGaia(Surface::App));
     }
     return true;
 }
@@ -776,10 +917,12 @@ GaiaServer startStoppedGaiaServer(GaiaServer s) {
     if (s.origin.source != ServerSource::GaiaStopped || !daemonStartedServer()) return s;
     const GaiaServer running = runningGaiaServer();
     if (!running.runningPort) {
-        throw GaiaServerStartFailed("The GAIA daemon said it started GAIA's model server, but " +
-                                 (s.lemonadeDir / "state.json").u8string() +
-                                 " names no running server. Run `gaia daemon status` and check the daemon log at " +
-                                 (daemonHostDir() / "daemon.log").u8string() + ".");
+        throw GaiaServerStartFailed(
+            "The GAIA daemon said it started GAIA's model server, but " +
+                (s.lemonadeDir / "state.json").u8string() +
+                " names no running server. Run `gaia daemon status` and check the daemon log at " +
+                (daemonHostDir() / "daemon.log").u8string() + ".",
+            "GAIA couldn't find a running model server after startup. " + startGaia(Surface::App));
     }
     s.runningPort = running.runningPort;
     s.runningKey = running.runningKey;

@@ -75,7 +75,12 @@ export const isStartPage = (pathname: string): boolean => pathname === '/' || pa
 
 export function activeChatId(pathname: string): string | null {
     const match = /^\/chat\/([^/]+)\/?$/.exec(pathname);
-    return match ? decodeURIComponent(match[1]) : null;
+    if (!match) return null;
+    try {
+        return decodeURIComponent(match[1]);
+    } catch {
+        return null; // Malformed percent-encoding names no chat.
+    }
 }
 
 /**

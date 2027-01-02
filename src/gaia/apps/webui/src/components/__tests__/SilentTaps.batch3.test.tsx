@@ -113,7 +113,7 @@ describe('Setup provider form', () => {
                 <ProviderConnect
                     mode="cloud" providers={[]} initial="__other__" usersServer={false} inUse={null} gatewayReachable={null}
                     connected={null} onConnected={vi.fn()} onChoose={vi.fn()} onBack={vi.fn()} onContinue={vi.fn()}
-                    onProvidersChanged={vi.fn()} onRecheckGateway={vi.fn()} runGoing={runGoing}
+                    onProvidersChanged={vi.fn()} onRecheckGateway={vi.fn()} keyReadFailed={false} runGoing={runGoing}
                 />
                 <div data-testid="bar" ref={setSlot} />
             </SetupFooterSlot>

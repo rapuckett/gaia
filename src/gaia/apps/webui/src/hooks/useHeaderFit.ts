@@ -9,14 +9,22 @@ export type HeaderFit = 'full' | 'icons' | 'menu';
 
 const NEXT: Record<HeaderFit, HeaderFit | null> = { full: 'icons', icons: 'menu', menu: null };
 
+function titleNeedsRoom(title: Element | null): boolean {
+    if (!title) return false;
+    const width = title.clientWidth;
+    // A fixed-width editor scrolls long names even in a wide window.
+    if (title instanceof HTMLInputElement) return width > 0 && width < 120;
+    return title.scrollWidth > width + 1;
+}
+
 /** Whether *row* reaches past *box*'s content into its padding, where the window's edge is a pixel away. */
-function spills(row: Element | null, box: Element): boolean {
+function spills(row: Element | null, box: Element, style: CSSStyleDeclaration): boolean {
     if (!row) return false;
     const inner = row.getBoundingClientRect();
     const outer = box.getBoundingClientRect();
-    const style = getComputedStyle(box);
-    const start = outer.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
-    const end = outer.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+    if (!outer.width || !inner.width) return false;
+    const start = outer.left + (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.paddingLeft) || 0);
+    const end = outer.right - (parseFloat(style.borderRightWidth) || 0) - (parseFloat(style.paddingRight) || 0);
     return inner.left < start - 0.5 || inner.right > end + 0.5;
 }
 
@@ -36,13 +44,13 @@ export function useHeaderFit(content: string) {
     // Steps down before the browser paints, so nothing flickers.
     useLayoutEffect(() => {
         const el = header.current;
-        const title = el?.querySelector('.task-title > span');
         const next = NEXT[fit];
-        if (!el || !title || !next) return;
+        if (!el || !next) return;
+        const title = el.querySelector('.task-title > span, .title-edit');
+        const style = getComputedStyle(el);
         // On a phone the title has a row of its own, so there only the buttons' own room counts.
-        const tight = getComputedStyle(el).flexWrap === 'wrap'
-            ? spills(el.querySelector('.task-header-right'), el)
-            : title.scrollWidth > title.clientWidth + 1;
+        const tight = (style.flexWrap !== 'wrap' && titleNeedsRoom(title))
+            || spills(el.querySelector('.task-header-right'), el, style);
         if (tight) setFit(next);
     }, [fit, content, resized]);
     useLayoutEffect(() => {
@@ -60,7 +68,7 @@ export function useHeaderFit(content: string) {
         });
         observer.observe(el);
         // A button can join the row late, once the chat's messages arrive.
-        for (const part of Array.from(el.querySelectorAll('.task-title, .task-header-right'))) observer.observe(part);
+        for (const part of Array.from(el.querySelectorAll('.task-header-left, .task-header-right'))) observer.observe(part);
         return () => observer.disconnect();
     }, []);
     return { header, fit };

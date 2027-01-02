@@ -90,6 +90,7 @@ const SETTINGS: Settings = {
     custom_model: null,
     model_status: null,
     dynamic_tools: false,
+    feedback_after_errors: false,
     dynamic_tools_locked: false,
     history_compaction: true,
     history_compaction_locked: false,

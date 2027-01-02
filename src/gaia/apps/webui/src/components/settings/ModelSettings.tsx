@@ -1,6 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { formatFitGb } from '../setup/format';
 import { RadioGroup } from '../RadioGroup';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Cloud, Cpu, Loader2, Plus, RotateCw, Trash2 } from 'lucide-react';
@@ -23,6 +24,7 @@ import { ErrorNotice, isServerDown } from './ErrorNotice';
 import { LocalModelsSections } from './LocalModelsSections';
 import { ModelRow } from './ModelRow';
 import { RunModeSettings } from './RunModeSettings';
+import { useModelDownload } from '../../hooks/useModelDownload';
 import { ConfirmSheet } from '../setup/ConfirmSheet';
 import { SettingsDisclosure } from './SettingsDisclosure';
 import { ADD_PROVIDER_TARGET } from './settingsGroups';
@@ -45,11 +47,13 @@ function maskedKey(p: ProviderInfo, t: Translate): string {
 }
 
 function memoryText(r: ProviderModelsResponse): string | null {
-    return r.memory_gb ? `${r.memory_gb} GB (${r.memory_source})` : r.capacity_error ?? null;
+    const budget = r.capacity_gb ?? r.memory_gb;
+    return budget != null ? `${formatFitGb(budget)} (${r.memory_source})` : r.capacity_error ?? null;
 }
 
 /** Local, Fireworks AI, the AMD LLM Gateway or an added provider; keys and the model list — the TUI's /provider. */
 export function ModelSettings() {
+    const { requestDownload, downloadPrompt } = useModelDownload();
     const t = useT();
     const active = useModelStore((s) => s.active);
     const selectModel = useModelStore((s) => s.select);
@@ -318,14 +322,14 @@ export function ModelSettings() {
         setNotice(null);
         setJustAdded(false);
         try {
-            await api.downloadModel(model);
+            if (!(await requestDownload(model))) return;
             await loadModels('local', true);
         } catch (err) {
             setNotice({ ok: false, text: err instanceof Error ? err.message : String(err) });
         } finally {
             setBusy(null);
         }
-    }, [loadModels]);
+    }, [loadModels, requestDownload]);
 
     const remove = useCallback(async (model: string) => {
         const modelBefore = useModelStore.getState().active?.model;
@@ -392,6 +396,7 @@ export function ModelSettings() {
 
     return (
         <div className="settings-pane">
+            {downloadPrompt}
             <h2 className="settings-pane-title">{t('settings.section.model')}</h2>
 
             <RunModeSettings />

@@ -13,10 +13,13 @@ it('names exactly the keys tool_grants.py calls PROMPT_ONLY_ARGS', () => {
     const list = /^PROMPT_ONLY_ARGS = frozenset\(\s*\{([^}]*)\}/m.exec(source('agents/base/tool_grants.py'));
     const constants = source('agents/base/call_risk.py') + source('agents/base/tool_grants.py');
     const keys = list![1]!
+        .replace(/#[^\n]*/g, '')
         .split(',')
         .map((name) => name.trim())
         .filter(Boolean)
-        .map((name) => new RegExp(`^${name} = "([^"]+)"`, 'm').exec(constants)?.[1] ?? `${name} not found`);
+        .map((name) => /^"([^"]+)"$/.exec(name)?.[1]
+            ?? new RegExp(`^${name} = "([^"]+)"`, 'm').exec(constants)?.[1]
+            ?? `${name} not found`);
     expect(keys.length).toBeGreaterThan(0);
     expect([...PROMPT_ONLY_ARGS].sort()).toEqual(keys.sort());
 });

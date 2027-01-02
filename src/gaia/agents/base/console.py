@@ -12,7 +12,12 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 
-from gaia.agents.base.call_risk import EXACT_TEXT_ARG, RISK_NOTE_ARG, script_cut
+from gaia.agents.base.call_risk import (
+    EXACT_TEXT_ARG,
+    NEW_FILES_ARG,
+    RISK_NOTE_ARG,
+    script_cut,
+)
 from gaia.agents.base.person_approval import visible, visible_strict
 from gaia.agents.base.tool_grants import (
     NAME_ARGS,
@@ -24,10 +29,12 @@ from gaia.agents.base.tool_grants import (
 )
 from gaia.agents.base.tools import get_tool_display_name
 from gaia.agents.base.write_safety import (
+    feeds_a_command_grant,
     has_hidden_part,
     is_too_broad_folder,
     lands_where_code_runs,
 )
+from gaia.canonical_path import is_off_this_pc, join_under
 from gaia.env import child_env
 from gaia.llm.surface_hints import surface_wording
 from gaia.tool_cancellation import tool_cancelled, waiting_for_user
@@ -262,7 +269,10 @@ def edit_target(tool_args: Any) -> str:
     target = os.path.expanduser(target)
     project_dir = tool_args.get("project_dir") if isinstance(tool_args, dict) else None
     if project_dir and not os.path.isabs(target):
-        target = os.path.join(os.path.realpath(str(project_dir)), target)
+        folder = str(project_dir)
+        if not is_off_this_pc(folder):
+            folder = os.path.realpath(folder)
+        target = join_under(folder, target)
     return target
 
 
@@ -273,19 +283,25 @@ def edit_is_inside(target: str, roots: Tuple[str, ...]) -> bool:
     Never auto-accepted, even inside a workspace: anything under ``.git`` (a
     hook or config runs on the next git command), any hidden file or folder
     (``.bashrc``, ``.envrc``, ``.github/workflows`` run code on their own), a
-    file in a folder on ``PATH``, and on Windows a file cmd.exe would run in
-    place of a real program (``git.bat`` in the folder a command runs from).
+    file in a folder on ``PATH``, a project's ``mcp_servers.json`` (GAIA starts
+    the programs it names), on Windows a file cmd.exe would run in place of
+    a real program (``git.bat`` in the folder a command runs from), and a file
+    an earlier "always" for a build or test command would run
+    (:func:`~gaia.agents.base.write_safety.feeds_a_command_grant`).
     A home folder or drive root is never a workspace: started there, every
     file the user owns would be "inside".
     """
     roots = tuple(r for r in roots if not is_too_broad_folder(r))
-    if not roots:
+    if not roots or is_off_this_pc(target):
         return False
     try:
         resolved = os.path.realpath(target)
     except (OSError, ValueError):
         return False
-    if lands_where_code_runs(resolved):
+    if lands_where_code_runs(target) or lands_where_code_runs(resolved):
+        return False
+    # What a granted `npm test` or `make` runs next, and git's hooks, ask each time.
+    if feeds_a_command_grant(target) or feeds_a_command_grant(resolved):
         return False
     for root in roots:
         real_root = os.path.realpath(root)
@@ -705,6 +721,12 @@ class OutputHandler(ABC):
         """
         ...
 
+    def note_tool_ran(self, tool_name: str):  # pylint: disable=unused-argument
+        """The registered name of the tool about to run. Optional — no-op.
+
+        ``print_tool_usage`` gets the name as the model wrote it.
+        """
+
     def print_skill_use(  # pylint: disable=unused-argument
         self, name: str, loaded: List[str], how: str
     ):
@@ -805,9 +827,12 @@ class OutputHandler(ABC):
         """
         if not (self.accept_edits or self.workspace_access):
             return False
-        if tool_name not in PATH_TOOLS:
-            return False
         if isinstance(tool_args, dict) and tool_args.get(RISK_NOTE_ARG):
+            return False
+        saves = tool_args.get(NEW_FILES_ARG) if isinstance(tool_args, dict) else None
+        if saves:
+            return all(edit_is_inside(f, self.edit_roots) for f in saves)
+        if tool_name not in PATH_TOOLS:
             return False
         target = edit_target(tool_args)
         return bool(target) and edit_is_inside(target, self.edit_roots)

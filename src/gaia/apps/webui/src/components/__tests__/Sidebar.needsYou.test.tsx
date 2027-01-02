@@ -253,7 +253,7 @@ describe('row status', () => {
         expect(new Set(times).size).toBe(2);
     });
 
-    it('keeps every place and every control at the foot of the sidebar in view', () => {
+    it('keeps every destination and the footer in view', () => {
         render(<Sidebar onNewChat={vi.fn()} onMobileAccess={vi.fn()} />);
         for (const name of ['New chat', 'Memory', 'Usage', 'Scheduled', 'Connectors', 'Documents', 'Skills', 'Settings', /Notifications/, /Mobile access/])
             expect(screen.getAllByRole('button', { name })[0], String(name)).toBeVisible();

@@ -3,8 +3,10 @@
 
 /** API client for the GAIA memory dashboard endpoints. */
 
-import { ApiError, apiFetch } from './apiFetch';
+import { ApiError } from './apiErrors';
+import { apiFetch } from './apiFetch';
 import type { UnreadImages } from '../types';
+import type { MemoryForgetSuggestion, MemoryKnowledgeItem } from '../types/api.gen';
 import { getApiBase } from '../utils/apiBase';
 
 function toQuery(params: Record<string, unknown>): string {
@@ -67,8 +69,8 @@ export function repairMemory() {
     return apiFetch<{ kept_at: string; memories: number }>('POST', '/memory/repair');
 }
 
-export function getMemoryStats() {
-    return apiFetch<any>('GET', '/memory/stats');
+export function getMemoryStats(signal?: AbortSignal) {
+    return apiFetch<any>('GET', '/memory/stats', undefined, undefined, signal);
 }
 
 export function getMemoryActivity(days = 30) {
@@ -95,6 +97,10 @@ export interface KnowledgeListParams {
 
 export function getKnowledge(params: KnowledgeListParams = {}) {
     return apiFetch<any>('GET', `/memory/knowledge${toQuery(params as Record<string, unknown>)}`);
+}
+
+export function getKnowledgeItem(id: string) {
+    return apiFetch<MemoryKnowledgeItem>('GET', `/memory/knowledge/${encodeURIComponent(id)}`);
 }
 
 export interface KnowledgeCreateBody {
@@ -143,6 +149,8 @@ export interface KnowledgeDeleteResult {
     sensitive?: boolean;
     /** The other rows erased, to restore on Undo; absent when any was sensitive. */
     copies?: ForgottenCopy[];
+    /** Possible rewordings left in memory until the user picks one. */
+    suggestions?: MemoryForgetSuggestion[];
 }
 
 export interface ForgottenCopy {
@@ -156,6 +164,12 @@ export interface ForgottenCopy {
 
 export function deleteKnowledge(id: string, options?: { keepalive?: boolean }) {
     return apiFetch<KnowledgeDeleteResult>('DELETE', `/memory/knowledge/${encodeURIComponent(id)}`, undefined, undefined, undefined, options?.keepalive);
+}
+
+export function forgetSuggestion({ id, revision }: MemoryForgetSuggestion) {
+    return apiFetch<{ copies: [ForgottenCopy] }>(
+        'DELETE', `/memory/knowledge/${encodeURIComponent(id)}/suggestion${toQuery({ revision })}`,
+    );
 }
 
 // ── Entities & Contexts ─────────────────────────────────────────────────────
@@ -365,8 +379,8 @@ export interface MemoryReinitializeResult {
     system_context: { stored: number; error?: string };
 }
 
-export function clearAllMemory() {
-    return apiFetch<MemoryCleared>('DELETE', '/memory/all');
+export function clearAllMemory(expectedCount?: number) {
+    return apiFetch<MemoryCleared>('DELETE', `/memory/all${toQuery({ expected_count: expectedCount })}`);
 }
 
 export function reinitializeMemory() {

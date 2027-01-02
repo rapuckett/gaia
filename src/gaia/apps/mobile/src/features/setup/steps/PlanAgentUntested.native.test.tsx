@@ -49,7 +49,7 @@ const PLAN: SetupPlan = {
     lemonade: { mode: 'gaia', url: null, reachable: true },
     chat_model: { id: 'big', user_set: false, size_gb: 10, downloaded: false },
     recommended_model: 'big', decided_after_server: false, memory_gb: 64, memory_source: null, options: [], models: [],
-    download_gb: 12, disk: { path: '/', free_gb: 500, source: 'local' }, catalog: CATALOG,
+    download_gb: 12, disk: { path: '/', free_gb: 500, reserve_gb: 0, source: 'local' }, catalog: CATALOG,
 };
 const AGENTS = (current: string): AgentPrograms => ({
     current,

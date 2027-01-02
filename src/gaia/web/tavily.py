@@ -55,6 +55,8 @@ except ImportError:  # pragma: no cover - exercised only when SDK absent
 _CONNECTOR_ID = "mcp-tavily"
 _API_KEY_ENV = "TAVILY_API_KEY"
 
+#: Import-time snapshot; the cache itself resolves its path at call time.
+_DEFAULT_DB_PATH = gaia_home() / "tavily_cache.db"
 _DEFAULT_TTL_SECONDS = 24 * 60 * 60  # results go stale; re-fetch after a day
 
 # Credit cost per (operation, depth), used when the SDK response carries no

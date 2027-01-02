@@ -320,9 +320,8 @@ struct ToolInfo {
     bool atomic = false;
     ToolPolicy policy = ToolPolicy::ALLOW;                // default = backwards-compatible
     bool enabled = true;                                  // false = hidden from prompt + rejected on execute
-    // false = held back from the sent tool list, so it costs prompt room only
-    // when a run picks it into the starting set or reaches it through
-    // call_tool. Still searchable, still runnable, still permission-checked.
+    // A held-back tool stays out of the sent list. A turn can name it beside
+    // the request or find it by search. The same permission checks apply.
     bool listed = true;
     std::optional<ToolValidateCallback> validateArgs;     // per-tool argument validator
 
@@ -382,6 +381,13 @@ struct ToolInfo {
     /// Other names models use for a parameter, read as that parameter:
     /// {"max_results", "num_results"}. The parameter's own name wins when both are sent.
     std::map<std::string, std::string> argAliases;
+
+    // Arguments not offered right now that the callback still answers itself, saying why.
+    std::vector<std::string> withheldArgs;
+
+    /// Optional wording for native tool calls with a short prompt. A full prompt
+    /// or a client listing the tools always gets the original description.
+    std::string shortDescription;
 };
 
 // ---- LLM Usage Statistics ----
@@ -518,6 +524,17 @@ GAIA_API int localMaxOutputTokens(int contextSize);
 /// Which words an endpoint accepts is its own business.
 GAIA_API bool validReasoningEffort(const std::string& effort);
 
+/// Per-turn chat choices, applied over the model card. Unset fields keep the
+/// model defaults. Summaries and other internal calls use their own settings.
+struct ChatSampling {
+    std::optional<double> temperature;
+    std::optional<double> topP;
+    std::optional<int> topK;
+    std::optional<double> minP;
+    std::optional<double> repeatPenalty;
+    std::optional<bool> enableThinking;
+};
+
 struct AgentConfig {
     std::string baseUrl = defaultBaseUrl();
     std::string modelId = "Qwen3-4B-GGUF";
@@ -547,7 +564,7 @@ struct AgentConfig {
     /// The latest step's results always stay whole; the ones before, back this many steps,
     /// while they fit a quarter of the window. GAIA_EVICT_KEEP wins.
     int evictKeepSteps = 3;
-    /// Absolute overrides in tokens; 0 = half the window / 15% of it.
+    /// Absolute overrides in tokens; 0 = half the window (more when it is small) / 15% of it.
     /// GAIA_EVICT_THRESHOLD and GAIA_EVICT_MIN_BATCH win.
     long evictThresholdTokens = 0;
     long evictMinBatchTokens = 0;
@@ -583,8 +600,7 @@ struct AgentConfig {
     /// time left; and shortly before the end the turn stops for a closing answer. Also set by
     /// GAIA_TIME_LIMIT.
     int timeLimitSec = 0;
-    /// Unattended (headless) only: the first answer of a turn that did work is sent back once, to
-    /// be checked against every requirement the task states before it stands.
+    /// Unattended only. Check changes to task files once before giving the final answer.
     bool finalCheck = true;
     /// Send an assistant message's reasoning back with it for the rest of the turn, when the server
     /// returned one (never otherwise). Dropped by default after the turn, and oldest first when the
@@ -600,8 +616,8 @@ struct AgentConfig {
     /// part-way is sent again like any failed request (no one saw the text that streamed).
     bool headless = false;
 
-    /// Send the model card's own sampling (knownSampling) in place of `temperature` when
-    /// the model has one. gaiacpp turns it on unless the user chose a temperature.
+    /// Start with the model card's sampling (knownSampling) when available.
+    /// Chat overrides replace individual fields after the card is selected.
     bool cardSampling = false;
 
     /// Sent as ``reasoning_effort`` on every chat completion request (low, high,
@@ -683,17 +699,26 @@ struct AgentConfig {
     int maxToolResultChars = 16000;
 
     /// Tell the model how many steps remain as the budget runs low, and ask
-    /// for a tool-free closing answer when it runs out.
+    /// for a tool-free closing answer when it runs out. Also enable the coding
+    /// plan and first-edit reminder on long coding assignments.
     bool stepBudgetNotices = true;
 
-    /// Run budget for one processQuery() turn; 0 = no limit. Tokens are input plus output,
-    /// summed over the turn's model calls (helpers' calls included), checked before each
-    /// model call; the reply that crosses the budget still has its tool calls run. Seconds
-    /// count from the turn's start and also end a model call or command in flight. A trip
+    /// Run budget for one processQuery() turn. Zero means unlimited. Tokens are input plus output,
+    /// summed over the turn's model calls (helpers included) and checked before each model call.
+    /// Ordinary replies that reach the limit still run their tool calls. A closing file batch
+    /// requires budget remaining after its proposal. Seconds count from the turn's start and
+    /// also end a model call or command in flight. A trip
     /// ends the turn with status "incomplete" and stop_reason "token_limit_reached" or
     /// "time_limit_reached"; each turn starts with the whole budget again.
     long long maxTurnTokens = 0;
     double maxTurnSeconds = 0;
+
+    /// "auto", "full" or "short". The short prompt keeps the safety rules and drops the long working
+    /// and style guidance. "auto" is short for a compact model, and when the window can't hold the full prompt.
+    std::string promptSize = "auto";
+    /// A window under this can't hold the full prompt and its tools (about 11,500 tokens) and a chat too.
+    static constexpr int kFullPromptWindow = 16384;
+    GAIA_API bool shortPrompt() const;
 
     /// Whether ``modelId`` is a small model (isCompactModel), which is offered fewer
     /// tools and no prose copy of the tool list.
@@ -709,8 +734,11 @@ struct AgentConfig {
     /// something its user can do instead.
     std::string nativeToolsRemedy;
 
+    /// Applied to chat turns by the host, never serialized into the general agent settings.
+    ChatSampling chatSampling;
+
     /// The window tool output and history are sized to: the loaded one on the user's own
-    /// server when known, else contextSize.
+    /// server when known and not about to be reloaded (reloadBelowWindow), else contextSize.
     GAIA_API int budgetWindow() const;
 
     /// The window the model serves: the loaded one on the user's own server when known,
@@ -740,8 +768,8 @@ struct AgentConfig {
     /// Throws std::runtime_error on file/parse error, std::invalid_argument on invalid values.
     GAIA_API static AgentConfig fromJsonFile(const std::string& path);
 
-    /// Serialize all fields to JSON (round-trips through fromJson). Never
-    /// includes apiKey.
+    /// Serialize persistent settings to JSON (round-trips through fromJson).
+    /// Excludes apiKey and per-turn chat choices.
     GAIA_API json toJson() const;
 };
 

@@ -30,7 +30,7 @@ const plan = (catalog: SetupCatalogEntry[], remote: boolean): SetupPlan => ({
     lemonade: { mode: remote ? 'external' : 'gaia', url: null, reachable: true, remote },
     chat_model: { id: 'chat', user_set: false, size_gb: 10, downloaded: true },
     recommended_model: 'chat', decided_after_server: false, memory_gb: 64, memory_source: null, options: [], models: [],
-    download_gb: 0, disk: { path: '/', free_gb: 100, source: 'local' }, catalog,
+    download_gb: 0, disk: { path: '/', free_gb: 100, reserve_gb: 0, source: 'local' }, catalog,
 });
 
 const wrap = ({ children }: { children: ReactNode }) => (

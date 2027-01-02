@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryDashboard } from '../MemoryDashboard';
 import { dueLabel } from '../MemoryDashboardAboutYou';
 import { stripIsolates } from '../../i18n/registry';
@@ -16,6 +16,15 @@ import * as memoryApi from '../../services/memoryApi';
 import { useChatStore } from '../../stores/chatStore';
 import { readsAs } from '../../test/readsAs';
 import { PYTHON_MEMORY_STORE } from '../../test/memoryStore';
+
+/** The banner under a forgotten note; the announcer, not the banner, is the live region. */
+async function findForgotten(): Promise<HTMLElement> {
+    return waitFor(() => {
+        const el = document.querySelector<HTMLElement>('.mem-about-forgotten');
+        if (!el) throw new Error('no forgotten banner yet');
+        return el;
+    });
+}
 
 vi.mock('../../services/memoryApi');
 
@@ -135,6 +144,18 @@ describe('Memory dashboard in Arabic', () => {
         expect(screen.getByRole('region', { name: /التفضيلات/ })).toBeInTheDocument();
         expect(within(screen.getByText('Dentist on Friday').closest('li')!).getByText(/موعده/)).toBeInTheDocument();
         expect(leftoverEnglish()).toEqual([]);
+    });
+
+    it('quotes possible rewordings in their own direction with an Arabic action', async () => {
+        const offer = { id: 'note', content: 'I am based in Calgary', revision: 'one' };
+        mockedApi.deleteKnowledge.mockResolvedValue({ status: 'deleted', suggestions: [offer] });
+        render(<MemoryDashboard />);
+        const item = await screen.findByText('Lives in Calgary');
+        fireEvent.click(within(item.closest('li')!).getByRole('button', { name: /نسيان/ }));
+        const banner = await findForgotten();
+        expect(within(banner).getByText(offer.content).tagName).toBe('BDI');
+        expect(within(banner).getByRole('button', { name: /نسيان هذا أيضًا/ })).toBeEnabled();
+        expect(leftoverEnglish(banner)).toEqual([]);
     });
 
     it('About you: editing an item', async () => {

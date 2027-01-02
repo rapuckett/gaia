@@ -27,10 +27,10 @@ const wrap = ({ children }: { children: ReactNode }) => (
 const layOut = async (testID: string, width: number) =>
     fireEvent(screen.getByTestId(testID, { includeHiddenElements: true }), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 44 } } });
 
-// Tag 55, mark 22, name 60 and two 8 pt gaps need 153.
+// Tag 55, mark 24, name 60 and two 8 pt gaps need 155.
 it.each([
-    [153, 'row'],
-    [152, 'column-reverse'],
+    [155, 'row'],
+    [154, 'column-reverse'],
 ])('with %i pt for them, the tag and the name are laid out as a %s', async (room, direction) => {
     await render(<ChatDrawerContent onSelect={() => {}} routeNames={[]} />, { wrapper: wrap });
     await layOut('drawer-brand', room);

@@ -34,8 +34,14 @@ class FolderRequest(BaseModel):
     path: str = Field(..., min_length=1, description="An absolute folder path.")
 
 
+_INTERNET_SETTING = (
+    "False requests a filter for tools and commands GAIA recognises as going "
+    "online. Scripts can still use the network. True removes this filter."
+)
+
+
 class InternetRequest(BaseModel):
-    on: bool
+    on: bool = Field(description=_INTERNET_SETTING)
 
 
 class ScopeEntry(WireModel):
@@ -57,14 +63,22 @@ class ScopeEntry(WireModel):
 
 
 class SessionEnvironment(WireModel):
-    """The folders this chat may touch and whether it may use the internet."""
+    """This chat's folder permissions and Internet filter settings."""
 
     session_id: str
     folders: List[ScopeEntry]
     removed: List[str]
-    internet: bool
-    enforced: bool
-    internet_enforced: bool
+    internet: bool = Field(description=f"Saved switch position. {_INTERNET_SETTING}")
+    enforced: bool = Field(
+        description="Whether GAIA enforces this chat's folder scope."
+    )
+    internet_enforced: bool = Field(
+        description=(
+            "True when GAIA manages the Internet filter for this chat, even when "
+            "internet is on. False means the agent uses its own network rules. "
+            "This flag does not guarantee network isolation."
+        )
+    )
 
 
 class FolderCheckResponse(WireModel):
@@ -78,7 +92,7 @@ class FolderCheckResponse(WireModel):
 
 
 class OutputItem(WireModel):
-    """Something the chat produced, tied to the answer that made it."""
+    """A chat output or a file seen changing during a command."""
 
     id: str
     kind: Literal["file", "export", "image", "audio", "document", "memory", "schedule"]
@@ -91,10 +105,11 @@ class OutputItem(WireModel):
     state: Literal["present", "undone", "gone"]
     openable: bool
     revealable: bool
+    observed_only: bool = False
 
 
 class SessionOutputs(WireModel):
-    """Everything the chat produced, newest first."""
+    """Chat outputs and files seen during commands, newest first."""
 
     session_id: str
     items: List[OutputItem]
@@ -150,7 +165,7 @@ def _session(db: ChatDatabase, session_id: str) -> dict:
     dependencies=[Depends(open_to_devices)],
 )
 async def get_environment(session_id: str, db: ChatDatabase = Depends(get_db)):
-    """The folders this chat may touch and whether it may use the internet."""
+    """This chat's folder permissions and Internet filter settings."""
     session = _session(db, session_id)
     return await _describe(db, session)
 
@@ -255,7 +270,7 @@ async def remove_folder(
 async def set_internet(
     session_id: str, body: InternetRequest, db: ChatDatabase = Depends(get_db)
 ):
-    """Turn web tools on or off for this chat from its next step."""
+    """Change this chat's Internet filter from the next tool call."""
     session = _session(db, session_id)
     try:
         await asyncio.to_thread(env.set_internet, db, session_id, body.on)
@@ -273,7 +288,7 @@ async def set_internet(
     dependencies=[Depends(open_to_devices)],
 )
 async def get_outputs(session_id: str, db: ChatDatabase = Depends(get_db)):
-    """Everything the chat produced, newest first, each tied to its turn."""
+    """Chat outputs and files seen during commands, each tied to its turn."""
     _session(db, session_id)
     try:
         return await asyncio.to_thread(session_outputs.list_outputs, db, session_id)
