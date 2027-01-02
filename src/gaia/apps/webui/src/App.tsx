@@ -1481,7 +1481,7 @@ function App() {
             <LogsDialog />
             <FeedbackPrompt />
             <FeedbackDialog />
-            <Presence show={showShortcuts} className="presence--exit-only"><ShortcutsDialog onClose={() => setShowShortcuts(false)} /></Presence>
+            <Presence show={showShortcuts} className="presence--exit-only" z={100}><ShortcutsDialog onClose={() => setShowShortcuts(false)} /></Presence>
             <UpdateIndicator />
             <InToastDock>
                 <Presence show={!!createError} className="toast toast-dismissible" appear={false}>
