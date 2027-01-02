@@ -7614,6 +7614,8 @@ export const enMessages = {
     'mobileApp.voice.languagesFailed': "Couldn't read this phone's speech languages: {reason}",
     'mobileApp.voice.noLanguages': "This phone lists no languages it can recognize on its own.",
     'mobileApp.voice.hearItFailed': "Couldn't play this voice: {reason}",
+    'mobileApp.voice.typeInChat': "Type your answer in the chat.",
+    'mobileApp.voice.typeInChatOrPick': "Pick one, or type your answer in the chat.",
     'mobileApp.answer.place.thisPc': 'on your PC',
     'mobileApp.rail.preview': 'Preview',
     'mobileApp.rail.errorShort': 'Couldn\'t put together this turn\'s sources and details.',

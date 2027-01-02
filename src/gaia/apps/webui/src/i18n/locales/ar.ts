@@ -7609,6 +7609,8 @@ const messages: Messages = {
     'mobileApp.voice.languagesFailed': "تعذّرت قراءة لغات الكلام في هذا الهاتف: {reason}",
     'mobileApp.voice.noLanguages': "لا يعرض هذا الهاتف أي لغة يمكنه التعرّف عليها بمفرده.",
     'mobileApp.voice.hearItFailed': "تعذّر تشغيل هذا الصوت: {reason}",
+    'mobileApp.voice.typeInChat': "اكتب إجابتك في المحادثة.",
+    'mobileApp.voice.typeInChatOrPick': "اختر واحدة، أو اكتب إجابتك في المحادثة.",
     'mobileApp.answer.place.thisPc': 'على الكمبيوتر لديك',
     'mobileApp.rail.preview': 'معاينة',
     'mobileApp.rail.errorShort': 'تعذّر تجميع مصادر هذا الدور وتفاصيله.',
