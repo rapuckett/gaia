@@ -4,6 +4,7 @@
 import { useState } from 'react';
 
 import type { TurnChanges } from '@/api/client.types';
+import { FOLDER_STAND_IN } from '@/ui/text/breakPath';
 
 /** A changed file as either undo lists it; `message_ids` only in the chat's list. */
 export type UndoFile = Pick<TurnChanges['files'][number], 'path' | 'change' | 'turn_start'> & { message_ids?: readonly number[] };
@@ -22,9 +23,6 @@ export interface UndoChoices {
     /** The PC refused the choice. */
     refused: UndoFile[];
 }
-
-// How the PC names its own folders to a phone (hide_pc_folders in ui/security.py); an older PC can't match such a path.
-const SHORTENED = /\[(?:GAIA's folder|your home folder|a home folder)\]/;
 
 /** Each shown path once, in order, with how many of `paths` it stands for. */
 export function countAlike(paths: readonly string[]): AlikeFiles[] {
@@ -66,7 +64,8 @@ export function useUndoChoices(files: readonly UndoFile[]) {
         },
         /** The PC didn't know a ticked file: this list stops offering it, so the same refusal can't repeat. */
         refuse: () => {
-            const shortened = sent.filter((path) => SHORTENED.test(path));
+            // An older PC can't match a path it sent with a stand-in.
+            const shortened = sent.filter((path) => FOLDER_STAND_IN.test(path));
             const paths = shortened.length ? shortened : sent;
             setRefused((before) => ({ key, paths: [...(before?.key === key ? before.paths : []), ...paths] }));
         },

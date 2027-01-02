@@ -144,6 +144,23 @@ describe('PermissionsSettings', () => {
         expect(screen.queryByText(/Every chat asks before acting/)).toBeNull();
     });
 
+    it('fades that line out, hidden from screen readers while it goes', async () => {
+        mockedApi.listAllPermissions.mockResolvedValue({ default_mode: 'ask', sessions: [], saved: [] });
+        mockedApi.setDefaultPermissionMode.mockImplementation(async () => {
+            mockedApi.listAllPermissions.mockResolvedValue({ default_mode: 'auto', sessions: [], saved: [] });
+            return { default_mode: 'auto' };
+        });
+        render(<PermissionsSettings />);
+        const line = await screen.findByText(/Every chat asks before acting/);
+        const wrapper = line.closest('.presence');
+        expect(wrapper).not.toBeNull();
+        fireEvent.click(screen.getByRole('radio', { name: 'Auto' }));
+        await waitFor(() => expect(wrapper).toHaveClass('is-exiting'));
+        expect(wrapper).toHaveAttribute('aria-hidden', 'true');
+        expect(wrapper).toHaveAttribute('inert');
+        await waitFor(() => expect(screen.queryByText(/Every chat asks before acting/)).toBeNull());
+    });
+
     it('turns off Auto for a chat', async () => {
         mockedApi.listAllPermissions.mockResolvedValue({
             default_mode: 'ask', sessions: [{ session_id: 'chat-3', mode: 'auto', grants: [] }],

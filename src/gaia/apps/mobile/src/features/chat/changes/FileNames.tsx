@@ -10,7 +10,7 @@ import { splitName } from '@webui/utils/splitName.core';
 import { sharedNameFolders } from '@webui/utils/undoGroups.core';
 
 import { useT } from '@/i18n/useT';
-import { breakPath, Stack, Text, useTheme } from '@/ui';
+import { breakPath, Stack, Text, useTheme, wholeFolderNames } from '@/ui';
 import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { typeScale } from '@/ui/tokens/type';
 
@@ -100,7 +100,7 @@ function WholeName({ name, number, folder, muted, room, maxScale }: WholeNamePro
             ) : null}
             {folder ? (
                 <Text tone="muted" verbatim maxScale={maxScale}>
-                    {` \u00b7 ${isolate(breakPath(folder), 'ltr')}`}
+                    {` \u00b7 ${isolate(breakPath(wholeFolderNames(folder)), 'ltr')}`}
                 </Text>
             ) : null}
         </Text>

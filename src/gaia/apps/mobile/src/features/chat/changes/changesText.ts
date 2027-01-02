@@ -5,7 +5,7 @@ import type { SessionChanges } from '@/api/client.types';
 import { GaiaApiError, isPartialUndo } from '@/api/errors';
 import { pluralCategory } from '@/i18n/plural';
 import { describeFailureWith, type Translate } from '@/i18n/useT';
-import { breakPath } from '@/ui/text/breakPath';
+import { breakPath, wholeFolderNames } from '@/ui/text/breakPath';
 import { isMessageKey, isolate, ref, type MessageKey, type Say } from '@webui/i18n/registry';
 import { ApiError } from '@webui/services/apiErrors';
 import { keptCopiesNote } from '@webui/utils/keptCopies';
@@ -61,7 +61,7 @@ export function conflictText(t: Translate, key: 'mobileApp.changes.undoTurnConfl
 
 /** What an undo did and where it saved the versions it didn't put back, as the desktop says it; the folder can wrap. */
 export function undoResultText(result: UndoOutcome & { kept_copies?: string[] }, t: Translate): string {
-    return undoneText(result, t) + breakPath(t.compose((say) => keptCopiesNote(result.kept_copies, say)));
+    return undoneText(result, t) + breakPath(wholeFolderNames(t.compose((say) => keptCopiesNote(result.kept_copies, say))));
 }
 
 /** The paths a conflict names; undefined when it carries no list of them. */

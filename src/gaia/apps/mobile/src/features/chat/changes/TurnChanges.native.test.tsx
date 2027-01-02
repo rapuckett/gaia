@@ -126,6 +126,15 @@ async function undoAgainst(error: GaiaApiError) {
         expect(detail.props.accessibilityLabel).toBe(sentenceFromPc);
         expect(StyleSheet.flatten(detail.props.style)).toMatchObject({ writingDirection: 'ltr' });
     });
+
+    it("draws the PC's name for a folder on one line, and speaks its sentence as sent", async () => {
+        const sentenceFromPc = 'You changed [your home folder]/a.txt since. Nothing was restored.';
+        await undoAgainst(new GaiaApiError(409, sentenceFromPc, undefined, undefined, { status: 'conflict' }));
+        await fireEvent.press(screen.getByTestId('turn-changes-details-toggle'));
+        const detail = await screen.findByTestId('turn-changes-details-text');
+        expect(detail.props.children).toContain('[your\u00a0home\u00a0folder]/\u200Ba.txt');
+        expect(detail.props.accessibilityLabel).toBe(sentenceFromPc);
+    });
 });
 
 const three: Turn = {
