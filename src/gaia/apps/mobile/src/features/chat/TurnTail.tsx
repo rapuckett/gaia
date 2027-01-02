@@ -40,6 +40,8 @@ export interface TurnTailProps {
     line: string | null;
     /** The turn is waiting on the person's answer. */
     awaitingUser?: boolean;
+    /** Try again was tapped and is still finding out what to do. */
+    retrying?: boolean;
     onTryAgain(): void;
     onContinue(): void;
     /** When the turn ended, for the time a cut-off step stops at; defaults to when the turn was seen to end. */
@@ -49,7 +51,7 @@ export interface TurnTailProps {
 }
 
 /** The running or just-ended turn, under the saved messages. */
-export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onContinue, endedAt, sessionId }: TurnTailProps) {
+export function TurnTail({ tail, line, awaitingUser = false, retrying = false, onTryAgain, onContinue, endedAt, sessionId }: TurnTailProps) {
     const t = useT();
     const documents = useLibraryDocs();
     const [stoppedAt, setStoppedAt] = useState<number | null>(null);
@@ -111,7 +113,7 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
                 <Row gap="sm" wrap stack>
                     {tail.canContinue ? <Button size="sm" label={t('msg.continue')} onPress={onContinue} testID="continue" /> : null}
                     {tail.canTryAgain ? (
-                        <Button size="sm" icon={RotateCcw} label={t('msg.tryAgain')} onPress={onTryAgain} testID="try-again" />
+                        <Button size="sm" icon={RotateCcw} label={t('msg.tryAgain')} busy={retrying} onPress={onTryAgain} testID="try-again" />
                     ) : null}
                 </Row>
             ) : null}

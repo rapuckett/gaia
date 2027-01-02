@@ -102,7 +102,7 @@ const DISK_WRITE = /\.(write|create|copy|move)\(|downloadFileAsync|launch(ImageL
 
 /** What else outlives a screen: every variable, and every list, object, Map and Set a file keeps and changes for itself, and why none carries anything between the demo and a PC. */
 const MODULE_STATE: Record<string, [names: string, why: string]> = {
-    'data/chatStream.ts': ['runs subscribers foregroundListeners awaitingReply watches retrying', 'dropAllTurns ends every turn both ways; the rest ends with its screen or its call'],
+    'data/chatStream.ts': ['runs subscribers foregroundListeners awaitingReply watches', 'dropAllTurns ends every turn both ways; the rest ends with its screen or its call'],
     'data/queries.ts': ['statusHealthByClient', 'by query cache, and the demo has its own'],
     'data/schedules.ts': ['statusChanges', 'by query cache, and the demo has its own'],
     'features/audio/appSound.ts': ['playing lastEnded', 'only when a sound last played'],
