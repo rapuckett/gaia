@@ -6956,6 +6956,7 @@ export const enMessages = {
     'mobileApp.error.audioTooLarge': 'The audio is larger than {size}, so this phone won\'t load it.',
     'mobileApp.error.streamClosed': 'GAIA closed the connection before the reply finished. Send the message again; if it keeps happening, check the GAIA log on your PC.',
     'mobileApp.error.streamBroke': 'The connection to GAIA broke while the reply was arriving. The answer may still finish on your PC: reopen this chat in a minute to see it.',
+    'mobileApp.error.connectionLost': 'Your phone lost the connection to your PC. GAIA may still be working on this answer there.',
     'mobileApp.error.badEvent': 'GAIA sent a reply event this phone cannot read: {preview}',
     'mobileApp.error.photosDenied': "GAIA can't open your photos. Allow photo access for GAIA in your phone's Settings, then try again.",
     'mobileApp.error.noConnection': 'No PC is connected. Pair this phone with your PC first.',

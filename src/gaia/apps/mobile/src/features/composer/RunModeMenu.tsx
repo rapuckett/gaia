@@ -15,6 +15,7 @@ import { useActiveModel, useChangeRunMode, useDownloadModel, useProviderModels, 
 import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import type { OfflineModelKey } from '@/features/offline/modelFiles';
 import { isLost, LostModelNotice } from '@/features/model/LostModelNotice';
+import { useLowDiskDownload } from '@/features/model/useLowDiskDownload';
 import { PhoneModelGroup } from '@/features/offline/PhoneModelGroup';
 import { openSettings } from '@/features/settings/openSettings';
 import { useReadError } from '@/features/states/WaitsForPc';
@@ -200,7 +201,8 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     const modes = useRunModes(open);
     const select = useSelectModel();
     const change = useChangeRunMode();
-    const download = useDownloadModel();
+    const { sendAsking, sheet } = useLowDiskDownload();
+    const download = useDownloadModel(sendAsking);
     const local = useProviderModels('local', open || pickAfterDownload !== null);
     const away = useWaitsForPc();
     const pc = usePcName();
@@ -387,6 +389,9 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
             startWatch.current = newStartWatch();
         }
         download.mutate(m.id, {
+            onSuccess: (sent) => {
+                if (!sent) onPickAfterDownload(null);
+            },
             onError: (err) => {
                 onPickAfterDownload(null);
                 setError(describeHttpFailure(err, t));
@@ -754,6 +759,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                         testID="run-mode-customize"
                     />
                 </View>
+                {sheet}
             </Stack>
         </Sheet>
     );

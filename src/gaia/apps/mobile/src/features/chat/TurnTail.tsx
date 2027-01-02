@@ -6,6 +6,7 @@ import { View } from 'react-native';
 
 import { cardsFromEvents } from '@webui/utils/renderCards.core';
 
+import { GaiaUnreachableError } from '@/api/errors';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
@@ -67,6 +68,8 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
     const rowRuns = steps.some((s) => s.active && s.type !== 'status');
     const showLine = tail.live && !rowRuns && (line !== null || !tail.text);
     const errorInfo = useMemo(() => (tail.error ? chatErrorInfo(tail.error, t) : null), [tail.error, t]);
+    // The answer may still be on its way, so this is a warning.
+    const lostPc = tail.error instanceof GaiaUnreachableError;
     useAnnounce(showLine ? (line ?? t('msg.thinking')) : null);
     return (
         <Stack gap="sm" paddingX="lg" paddingY="xs" testID="turn-tail">
@@ -93,7 +96,15 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
                     </Row>
                 </View>
             ) : null}
-            {errorInfo ? <Notice tone="danger" title={t('msg.error')} message={errorInfo.text} detail={errorInfo.detail} testID="reply-error" /> : null}
+            {errorInfo ? (
+                <Notice
+                    tone={lostPc ? 'warning' : 'danger'}
+                    title={t(lostPc ? 'mobileApp.error.networkTitle' : 'msg.error')}
+                    message={errorInfo.text}
+                    detail={errorInfo.detail}
+                    testID="reply-error"
+                />
+            ) : null}
             {tail.error && !tail.live && isModelServerDown(tail.error, t) ? <ModelServerDownNotice /> : null}
             {tail.stop ? <StoppedNote stop={tail.stop} /> : null}
             {tail.canContinue || tail.canTryAgain ? (

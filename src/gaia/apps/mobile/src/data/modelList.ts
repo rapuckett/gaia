@@ -7,6 +7,7 @@ import type { CustomModelRemoved, CustomModelReport } from '@/api/client.types';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { modelMenuKeys } from './modelMenu';
+import type { SendAsking } from './lowDisk';
 import { requireClient } from './queries';
 
 function useRefreshModels() {
@@ -18,11 +19,11 @@ function useRefreshModels() {
 }
 
 /** Starts a model's download on the PC, as the Settings list does: `mutate(modelId)`. */
-export function useStartModelDownload() {
+export function useStartModelDownload(sendAsking: SendAsking) {
     const client = useGaiaClient();
     const refresh = useRefreshModels();
     return useMutation<unknown, Error, string>({
-        mutationFn: (model) => requireClient(client).downloadModel(model),
+        mutationFn: (model) => sendAsking((acknowledgeLowDisk) => requireClient(client).downloadModel(model, { acknowledgeLowDisk })),
         onSettled: refresh,
     });
 }

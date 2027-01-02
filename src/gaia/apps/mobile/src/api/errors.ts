@@ -137,10 +137,10 @@ export class GaiaStreamDroppedError extends GaiaStreamError {
     }
 }
 
-/** The last re-attach never reached GAIA, so nothing there is still answering. */
+/** The last re-attach never reached GAIA; the turn may still be running on the PC. */
 export class GaiaUnreachableError extends GaiaError {
     constructor(cause: unknown) {
-        super('chatError.gaiaStopped', {}, { cause });
+        super('mobileApp.error.connectionLost', {}, { cause });
     }
 }
 

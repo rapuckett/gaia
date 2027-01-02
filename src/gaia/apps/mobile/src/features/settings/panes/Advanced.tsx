@@ -9,6 +9,7 @@ import { gpuNames } from '@webui/utils/modelLabels';
 import { shortModelName } from '@webui/utils/modelList.core';
 
 import { useLocalModels, useModelActions, useModelDisplayName, useQueryFailure, useSystemStatus } from '@/data';
+import { useLowDiskDownload } from '@/features/model/useLowDiskDownload';
 import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { technicalDetail, useT } from '@/i18n/useT';
 import { Button, Card, Disclosure, Divider, LabelValueRow, Ltr, Notice, ProgressLine, Row, Rules, Stack, Text } from '@/ui';
@@ -64,7 +65,8 @@ function StatusCard() {
     const status = query.data;
     const readError = useReadError(failure.error ?? query.error);
     const modelName = status ? status.default_model_name : null;
-    const actions = useModelActions(modelName, status);
+    const { sendAsking, sheet } = useLowDiskDownload();
+    const actions = useModelActions(modelName, status, sendAsking);
     const [detailsOpen, setDetailsOpen] = useState(false);
 
     return (
@@ -94,6 +96,7 @@ function StatusCard() {
                     />
                 )}
             </Stack>
+            {sheet}
         </Card>
     );
 }
