@@ -8242,6 +8242,8 @@ const messages: Messages = {
     'mobileApp.voice.languagesFailed': "Não foi possível ler os idiomas de fala deste telefone: {reason}",
     'mobileApp.voice.noLanguages': "Este telefone não lista nenhum idioma que consiga reconhecer sozinho.",
     'mobileApp.voice.hearItFailed': "Não foi possível tocar esta voz: {reason}",
+    'mobileApp.voice.typeInChat': "Digite sua resposta na conversa.",
+    'mobileApp.voice.typeInChatOrPick': "Escolha uma ou digite sua resposta na conversa.",
     'mobileApp.yourPc.voice.error.settings_invalid.body': "Seu PC enviou configurações de voz que este app não entende. Atualize o GAIA no PC e neste celular e tente de novo.",
     'mobileApp.yourPc.setup.component.serverNote': 'Executa os modelos de IA no seu PC (Lemonade).',
     'mobileApp.yourPc.setup.fail.testMemory': '{name} foi baixado, mas o seu PC não tinha memória livre suficiente para testá-lo. Feche alguns apps e toque em Tentar de novo para testá-lo outra vez. Nada é baixado de novo.',

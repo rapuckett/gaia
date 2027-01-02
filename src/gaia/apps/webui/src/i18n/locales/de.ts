@@ -7204,6 +7204,8 @@ const messages: Messages = {
     'mobileApp.voice.languagesFailed': "Die Sprachen dieses Handys konnten nicht gelesen werden: {reason}",
     'mobileApp.voice.noLanguages': "Dieses Handy nennt keine Sprache, die es selbst erkennen kann.",
     'mobileApp.voice.hearItFailed': "Diese Stimme konnte nicht abgespielt werden: {reason}",
+    'mobileApp.voice.typeInChat': "Gib deine Antwort im Chat ein.",
+    'mobileApp.voice.typeInChatOrPick': "Wähle eine aus oder gib deine Antwort im Chat ein.",
     'mobileApp.answer.place.thisPc': 'auf deinem PC',
     'mobileApp.rail.preview': 'Vorschau',
     'mobileApp.rail.errorShort': 'Die Quellen und Details dieser Antwort konnten nicht zu\u00ADsam\u00ADmen\u00ADge\u00ADstellt werden.',
