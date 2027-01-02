@@ -1720,6 +1720,7 @@ DEVICE_SETTINGS = frozenset(
     {
         "custom_model",
         "dynamic_tools",
+        "expected_custom_model",
         "flagship_agent",
         "history_compaction",
         "network_policy",
