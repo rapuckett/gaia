@@ -29,6 +29,7 @@ import {
     callCommand,
     COMMAND_SUMMARY_TOOLS,
     cutNoteKey,
+    cutNoteText,
     cutShort,
     EXACT_SUMMARY_TOOLS,
     exactCommandRef,
@@ -1061,7 +1062,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         : false;
     // Notes the person must read before approving, in the order the body showed them.
     const warnings: CallWarning[] = [];
-    if (cutNote) warnings.push({ key: 'cut', testID: 'perm-cut-short', text: t(cutNote) });
+    if (cutNote) warnings.push({ key: 'cut', testID: 'perm-cut-short', text: cutNoteText(prompt, t, markName) ?? '' });
     if (riskNote && !(oneNote && saysAnyCode(riskNote))) {
         warnings.push(imageNote ? { key: 'risk', testID: 'perm-risk-note', text: imageNote } : outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', info: !!uncheckedNote && isReachNote(riskNote), ...(riskShown === heldNote ? { text: markedNote, pc: true } : { text: riskShown }) });
     }
@@ -1073,7 +1074,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         });
     }
     // An unsure script's reason is the deny-only note itself; one copy is enough.
-    if (script?.unreadable && SCRIPT_UNREADABLE[script.unreadable] !== cutNote) {
+    if (script?.unreadable && !script.variable && SCRIPT_UNREADABLE[script.unreadable] !== cutNote) {
         warnings.push({ key: 'script-unreadable', testID: 'perm-script-unreadable', text: t(SCRIPT_UNREADABLE[script.unreadable]) });
     }
     if (uncheckedNote) warnings.push({ key: 'script-unchecked', testID: 'perm-script-unchecked', text: t(uncheckedNote) });

@@ -360,6 +360,7 @@ describeNative('voice mode on the phone', () => {
         ['cut', { text: 'print(1)', hidden_lines: 9 }, 'mobileApp.voice.tooLong' as const],
         ['unreadable', { unreadable: 'missing' }, 'prompt.scriptCantRead' as const],
         ['not certain', { unreadable: 'unreadable', unsure: true }, 'prompt.scriptUnsure' as const],
+        ['in doubt over a variable', { unreadable: 'unreadable', unsure: true, unsure_reason: 'file', unsure_variable: 'LD_PRELOAD' }, 'prompt.scriptUnsure' as const],
         ['marked deny only', { text: 'print(1)', hidden_lines: 0, deny_only: true }, 'prompt.scriptDenyOnly' as const],
     ])('a yes to a script the PC could not send whole says why it counts for nothing: %s', async (name, script, line) => {
         const id = `c-script ${name}`;

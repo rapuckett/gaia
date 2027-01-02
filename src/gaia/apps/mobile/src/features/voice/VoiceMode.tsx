@@ -339,6 +339,8 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
             notAllowed: () => {
                 if (!permissionRef.current) return false;
                 const cut = cutNoteKey(permissionRef.current.prompt);
+                // The card names the variable; out loud, the general reason is enough.
+                if (cut === 'prompt.scriptVariable') return 'prompt.scriptUnsure';
                 return cut && cut !== 'prompt.cutShort' ? cut : cut ? 'mobileApp.voice.tooLong' : 'mobileApp.voice.notYet';
             },
             screenReader: () => screenReader.current,

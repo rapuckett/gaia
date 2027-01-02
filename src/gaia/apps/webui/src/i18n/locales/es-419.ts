@@ -2534,6 +2534,7 @@ const messages: Messages = {
     'prompt.cutShort': 'Una parte de esta solicitud es demasiado larga para mostrarse, así que no se puede permitir. Recházala y pídele a GAIA que lo haga en pasos más pequeños.',
     'prompt.scriptCantRead': 'Este script no se puede leer, así que no se puede permitir. Recházalo y pídele a GAIA que revise el archivo.',
     'prompt.scriptUnsure': 'GAIA no puede estar seguro de qué archivo ejecuta este comando ni de qué carga Python con él, así que no puedes permitirlo aquí. Puedes ejecutarlo tú mismo en tu PC.',
+    'prompt.scriptVariable': 'Un comando anterior de este chat cambió la variable {name}, que puede cambiar lo que carga Python, así que no puedes permitir esto aquí. Para deshacerlo, inicia un chat nuevo o pídele a GAIA que restablezca su sesión de shell.',
     'prompt.scriptDenyOnly': 'Este script no se puede permitir desde aquí, así que solo se puede rechazar.',
     'prompt.scriptUnchecked': 'GAIA no puede comprobar todo lo que ejecutaría este script, así que no puedes permitirlo aquí. Puedes ejecutarlo tú mismo en tu PC.',
     'prompt.commandUnchecked': 'GAIA no puede comprobar todo lo que ejecutaría este comando, así que no puedes permitirlo aquí. Puedes ejecutarlo tú mismo en tu PC.',
