@@ -1454,8 +1454,8 @@ function App() {
             {paneApi && <BrowserPane api={paneApi} />}
             {!showMemoryDashboard && !showSchedules && <ArtifactPane />}
 
-            <Presence show={showSchedules} className="presence--exit-only"><Suspense fallback={null}><ScheduleManager /></Suspense></Presence>
-            <Presence show={showDocLibrary} className="presence--exit-only"><Suspense fallback={null}><DocumentLibrary /></Suspense></Presence>
+            <Presence show={showSchedules} className="presence--exit-only" z={100}><Suspense fallback={null}><ScheduleManager /></Suspense></Presence>
+            <Presence show={showDocLibrary} className="presence--exit-only" z={100}><Suspense fallback={null}><DocumentLibrary /></Suspense></Presence>
             <Presence show={showFileBrowser} className="presence--exit-only" z={100}><Suspense fallback={null}><FileBrowser onStartChat={(prompt, ids) => startChat(prompt, undefined, ids)} /></Suspense></Presence>
             <NotificationPopover open={showNotificationPanel}>
                 <Presence show={showNotificationPanel} kind="slideUp">
