@@ -114,7 +114,7 @@ describe('sizes, speeds and times', () => {
         expect(text).not.toContain('server text');
     });
 
-    it('names the drive, or the folder when there is no drive letter', () => {
+    it('names a Windows drive, and no folder for other paths', () => {
         expect(driveName('C:\\Users\\me\\.cache\\huggingface\\hub')).toBe('C:');
         expect(driveName('/home/me/.cache/huggingface/hub')).toBeNull();
         expect(driveName('/Users/me/.cache/huggingface/hub')).toBeNull();

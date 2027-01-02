@@ -72,7 +72,7 @@ describe('Composer file shelf', () => {
         const remove = await screen.findByRole('button', { name: 'Remove failed uploads (2)' });
         expect(screen.getByRole('button', { name: /24 files/ })).toHaveAttribute('aria-expanded', 'false');
         expect(screen.getAllByRole('listitem')).toHaveLength(2);
-        expect(screen.getByText('receipt-23.bad')).toBeVisible();
+        expect(screen.getByText(nameOf('receipt-23.bad'))).toBeVisible();
         const input = screen.getByRole('textbox', { name: 'Message' });
         fireEvent.keyDown(input, { key: 'Enter' });
         expect(onSubmit).not.toHaveBeenCalled();
@@ -81,7 +81,7 @@ describe('Composer file shelf', () => {
         expect(input).toHaveFocus();
         expect(input).toHaveValue('Compare all receipts');
         expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
-        expect(screen.queryByText('receipt-23.bad')).toBeNull();
+        await waitFor(() => expect(screen.queryByText(nameOf('receipt-23.bad'))).toBeNull());
         fireEvent.click(screen.getByRole('button', { name: /22 files/ }));
         expect(screen.getAllByRole('listitem')).toHaveLength(22);
         expect(onSubmit).not.toHaveBeenCalled();
@@ -131,7 +131,7 @@ describe('Composer file shelf', () => {
         fireEvent.click(remove);
         expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
         expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
-        expect(screen.queryByText('Unsupported type')).toBeNull();
+        await waitFor(() => expect(screen.queryByText('Unsupported type')).toBeNull());
     });
 
     it('announces one failure after a retry with the shelf expanded', async () => {
@@ -184,11 +184,11 @@ describe('Composer file shelf', () => {
         const batch = await screen.findByRole('button', { name: /6 files/ });
         expect(batch).toHaveAttribute('aria-expanded', 'false');
         fireEvent.click(batch);
-        expect(screen.getByText('report-5.txt')).toBeVisible();
-        fireEvent.click(screen.getByText('report-0.txt', { selector: '.composer-attachment-name' }).closest('li')!.querySelector('button')!);
-        expect(screen.getByText('report-5.txt')).toBeVisible();
+        expect(screen.getByText(nameOf('report-5.txt'))).toBeVisible();
+        fireEvent.click(screen.getByText(nameOf('report-0.txt'), { selector: '.composer-attachment-name' }).closest('li')!.querySelector('button')!);
+        expect(screen.getByText(nameOf('report-5.txt'))).toBeVisible();
         fireEvent.click(batch);
-        expect(screen.queryByText('report-5.txt')).toBeNull();
+        await waitFor(() => expect(screen.queryByText(nameOf('report-5.txt'))).toBeNull());
     });
 });
 

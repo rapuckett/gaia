@@ -143,7 +143,8 @@ describe('messages typed during a reply', () => {
         expect(toggle).toHaveAttribute('aria-expanded', 'false');
         fireEvent.click(toggle);
         fireEvent.click(screen.getByRole('button', { name: 'Remove queued message: second waiting' }));
-        expect(rows()).toEqual(['first waiting', 'fourth waiting']);
+        // The removed row fades out before it leaves the list.
+        await waitFor(() => expect(rows()).toEqual(['first waiting', 'fourth waiting']));
         expect(mockedApi.sendFollowUp).not.toHaveBeenCalled();
         expect(streams).toHaveLength(1);
         for (const [i, text] of ['first question', 'first waiting', 'fourth waiting'].entries()) {

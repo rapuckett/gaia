@@ -175,6 +175,7 @@ describe('useAttachments large selections', () => {
         });
         expect([...finish.keys()]).toEqual([0, 1, 2, 3, 5].map((i) => files[i].name));
         await act(async () => result.current.remove(result.current.attachments[2].id));
+        await act(async () => flushUndo());
         expect(vi.mocked(api.uploadFile).mock.calls[2][1]?.aborted).toBe(true);
         expect(finish.has(files[6].name)).toBe(true);
         await act(async () => { for (const done of [...finish.values()].reverse()) done(); });

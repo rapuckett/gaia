@@ -19,6 +19,15 @@ vi.mock('../../services/memoryApi');
 vi.mock('../LiveAnnouncer', () => import('../../test/announcerMock'));
 import { announce } from '../../test/announcerMock';
 
+/** The banner under a forgotten note; the announcer, not the banner, is the live region. */
+async function findForgotten(): Promise<HTMLElement> {
+    return waitFor(() => {
+        const el = document.querySelector<HTMLElement>('.mem-about-forgotten');
+        if (!el) throw new Error('no forgotten banner yet');
+        return el;
+    });
+}
+
 const mockedApi = vi.mocked(memoryApi);
 
 function row(over: Partial<Record<string, unknown>>) {
@@ -143,7 +152,7 @@ describe('What GAIA knows about you', () => {
         await renderAbout();
 
         fireEvent.click(screen.getByRole('button', { name: /Forget: Lives in Calgary/ }));
-        const banner = await screen.findByRole('status');
+        const banner = await findForgotten();
         expect(banner).toHaveTextContent('Other entries that may say the same thing (2)');
         expect(within(banner).getByText(first.content)).toBeVisible();
         expect(screen.getByRole('button', { name: /Forget: I'm based/ })).toBeVisible();
@@ -168,7 +177,7 @@ describe('What GAIA knows about you', () => {
         mockedApi.deleteKnowledge.mockResolvedValue({ status: 'deleted', suggestions: [suggestion] });
         const { rerender } = render(<MemoryDashboardAboutYou {...props} reloadKey={0} />);
         fireEvent.click(await screen.findByRole('button', { name: /Forget: Lives in Calgary/ }));
-        const banner = await screen.findByRole('status');
+        const banner = await findForgotten();
         expect(within(banner).getByText(suggestion.content)).toBeVisible();
 
         mockedApi.getKnowledge.mockResolvedValue({ items: page, total: 201, offset: 0, limit: 200 });
@@ -194,7 +203,7 @@ describe('What GAIA knows about you', () => {
         const props = { memoryEnabled: true, onChanged: vi.fn(), onOpenAdvanced: vi.fn(), showToast: vi.fn() };
         const { rerender } = render(<MemoryDashboardAboutYou {...props} reloadKey={0} />);
         fireEvent.click(await screen.findByRole('button', { name: /Forget: Lives in Calgary/ }));
-        const banner = await screen.findByRole('status');
+        const banner = await findForgotten();
         expect(within(banner).getAllByRole('button', { name: /Forget this too/ })).toHaveLength(3);
         mockedApi.getKnowledge.mockResolvedValue({ items: [TEAL], total: 205, offset: 0, limit: 200 });
         mockedApi.getKnowledgeItem.mockImplementation(async id => {
@@ -214,7 +223,7 @@ describe('What GAIA knows about you', () => {
         const props = { memoryEnabled: true, onChanged: vi.fn(), onOpenAdvanced: vi.fn(), showToast: vi.fn() };
         const { rerender } = render(<MemoryDashboardAboutYou {...props} reloadKey={0} />);
         fireEvent.click(await screen.findByRole('button', { name: /Forget: Lives in Calgary/ }));
-        const banner = await screen.findByRole('status');
+        const banner = await findForgotten();
         expect(within(banner).getByText(hidden.content)).toBeVisible();
 
         mockedApi.getKnowledge.mockResolvedValue({ items: [TEAL], total: 203, offset: 0, limit: 200 });

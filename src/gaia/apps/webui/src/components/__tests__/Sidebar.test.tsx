@@ -96,19 +96,18 @@ describe('Sidebar', () => {
 
     it('Connectors opens the connectors settings pane', () => {
         render(<Sidebar onNewChat={vi.fn()} />);
-        fireEvent.click(screen.getByRole('button', { name: 'More tools' }));
         fireEvent.click(screen.getByRole('button', { name: 'Connectors' }));
         expect(useChatStore.getState().settingsSection).toBe('connectors');
     });
 
-    it.each([false, true])('shows on Documents that a file is being read (collapsed: %s)', (collapsed) => {
+    it.each([false, true])('shows on Documents that a file is being read (collapsed: %s)', async (collapsed) => {
         const doc = { id: 'd', filename: 'survey.pdf', indexing_status: 'indexing' } as Document;
         useChatStore.setState({ sidebarCollapsed: collapsed, documents: [doc] });
         render(<Sidebar onNewChat={vi.fn()} />);
-        const reading = screen.getByRole('button', { name: 'Documents (Indexing)' });
+        const reading = screen.getByRole('button', { name: 'Documents, Indexing' });
         expect(reading.querySelector('[data-eyes="read"]')).toBeInTheDocument();
         act(() => useChatStore.setState({ documents: [{ ...doc, indexing_status: 'complete' }] }));
-        expect(screen.getByRole('button', { name: 'Documents' }).querySelector('[data-eyes]')).toBeNull();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Documents' }).querySelector('[data-eyes]')).toBeNull());
         act(() => useChatStore.setState({ sidebarCollapsed: false, documents: [] }));
     });
 
@@ -125,11 +124,12 @@ describe('Sidebar', () => {
         renderHook(useRetryServerWaitingDocs);
         render(<Sidebar onNewChat={vi.fn()} />);
         const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(INDEX_POLL_MS); });
-        const reading = () => screen.getByRole('button', { name: 'Documents (Indexing)' }).querySelector('[data-eyes="read"]');
+        const reading = () => screen.getByRole('button', { name: 'Documents, Indexing' }).querySelector('[data-eyes="read"]');
         expect(reading()).toBeInTheDocument();
         await tick();
         expect(reading()).toBeInTheDocument();
         await tick();
+        await act(async () => { await vi.advanceTimersByTimeAsync(600); });
         expect(screen.getByRole('button', { name: 'Documents' }).querySelector('[data-eyes]')).toBeNull();
         await tick();
         expect(mockedApi.listDocuments).toHaveBeenCalledTimes(2);
@@ -162,27 +162,8 @@ describe('Sidebar', () => {
         expect(onNewChat).toHaveBeenCalledOnce();
     });
 
-    it('remembers the expanded tools and keeps the everyday actions available either way', () => {
-        const first = render(<Sidebar onNewChat={vi.fn()} />);
-        const tools = () => screen.getByRole('button', { name: 'More tools' });
-        expect(screen.getByRole('button', { name: 'Documents' })).toBeVisible();
-        expect(screen.queryByRole('button', { name: 'Skills' })).toBeNull();
-        fireEvent.click(tools());
-        first.unmount();
-        render(<Sidebar onNewChat={vi.fn()} />);
-        expect(tools()).toHaveAttribute('aria-expanded', 'true');
-        expect(screen.getByRole('button', { name: 'Scheduled' })).toBeVisible();
-        expect(screen.getByRole('button', { name: 'Memory' })).toBeVisible();
-        fireEvent.click(screen.getByRole('button', { name: /Skills/ }));
-        expect(useChatStore.getState().settingsSection).toBe('skills');
-        fireEvent.click(tools());
-        expect(screen.getByRole('button', { name: 'Skills' })).toHaveAttribute('aria-current', 'page');
-        expect(screen.queryByRole('button', { name: 'Scheduled' })).toBeNull();
-    });
-
     it("draws the Skills row's icon in the Abilities hue, not Memory's", () => {
         render(<Sidebar onNewChat={vi.fn()} />);
-        fireEvent.click(screen.getByRole('button', { name: 'More tools' }));
         const hue = (name: RegExp) => screen.getByRole('button', { name }).querySelector('[data-hue]')?.getAttribute('data-hue');
         expect(hue(/Skills/)).toBe('rose');
         expect(hue(/Memory/)).toBe('violet');

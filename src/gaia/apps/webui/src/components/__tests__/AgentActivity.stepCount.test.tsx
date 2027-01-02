@@ -60,7 +60,8 @@ it('keeps one label through consecutive reads while preserving the current file 
     view.rerender(<AgentActivity steps={batch(4)} isActive />);
     expect(document.querySelector('.flow-read-stack')).toBe(stack);
     expect(document.querySelector('.flow-live-row')?.getAttribute('title')).toContain('4.md');
-    expect(count()).toBe('3 steps done');
+    // The old count fades out beside the new one, so read the one that stays.
+    expect(document.querySelector('.flow-live-row .flow-live-count .swap > :last-child')?.textContent).toBe('3 steps done');
     view.rerender(<AgentActivity steps={batch(4)} toolStatus="Checking access" isActive />);
     expect(document.querySelector('.flow-read-stack')).toBeNull();
     for (const change of [{ success: false }, { tool: 'write_file' }, { modelTitle: true }]) {

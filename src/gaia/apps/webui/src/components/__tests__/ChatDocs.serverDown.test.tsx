@@ -103,7 +103,7 @@ describe("the chat's document bar", () => {
         expect(bar).toHaveAttribute('aria-label', 'Indexing');
         expect(screen.getByTitle('Indexing broken.pdf...')).toBeInTheDocument();
         act(() => { useChatStore.setState({ documents: [{ ...BROKEN, indexing_status: 'cancelled' }] }); });
-        expect(bar).toHaveAttribute('aria-label', 'Cancelled');
+        expect(bar).toHaveAttribute('aria-label', 'Canceled');
         act(() => { useChatStore.setState({ documents: [BROKEN] }); });
         expect(bar).toHaveAttribute('aria-label', "1 couldn't be read");
     });

@@ -90,7 +90,8 @@ describe('the form a lost model opens', () => {
         // The button stays live and names what is missing, as every Settings form does.
         fireEvent.click(within(card).getByRole('button', { name: /Add and connect/ }));
         expect(within(card).getByText(/Type the provider's API address, like/)).toBeInTheDocument();
-        expect(within(card).getByText('Paste your Nimbus API key.')).toBeInTheDocument();
+        // A blank key is allowed: Lemonade may already hold one for this provider.
+        expect(within(card).queryByText('Paste your Nimbus API key.')).toBeNull();
         expect(within(card).queryByText('Type a name for this provider.')).toBeNull();
         expect(mockedProviders.addProvider).not.toHaveBeenCalled();
     });
@@ -146,7 +147,9 @@ describe('ModelSettings add provider', () => {
         fireEvent.change(within(card).getByLabelText('Provider'), { target: { value: 'other' } });
         const add = within(card).getByRole('button', { name: /Add and connect/ });
         fireEvent.change(within(card).getByLabelText('Name'), { target: { value: 'Mistral' } });
-        expect(add).toBeDisabled();
+        fireEvent.click(add);
+        expect(within(card).getByText(/Type the provider's API address, like/)).toBeInTheDocument();
+        expect(mockedProviders.addProvider).not.toHaveBeenCalled();
         fireEvent.change(within(card).getByLabelText('API address'), { target: { value: 'https://api.mistral.ai/v1' } });
         expect(within(card).getByLabelText('API key')).toHaveValue('');
         expect(within(card).getByLabelText('API key')).toHaveAccessibleDescription('Leave it blank if Lemonade already has a key for this provider.');

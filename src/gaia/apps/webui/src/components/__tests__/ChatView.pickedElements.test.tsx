@@ -99,7 +99,7 @@ describe('ChatView with picked elements', () => {
         fireEvent.change(box, { target: { value: 'Check this button' } });
         fireEvent.keyDown(box, { key: 'Enter' });
         expect(await screen.findByText('Finish or remove earlier messages, then send this page request.')).toBeVisible();
-        expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('aria-disabled', 'true');
         expect(box).toHaveValue('Check this button');
         expect(useChatStore.getState().messageQueues[SESSION.id]).toHaveLength(1);
         expect(usePickedElementsStore.getState().chips).toHaveLength(1);

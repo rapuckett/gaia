@@ -2201,7 +2201,7 @@ describe('SetupScreen: cloud', () => {
         expect(document.body).not.toHaveTextContent('x4y5');
         expect(mockedApi.connectProviderWaitingForOs).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Test and connect' }));
-        await screen.findByText('Connected to AMD LLM Gateway · using m1');
+        await screen.findByText(readsWhole('Connected to AMD LLM Gateway · using m1'));
         expect(mockedApi.connectProviderWaitingForOs).toHaveBeenCalledWith(
             'amd', { api_key: undefined }, expect.any(Function), expect.any(Function), expect.any(AbortSignal),
         );
@@ -2222,7 +2222,7 @@ describe('SetupScreen: cloud', () => {
         expect(field).toHaveValue('');
         expect(mockedApi.connectProviderWaitingForOs).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Test and connect' }));
-        await screen.findByText('Connected to AMD LLM Gateway · using m1');
+        await screen.findByText(readsWhole('Connected to AMD LLM Gateway · using m1'));
         expect(mockedApi.connectProviderWaitingForOs).toHaveBeenCalledWith(
             'amd', { api_key: undefined }, expect.any(Function), expect.any(Function), expect.any(AbortSignal),
         );
@@ -2240,7 +2240,7 @@ describe('SetupScreen: cloud', () => {
         expect(mockedApi.selectModel).not.toHaveBeenCalled();
         fireEvent.change(screen.getByLabelText('AMD LLM Gateway API key'), { target: { value: 'replacement' } });
         fireEvent.click(screen.getByRole('button', { name: 'Test and connect' }));
-        await screen.findByText('Connected to AMD LLM Gateway · using m1');
+        await screen.findByText(readsWhole('Connected to AMD LLM Gateway · using m1'));
         expect(mockedApi.connectProviderWaitingForOs).toHaveBeenLastCalledWith(
             'amd', { api_key: 'replacement' }, expect.any(Function), expect.any(Function), expect.any(AbortSignal),
         );

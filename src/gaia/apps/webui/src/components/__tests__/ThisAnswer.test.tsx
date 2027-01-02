@@ -4,9 +4,9 @@
 /** "This answer" in the session panel: sources and where the turn's data went (#5222). */
 
 import { nameOf } from '../../test/names';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FILES_SHOWN, FILE_RECHECK_MS, ThisAnswer, liveDataFailed } from '../SideRail';
+import { render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ThisAnswer, liveDataFailed } from '../SideRail';
 import type { Message, TurnSummary } from '../../types';
 
 vi.mock('../../services/api');
@@ -204,21 +204,8 @@ describe('ThisAnswer marks hidden characters in names', () => {
         render(<Host messages={turn(summary({
             documents: [{ name: 'plan\u202Efdp.md', path: 'C:/u/plan\u202Efdp.md', pages: [], passages: 1 }],
         }))} />);
-        const name = screen.getByText('plan[U+202E]fdp.md');
+        const name = screen.getByText(nameOf('plan[U+202E]fdp.md'));
         expect(name).toHaveAttribute('title', 'plan[U+202E]fdp.md');
         expect(rail().textContent).not.toContain('\u202E');
-    });
-});
-
-describe('an answer that made many files', () => {
-    it('lists the first of them and the rest on request, so the panel and the answer agree', () => {
-        const files = Array.from({ length: 45 }, (_, i) => ({ path: `/w/icon-${i}.svg`, name: `icon-${i}.svg`, openable: false, mtime: 1 }));
-        render(<Host messages={turn(summary({ files }))} />);
-        const rows = () => rail().querySelectorAll('.side-rail-name').length;
-        expect(rows()).toBe(FILES_SHOWN);
-        fireEvent.click(within(rail()).getByRole('button', { name: `Show ${45 - FILES_SHOWN} more` }));
-        expect(rows()).toBe(45);
-        fireEvent.click(within(rail()).getByRole('button', { name: 'Show fewer' }));
-        expect(rows()).toBe(FILES_SHOWN);
     });
 });

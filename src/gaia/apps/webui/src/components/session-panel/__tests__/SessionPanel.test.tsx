@@ -3,6 +3,7 @@
 
 /** The session panel's container (#5279): docking, size, sections, overlay, and when it reads. */
 
+import { nameOf } from '../../../test/names';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionPanel, SessionPanelToggle } from '../SessionPanel';
@@ -94,9 +95,9 @@ describe('SessionPanel', () => {
         render(<Panel messages={messages} onJump={jump} />);
         await screen.findByRole('button', { name: 'Review changes' });
         await screen.findByRole('list', { name: 'What this chat produced' });
-        for (const { name } of files) expect(within(panel()).getAllByText(name)).toHaveLength(1);
+        for (const { name } of files) expect(within(panel()).getAllByText(nameOf(name))).toHaveLength(1);
         expect(screen.queryByRole('button', { name: /^This answer/ })).not.toBeInTheDocument();
-        const row = within(screen.getByText('summary.md').closest('li')!);
+        const row = within(screen.getByText(nameOf('summary.md')).closest('li')!);
         fireEvent.click(row.getByRole('button', { name: 'Open' }));
         expect(mocked.openFileInApp).toHaveBeenCalledWith(files[0].path, SID);
         fireEvent.click(row.getByRole('button', { name: 'Show in folder' }));
@@ -104,7 +105,7 @@ describe('SessionPanel', () => {
         fireEvent.click(row.getByRole('button', { name: /Go to/ }));
         expect(jump).toHaveBeenCalledWith(2);
         expect(row.getByRole('button', { name: 'Open here' })).toBeInTheDocument();
-        const edited = screen.getByText('notes.txt').closest('li');
+        const edited = screen.getByText(nameOf('notes.txt')).closest('li');
         expect(edited).toHaveTextContent('File edited');
         expect(edited).toHaveTextContent('Created · +3 −0 · 2 turns');
         expect(screen.getByRole('button', { name: 'Undo all' })).toBeInTheDocument();
@@ -119,7 +120,7 @@ describe('SessionPanel', () => {
         }] });
         render(<Panel messages={messages} />);
         const list = await screen.findByRole('list', { name: 'Chat outputs and files seen during commands' });
-        await waitFor(() => expect(within(panel()).getAllByText(name)).toHaveLength(2));
+        await waitFor(() => expect(within(panel()).getAllByText(nameOf(name))).toHaveLength(2));
         expect(list).not.toHaveTextContent('+3');
         expect(screen.getByRole('button', { name: 'Review changes' })).toBeInTheDocument();
     });
@@ -138,7 +139,7 @@ describe('SessionPanel', () => {
         mocked.getSessionChanges.mockRejectedValueOnce(new Error('read failed'));
         render(<Panel messages={messages} />);
         expect(await screen.findByText(/Couldn't total this chat's changes: read failed/)).toBeInTheDocument();
-        const name = await screen.findByText('summary.md');
+        const name = await screen.findByText(nameOf('summary.md'));
         expect(within(name.closest('li')!).getByRole('button', { name: 'Open' })).toBeInTheDocument();
     });
 

@@ -6,7 +6,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChangesSection, totalText, useChanges } from '../ChangesSection';
-import { isolate, stripIsolates } from '../../../i18n/registry';
+import { isolate, ref, stripIsolates } from '../../../i18n/registry';
 import { translator } from '../../../i18n/translator';
 import { tEn } from '../../../i18n/useT';
 import { useChatStore } from '../../../stores/chatStore';
@@ -468,7 +468,7 @@ describe('ChangesSection in Arabic', () => {
             fireEvent.click(await screen.findByRole('button', { name: ar('chatGit.commit') }));
             const dialog = screen.getByRole('dialog', { name: ar('chatGit.commitTitle') });
             expect(dialog).toHaveTextContent(ar('chatGit.commitHelp', { root: isolate(REPO.root, 'ltr'), branch: isolate(REPO.branch, 'ltr') }));
-            expect(within(dialog).getByRole('button', { name: ar('chatGit.commitFiles', { files: ar('chg.files.other', { n: 3 }) }) })).toBeInTheDocument();
+            expect(within(dialog).getByRole('button', { name: ar('chatGit.commitFiles', { files: ref('chg.files.other', { n: 3 }) }) })).toBeInTheDocument();
         } finally {
             useChatStore.setState({ locale: 'en' });
         }

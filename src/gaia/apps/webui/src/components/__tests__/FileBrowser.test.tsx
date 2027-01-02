@@ -499,16 +499,16 @@ describe('FileBrowser Ask Agent', () => {
         });
         render(<FileBrowser onStartChat={vi.fn()} />);
         for (const name of ['notes.txt', 'report.pdf']) {
-            const row = (await screen.findByText(name)).closest('.fb-entry') as HTMLElement;
+            const row = (await screen.findByText(nameOf(name))).closest('.fb-entry') as HTMLElement;
             fireEvent.click(within(row).getByRole('checkbox'));
         }
         fireEvent.click(screen.getByRole('button', { name: /Ask GAIA about these/i }));
         const alert = await screen.findByRole('alert');
-        expect(alert).toHaveTextContent(/report.pdf.*cancelled/i);
+        expect(alert).toHaveTextContent(/report.pdf.*canceled/i);
         expect(within(alert).queryByRole('link')).toBeNull();
         expect(useChatStore.getState().pendingPrompt?.text).toBe('Please analyze this document for me: notes.txt');
         expect(useChatStore.getState().showFileBrowser).toBe(true);
-        const row = screen.getByText('report.pdf').closest('.fb-entry') as HTMLElement;
+        const row = screen.getByText(nameOf('report.pdf')).closest('.fb-entry') as HTMLElement;
         expect(within(row).getByRole('checkbox')).toBeChecked();
     });
 
