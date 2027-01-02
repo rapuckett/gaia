@@ -8,7 +8,7 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { AgentCapabilities } from '@/api/client.types';
-import { createFakeClient } from '@/api/fake';
+import { createFakeClient, ONE_AGENT, TWO_AGENTS } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
@@ -24,8 +24,8 @@ const t = translator('en');
 const TOOL = { name: 'read_file', description: 'Reads a file.', category: 'file_io' };
 const caps = (program: AgentCapabilities['program'], tools = [TOOL]): AgentCapabilities => ({ session_id: 's1', agent_type: 'gaia', tools, program });
 
-async function mount(capabilities: AgentCapabilities) {
-    const client = createFakeClient({ capabilities: { s1: capabilities } });
+async function mount(capabilities: AgentCapabilities, agentPrograms = TWO_AGENTS) {
+    const client = createFakeClient({ capabilities: { s1: capabilities }, agentPrograms });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrap = ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={queryClient}>
@@ -48,12 +48,18 @@ describeNative('the agent info section', () => {
     ])('says gaiacpp runs it, %s', async (_label, tools, shown) => {
         await mount(caps('gaiacpp', tools));
         expect(await screen.findByText(shown)).toBeTruthy();
-        expect(screen.getByText(/Runs on Fast and light \(.?gaiacpp/)).toBeTruthy();
+        expect(await screen.findByText(/Runs on Fast and light \(.?gaiacpp/)).toBeTruthy();
+    });
+
+    it('names no program on a PC with one agent', async () => {
+        await mount(caps('gaiacpp'), ONE_AGENT);
+        expect(await screen.findByText(/read_file/)).toBeTruthy();
+        expect(screen.queryByText(/Runs on/)).toBeNull();
     });
 
     it('names the program for gaiapy too', async () => {
         await mount(caps('gaiapy'));
         expect(await screen.findByText(/read_file/)).toBeTruthy();
-        expect(screen.getByText(/Runs on Full\u2011featured \(.?gaiapy/)).toBeTruthy();
+        expect(await screen.findByText(/Runs on Full\u2011featured \(.?gaiapy/)).toBeTruthy();
     });
 });

@@ -88,6 +88,10 @@ class UnsafeRecord(SnapshotError):
     """The undo record names a file or copy GAIA won't act on."""
 
 
+class UnknownOriginal(SnapshotError):
+    """A file chosen for its original has none in what is being undone."""
+
+
 class PartialUndo(SnapshotError):
     """An undo that left some files put back and others as they were."""
 
@@ -1013,11 +1017,21 @@ def _reviewed_blobs(entry: Dict[str, Any]) -> List[str]:
     return [b for b in blobs if b]
 
 
+def _sha256_now(path: str) -> Optional[str]:
+    """The SHA-256 of the file as it is now, or None when there is none."""
+    try:
+        return _sha256_file(Path(path)) if Path(path).is_file() else None
+    except OSError as e:
+        raise SnapshotError(
+            f"Could not read {path} ({e}). Nothing was restored."
+        ) from e
+
+
 def _keep_others(others: List[tuple], turn: _Turn) -> List[str]:
     """Save each version this undo does not put back; return the copies.
 
-    *others* is (target, source file, SHA-256 being put back). The copies stay
-    with *turn*'s snapshots, so the same limits delete them.
+    *others* is (target, source file, SHA-256 the target ends up with). The
+    copies stay with *turn*'s snapshots, so the same limits delete them.
     """
     folder = turn.dir / "kept"
     shutil.rmtree(folder, ignore_errors=True)  # from an undo that failed
@@ -1227,7 +1241,7 @@ def restore_turn(
             blobs.append(original["before_blob"])
         if entry["path"] in requested:
             if original is None:
-                raise SnapshotError(
+                raise UnknownOriginal(
                     "No separate original for this file. Nothing was restored."
                 )
             requested.remove(entry["path"])
@@ -1235,14 +1249,15 @@ def restore_turn(
         if _temporary(entry):
             if _change_kind(entry) != "unchanged" and not _current_matches_after(entry):
                 leftovers.append(entry)
-        elif _change_kind(entry) != "unchanged":
+            continue
+        if _change_kind(entry) != "unchanged":
             entries.append(entry)
-            others += [
-                (entry["path"], turn.dir / "blobs" / b, entry["before_sha256"])
-                for b in blobs
-            ]
+            stays = entry["before_sha256"]
+        else:
+            stays = _sha256_now(entry["path"]) if blobs else None
+        others += [(entry["path"], turn.dir / "blobs" / b, stays) for b in blobs]
     if requested:
-        raise SnapshotError(
+        raise UnknownOriginal(
             "A selected file is not in this turn. Nothing was restored."
         )
     steps = [_Step.before(turn, e) for e in entries + leftovers]
@@ -1522,7 +1537,7 @@ def restore_session(
     ]
     requested = set(original_paths)
     if requested - {s.first["path"] for s in spans if s.original is not None}:
-        raise SnapshotError(
+        raise UnknownOriginal(
             "No separate original for a selected file. Nothing was restored."
         )
     targets, target_spans, leftovers, steps, others = [], [], [], [], []

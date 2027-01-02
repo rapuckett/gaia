@@ -231,6 +231,31 @@ export function usePreviewSizes(maxScale: number): { line: number; min: number; 
     return { line, row, label, min: Math.ceil((MIN_LINES + 1) * line + 2 * space.sm + 2) };
 }
 
+/** How far a drawn size may be from the asked one by rounding alone. */
+const ROUNDING = 1;
+
+/** How many rows a text this tall wraps onto. `line` is the height asked for a row, `drawn` that of a text of one row. */
+function rowsIn(height: number, line: number, drawn: number): number {
+    const near = (row: number) => Math.abs(height - Math.round(height / row) * row) < ROUNDING;
+    // iOS rounds up each text, Android each row in it: by the row drawn alone, a long text on iOS would seem rows shorter.
+    const row = drawn > 0 && (Math.abs(drawn - line) >= ROUNDING || (!near(line) && near(drawn))) ? drawn : line;
+    return Math.max(1, Math.round(height / row));
+}
+
+/** How many rows of texts one under the other are not whole above `edge`, in points from the first one's top. */
+function rowsBelow(heights: readonly number[], edge: number, line: number, drawn: number): number {
+    let below = 0;
+    let top = 0;
+    for (const height of heights) {
+        if (height > 0 && top + height > edge + ROUNDING) {
+            const rows = rowsIn(height, line, drawn);
+            below += rows - Math.max(0, Math.floor(((edge + ROUNDING - top) * rows) / height));
+        }
+        top += height;
+    }
+    return below;
+}
+
 /** How many lines are still below, in the language's own plural form. */
 export function moreLines(t: Translate, n: number): string {
     const form = `msg.moreLines.${pluralCategory(t.locale, n)}`;
@@ -307,7 +332,7 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
     const [content, setContent] = useState<readonly (ContentSpan & { name: string })[]>([]);
     const onLines = useCallback((id: string, at: ContentSpan | null) => {
         const was = contentAt.current.get(id);
-        if (at ? was && sameSpan(was, at) && was.role === at.role && was.left === at.left : !was) return;
+        if (at ? was && sameSpan(was, at) && was.role === at.role && was.left === at.left && was.heights === at.heights : !was) return;
         if (at) contentAt.current.set(id, at);
         else contentAt.current.delete(id);
         setContent([...contentAt.current].map(([name, span]) => ({ ...span, name })));
@@ -404,10 +429,9 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
         onOverflows?.(overflows);
         return () => onOverflows?.(false);
     }, [onOverflows, overflows]);
-    // The bottom padding isn't a line, nor is what the fade leaves of one.
+    // The bottom padding isn't a line.
     // While parts still arrive, counted from what has passed: what is below grows with each part.
     const left = drawing > 0 ? drawing - (win.above + win.view - space.sm) / codeRow : (win.below - space.sm) / codeRow;
-    const inLines = (height: number, row: number) => Math.max(0, Math.ceil(height / row - 0.25));
     const edge = win.above + win.view;
     const clear = shownIn(win, WHOLE_BOX);
     // One test for both, so what is left out is always counted or said.
@@ -415,11 +439,12 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false
     const cutNames = content.filter((at) => at.left !== undefined && isCut(at)).map(({ name }) => name).join(' ');
     const cuts = useMemo(() => new Set(cutNames.split(' ')), [cutNames]);
     const saysLeftOut = content.some((at) => at.left !== undefined && at.height > 0 && !isCut(at) && at.y + at.height > win.above);
-    const below = ({ y, height, role, left: out }: ContentSpan) =>
-        out !== undefined ? (isCut({ y, height }) ? out : 0) : inLines(Math.min(height, y + height - edge), role === 'label' ? labelRow : codeRow);
+    // A row counts until all of it is in view: a part of one can't be read.
+    const below = ({ y, height, role, left: out, heights }: ContentSpan) =>
+        out !== undefined ? (isCut({ y, height }) ? out : 0) : rowsBelow(heights ?? [height], edge - y, role === 'label' ? labelRow : line, role === 'label' ? 0 : rowH);
     // Until its lines are laid out, or while they still arrive, the height alone says how many.
     const counted = drawing === 0 && content.some(({ height }) => height > 0);
-    const lines = !overflows ? 0 : counted ? content.reduce((sum, span) => sum + below(span), 0) : inLines(left * codeRow, codeRow);
+    const lines = !overflows ? 0 : counted ? content.reduce((sum, span) => sum + below(span), 0) : Math.max(0, Math.ceil(left - ROUNDING / codeRow));
     const down = (
         <Text role="caption" tone="secondary" weight="medium" maxScale={maxScale}>
             {t('mobileApp.approval.scrollDown')}

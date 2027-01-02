@@ -8,12 +8,12 @@ import { isolate } from '@webui/i18n/registry';
 import { shortModelName } from '@webui/utils/modelList.core';
 import type { Settings } from '@webui/types';
 
-import { useMcpStatus, useSettings, useUpdateSettings } from '@/data';
+import { useAgentLineup, useAgentLineupFailed, useMcpStatus, useSettings, useUpdateSettings } from '@/data';
 import { DiagnosticsCard } from '@/features/diagnostics/DiagnosticsCard';
 import { OfflineEngineCard, OfflineEvalRow, offlineEngineAvailable } from '@/features/offline';
 import { PcLoading, useReadError } from '@/features/states/WaitsForPc';
 import { describeError, useT } from '@/i18n/useT';
-import { Badge, Card, Ltr, Notice, Row, Stack, Switch, Text, SmallButton, Sheet, Presence } from '@/ui';
+import { Badge, Card, Ltr, Notice, Row, Stack, Switch, Text, SmallButton, Sheet, Presence, Swap } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
@@ -71,11 +71,21 @@ function LockLine({ locked, lockedKey }: { locked: boolean; lockedKey: MessageKe
     return locked ? <Text role="caption" tone="muted">{t(lockedKey)}</Text> : null;
 }
 
+const BLOCKED_TEXT = {
+    two: 'mobileApp.settings.developer.needsFull',
+    one: 'settings.developer.blockedHarness',
+    unknown: 'mobileApp.settings.developer.blockedUnknown',
+} as const satisfies Record<string, MessageKey>;
+
 function ModeCard({ settings }: { settings: Settings }) {
     const t = useT();
     const [aboutOpen, setAboutOpen] = useState(false);
     const on = settings.developer_mode;
     const blockedBy = settings.developer_mode_blocked_by;
+    const lineup = useAgentLineup(on && blockedBy === 'harness');
+    const lineupFailed = useAgentLineupFailed();
+    // Which agents the PC has decides the reason. Without its list, gaiacpp may be the one agent or an older PC's second.
+    const reason = lineup !== 'unknown' ? lineup : !lineupFailed ? null : settings.flagship_agent === 'gaiacpp' ? 'unknown' : 'one';
     const chatModel = settings.developer_mode_chat_model;
     return (
         <Card padding="lg" testID="developer-mode">
@@ -110,14 +120,16 @@ function ModeCard({ settings }: { settings: Settings }) {
                         />
                     </Presence>
                 ) : null}
-                {on && blockedBy === 'harness' ? (
+                {on && blockedBy === 'harness' && reason ? (
                     <Presence show kind="height">
-                        <Notice
-                            tone="warning"
-                            message={t('settings.developer.blockedHarness')}
-                            action={{ label: t('settings.developer.chooseAgent'), onPress: () => openSettings('model', undefined, 'developer') }}
-                            testID="developer-blocked-harness"
-                        />
+                        <Swap keyed={reason}>
+                            <Notice
+                                tone="warning"
+                                message={t(BLOCKED_TEXT[reason])}
+                                action={reason === 'two' ? { label: t('settings.developer.chooseAgent'), onPress: () => openSettings('model', undefined, 'developer') } : undefined}
+                                testID="developer-blocked-harness"
+                            />
+                        </Swap>
                     </Presence>
                 ) : null}
                 {settings.developer_settings_error ? <Text role="caption" tone="danger"><Ltr>{settings.developer_settings_error}</Ltr></Text> : null}

@@ -102,7 +102,7 @@ describe('messages that wait for a PC', () => {
         writeUnsent(PC.pcId, { undecided: {}, held: {}, box: 'demo' });
         writeNewChatDraft(PC.pcId, 'demo');
         markPcReached(PC.pcId);
-        useAgentPickStore.getState().remember({ id: 'gaiapy', download: false, current: 'gaiacpp' });
+        useAgentPickStore.getState().remember({ id: 'gaiacpp', download: true, current: 'gaiapy' });
         await settle();
         expect(await saved()).toEqual({});
     });
@@ -115,6 +115,15 @@ describe('messages that wait for a PC', () => {
         startMaking();
         leave();
         expect(useNewChatLine.getState().making).toEqual([]);
+    });
+
+    it('bring no mode of their texts to the other side', () => {
+        useNewChatLine.setState({ returnedMode: 'full_access' });
+        enter();
+        expect(useNewChatLine.getState().returnedMode).toBeNull();
+        useNewChatLine.setState({ returnedMode: 'full_access' });
+        leave();
+        expect(useNewChatLine.getState().returnedMode).toBeNull();
     });
 });
 

@@ -8,9 +8,9 @@ import { testHeading } from '@webui/components/setup/testHeading.core';
 import { isolate } from '@webui/i18n/registry';
 import type { SetupTest } from '@webui/types';
 
-import { requireClient, useCancelSetup, useGaiaClient, useRedownloadSetupModel, useStartSetup } from '@/data';
+import { requireClient, useCancelSetup, useGaiaClient, useHasAgentChoice, useRedownloadSetupModel, useStartSetup } from '@/data';
 import { AgentRecovery } from '@/features/new-chat/AgentRecovery';
-import { agentName, failureLine } from '@/features/settings/panes/model/agentText';
+import { failureLine } from '@/features/settings/panes/model/agentText';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
@@ -133,17 +133,18 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
     const saveKey = useSaveServerKey();
     const [keyError, setKeyError] = useState<unknown>(null);
 
-    if (!run) return <StepHead head={testHead(null, null)} />;
-
     const canRedownload = ctx.plan?.lemonade.mode !== 'external';
+    const view = run ? testView(run, catalog, canRedownload) : null;
+    const twoAgents = useHasAgentChoice(view?.nativeFailed === true);
+    if (!run || !view) return <StepHead head={testHead(null, null)} />;
+
     const cloud = !!run.skip_chat_model;
-    const view = testView(run, catalog, canRedownload);
+    const offerOther = view.nativeFailed && !view.recovery && twoAgents;
     const nameOf = (id: string) => catalog.find((e) => e.id === id)?.name ?? id;
     const actionError = [start, redownload, cancel].find((m) => m.isError)?.error;
     const busy = start.isPending || redownload.isPending || switching || saveKey.isPending;
     const askKey = view.refused && ctx.plan?.lemonade.mode === 'external';
     const rowErrors = view.rows.some((r) => r.error === run.error);
-    const name = agentName('gaiacpp');
 
     // The model passed its own tests; run them again on the Python agent, and switch only if that agent can start.
     const finishOnPython = async () => {
@@ -201,15 +202,15 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
                 ) : null}
                 <Button
                     label={t('setup.test.tryAgain')}
-                    variant={view.broken.length || view.nativeFailed ? 'secondary' : 'primary'}
+                    variant={view.broken.length || view.recovery || offerOther ? 'secondary' : 'primary'}
                     busy={start.isPending}
                     disabled={redownload.isPending || switching || (view.recovery !== null && recoveryBusy)}
                     wrap
                     onPress={() => start.mutate({ options: rerunOptions(run, catalog) })}
                 />
-                {view.nativeFailed && !view.recovery ? (
+                <Presence show={offerOther}>
                     <Button label={t('setup.test.finishOnPython')} variant="primary" wrap busy={switching} disabled={start.isPending} onPress={() => void finishOnPython()} testID="setup-test-finish-python" />
-                ) : null}
+                </Presence>
                 {view.broken.map((id) => (
                     <Button
                         key={id}
@@ -243,10 +244,10 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
                                 label={t(`setup.test.job.${r.job}`)}
                                 subject={r.subject ? nameOf(r.subject) : undefined}
                                 value={resultText(r, t)}
-                                why={r.error ? (onNative(r) ? t('setup.test.why.agentNative', { name }) : t(whyKey(r, canRedownload))) : undefined}
+                                why={r.error ? (onNative(r) ? t('setup.test.why.agentNative') : t(whyKey(r, canRedownload))) : undefined}
                                 said={onNative(r) && r.agent_error && !r.agent_problem ? (
                                     <Stack gap="xs">
-                                        <Text role="caption">{t('setup.test.agentSaid', { name })}</Text>
+                                        <Text role="caption">{t('setup.test.agentSaid')}</Text>
                                         <Text role="caption" tone="muted" mono dir="ltr" align="ltr" selectable>{r.agent_error}</Text>
                                     </Stack>
                                 ) : undefined}
@@ -269,12 +270,12 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
                 </Stack>
             </Card>
             {view.recovery ? (
-                <AgentRecovery problem={view.recovery} answeredAt={0} onRetry={() => start.mutate({ options: rerunOptions(run, catalog) })} onBusy={setRecoveryBusy} nested />
+                <AgentRecovery problem={view.recovery} answeredAt={start.isError ? start.submittedAt : 0} onRetry={() => start.mutate({ options: rerunOptions(run, catalog) })} onBusy={setRecoveryBusy} nested />
             ) : null}
             {view.lead && !view.recovery ? <Presence show kind="height"><Notice tone={run.state === 'cancelled' ? 'info' : 'danger'} message={t(view.lead)} /></Presence> : null}
             {askKey ? <AdminKeyForm busy={busy} onSubmit={(key) => void sendAdminKey(key)} /> : null}
             {keyError ? <Presence show kind="height"><Notice tone="danger" message={serverKeyFailure(keyError, t).text} detail={serverKeyFailure(keyError, t).detail} testID="setup-test-admin-key-error" /></Presence> : null}
-            {view.nativeFailed && !view.recovery ? <Text role="caption" tone="secondary">{t('setup.agent.hint')}</Text> : null}
+            <Presence show={offerOther} kind="height"><Text role="caption" tone="secondary">{t('setup.agent.hint')}</Text></Presence>
             {switchError ? <Presence show kind="height"><Notice tone="danger" message={switchError.text} detail={switchError.detail} /></Presence> : null}
             {switchPcOnly ? <PcOnlyNotice testID="setup-test-switch-pc-only" /> : null}
             {view.stopped && run.error && !rowErrors ? (

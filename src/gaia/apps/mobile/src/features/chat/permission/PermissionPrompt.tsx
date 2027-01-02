@@ -29,6 +29,7 @@ import {
     callCommand,
     COMMAND_SUMMARY_TOOLS,
     cutNoteKey,
+    cutNoteText,
     cutShort,
     EXACT_SUMMARY_TOOLS,
     exactCommandRef,
@@ -106,7 +107,7 @@ import { afterDrawn } from './afterDrawn';
 import { countBlanks } from './blankRuns';
 import { markJoiners } from './joiners';
 import { heldLtr, heldWords, LtrText, ProseText } from './ltrText';
-import { Content, Placed } from './Measured';
+import { Content, ContentContext, Placed } from './Measured';
 import { BoxPartContext, boxPartStore, Lead, LeadBox, LeadText, LeftOut, PreviewBox, usePreviewSizes, type LeadView, type Toward } from './PreviewBox';
 import { useApprovalArm } from './useApprovalArm';
 import { useCovered } from './useCovered';
@@ -123,6 +124,10 @@ export type ApprovalFit = 'measured' | 'guess' | 'short';
 
 export interface PermissionPromptProps {
     prompt: GaiaNotification;
+    /** What the PC asked with: another object is the same request asked again, read and waited for from the start. */
+    request?: object;
+    /** Whether the request still waits isn't known: no allow counts meanwhile, a deny does. */
+    unconfirmed?: boolean;
     /** Earlier allows of this same call; above zero, Always becomes the suggested answer. */
     repeats?: number;
     busy?: boolean;
@@ -253,13 +258,14 @@ function LeftToRight({ children, testID }: { children: ReactNode; testID?: strin
     );
 }
 
-/** One line of shown text, inside a LeftToRight block. `gutter` marks its start in a column of its own, so where it wraps can't pass for a line of its own. */
-const ShownLine = memo(function ShownLine({ text, tone, prose, gutter }: CodeLine & { gutter: boolean }) {
+/** One line of shown text, inside a LeftToRight block. `gutter` marks its start in a column of its own, so where it wraps can't pass for a line of its own. `onHeight` is told how tall it is, with its `index`. */
+const ShownLine = memo(function ShownLine({ text, tone, prose, gutter, index, onHeight }: CodeLine & { gutter: boolean; index: number; onHeight?(index: number, height: number): void }) {
     const { space } = useTheme();
     const line = <LtrText text={text} prose={prose} role="caption" mono unjoined align="ltr" selectable tone={tone} maxScale={NOTE_MAX_SCALE} />;
-    if (!gutter) return line;
+    const onLayout = onHeight && ((e: LayoutChangeEvent) => onHeight(index, e.nativeEvent.layout.height));
+    if (!gutter) return onLayout ? <View onLayout={onLayout}>{line}</View> : line;
     return (
-        <View style={{ flexDirection: 'row', gap: space.xs }} testID="perm-code-line">
+        <View onLayout={onLayout} style={{ flexDirection: 'row', gap: space.xs }} testID="perm-code-line">
             <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={UNSELECTABLE} testID="perm-line-mark">
                 {/* Mirrored in right-to-left text, it would point away from the line it starts. */}
                 <Text role="caption" mono unjoined dir="ltr" tone="muted" maxScale={NOTE_MAX_SCALE}>
@@ -303,11 +309,21 @@ function useDrawing() {
     return { undrawn, report };
 }
 
-const CodePart = memo(function CodePart({ lines, from, to, gutter, index, onLaidOut }: { lines: CodeLine[]; from: number; to: number; gutter: boolean; index: number; onLaidOut(index: number): void }) {
+/** `onHeights` is told how tall each of the part's lines is, once all of them are known and at each change. */
+const CodePart = memo(function CodePart({ lines, from, to, gutter, index, onLaidOut, onHeights }: { lines: CodeLine[]; from: number; to: number; gutter: boolean; index: number; onLaidOut(index: number): void; onHeights?(index: number, heights: readonly number[]): void }) {
+    const known = useRef(new Map<number, number>());
+    const count = to - from;
+    const onHeight = useCallback(
+        (line: number, height: number) => {
+            known.current.set(line, height);
+            if (known.current.size >= count) onHeights?.(index, Array.from({ length: count }, (_, i) => known.current.get(i) ?? 0));
+        },
+        [count, index, onHeights],
+    );
     return (
         <View onLayout={() => onLaidOut(index)} testID="perm-code-chunk">
             {lines.slice(from, to).map((line, i) => (
-                <ShownLine key={i} text={line.text} tone={line.tone} prose={line.prose} gutter={gutter} />
+                <ShownLine key={i} text={line.text} tone={line.tone} prose={line.prose} gutter={gutter} index={i} onHeight={onHeights && onHeight} />
             ))}
         </View>
     );
@@ -327,11 +343,18 @@ function WrappedCode({ lines, gutter = false, testID }: { lines: CodeLine[]; gut
     const id = useId();
     useLayoutEffect(() => report?.(id, { lines: count, pending }), [report, id, count, pending]);
     useLayoutEffect(() => () => report?.(id, null), [report, id]);
+    const counted = useContext(ContentContext) !== null;
+    const [parts, setParts] = useState<Readonly<Record<number, readonly number[]>>>({});
+    const onHeights = useCallback((index: number, heights: readonly number[]) => setParts((was) => ({ ...was, [index]: heights })), []);
+    const heights = useMemo(() => {
+        const all = ends.map((to, i) => (parts[i]?.length === to - (ends[i - 1] ?? 0) ? parts[i] : null));
+        return all.every((part) => part !== null) ? all.flat() : undefined;
+    }, [ends, parts]);
     return (
-        <Content>
+        <Content heights={heights}>
             <LeftToRight testID={testID}>
                 {ends.slice(0, shown).map((to, i) => (
-                    <CodePart key={i} lines={lines} from={ends[i - 1] ?? 0} to={to} gutter={gutter} index={i} onLaidOut={onLaidOut} />
+                    <CodePart key={i} lines={lines} from={ends[i - 1] ?? 0} to={to} gutter={gutter} index={i} onLaidOut={onLaidOut} onHeights={counted ? onHeights : undefined} />
                 ))}
             </LeftToRight>
         </Content>
@@ -1039,7 +1062,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         : false;
     // Notes the person must read before approving, in the order the body showed them.
     const warnings: CallWarning[] = [];
-    if (cutNote) warnings.push({ key: 'cut', testID: 'perm-cut-short', text: t(cutNote) });
+    if (cutNote) warnings.push({ key: 'cut', testID: 'perm-cut-short', text: cutNoteText(prompt, t, markName) ?? '' });
     if (riskNote && !(oneNote && saysAnyCode(riskNote))) {
         warnings.push(imageNote ? { key: 'risk', testID: 'perm-risk-note', text: imageNote } : outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', info: !!uncheckedNote && isReachNote(riskNote), ...(riskShown === heldNote ? { text: markedNote, pc: true } : { text: riskShown }) });
     }
@@ -1051,7 +1074,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         });
     }
     // An unsure script's reason is the deny-only note itself; one copy is enough.
-    if (script?.unreadable && SCRIPT_UNREADABLE[script.unreadable] !== cutNote) {
+    if (script?.unreadable && !script.variable && SCRIPT_UNREADABLE[script.unreadable] !== cutNote) {
         warnings.push({ key: 'script-unreadable', testID: 'perm-script-unreadable', text: t(SCRIPT_UNREADABLE[script.unreadable]) });
     }
     if (uncheckedNote) warnings.push({ key: 'script-unchecked', testID: 'perm-script-unchecked', text: t(uncheckedNote) });
@@ -1790,6 +1813,8 @@ export function PermissionPrompt(props: PermissionPromptProps) {
 
 function ApprovalCard({
     prompt,
+    request,
+    unconfirmed = false,
     repeats = 0,
     busy = false,
     error = null,
@@ -1854,9 +1879,13 @@ function ApprovalCard({
     // What can't be seen is neither read nor answered: Allow's wait starts over once nothing is over the card.
     const cardId = useId();
     const pageScope = useId();
-    const { covered, panel, times } = useCovered(cardId, fullScreen && !expired ? pageScope : null);
+    const { covered, panel, times: timesCovered } = useCovered(cardId, fullScreen && !expired ? pageScope : null);
+    const [asks, setAsks] = useState({ request, times: 0 });
+    if (asks.request !== request) setAsks({ request, times: asks.times + 1 });
+    // Both only grow, so any change of either is a new number.
+    const times = timesCovered + asks.times;
     const entered = useEntered();
-    const arm = useApprovalArm({ keyboard: true, hold: covered || loading || lead === 'measuring' || mustScroll || unreached, arriving: !entered });
+    const arm = useApprovalArm({ keyboard: true, hold: covered || unconfirmed || loading || lead === 'measuring' || mustScroll || unreached, arriving: !entered });
     // One that came and went at once restarts the wait too.
     const timesSeen = useRef(times);
     useLayoutEffect(() => {
@@ -2197,11 +2226,11 @@ function ApprovalCard({
     useLayoutEffect(() => {
         waitToRead();
         return () => stopReading.current();
-    }, [waitToRead, content]);
+    }, [waitToRead, content, times]);
     useLayoutEffect(() => {
         if (!allowableRef) return undefined;
-        // A tap on the page reaches Allow only past the preview; a spoken yes needs it in view.
-        allowableRef.current = () => (allowable && !detailsUp && arm.armed() && (!page || previewRead.current) ? `${prompt.id}\u0000${content}` : null);
+        // A tap on the page reaches Allow only past the preview; a spoken yes needs it in view, through one and the same wait.
+        allowableRef.current = () => (allowable && !detailsUp && arm.armed() && (!page || previewRead.current) ? `${prompt.id}\u0000${content}\u0000${arm.turn()}` : null);
         return () => {
             allowableRef.current = null;
         };
@@ -2269,7 +2298,7 @@ function ApprovalCard({
     const preview = (cap: number, onContent?: (h: number) => void) =>
         showMain ? (
             // New content under the same id starts at its top.
-            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} drawing={undrawn.lines} caption={boxCaption} cut={facts.cut} paused={covered || detailsUp} since={times} onContent={onContent} onNeeds={onNeeds} onOverflows={setBoxOverflows} onLeadView={onLeadView}>
+            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} drawing={undrawn.lines} caption={boxCaption} cut={facts.cut} paused={covered || unconfirmed || detailsUp} since={times} onContent={onContent} onNeeds={onNeeds} onOverflows={setBoxOverflows} onLeadView={onLeadView}>
                 <DrawingContext.Provider value={reportDrawing}>
                     <CallMain facts={facts} />
                 </DrawingContext.Provider>

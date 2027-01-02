@@ -18,6 +18,7 @@ import { useDropPcDataOnChange } from '@/features/pairing/pairedPcs';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { useKeepUnsent } from '@/features/composer/keepUnsent';
 import { dropAllAttached } from '@/state/attachments';
+import { useConnectionStore } from '@/state/connection';
 import { useUndecidedStore } from '@/state/undecidedSends';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
@@ -104,11 +105,18 @@ function PcData({ children }: { children: ReactNode }) {
     return children;
 }
 
-export async function mountChat(client: FakeGaiaClient, children: ReactNode) {
+/** As the app's root does: the client changes in the same render as the PC in use. */
+function PcClient({ client, others, children }: { client: FakeGaiaClient; others: Record<string, FakeGaiaClient>; children: ReactNode }) {
+    const pcId = useConnectionStore((s) => s.connection?.pcId);
+    return <GaiaClientProvider client={(pcId && others[pcId]) || client}>{children}</GaiaClientProvider>;
+}
+
+/** `others` are the clients of further PCs, by PC id; every other PC gets `client`. */
+export async function mountChat(client: FakeGaiaClient, children: ReactNode, others: Record<string, FakeGaiaClient> = {}) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = await render(
         <QueryClientProvider client={queryClient}>
-            <GaiaClientProvider client={client}>
+            <PcClient client={client} others={others}>
                 <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
                     <ThemeProvider>
                         <PcData>
@@ -116,7 +124,7 @@ export async function mountChat(client: FakeGaiaClient, children: ReactNode) {
                         </PcData>
                     </ThemeProvider>
                 </SafeAreaProvider>
-            </GaiaClientProvider>
+            </PcClient>
         </QueryClientProvider>,
     );
     await advance(0);

@@ -20,7 +20,7 @@ import { useOfflineStore } from '@/features/offline/offlineStore';
 import { useT } from '@/i18n/useT';
 import { whileSystemQuestion } from '@/platform/systemPanels';
 import { useScreenReader } from '@/platform/useScreenReader';
-import { useChatStreamStore } from '@/state/chatStreams';
+import { readTurn, useChatStreamStore } from '@/state/chatStreams';
 import { useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { useInDemo } from '@/state/demo';
@@ -95,6 +95,7 @@ export function offlineHost(): VoiceHost {
             });
             return true;
         },
+        running: () => useOfflineStore.getState().phase === 'replying',
         stopTurn() {
             useOfflineStore.getState().stop();
         },
@@ -302,6 +303,9 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                     },
                     tap: (event) => {
                         if (event.type === 'done' || event.type === 'error') ended = true;
+                        const { pendingPermission, pendingQuestion } = readTurn(chatId);
+                        // Another request's end: the one on screen still waits.
+                        if (event.type === 'permission_resolved' && (pendingPermission || pendingQuestion)) return;
                         feedTap(tap, event, t);
                     },
                 });
@@ -321,6 +325,7 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                 return true;
             },
             failedAs: () => (declined ? 'mobileApp.cloudConsent.voiceNotSent' : null),
+            running: () => readTurn(chatId).status !== 'idle',
             stopTurn() {
                 if (client) stopTurn({ client, queryClient }, chatId);
             },
@@ -334,6 +339,8 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
             notAllowed: () => {
                 if (!permissionRef.current) return false;
                 const cut = cutNoteKey(permissionRef.current.prompt);
+                // The card names the variable; out loud, the general reason is enough.
+                if (cut === 'prompt.scriptVariable') return 'prompt.scriptUnsure';
                 return cut && cut !== 'prompt.cutShort' ? cut : cut ? 'mobileApp.voice.tooLong' : 'mobileApp.voice.notYet';
             },
             screenReader: () => screenReader.current,
@@ -382,6 +389,21 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
         });
         return () => sub.remove();
     }, [loop, cover]);
+
+    useEffect(() => {
+        if (target === 'offline') {
+            return useOfflineStore.subscribe((now, before) => {
+                if (before.phase === 'replying' && now.phase !== 'replying') loop.turnEnded(now.messages.at(-1)?.stopped === true);
+            });
+        }
+        return useChatStreamStore.subscribe((now, before) => {
+            const turn = now.turns[chatId];
+            const was = before.turns[chatId];
+            if (!was || was.status === 'idle' || (turn && turn.status !== 'idle')) return;
+            // An unsaved reply's turn is dropped as it ends, its stop with it.
+            loop.turnEnded(!!(turn?.stopState ?? was.stopState));
+        });
+    }, [loop, target, chatId]);
 
     // A typed turn ended, or the offline model finished loading: what was said meanwhile goes now.
     useEffect(() => {

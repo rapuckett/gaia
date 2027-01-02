@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
 import type { ContextChoice, ContextFit, BrowseResponse, DocumentListResponse, Schedule, SystemStatus, ChatPerformance, ContextUsage, LocalModelStatus, Message, OutputItem, ProviderModel, Session, SessionChanges, SessionEnvironment, SessionGit } from '@/api/client.types';
-import { createFakeClient } from '@/api/fake';
+import { createFakeClient, TWO_AGENTS } from '@/api/fake';
 import { GaiaApiError } from '@/api/errors';
 import { GaiaClientProvider } from '@/data';
 import { ChatChangesReview } from '@/features/chat/changes/ChatChangesReview';
@@ -58,6 +58,7 @@ export type SessionPanelGalleryState =
     | 'chgPending'
     | 'chgError'
     | 'chgReview'
+    | 'chgOriginals'
     | 'ansFull'
     | 'ansPending'
     | 'ansNoLive'
@@ -75,7 +76,7 @@ const CONTEXT_STATES: readonly SessionPanelGalleryState[] = ['ctxMeasuring', 'ct
 
 const ENV_STATES: readonly SessionPanelGalleryState[] = ['envFolders', 'envRemove', 'envOffline', 'envFullWaiting', 'envFull', 'envEmpty', 'envWorkspace', 'envWorkspaceSandboxed', 'envPick', 'envPickRefused'];
 
-const CHANGES_STATES: readonly SessionPanelGalleryState[] = ['chgList', 'chgConfirm', 'chgConflict', 'chgPartial', 'chgOutside', 'chgGit', 'chgGitPr', 'chgGitUnchecked', 'chgPending', 'chgError', 'chgReview'];
+const CHANGES_STATES: readonly SessionPanelGalleryState[] = ['chgList', 'chgConfirm', 'chgConflict', 'chgPartial', 'chgOutside', 'chgGit', 'chgGitPr', 'chgGitUnchecked', 'chgPending', 'chgError', 'chgReview', 'chgOriginals'];
 
 const DIFF = '@@ -1,3 +1,3 @@\n # Q3 summary\n-Revenue was flat.\n+Revenue grew 4%.\n Costs held steady.\n';
 const CHANGE = (path: string, change: 'edited' | 'created' | 'deleted', additions: number | null, deletions: number | null, turns = 1): SessionChanges['files'][number] => ({
@@ -106,6 +107,15 @@ const CHANGES: SessionChanges = {
     untracked: [],
     incomplete: false,
 };
+
+/** Scene chgOriginals: two of the chat's files also changed while GAIA worked; Undo all says where the other versions went. */
+const CHANGES_WITH_ORIGINALS: SessionChanges = {
+    ...CHANGES,
+    files: CHANGES.files
+        .map((file) => ({ ...file, path: file.path.replace('/Users/Shared', '[a home folder]') }))
+        .map((file, i) => (i === 0 ? { ...file, turn_start: 'restore' as const } : i === 1 ? { ...file, turn_start: 'remove' as const } : file)),
+};
+const KEPT_COPIES = ['q3-summary.md', 'forecast.csv'].map((name) => `[GAIA's folder]/snapshots/quarterly-reports/turn-3/kept/${name}`);
 
 /** Scene chgPartial: the PC stopped part-way through Undo all. */
 const PARTIAL_UNDO = (paths: string[]) => {
@@ -450,7 +460,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             outputs: state === 'outItems' ? { dev: { session_id: 'dev', items: OUTPUTS } } : undefined,
             fileStatus: answerState ? { '/Users/Shared/GAIA demo/Documents/packing-list.md': { path: '/Users/Shared/GAIA demo/Documents/packing-list.md', exists: true, mtime: 200 }, '/Users/Shared/GAIA demo/Documents/old-plan.md': { path: '/Users/Shared/GAIA demo/Documents/old-plan.md', exists: false } } : undefined,
             sessions: seeded || ctx ? [sp34 ? SP34_SESSION : SESSION] : undefined,
-            sessionChanges: chg && state !== 'chgError' ? { dev: { ...CHANGES, pending: state === 'chgPending' } } : undefined,
+            sessionChanges: chg && state !== 'chgError' ? { dev: state === 'chgOriginals' ? CHANGES_WITH_ORIGINALS : { ...CHANGES, pending: state === 'chgPending' } } : undefined,
             sessionGit: state === 'chgGitPr' ? { dev: GIT_PR } : state === 'chgGitUnchecked' ? { dev: GIT_UNCHECKED } : state === 'chgGit' || state === 'chgConfirm' || state === 'envFolders' ? { dev: GIT } : undefined,
             undoConflict: state === 'chgPartial' ? PARTIAL_UNDO(CHANGES.files.map((f) => f.path)) : state === 'chgConflict' ? new GaiaApiError(409, UNDO_CONFLICT, undefined, undefined, { status: 'conflict', conflicts: [{ path: CHANGES.files[0]!.path }] }) : state === 'chgOutside' ? new GaiaApiError(403, 'undo_outside_folders', undefined, undefined, { status: 'undo_outside_folders' }) : undefined,
             environments: seeded || ctx ? { dev: environment } : undefined,
@@ -474,6 +484,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             contextFit: ctx ? ctxFit(state !== 'ctxSizeWarnNoSummaries') : undefined,
             compacted: { ctx_size: 65536, history_budget: 55000, turns_folded: 8, tokens_before: 56000, tokens_after: 29000, summary_tokens: 1200, fits: true },
             chatPerformance: state === 'ctxNoTurn' ? { ...PERFORMANCE, latest_message_id: null, turns: [] } : ctx ? PERFORMANCE : undefined,
+            agentPrograms: state.startsWith('runsOn') ? TWO_AGENTS : undefined,
             capabilities:
                 state === 'loaded' || state === 'runsOnCpp' || state === 'runsOnPy'
                     ? {
@@ -518,6 +529,10 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
         if (state === 'ctxMeasuring') {
             base.getContextUsage = () => new Promise(() => undefined);
             base.getChatPerformance = () => new Promise(() => undefined);
+        }
+        if (state === 'chgOriginals') {
+            const undoAll = base.undoAllChanges;
+            base.undoAllChanges = async (...args) => ({ ...(await undoAll(...args)), kept_copies: KEPT_COPIES });
         }
         if (state === 'chgError') {
             base.getSessionChanges = async () => {

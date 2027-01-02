@@ -31,6 +31,7 @@ import { SETTINGS_SECTIONS } from '@/features/settings/sections';
 import { SETTINGS_SCENES, settingsSceneClient, type SettingsScene } from '@/features/settings/devScenes';
 import { SettingsTargets } from '@/features/settings/targets';
 import { SpeechScene } from '@/features/voice/speechSettingsScene';
+import { useLocaleStore } from '@/state/locale';
 import { Screen, ScreenBannerProvider, Stack, Text, UIProvider, useAppearance } from '@/ui';
 import { DEFAULT_CUSTOM } from '@webui/utils/palette.core';
 
@@ -122,9 +123,15 @@ function SettingsView({ found }: { found: SettingsScene }) {
     );
 }
 
-/** The real Setup and Model settings panes on a fake PC; `?state=<name>` (see SETTINGS_SCENES). */
+/** The real Setup and Model settings panes on a fake PC; `?state=<name>` (see SETTINGS_SCENES), `&lang=ar` for another language. */
 export default function SettingsGalleryRoute() {
-    const { state = 'gpu-adjustable' } = useLocalSearchParams<{ state?: string }>();
+    const { state = 'gpu-adjustable', lang } = useLocalSearchParams<{ state?: string; lang?: string }>();
+    useEffect(() => {
+        if (!lang || !devGalleryEnabled()) return;
+        const before = useLocaleStore.getState().locale;
+        useLocaleStore.setState({ locale: lang });
+        return () => useLocaleStore.setState({ locale: before });
+    }, [lang]);
     if (!devGalleryEnabled()) return <Redirect href="/" />;
     const found = SETTINGS_SCENES[state];
     if (!found) {

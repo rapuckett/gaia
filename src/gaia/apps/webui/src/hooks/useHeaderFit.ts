@@ -17,14 +17,15 @@ function titleNeedsRoom(title: Element | null): boolean {
     return title.scrollWidth > width + 1;
 }
 
+/** Whether *row* reaches past *box*'s content into its padding, where the window's edge is a pixel away. */
 function spills(row: Element | null, box: Element, style: CSSStyleDeclaration): boolean {
     if (!row) return false;
     const inner = row.getBoundingClientRect();
     const outer = box.getBoundingClientRect();
     if (!outer.width || !inner.width) return false;
-    // Native window controls occupy the header's padding.
-    return inner.left < outer.left + (parseFloat(style.paddingLeft) || 0) - 1
-        || inner.right > outer.right - (parseFloat(style.paddingRight) || 0) + 1;
+    const start = outer.left + (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.paddingLeft) || 0);
+    const end = outer.right - (parseFloat(style.borderRightWidth) || 0) - (parseFloat(style.paddingRight) || 0);
+    return inner.left < start - 0.5 || inner.right > end + 0.5;
 }
 
 /**

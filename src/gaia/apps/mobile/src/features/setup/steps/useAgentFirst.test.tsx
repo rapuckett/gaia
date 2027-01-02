@@ -7,10 +7,10 @@ import type { ReactNode } from 'react';
 
 import type { AgentDownload } from '@/api/client.types';
 import { AGENT_DOWNLOAD_POLL_MS } from '@/api/constants';
-import { createFakeClient, type FakeClientData } from '@/api/fake';
+import { createFakeClient, ONE_AGENT, type FakeClientData } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 
-import { AGENT_PROGRAMS } from '../devScenes';
+import { OLD_PC_AGENTS } from '../devScenes';
 import { useAgentPickStore } from './agentPick';
 import { useAgentFirst } from './useAgentFirst';
 
@@ -18,7 +18,7 @@ const done: AgentDownload = { state: 'done', bytes_done: 100, bytes_total: 100, 
 const failed: AgentDownload = { state: 'failed', bytes_done: 40, bytes_total: 100, error: 'connection reset' };
 
 async function mount(data: FakeClientData) {
-    const client = createFakeClient({ agentPrograms: AGENT_PROGRAMS, ...data });
+    const client = createFakeClient({ agentPrograms: OLD_PC_AGENTS, ...data });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={queryClient}>
@@ -54,6 +54,17 @@ describe("setup's picked agent", () => {
         expect(client.flagshipAgentSets).toEqual(['gaiacpp']);
         expect(run).toHaveBeenCalledTimes(1);
         expect(result.current.held).toBe(false);
+        expect(useAgentPickStore.getState().pick).toBeNull();
+    });
+
+    it('drops a pick kept from before the PC had one agent, and starts the run at once', async () => {
+        const { client, result } = await mount({ agentPrograms: ONE_AGENT });
+        await tick();
+        const run = jest.fn();
+        await act(async () => void (await result.current.begin(run)));
+        expect(run).toHaveBeenCalledTimes(1);
+        expect(client.agentDownloadStarts).toBe(0);
+        expect(client.flagshipAgentSets).toEqual([]);
         expect(useAgentPickStore.getState().pick).toBeNull();
     });
 

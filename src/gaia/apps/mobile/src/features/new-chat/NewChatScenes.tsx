@@ -5,10 +5,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
 
 import type { StartScreen, SystemStatus } from '@webui/types';
-import type { ActiveModel, AgentPrograms, Settings } from '@/api/client.types';
+import type { ActiveModel, AgentPrograms, DefaultPermissionMode, Settings } from '@/api/client.types';
 import { PC_ONLY_REFUSAL } from '@/api/constants';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
-import { createFakeClient, harnessIn } from '@/api/fake';
+import { createFakeClient, harnessIn, ONE_AGENT, TWO_AGENTS, withAgent } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { FAILED_RESTORE } from '@/features/model/devScenes';
 import { useNextChatFolder } from '@/features/composer';
@@ -35,15 +35,19 @@ import { NewChatScreen } from './NewChatScreen';
  * `new-chat-folder-outside-home` (the same for a folder outside the PC's home folder, `device_folder_outside_home`).
  * `new-chat-internet-off`: the Internet chip turned off, as it is before a message that must stay offline.
  * NC-16, the starter row: `new-chat-starters` (two of this PC's tasks, then one example) and `new-chat-starters-none` (three examples).
- * NC-15, the chosen gaiacpp can't start and no other agent can either, in place of NC-13: `new-chat-agent-missing` (Download gaiacpp again and Use the
- * Python agent; `#tap=composer-send` keeps the text and says so), `new-chat-agent-invalid` (it failed its check),
- * `new-chat-agent-cant-download` (this release has none to download: the reason, no Download), `new-chat-agent-downloading`
- * (a download the PC started, followed), `new-chat-agent-pc-only` (the PC keeps both ways out to itself: Check again).
- * `new-chat-agent-fallback`: gaiacpp isn't on the PC but Full-featured is, so the chat uses it and a line above the composer says so.
+ * `new-chat-one-agent`: a PC with one agent, so the box has no agent chip; `new-chat-agent-fast`: an older PC on Fast and light, with it.
+ * NC-15, the PC's one agent can't start, in place of NC-13: `new-chat-agent-missing` (Download it again; `#tap=composer-send` keeps
+ * the text and says so), `new-chat-agent-invalid` (it failed its check),
+ * `new-chat-agent-cant-download` (this release has none to download: the reason, and Try again), `new-chat-agent-downloading`
+ * (a download the PC started, followed), `new-chat-agent-pc-only` (the PC keeps the way out to itself: Check again).
+ * `new-chat-agent-fallback`: on an older PC gaiacpp isn't there but Full-featured is, so the chat uses it and a line above the composer says so.
  * `new-chat-agent-fallback-download`: the same, and gaiacpp can be downloaded, so the line offers Download beside Use Full-featured.
  * NC-15 `new-chat-agent-ready`: the same, with a draft in the box and a download that finishes; `#tap=agent-fallback-download` shows "{name} is ready.", then `#tap=composer-send` starts the chat.
+ * The PC's "New chats start in": `new-chat-mode-ask`, `new-chat-mode-auto`, `new-chat-mode-full` (the chip says Ask), `new-chat-mode-unreadable` (its read
+ * fails, so the chip says Ask) and `new-chat-mode-picked` (the setting is Auto, and Workspace was picked by hand).
+ * `new-chat-mode-refused`: Send was turned down because the mode had just changed, so the text is still in the box.
  */
-export const NEW_CHAT_SCENES = ['new-chat-setup-failed', 'new-chat-library', 'new-chat-warmup', 'new-chat-send-error', 'new-chat-assistant', 'new-chat-doc-brief', 'create-failed', 'skill-prompt', 'new-chat-folder-own-fixed', 'new-chat-folder-own-add', 'new-chat-folder-project-fixed', 'new-chat-folder-project-add', 'new-chat-folder-picker', 'new-chat-folder-picked', 'new-chat-folder-refused', 'new-chat-folder-outside-home', 'new-chat-agent-missing', 'new-chat-agent-invalid', 'new-chat-agent-cant-download', 'new-chat-agent-downloading', 'new-chat-agent-pc-only', 'new-chat-agent-fallback', 'new-chat-agent-fallback-download', 'new-chat-agent-ready', 'new-chat-agent-fast', 'new-chat-starters', 'new-chat-starters-none', 'new-chat-research-off', 'new-chat-research-on', 'new-chat-internet-off', 'new-chat-research-internet-off', 'new-chat-harness-notice', 'new-chat-harness-refused', 'new-chat-harness-read-failed', 'new-chat-moved-model', 'new-chat-restore-failed'] as const;
+export const NEW_CHAT_SCENES = ['new-chat-setup-failed', 'new-chat-library', 'new-chat-warmup', 'new-chat-send-error', 'new-chat-assistant', 'new-chat-doc-brief', 'create-failed', 'skill-prompt', 'new-chat-folder-own-fixed', 'new-chat-folder-own-add', 'new-chat-folder-project-fixed', 'new-chat-folder-project-add', 'new-chat-folder-picker', 'new-chat-folder-picked', 'new-chat-folder-refused', 'new-chat-folder-outside-home', 'new-chat-agent-missing', 'new-chat-agent-invalid', 'new-chat-agent-cant-download', 'new-chat-agent-downloading', 'new-chat-agent-pc-only', 'new-chat-agent-fallback', 'new-chat-agent-fallback-download', 'new-chat-agent-ready', 'new-chat-agent-fast', 'new-chat-one-agent', 'new-chat-starters', 'new-chat-starters-none', 'new-chat-research-off', 'new-chat-research-on', 'new-chat-internet-off', 'new-chat-research-internet-off', 'new-chat-harness-notice', 'new-chat-harness-refused', 'new-chat-harness-read-failed', 'new-chat-moved-model', 'new-chat-restore-failed', 'new-chat-mode-ask', 'new-chat-mode-auto', 'new-chat-mode-full', 'new-chat-mode-unreadable', 'new-chat-mode-picked', 'new-chat-mode-refused'] as const;
 export type NewChatScene = (typeof NEW_CHAT_SCENES)[number];
 
 const READY = {
@@ -101,34 +105,29 @@ const AGENT_PROBLEMS: Partial<Record<NewChatScene, StartScreen>> = {
     'new-chat-agent-fallback-download': { ...START, skills_error: 'gaiacpp is not installed', agent_problem: GAIACPP_MISSING },
     'new-chat-agent-ready': { ...START, skills_error: 'gaiacpp is not installed', agent_problem: GAIACPP_MISSING },
 };
-const AGENT_LISTING: AgentPrograms = {
-    current: 'gaiacpp',
-    programs: [
-        { id: 'gaiapy', installed: true, size_bytes: null, can_download: false, unavailable_reason: null },
-        { id: 'gaiacpp', installed: false, size_bytes: 9_400_000, can_download: true, unavailable_reason: null },
-    ],
-    download: { state: 'idle', bytes_done: 0, bytes_total: null, error: null },
-};
-// No Full-featured agent either, so the card is the way out.
-const NO_AGENT_LISTING: AgentPrograms = { ...AGENT_LISTING, programs: AGENT_LISTING.programs.map((p) => (p.id === 'gaiapy' ? { ...p, installed: false } : p)) };
+const GETTABLE = { installed: false, size_bytes: 9_400_000, can_download: true };
+const MISSING_LISTING = withAgent(ONE_AGENT, GETTABLE);
+const OLD_PC_LISTING = withAgent(TWO_AGENTS, GETTABLE);
 const AGENT_DOWNLOADING = { state: 'downloading' as const, bytes_done: 3_100_000, bytes_total: 9_400_000, error: null };
 const AGENT_LISTINGS: Partial<Record<NewChatScene, AgentPrograms | Error>> = {
-    'new-chat-agent-fallback': { ...AGENT_LISTING, programs: AGENT_LISTING.programs.map((p) => (p.id === 'gaiacpp' ? { ...p, can_download: false, size_bytes: null } : p)) },
-    'new-chat-agent-fallback-download': AGENT_LISTING,
-    'new-chat-agent-ready': AGENT_LISTING,
-    'new-chat-agent-cant-download': {
-        ...NO_AGENT_LISTING,
-        programs: NO_AGENT_LISTING.programs.map((p) => (p.id === 'gaiacpp' ? { ...p, can_download: false, unavailable_code: 'no_release' as const, unavailable_reason: 'No gaiacpp build for this GAIA release.' } : p)),
-    },
-    'new-chat-agent-downloading': { ...NO_AGENT_LISTING, download: AGENT_DOWNLOADING },
+    'new-chat-agent-fallback': withAgent(OLD_PC_LISTING, { can_download: false, size_bytes: null }),
+    'new-chat-agent-fallback-download': OLD_PC_LISTING,
+    'new-chat-agent-ready': OLD_PC_LISTING,
+    'new-chat-agent-cant-download': withAgent(MISSING_LISTING, { can_download: false, unavailable_code: 'no_release', unavailable_reason: 'No gaiacpp build for this GAIA release.' }),
+    'new-chat-agent-downloading': { ...MISSING_LISTING, download: AGENT_DOWNLOADING },
     'new-chat-agent-pc-only': new GaiaApiError(403, PC_ONLY_REFUSAL),
 };
 
+const START_MODES: Partial<Record<NewChatScene, DefaultPermissionMode>> = { 'new-chat-mode-ask': 'ask', 'new-chat-mode-auto': 'auto', 'new-chat-mode-full': 'full_access', 'new-chat-mode-picked': 'auto', 'new-chat-mode-refused': 'auto' };
+
 function clientFor(state: NewChatScene) {
     const base = { start: START, status: READY, activeModel: LOCAL_MODEL };
+    const defaultPermissionMode = START_MODES[state];
+    if (defaultPermissionMode) return createFakeClient({ ...base, defaultPermissionMode });
+    if (state === 'new-chat-mode-unreadable') return { ...createFakeClient({ ...base, defaultPermissionMode: 'auto' }), listAllPermissions: () => Promise.reject(new GaiaApiError(500, 'permissions table is locked')) };
     const agentStart = AGENT_PROBLEMS[state];
     if (agentStart) {
-        return createFakeClient({ ...base, start: agentStart, agentPrograms: AGENT_LISTINGS[state] ?? NO_AGENT_LISTING, ...(state === 'new-chat-agent-downloading' ? { agentDownloads: [AGENT_DOWNLOADING] } : {}), ...(state === 'new-chat-agent-ready' ? { agentDownloads: [{ ...AGENT_DOWNLOADING, state: 'done' as const, bytes_done: 9_400_000 }] } : {}) });
+        return createFakeClient({ ...base, start: agentStart, agentPrograms: AGENT_LISTINGS[state] ?? MISSING_LISTING, ...(state === 'new-chat-agent-downloading' ? { agentDownloads: [AGENT_DOWNLOADING] } : {}), ...(state === 'new-chat-agent-ready' ? { agentDownloads: [{ ...AGENT_DOWNLOADING, state: 'done' as const, bytes_done: 9_400_000 }] } : {}) });
     }
     // APP-27: the one-time lighter-mode notice; Use everything refused while a chat answers; the Features read failing.
     if (state === 'new-chat-harness-notice') return createFakeClient({ ...base, harness: harnessIn('light', { notice: true }) });
@@ -159,12 +158,12 @@ function clientFor(state: NewChatScene) {
         const warmUp = { state: 'warming', elapsed_seconds: 12, model: 'Gemma-4-E4B-it-GGUF', device: 'gpu' } as const;
         return createFakeClient({ ...base, warmUp, status: { ...READY, warm_up: warmUp } as unknown as SystemStatus });
     }
-    if (state === 'new-chat-agent-fast') {
+    if (state === 'new-chat-agent-fast' || state === 'new-chat-one-agent') {
         const settings = {
             custom_model: null, model_status: null, dynamic_tools: false, dynamic_tools_locked: false,
             agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiacpp', gaiacpp_available: true,
         } as Settings;
-        return createFakeClient({ ...base, settings });
+        return createFakeClient({ ...base, settings, agentPrograms: state === 'new-chat-agent-fast' ? TWO_AGENTS : ONE_AGENT });
     }
     const folder = FOLDERS[state];
     if (folder) {
@@ -218,7 +217,9 @@ export function NewChatScenes({ state }: { state: NewChatScene }) {
                             onChooseDocuments={noop}
                             initialPicking={state === 'new-chat-folder-picker'}
                             initialInternetOff={state === 'new-chat-internet-off' || state === 'new-chat-research-internet-off'}
-                            initialText={state === 'create-failed' ? 'Draft a status update for the team' : state === 'new-chat-agent-ready' ? 'Plan my week' : state === 'skill-prompt' ? 'Compare these two quotes' : undefined}
+                            initialMode={state === 'new-chat-mode-picked' ? 'workspace' : undefined}
+                            initialSendRefused={state === 'new-chat-mode-refused'}
+                            initialText={state === 'create-failed' || state === 'new-chat-mode-refused' ? 'Draft a status update for the team' : state === 'new-chat-agent-ready' ? 'Plan my week' : state === 'skill-prompt' ? 'Compare these two quotes' : undefined}
                             prompt={state === 'skill-prompt' ? { id: 'skill:summarize', text: t('settings.skills.tryPrompt', { name: 'summarize' }) } : undefined}
                         />
                     </SheetScope>

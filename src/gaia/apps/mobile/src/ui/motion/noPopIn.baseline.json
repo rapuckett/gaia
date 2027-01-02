@@ -1,5 +1,5 @@
 {
-    "total": 136,
+    "total": 134,
     "files": {
         "features/chat/ReplyErrors.tsx": 1,
         "features/chat/TurnTail.tsx": 1,
@@ -7,13 +7,12 @@
         "features/chat/cards/ConnectAccountCard.tsx": 1,
         "features/chat/cards/ImagePreview.tsx": 1,
         "features/chat/changes/GitSheet.tsx": 1,
-        "features/chat/changes/TurnChanges.tsx": 1,
         "features/chat/compare/AnswerComparison.tsx": 1,
         "features/chat/compare/RetrySheet.tsx": 1,
         "features/chat/header/DocsBar.tsx": 1,
         "features/chat/messages/AttachmentPreview.tsx": 1,
         "features/chat/session-panel/AnswerSection.tsx": 3,
-        "features/chat/session-panel/ChangesSection.tsx": 5,
+        "features/chat/session-panel/ChangesSection.tsx": 4,
         "features/chat/session-panel/ChatContextSize.tsx": 4,
         "features/chat/session-panel/ContextSection.tsx": 3,
         "features/chat/session-panel/EnvironmentSection.tsx": 5,

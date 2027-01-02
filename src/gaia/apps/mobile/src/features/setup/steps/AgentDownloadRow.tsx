@@ -5,6 +5,7 @@ import { formatBytes, ltrIn } from '@webui/components/setup/format';
 import { isolate, keepTogether } from '@webui/i18n/registry';
 
 import type { AgentDownload } from '@/api/client.types';
+import { useHasAgentChoice } from '@/data';
 import { downloadRefusal, agentName } from '@/features/settings/panes/model/agentText';
 import { technicalDetail, useT } from '@/i18n/useT';
 import { useNeedsPc } from '@/features/states/useNeedsPc';
@@ -24,14 +25,26 @@ export interface AgentDownloadRowProps {
     /** The start or read that failed, for Details when the PC sent no error of its own. */
     failure?: unknown;
     busy?: boolean;
+    /** The host's own Details carries `agentDownloadDetail`, so the row has none. */
+    detailsElsewhere?: boolean;
+    /** Says what Retry does where the host has a Try again of its own. */
+    retryLabel?: string;
+}
+
+/** What the PC said about a failed download: its error, else the failed start or read. A refusal with its own words has none. */
+export function agentDownloadDetail(job: AgentDownload, failure: unknown, choice: boolean): string | null {
+    return job.error ?? (failure && !downloadRefusal(failure, choice) ? technicalDetail(failure) : null);
 }
 
 /** The gaiacpp download in the model rows' look: name, state, a bar, bytes done of total, and Retry once it failed. */
-export function AgentDownloadRow({ job, name: id, onRetry, failedNote, interrupted = false, failure, busy = false }: AgentDownloadRowProps) {
+export function AgentDownloadRow({ job, name: id, onRetry, failedNote, interrupted = false, failure, busy = false, detailsElsewhere = false, retryLabel }: AgentDownloadRowProps) {
     const t = useT();
     const pc = useNeedsPc();
     const known = id === 'gaiacpp' || id === 'gaiapy';
-    const name = known ? t(`setup.agent.${id}`) : id;
+    // The screen showing this row has the listing already; an unread one gets the plain name.
+    const choice = useHasAgentChoice(false);
+    const named = agentName(id, choice || !known);
+    const name = !known ? id : t(choice ? `setup.agent.${id}` : 'mobileApp.agent.name');
     const total = job.bytes_total ?? 0;
     const pct = job.state === 'done' ? 100 : total > 0 ? Math.min(100, (job.bytes_done / total) * 100) : 0;
     const failed = job.state === 'failed';
@@ -39,8 +52,8 @@ export function AgentDownloadRow({ job, name: id, onRetry, failedNote, interrupt
     const sizes = total > 0
         ? t.compose((say, code) => say('setup.progress.of', { done: ltrIn(code, formatBytes(job.bytes_done)), total: ltrIn(code, formatBytes(total)) }))
         : formatBytes(job.bytes_done);
-    const refusal = failure ? downloadRefusal(failure) : undefined;
-    const details = job.error ?? (failure && !refusal ? technicalDetail(failure) : null);
+    const refusal = failure ? downloadRefusal(failure, choice || !known) : undefined;
+    const details = detailsElsewhere ? null : agentDownloadDetail(job, failure, choice || !known);
     const mark = job.state === 'done' ? <Icon icon={Check} size="sm" tone="success" />
         : failed ? <Icon icon={CircleAlert} size="sm" tone="danger" />
         : <Spinner />;
@@ -60,13 +73,13 @@ export function AgentDownloadRow({ job, name: id, onRetry, failedNote, interrupt
             {job.state === 'downloading' ? <Text role="caption" tone="secondary">{total > 0 ? sizes : isolate(sizes, 'ltr')}</Text> : null}
             {failed ? (
                 <Stack gap="xs">
-                    <Text tone="danger" accessibilityRole="alert">{t('setup.agent.downloadFailed', { name: agentName(id) })}</Text>
-                    {refusal ? <Text role="caption" tone="secondary">{t(refusal, { name: agentName(id) })}</Text> : null}
+                    <Text tone="danger" accessibilityRole="alert">{t('setup.agent.downloadFailed', { name: named })}</Text>
+                    {refusal ? <Text role="caption" tone="secondary">{t(refusal, { name: named })}</Text> : null}
                     {interrupted ? <Text role="caption" tone="secondary">{t('setup.agent.downloadInterrupted')}</Text> : null}
                     {failedNote ? <Text role="caption" tone="secondary">{failedNote}</Text> : null}
                     {details ? <Details text={details} /> : null}
                     <Row gap="sm">
-                        <Button locked={pc} label={t('setup.progress.retry')} icon={RotateCw} variant="primary" size="sm" disabled={busy} onPress={onRetry} testID="agent-download-retry" />
+                        <Button locked={pc} label={retryLabel ?? t('setup.progress.retry')} icon={RotateCw} variant="primary" size="sm" disabled={busy} onPress={onRetry} testID="agent-download-retry" />
                     </Row>
                 </Stack>
             ) : null}

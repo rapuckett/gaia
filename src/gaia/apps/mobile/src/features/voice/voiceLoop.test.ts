@@ -42,6 +42,8 @@ interface Rig {
     haptics: number;
     announced: string[];
     screenReader: boolean;
+    /** Opens or closes the request on screen, without a word to voice mode. */
+    request(open: boolean): void;
     feed(...events: StreamEvent[]): void;
 }
 
@@ -62,6 +64,7 @@ function rig(over: { settings?: Partial<VoiceSettings>; deps?: Partial<VoiceLoop
                 r.taps.push(tap);
                 return true;
             },
+            running: () => !!over.busy,
             stopTurn: () => {
                 r.stops += 1;
             },
@@ -87,6 +90,9 @@ function rig(over: { settings?: Partial<VoiceSettings>; deps?: Partial<VoiceLoop
         ...over.deps,
     };
     r.deps = deps;
+    r.request = (open) => {
+        permissionOpen = open;
+    };
     r.loop = createVoiceLoop(deps);
     r.feed = (...events) => {
         const tap = r.taps.at(-1);
@@ -124,6 +130,7 @@ async function quiet(r: Rig): Promise<void> {
 
 const state = () => useVoiceStore.getState();
 const spoken = (r: Rig) => r.speech.spoken.map((s) => s.text);
+const stopNotes = () => state().log.filter((row) => row.kind === 'note' && row.text === en('voice.stopped'));
 const chunk = (content: string): StreamEvent => ({ type: 'chunk', content }) as StreamEvent;
 const done = (extra: Partial<StreamEvent> = {}): StreamEvent => ({ type: 'done', ...extra }) as StreamEvent;
 
@@ -732,6 +739,161 @@ describe('the voice loop on the phone', () => {
             await hear(r, 'book a table');
             r.feed({ type: 'needs_input', request_id: 'q1' } as unknown as StreamEvent);
             expect(spoken(r)).toEqual([line('voice.needsYou')]);
+        });
+    });
+
+    describe('a request voice mode never asked about', () => {
+        /** One that already waited as voice mode opened, over a turn it didn't send. */
+        const openedOnto = async () => {
+            const over = { busy: true };
+            const r = make(over);
+            r.request(true);
+            await started(r);
+            return { r, over };
+        };
+        /** One that came back with a turn voice mode sent. */
+        const cameBack = async () => {
+            const r = make();
+            await started(r);
+            await hear(r, 'delete the old logs');
+            r.request(true);
+            return r;
+        };
+
+        it.each(['yes', 'and add a summary', 'no'])('that waited as it opened is left to the screen, and "%s" is not sent later', async (words) => {
+            const { r, over } = await openedOnto();
+            await hear(r, words);
+            expect(spoken(r)).toEqual([line('voice.needsYou')]);
+            expect(r.answers).toEqual([]);
+            r.request(false);
+            over.busy = false;
+            r.loop.chatIdle();
+            expect(r.sent).toEqual([]);
+            await quiet(r);
+            await hear(r, 'and now a summary');
+            expect(r.sent).toEqual(['and now a summary']);
+        });
+
+        it.each(['yes', 'and add a summary'])('that came back is left to the screen, and "%s" is not sent after the turn', async (words) => {
+            const r = await cameBack();
+            await hear(r, words);
+            expect(spoken(r)).toEqual([line('voice.needsYou')]);
+            expect(r.answers).toEqual([]);
+            r.feed(chunk('<spoken>Done.</spoken>'), done());
+            expect(r.sent).toEqual(['delete the old logs']);
+        });
+
+        it('leaves a stop word to stop the turn', async () => {
+            const r = await cameBack();
+            await hear(r, 'stop');
+            expect(r.stops).toBe(1);
+            expect(r.answers).toEqual([]);
+        });
+
+        it('never answers its own voice', async () => {
+            const r = await cameBack();
+            await hear(r, 'yes');
+            await hear(r, line('voice.needsYou'));
+            await hear(r, 'some other words');
+            expect(spoken(r)).toEqual([line('voice.needsYou')]);
+        });
+
+        it('shows, without a word, that words said over its voice went nowhere', async () => {
+            const r = await cameBack();
+            r.feed(chunk('<spoken>Looking at the logs now. </spoken>'));
+            await settle();
+            const before = spoken(r);
+            expect(before).toHaveLength(1);
+            await hear(r, 'some other words');
+            expect(spoken(r)).toEqual(before);
+            expect(state().caption).toEqual({ kind: 'status', text: en('voice.needsYou'), lit: Infinity });
+        });
+
+        it.each(['stop', 'stop, and add a summary', 'no, wait', 'cancel that'])('"%s" stops a turn that ran as it opened, and sends nothing', async (words) => {
+            const { r, over } = await openedOnto();
+            await hear(r, words);
+            expect(r.stops).toBe(1);
+            expect(spoken(r)).toEqual([]);
+            expect(r.answers).toEqual([]);
+            r.request(false);
+            over.busy = false;
+            r.loop.turnEnded(true);
+            r.loop.chatIdle();
+            expect(r.sent).toEqual([]);
+            expect(stopNotes()).toHaveLength(1);
+            expect(state().caption?.text).toBe(en('voice.stopped'));
+            r.loop.turnEnded(true);
+            expect(stopNotes()).toHaveLength(1);
+        });
+
+        it.each(['no', 'no thanks', 'no, add a summary'])('"%s" may be meant for the request, so it stops nothing', async (words) => {
+            const { r } = await openedOnto();
+            await hear(r, words);
+            expect(r.stops).toBe(0);
+            expect(spoken(r)).toEqual([line('voice.needsYou')]);
+        });
+
+        it('sends nothing said after a stop word of its own turn either', async () => {
+            const r = await cameBack();
+            await hear(r, 'stop, and add a summary');
+            expect(r.stops).toBe(1);
+            r.feed(done({ cancelled: true } as Partial<StreamEvent>));
+            expect(r.sent).toEqual(['delete the old logs']);
+            expect(stopNotes()).toHaveLength(1);
+        });
+    });
+
+    describe('a stop word over a turn voice mode did not start', () => {
+        it('stops it, and what follows goes once it has ended', async () => {
+            const over = { busy: true };
+            const r = make(over);
+            await started(r);
+            await hear(r, 'stop, make it a cat');
+            expect(r.stops).toBe(1);
+            expect(r.sent).toEqual([]);
+            over.busy = false;
+            r.loop.turnEnded(true);
+            r.loop.chatIdle();
+            expect(r.sent).toEqual(['make it a cat']);
+            expect(stopNotes()).toEqual([]);
+        });
+
+        it('is not taken for one while its own turn is being put away', async () => {
+            const over = { busy: false };
+            const r = make(over);
+            await started(r);
+            await hear(r, 'draw a dog');
+            over.busy = true;
+            r.feed(chunk('<spoken>Done.</spoken>'), done());
+            await quiet(r);
+            await hear(r, 'no, make it a cat');
+            expect(r.stops).toBe(0);
+            over.busy = false;
+            r.loop.turnEnded(false);
+            r.loop.chatIdle();
+            expect(r.sent).toEqual(['draw a dog', 'no, make it a cat']);
+        });
+    });
+
+    describe('a request whose answer is on its way', () => {
+
+        it('says nothing of one whose spoken answer is on its way', async () => {
+            const r = make();
+            r.deps.host.answerPermission = (allow) => {
+                r.answers.push(allow);
+                return true;
+            };
+            await started(r);
+            await hear(r, 'delete the old logs');
+            r.feed({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' } as unknown as StreamEvent);
+            await settle();
+            await hear(r, 'no');
+            expect(r.answers).toEqual([false]);
+            await quiet(r);
+            await hear(r, 'write a summary instead');
+            expect(spoken(r)).toEqual([line('voice.askYesNo')]);
+            r.feed(chunk('<spoken>Done.</spoken>'), done());
+            expect(r.sent).toEqual(['delete the old logs', 'write a summary instead']);
         });
     });
 

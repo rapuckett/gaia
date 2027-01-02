@@ -21,6 +21,7 @@ import { useChatAlertBannerStore } from '@/state/chatAlertBanner';
 import { resetCloudConsentForTest } from '@/state/cloudConsent';
 import { cancelConsentAsks, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useConnectionStore } from '@/state/connection';
+import { readNewChatDraft } from '@/state/newChatDraft';
 import { useUndecidedStore } from '@/state/undecidedSends';
 import { createRecordingFetch, jsonResponse, streamResponse } from '@/test-support/fakeFetch';
 import { advance, fakePc, mountChat, quit, type } from '@/test-support/unsentChat';
@@ -342,7 +343,7 @@ describeNative('the cloud question for messages the phone sends', () => {
         expect(undecided()).toEqual([]);
         expect(asks()).toEqual([]);
         expect(pc.net).toEqual([]);
-        expect(await AsyncStorage.getItem('gaia:draft:new-chat:pc-a')).toBe('N1');
+        expect((await readNewChatDraft('pc-a')).text).toBe('N1');
     });
 
     it("a waiting new chat's first message declined from another screen stays in line on the start page", async () => {

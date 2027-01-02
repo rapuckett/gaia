@@ -7,7 +7,7 @@ import { Platform } from 'react-native';
 
 import { Text, ThemeProvider } from '@/ui';
 
-import { breakPath } from './breakPath';
+import { breakPath, wholeFolderNames } from './breakPath';
 
 const wrap = ({ children }: { children: ReactNode }) => <ThemeProvider>{children}</ThemeProvider>;
 const Z = '\u200B';
@@ -23,6 +23,24 @@ describe('breakPath', () => {
     ])('%s breaks only between folders and still reads the same', (path, shown) => {
         expect(breakPath(path)).toBe(shown);
         expect(breakPath(path).split(Z).join('')).toBe(path);
+    });
+});
+
+describe('wholeFolderNames', () => {
+    const N = '\u00a0';
+
+    it.each([
+        ['[a home folder]/Documents', `[a${N}home${N}folder]/Documents`],
+        ['[your home folder]\\a b\\[a home folder]', `[your${N}home${N}folder]\\a b\\[a${N}home${N}folder]`],
+        ["saved in [GAIA's folder] today", `saved in [GAIA's${N}folder] today`],
+        ['[redacted]/my home folder', '[redacted]/my home folder'],
+    ])('%s keeps each stand-in on one line', (path, shown) => {
+        expect(wholeFolderNames(path)).toBe(shown);
+    });
+
+    it('leaves the line breaks of a path as they are', () => {
+        expect(breakPath('[a home folder]/x')).toBe(`[a home folder]/${Z}x`);
+        expect(breakPath(wholeFolderNames('[a home folder]/x'))).toBe(`[a\u00a0home\u00a0folder]/${Z}x`);
     });
 });
 

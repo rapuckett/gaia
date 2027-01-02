@@ -107,10 +107,16 @@ inline constexpr bool kPosixShellByDefault = true;
 /// `file` card. It keeps the file's text when it is shown in full (`{"text", "hidden_lines": 0,
 /// "unsure", "unsure_reason", "unsure_paths"}`), else it is `{"unsure": true, "unsure_reason":
 /// "environment", "unsure_paths"}`. An `environment` card whose `unsure_paths` is missing, empty, not
-/// an array, or holds a non-string or empty entry counts as `file`. Both kinds can only be denied.
+/// an array, or holds a non-string or empty entry counts as `file`. A `file` card names the 1 to 5
+/// site-packages folders holding start-up files in `"unsure_paths"` when those are why, and no paths for
+/// any other reason. When a variable the session changed is why, it names one in `"unsure_variable"` (a
+/// letter or `_`, then up to 63 letters, digits or `_`), never its value. Both kinds can only be denied.
 /// nullopt when the command runs no Python file (`-c`, a known `-m` module, `--version`) in a folder
-/// that shadows nothing. Paths resolve from `cwd` with links followed, as the kernel opens them. When
-/// the card shows the whole script, `shown` gets that path and the SHA-256 of its bytes.
+/// that shadows nothing. In a POSIX shell, a program name that is one quoted word with nothing in it the
+/// shell would read is judged as the same name unquoted, but on its line any other program but `cd`
+/// with a word that speaks of Python makes a `file` card, and so does anything after the run that does
+/// more than read; a command with any other quoted name is a `file` card when it may start Python.
+/// Paths resolve from `cwd` with links followed, as the kernel opens them. When the card shows the whole script, `shown` gets that path and the SHA-256 of its bytes.
 struct ShownScript {
     std::string path, digest;
 };

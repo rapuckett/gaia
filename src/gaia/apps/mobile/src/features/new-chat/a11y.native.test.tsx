@@ -49,7 +49,7 @@ describeNative('AgentRecovery accessibility', () => {
         expect(unnamed(list)).toEqual([]);
         expect(tooSmall(list)).toEqual([]);
         expect(list.find((x) => x.testID === 'agent-recovery-use-python')?.name).toBe(t('newChat.agent.usePython'));
-        expect(list.find((x) => x.testID === 'agent-recovery-download')?.name).toMatch(/Fast and light/);
+        expect(list.find((x) => x.testID === 'agent-recovery-download')?.name).toBe(t('mobileApp.agent.downloadAgain'));
     });
 
     it('reads the problem as an alert before the buttons, and Details last', async () => {

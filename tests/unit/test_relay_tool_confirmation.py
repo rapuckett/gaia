@@ -680,7 +680,9 @@ class TestConfirmToolRoute:
         resp = _confirm(client, session_id, approved=True, confirm_id="c-1")
         assert resp.status_code == (200 if allowed else 409), resp.text
         if not allowed:
-            assert resp.json()["detail"]["message"] == _card_sentence(case["says"])
+            assert resp.json()["detail"]["message"] == _card_sentence(
+                case["says"]
+            ).replace("{name}", case.get("variable", "{name}"))
         assert proxy.decisions == ([("r1", "allow", "c-1")] if allowed else [])
 
     def test_a_stale_click_is_a_409(self, client, relayed):

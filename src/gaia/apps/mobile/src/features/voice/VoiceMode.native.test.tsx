@@ -22,6 +22,7 @@ import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { keepUnsent } from '@/features/composer/keepUnsent';
 import { useDropPcDataOnChange } from '@/features/pairing/pairedPcs';
 import { translator } from '@/i18n/useT';
+import { IDLE_TURN, useChatStreamStore, writeTurn } from '@/state/chatStreams';
 import { resetCloudConsentForTest } from '@/state/cloudConsent';
 import { answerConsent, useCloudConsentPrompt } from '@/state/cloudConsentPrompt';
 import { useConnectionStore } from '@/state/connection';
@@ -258,6 +259,71 @@ describeNative('voice mode on the phone', () => {
         await flush();
     });
 
+    describe('a stop word over a turn typed in the chat', () => {
+        const typed = { ...IDLE_TURN, status: 'streaming' as const };
+        const stoppedNotes = () => useVoiceStore.getState().log.filter((row) => row.kind === 'note' && row.text === translator('en')('voice.stopped'));
+        afterEach(() => writeTurn('c1', null));
+
+        it.each([
+            ['says so once it has stopped', 'stopped' as const, 1],
+            ['says nothing when it ended on its own after all', undefined, 0],
+        ])('%s', async (_, stopState, notes) => {
+            writeTurn('c1', typed);
+            const speech = new FakeSpeech();
+            const m = await mount(speech);
+            await granted(m);
+            await say(speech, 'stop');
+            await act(async () => writeTurn('c1', { ...IDLE_TURN, stopState }));
+            await flush();
+            expect(stoppedNotes()).toHaveLength(notes);
+        });
+
+        it('counts when that turn began as the spoken one was put away', async () => {
+            const sent: string[] = [];
+            const speech = new FakeSpeech();
+            const m = await mount(speech, async function* (message) {
+                sent.push(message);
+                yield event({ type: 'chunk', content: '<spoken>Done.</spoken>' });
+                yield event({ type: 'done' });
+            });
+            await granted(m);
+            let began = false;
+            const unwatch = useChatStreamStore.subscribe((now, before) => {
+                if (began || (before.turns.c1?.status ?? 'idle') === 'idle' || (now.turns.c1?.status ?? 'idle') !== 'idle') return;
+                began = true;
+                writeTurn('c1', typed);
+            });
+            await say(speech, 'List the files');
+            await still();
+            unwatch();
+            expect(began).toBe(true);
+            await say(speech, 'stop');
+            await act(async () => writeTurn('c1', { ...IDLE_TURN, stopState: 'stopped' }));
+            await flush();
+            expect(sent).toEqual(['List the files']);
+            expect(stoppedNotes()).toHaveLength(1);
+        });
+    });
+
+    it('still waits for a second approval when the PC then says the first is over', async () => {
+        const over = (id: string) => event({ type: 'permission_resolved', confirm_id: id, approved: false });
+        const reply = scriptedReplies([request('w-1', 'ls')], [request('w-2', 'ls -la'), over('w-1')], [over('w-2')], [event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        await granted(m);
+        await say(speech, 'List the files');
+        await act(async () => reply.next());
+        await flush();
+        expect(screen.getByText('ls -la')).toBeTruthy();
+        expect(useVoiceStore.getState().waiting).toBe(true);
+        await act(async () => reply.next());
+        await flush();
+        expect(screen.queryByText('ls -la')).toBeNull();
+        expect(useVoiceStore.getState().waiting).toBe(false);
+        await act(async () => reply.next());
+        await flush();
+    });
+
     it.each([
         ['once', 'yes', 'voice.allowed' as const, null, 'mobileApp.error.httpNoDetail' as const, 'Not this one.'],
         ['deny', 'no', 'voice.denied' as const, null, 'mobileApp.error.httpNoDetail' as const, 'Not this one.'],
@@ -294,6 +360,7 @@ describeNative('voice mode on the phone', () => {
         ['cut', { text: 'print(1)', hidden_lines: 9 }, 'mobileApp.voice.tooLong' as const],
         ['unreadable', { unreadable: 'missing' }, 'prompt.scriptCantRead' as const],
         ['not certain', { unreadable: 'unreadable', unsure: true }, 'prompt.scriptUnsure' as const],
+        ['in doubt over a variable', { unreadable: 'unreadable', unsure: true, unsure_reason: 'file', unsure_variable: 'LD_PRELOAD' }, 'prompt.scriptUnsure' as const],
         ['marked deny only', { text: 'print(1)', hidden_lines: 0, deny_only: true }, 'prompt.scriptDenyOnly' as const],
     ])('a yes to a script the PC could not send whole says why it counts for nothing: %s', async (name, script, line) => {
         const id = `c-script ${name}`;

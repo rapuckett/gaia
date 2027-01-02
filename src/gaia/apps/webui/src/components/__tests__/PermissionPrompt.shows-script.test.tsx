@@ -163,6 +163,18 @@ describe('the card for a command that runs a Python file', () => {
         expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
     });
 
+    it('names the variable the chat changed, and offers only Deny', () => {
+        showCommand({ unreadable: 'unreadable', unsure: true, unsure_reason: 'file', unsure_variable: 'LD_PRELOAD' }, true);
+        const note = screen.getByTestId('perm-cut-short');
+        expect(note).toHaveTextContent(
+            "An earlier command in this chat changed the variable LD_PRELOAD, which can change what Python loads, so you can't allow this here. To undo that, start a new chat or ask GAIA to reset its shell session.",
+        );
+        expect(note.querySelector('bdi[dir="ltr"]')).toHaveTextContent('LD_PRELOAD');
+        expect(screen.getAllByRole('note')).toHaveLength(1);
+        expect(screen.queryByRole('button', { name: /Allow|Always/ })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+    });
+
     it('says under the script that GAIA can\'t check everything it would run', () => {
         showCommand({ text: 'print(1)', hidden_lines: 0, unsure: true, unsure_reason: 'environment' }, true);
         const note = screen.getByTestId('perm-cut-short');

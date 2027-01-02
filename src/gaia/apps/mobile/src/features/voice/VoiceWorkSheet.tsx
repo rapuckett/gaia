@@ -7,6 +7,7 @@ import { FirstLine, Icon, Row, Sheet, Stack, Surface, Text } from '@/ui';
 import { space } from '@/ui/tokens/space';
 import { Check, Info, Mic, ShieldQuestion, Volume2, Wrench, X } from '@/ui/icons';
 
+import { keepStepNames } from '../chat/activity/stepNames';
 import { Markdown } from '../chat/markdown/Markdown';
 
 function LogRow({ row }: { row: VoiceLogRow }) {
@@ -40,7 +41,7 @@ function LogRow({ row }: { row: VoiceLogRow }) {
                         </Row>
                         {label ? (
                             <Text role="caption" tone="muted" dir="auto">
-                                {label}
+                                {keepStepNames(label, row.step)}
                             </Text>
                         ) : null}
                         {row.result && !declined ? (

@@ -3,11 +3,26 @@
 
 import { translate } from '@webui/i18n/registry';
 
+import { drawnForms, keepInLine } from './catalogForms';
 import { fitBreaks, markName, wordWidth } from './fitBreaks';
 import { englishBreaks, germanBreaks } from './wordBreaks';
 
 const BODY = { size: 16 * 3.1, heavy: false };
 const SHY = '\u00AD';
+
+describe('keepInLine', () => {
+    it('marks nothing when given no names, or only empty ones', () => {
+        keepInLine('Read nothing here', []);
+        keepInLine('Read nothing there', ['']);
+        expect(drawnForms('Read nothing here')).toBeUndefined();
+        expect(drawnForms('Read nothing there')).toBeUndefined();
+    });
+
+    it('ignores an empty name beside a real one', () => {
+        keepInLine('Read a-b.txt', ['', 'a-b.txt']);
+        expect(drawnForms('Read a-b.txt')?.glued).toBe(`Read ${markName('\u2066a-b.txt\u2069')}`);
+    });
+});
 
 describe('fitBreaks', () => {
     it('breaks only a word that does not fit a line by itself', () => {

@@ -11,7 +11,7 @@ import type { SetupCatalogEntry, SetupComponent, SetupPlan, SetupRunStatus } fro
 import type { SetupRunOptions } from '@/api/client.types';
 
 import { GaiaApiError } from '@/api/errors';
-import { useAgentPrograms, useApplyTestedBackend, useCloudProviders, useSetupPlan, useSetupPreflight, useStartSetup } from '@/data';
+import { useAgentPrograms, useApplyTestedBackend, useCloudProviders, useHasAgentChoice, useSetupPlan, useSetupPreflight, useStartSetup } from '@/data';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, useLocaleCode, useT, type Translate } from '@/i18n/useT';
 import { Button, Card, Disclosure, Ltr, Notice, Pressable, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
@@ -162,14 +162,16 @@ function AgentLine({ disabled, cloud = false }: { disabled: boolean; cloud?: boo
     const openAgent = cloud ? openAgentOnly : openCustomize;
     const { pick } = useAgentPick();
     const label = planAgentLabel(useAgentPrograms().data, pick?.id);
-    if (!label) return null;
+    const choice = useHasAgentChoice();
     return (
-        <Row gap="sm" wrap align="center">
-            <Text role="label" tone="secondary" testID="plan-agent">{t.compose((say) => say('setup.plan.agent', { name: say(label) }))}</Text>
-            {openAgent ? (
-                <Button variant="ghost" size="sm" label={t('setup.plan.agentChange')} accessibilityLabel={t('setup.plan.agentChangeAria')} disabled={disabled} onPress={openAgent} testID="plan-agent-change" />
-            ) : null}
-        </Row>
+        <Presence show={choice && label !== null} kind="height">
+            <Row gap="sm" wrap align="center">
+                {label ? <Text role="label" tone="secondary" testID="plan-agent">{t.compose((say) => say('setup.plan.agent', { name: say(label) }))}</Text> : null}
+                {openAgent ? (
+                    <Button variant="ghost" size="sm" label={t('setup.plan.agentChange')} accessibilityLabel={t('setup.plan.agentChangeAria')} disabled={disabled} onPress={openAgent} testID="plan-agent-change" />
+                ) : null}
+            </Row>
+        </Presence>
     );
 }
 

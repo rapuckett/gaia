@@ -37,6 +37,8 @@ export interface ChatTurn {
     /** The agent's activity in order; back-to-back `thinking` pieces are joined into one event. */
     events: readonly StreamEvent[];
     pendingPermission: PermissionRequest | null;
+    /** Those of the pending two the phone can't know still wait, as it reconnects; one no longer pending says nothing here. */
+    unconfirmed?: readonly StreamEvent[];
     pendingQuestion: QuestionRequest | null;
     // Outlives the turn on purpose: the card is informational and often arrives after the run.
     pendingConfirmation: ConfirmationRequest | null;
@@ -79,14 +81,67 @@ export function beginTurn(asked?: ChatTurn['asked']): ChatTurn {
     return { ...IDLE_TURN, status: 'connecting', ...(asked && { asked }) };
 }
 
-/** The turn's first event arrived. A reattached turn replays from its start, so this starts clean. */
+/** `prompt` when it is only kept on screen until the PC asks again, else null. A request like that may be denied, never allowed. */
+function onlyKept<T extends StreamEvent>(turn: ChatTurn, prompt: T | null): T | null {
+    return prompt && turn.unconfirmed?.includes(prompt) ? prompt : null;
+}
+
+export function isUnconfirmed(turn: ChatTurn): boolean {
+    return onlyKept(turn, turn.pendingPermission) !== null;
+}
+
+/** The connection to the turn is gone: what it waits for may have been answered since. */
+export function unconfirmPrompts(turn: ChatTurn): ChatTurn {
+    const waiting = [turn.pendingPermission, turn.pendingQuestion].filter((prompt) => prompt !== null);
+    return waiting.length ? { ...turn, unconfirmed: waiting } : turn;
+}
+
+/** The PC didn't ask again: what was kept no longer waits. */
+export function dropUnconfirmed(turn: ChatTurn): ChatTurn {
+    if (!turn.unconfirmed) return turn;
+    return {
+        ...turn,
+        pendingPermission: isUnconfirmed(turn) ? null : turn.pendingPermission,
+        pendingQuestion: onlyKept(turn, turn.pendingQuestion) ? null : turn.pendingQuestion,
+        unconfirmed: undefined,
+    };
+}
+
+/** The turn's first event arrived. A reattached turn replays from its start, so this starts clean, but for a request or question the replay may bring again. */
 export function openTurn(turn: ChatTurn): ChatTurn {
-    return { ...IDLE_TURN, status: turn.status === 'stopping' ? 'stopping' : 'streaming', ...(turn.asked && { asked: turn.asked }) };
+    const permission = onlyKept(turn, turn.pendingPermission);
+    return {
+        ...IDLE_TURN,
+        status: turn.status === 'stopping' ? 'stopping' : 'streaming',
+        ...(turn.asked && { asked: turn.asked }),
+        ...(turn.unconfirmed && {
+            // One without an id can't be told from another.
+            pendingPermission: permission?.confirm_id ? permission : null,
+            pendingQuestion: onlyKept(turn, turn.pendingQuestion),
+            unconfirmed: turn.unconfirmed,
+        }),
+    };
 }
 
 function withoutPrompts(turn: ChatTurn): ChatTurn {
     if (!turn.pendingPermission && !turn.pendingQuestion) return turn;
     return { ...turn, pendingPermission: null, pendingQuestion: null };
+}
+
+/** The prompt `id` is over. The PC may ask the next one before it says so, and that one still waits. */
+function withoutPrompt(turn: ChatTurn, id: string): ChatTurn {
+    const { pendingPermission, pendingQuestion } = turn;
+    const otherPermission = pendingPermission?.confirm_id && pendingPermission.confirm_id !== id ? pendingPermission : null;
+    const otherQuestion = pendingQuestion && pendingQuestion.request_id !== id ? pendingQuestion : null;
+    if (otherPermission === pendingPermission && otherQuestion === pendingQuestion) return turn;
+    return { ...turn, pendingPermission: otherPermission, pendingQuestion: otherQuestion };
+}
+
+/** The turn went on, so what it waited for is over. A replay goes through what came before a prompt, which says nothing about it. */
+function wentOn(turn: ChatTurn): ChatTurn {
+    const pendingPermission = onlyKept(turn, turn.pendingPermission);
+    const pendingQuestion = onlyKept(turn, turn.pendingQuestion);
+    return pendingPermission || pendingQuestion ? { ...turn, pendingPermission, pendingQuestion } : withoutPrompts(turn);
 }
 
 function appendEvent(events: readonly StreamEvent[], event: StreamEvent): readonly StreamEvent[] {
@@ -99,13 +154,14 @@ function appendEvent(events: readonly StreamEvent[], event: StreamEvent): readon
 }
 
 function applyAgentEvent(turn: ChatTurn, event: StreamEvent): ChatTurn {
-    let next = RESOLVES_PROMPTS.has(event.type) ? withoutPrompts(turn) : turn;
+    let next = RESOLVES_PROMPTS.has(event.type) ? wentOn(turn) : turn;
+    // A copy, so each time the PC asks is another object, even for an event sent again as the very same one.
     if (event.type === 'permission_request') {
-        next = { ...next, pendingPermission: event as PermissionRequest };
+        next = { ...next, pendingPermission: { ...event } as PermissionRequest };
     }
     // A question without an id can't be answered; it stays visible in `events`.
     if (event.type === 'needs_input' && event.request_id) {
-        next = { ...next, pendingQuestion: event as QuestionRequest };
+        next = { ...next, pendingQuestion: { ...event } as QuestionRequest };
     }
     if (event.type === 'needs_confirmation') {
         next = { ...next, pendingConfirmation: event as ConfirmationRequest };
@@ -136,12 +192,12 @@ export function applyEvent(turn: ChatTurn, event: StreamEvent): ChatTurn {
         case 'chunk': {
             if (!event.content) return turn;
             const separator = turn.toolSinceText && turn.liveText ? '\n\n' : '';
-            return { ...withoutPrompts(turn), liveText: turn.liveText + separator + event.content, toolSinceText: false };
+            return { ...wentOn(turn), liveText: turn.liveText + separator + event.content, toolSinceText: false };
         }
         case 'answer':
             // The whole answer, not a piece of it.
             if (!event.content) return turn;
-            return { ...withoutPrompts(turn), liveText: event.content, toolSinceText: false };
+            return { ...wentOn(turn), liveText: event.content, toolSinceText: false };
         case 'done': {
             // A `done` with no message id was made up by the client when the stream closed unreported.
             const stopState = event.cancelled === true ? 'stopped' : turn.status === 'stopping' && event.message_id == null ? 'unconfirmed' : undefined;
@@ -167,9 +223,9 @@ export function applyEvent(turn: ChatTurn, event: StreamEvent): ChatTurn {
             if (turn.status === 'stopping') return { ...withoutPrompts(turn), stopState: 'stopped', stopError: error };
             return { ...withoutPrompts(turn), error };
         }
-        // Like the web view: a resolved prompt only closes the open ones, and the live speed has no strip here.
         case 'permission_resolved':
-            return withoutPrompts(turn);
+            return event.confirm_id ? withoutPrompt(turn, event.confirm_id) : withoutPrompts(turn);
+        // The live speed has no strip here.
         case 'speed':
             return turn;
         default:
@@ -223,6 +279,14 @@ export function expirePendingPrompts(sessionId: string): void {
     const turn = useChatStreamStore.getState().turns[sessionId];
     if (turn?.pendingPermission?.confirm_id) markPromptResolved(sessionId, turn.pendingPermission.confirm_id, { state: 'expired' });
     if (turn?.pendingQuestion) markPromptResolved(sessionId, turn.pendingQuestion.request_id, { state: 'expired' });
+}
+
+/** The PC asks for this approval (again), so it still waits on it, though this phone had given it up. An answer stays. */
+export function permissionAsked(sessionId: string, confirmId: string): void {
+    useChatStreamStore.setState((state) => {
+        const { [confirmId]: was, ...others } = state.resolved[sessionId] ?? {};
+        return was?.state === 'expired' ? { resolved: { ...state.resolved, [sessionId]: others } } : state;
+    });
 }
 
 export function useResolvedPrompt(sessionId: string, promptId: string): ResolvedPrompt | undefined {

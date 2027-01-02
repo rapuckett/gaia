@@ -4006,6 +4006,30 @@ TEST(GaiaAgentTest, ToolsAreConfinedByDefault) {
     EXPECT_TRUE(agent.tools().hasTool("query_documents"));
 }
 
+#ifndef _WIN32
+// The card's advice about a variable the session changed is true: a reset settles it.
+TEST(GaiaAgentTest, AResetShellSessionSettlesTheVariableAScriptCardNames) {
+    Workdir w;
+    bench::MockLlmServer mock;
+    auto opts = optionsFor(w);
+    opts.shell = std::make_shared<ShellSession>(w.path.u8string());
+    GaiaAgent agent(cfgFor(mock), opts);
+    agent.toolRegistry().setConfirmCallback(
+        [](const std::string&, const json&) { return ToolConfirmResult::ALLOW_ONCE; });
+    std::ofstream(w.path / "x.py") << "print('x')\n";
+    const auto variable = [&] {
+        const auto card = agent.shellScriptPreview("python3 x.py");
+        return card ? card->value("unsure_variable", "") : "no card";
+    };
+    EXPECT_EQ(variable(), "");
+    agent.toolRegistry().executeTool("bash_execute", json{{"command", "export GAIA_CARD_TEST=secret-value"}});
+    EXPECT_EQ(variable(), "GAIA_CARD_TEST");
+    EXPECT_EQ(agent.shellScriptPreview("python3 x.py")->dump().find("secret-value"), std::string::npos);
+    agent.toolRegistry().executeTool("reset_shell_session", json::object());
+    EXPECT_EQ(variable(), "");
+}
+#endif
+
 // An `environment` card stands only for what GAIA couldn't have changed itself: one naming a path in
 // the chat's folders (a planted standard-module name, a project venv) is a `file` card.
 TEST(GaiaAgentTest, AnEnvironmentDoubtGaiaCouldHavePlantedIsAFileCard) {

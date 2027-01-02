@@ -191,6 +191,17 @@ describe('ChangesSection', () => {
         expect(names[0]).toHaveAttribute('aria-label', 'C:\\repo\\util.py');
     });
 
+    it("Undo all shows the PC's sentence when it doesn't know a chosen original", async () => {
+        const message = 'No separate original for a selected file. Nothing was restored.';
+        mocked.undoAllChanges.mockRejectedValue(Object.assign(new Error(message), {
+            detail: message, reason: 'undo_unknown_original', httpStatus: 409, body: { status: 'undo_unknown_original', message },
+        }));
+        renderSection();
+        fireEvent.click(await screen.findByRole('button', { name: tEn('chg.undoAll') }));
+        fireEvent.click(within(screen.getByRole('group', { name: tEn('chg.confirmLabel') })).getByRole('button', { name: tEn('chg.undoAll') }));
+        expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    });
+
     it('cancelling Undo all runs nothing', async () => {
         renderSection();
         fireEvent.click(await screen.findByRole('button', { name: tEn('chg.undoAll') }));

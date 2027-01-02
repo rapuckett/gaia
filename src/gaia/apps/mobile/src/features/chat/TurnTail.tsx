@@ -17,6 +17,7 @@ import { serverMessageText } from '@webui/utils/failedTurn';
 import { eyesPhase } from '@webui/utils/gaiaEyes';
 
 import { ActivityTimeline } from './activity/ActivityTimeline';
+import { keepStepNames } from './activity/stepNames';
 import { LiveEyes } from './eyes/Eyes';
 import { endRunningSteps, stepsFromEvents } from './activity/stepsFromEvents';
 import { AnswerCards } from './cards/RenderCard';
@@ -87,7 +88,7 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
                     <Row gap="sm">
                         <LiveEyes phase={eyesPhase(liveStatusLine(tail.events, { waitingOnPerson: awaitingUser, answering: tail.text !== '' }, tEn), awaitingUser)} />
                         <Text role="label" tone="secondary" numberOfLines={1} testID="live-line">
-                            {line ?? t('msg.thinking')}
+                            {keepStepNames(line ?? t('msg.thinking'))}
                         </Text>
                     </Row>
                 </View>

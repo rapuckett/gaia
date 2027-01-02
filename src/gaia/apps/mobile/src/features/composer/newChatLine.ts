@@ -3,6 +3,8 @@
 
 import { create } from 'zustand';
 
+import type { PermissionMode } from '@/api/client.types';
+
 interface NewChatLine {
     /** One entry for each new chat being made now, by either start page or the host. */
     making: readonly symbol[];
@@ -10,9 +12,11 @@ interface NewChatLine {
     writer: string | null;
     /** How often each start page's switches went out with a chat. */
     usedUp: Readonly<Record<string, number>>;
+    /** The mode that comes with texts on their way back to the box; null when they bring none. */
+    returnedMode: PermissionMode | null;
 }
 
-export const useNewChatLine = create<NewChatLine>(() => ({ making: [], writer: null, usedUp: {} }));
+export const useNewChatLine = create<NewChatLine>(() => ({ making: [], writer: null, usedUp: {}, returnedMode: null }));
 
 export const isMakingNewChat = () => useNewChatLine.getState().making.length > 0;
 
@@ -28,7 +32,14 @@ export function writerIsDone(): void {
     useNewChatLine.setState(({ writer, usedUp }) => (writer === null ? {} : { writer: null, usedUp: { ...usedUp, [writer]: (usedUp[writer] ?? 0) + 1 } }));
 }
 
+/** The mode returned texts were written with, once: for the page whose box takes them. */
+export function takeReturnedMode(): PermissionMode | null {
+    const { returnedMode } = useNewChatLine.getState();
+    if (returnedMode !== null) useNewChatLine.setState({ returnedMode: null });
+    return returnedMode;
+}
+
 /** Another PC: nothing is made or waits there yet. */
 export function forgetNewChatLine(): void {
-    useNewChatLine.setState({ making: [], writer: null });
+    useNewChatLine.setState({ making: [], writer: null, returnedMode: null });
 }

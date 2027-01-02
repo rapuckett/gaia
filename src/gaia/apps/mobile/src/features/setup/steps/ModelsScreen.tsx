@@ -11,7 +11,7 @@ import {
 import type { SetupModelProgress } from '@webui/types';
 
 import { GaiaApiError } from '@/api/errors';
-import { useGpuMemory, useSaveModelChoices, useSetupPlan } from '@/data';
+import { useGpuMemory, useHasAgentChoice, useSaveModelChoices, useSetupPlan } from '@/data';
 import { ExperimentalBackendsSwitch } from '@/features/settings/panes/advanced/ExperimentalBackendsSwitch';
 import { AgentChoice } from '@/features/settings/panes/model/AgentChoice';
 import { describeHttpFailure, technicalDetail, useLocaleCode, useT } from '@/i18n/useT';
@@ -92,6 +92,7 @@ export function ModelsScreen({ ctx, close, toAgent = false }: { ctx: SetupStepCo
     const plan = ctx.plan ?? planQuery.data;
     const { selection, setSelection, keepTrying, setKeepTrying } = usePlanSelection();
     const { pick, setPick } = useAgentPick();
+    const agentChoice = useHasAgentChoice();
     const gpu = useGpuMemory().data;
     const { openGpu } = usePlanOpeners();
     const save = useSaveModelChoices();
@@ -184,9 +185,11 @@ export function ModelsScreen({ ctx, close, toAgent = false }: { ctx: SetupStepCo
                 </Stack>
             ) : null}
 
-            <View ref={agentRef} collapsable={false} testID="models-agent">
-                <AgentChoice disabled={locked} pending={pick?.id ?? null} onPending={setPick} headingRef={headingRef} />
-            </View>
+            {agentChoice ? (
+                <View ref={agentRef} collapsable={false} testID="models-agent">
+                    <AgentChoice disabled={locked} pending={pick?.id ?? null} onPending={setPick} headingRef={headingRef} />
+                </View>
+            ) : null}
 
             <JobModels plan={plan} selection={selection} onSelection={setSelection} disabled={locked} />
 

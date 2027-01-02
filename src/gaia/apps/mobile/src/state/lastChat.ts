@@ -31,7 +31,7 @@ export const useLastChatStore = create<LastChatState>((set, get) => ({
     hasNewChatDraft: false,
     async load() {
         const side = storageSide();
-        const draft = await readNewChatDraft(useConnectionStore.getState().connection?.pcId);
+        const { text: draft } = await readNewChatDraft(useConnectionStore.getState().connection?.pcId);
         try {
             const saved = await side.getItem(LAST_CHAT_KEY);
             // A chat opened while this was reading is newer than the saved one.

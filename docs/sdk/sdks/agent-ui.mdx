@@ -1234,6 +1234,12 @@ Deleting a chat deletes its copies.
     turn created is removed. `kept_copies` in the response lists the saved
     versions that were not put back, including any `force` replaced.
 
+    Send each path as the list of turns gave it. A paired device gets PC folders
+    by name, such as `[your home folder]/notes.txt`, and sends them back that way.
+    A path that matches no file in the turn with an original, or more than one,
+    is a **409** that changes nothing, with `detail`
+    `{"status": "undo_unknown_original", "message"}`.
+
     It is all or nothing. Every file is checked first; a write that fails
     part-way puts back the files already restored. Returns **409** without
     changing anything when a file changed after the turn (`detail.conflicts`

@@ -14,6 +14,7 @@ import { ControlChip } from '@/features/composer/ControlChip';
 import { HeldGallery } from '@/features/new-chat/HeldGallery';
 import { NEW_CHAT_SCENES, NewChatScenes, type NewChatScene } from '@/features/new-chat/NewChatScenes';
 import { useT } from '@/i18n/useT';
+import { useLocaleStore } from '@/state/locale';
 import { uploadRefusalText } from '@webui/utils/uploadErrors';
 import { Divider, Screen, Stack, UIProvider } from '@/ui';
 import { Cpu } from '@/ui/icons';
@@ -53,10 +54,17 @@ function PasteOfferScene() {
     );
 }
 
+/** The message box and the new-chat screen; `?state=<name>`, `&lang=ar` for another language. */
 export default function ComposerGalleryRoute() {
     const t = useT();
-    const { state } = useLocalSearchParams<{ state?: string }>();
+    const { state, lang } = useLocalSearchParams<{ state?: string; lang?: string }>();
     const [text, setText] = useState('');
+    useEffect(() => {
+        if (!lang || !devGalleryEnabled()) return;
+        const before = useLocaleStore.getState().locale;
+        useLocaleStore.setState({ locale: lang });
+        return () => useLocaleStore.setState({ locale: before });
+    }, [lang]);
     if (!devGalleryEnabled()) return <Redirect href="/" />;
     if (state === 'blocked') {
         return (

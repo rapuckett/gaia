@@ -85,6 +85,14 @@ describeNative('/dev/composer new-chat scenes', () => {
         expect(screen.getByText('Split a bill')).toBeTruthy();
     });
 
+    it.each([
+        ['new-chat-mode-auto', /auto$/],
+        ['new-chat-mode-full', /ask before acting$/],
+    ] as const)('%s shows the mode a phone chat starts in', async (state, mode) => {
+        await mount(state);
+        await waitFor(() => expect(screen.getByTestId('permission-chip').props.accessibilityLabel).toMatch(mode));
+    });
+
     it('skill-prompt lands the Try it prompt under the unsent draft', async () => {
         await mount('skill-prompt');
         await waitFor(() => expect(screen.getByTestId('composer-input').props.value).toBe('Compare these two quotes\n\nLoad the summarize skill, then tell me briefly what it lets you do.'));

@@ -31,6 +31,7 @@ const runs = (tool: string, script: unknown, more: Partial<GaiaNotification> = {
 
 const CANT_READ = /This script can't be read, so it can't be allowed/;
 const UNSURE = /GAIA can't be sure which file this command runs, or what Python loads with it, so you can't allow it here\. You can run it yourself on your PC\./;
+const CHANGED_VARIABLE = /An earlier command in this chat changed the variable \S*LD_PRELOAD\S*, which can change what Python loads, so you can't allow this here\. To undo that, start a new chat or ask GAIA to reset its shell session\./;
 const ENVIRONMENT = { unsure: true, unsure_reason: 'environment' };
 const SCRIPT_UNCHECKED = /GAIA can't check everything this script would run, so you can't allow it here\. You can run it yourself on your PC\./;
 const COMMAND_UNCHECKED = /GAIA can't check everything this command would run, so you can't allow it here\. You can run it yourself on your PC\./;
@@ -74,6 +75,8 @@ describeNative.each(['run_shell_command', 'bash_execute', 'wait_for_condition'])
         ['is not certain', { unreadable: 'unreadable', unsure: true }, 'perm-cut-short', /\S/, UNSURE],
         ['is not certain, though it has a text', { text: SCRIPT, hidden_lines: 0, unsure: true }, 'perm-cut-short', /\S/, UNSURE],
         ['is uncertain for a reason the phone does not know', { text: SCRIPT, hidden_lines: 0, unsure: true, unsure_reason: 'later' }, 'perm-cut-short', /\S/, UNSURE],
+        ['is not certain because of a variable the chat changed', { unreadable: 'unreadable', unsure: true, unsure_reason: 'file', unsure_variable: 'LD_PRELOAD' }, 'perm-cut-short', /LD_PRELOAD/, CHANGED_VARIABLE],
+        ['is not certain because of something that is no variable\'s name', { unreadable: 'unreadable', unsure: true, unsure_reason: 'file', unsure_variable: 'FOO=1' }, 'perm-cut-short', /\S/, UNSURE],
         ['may load other code', { text: SCRIPT, hidden_lines: 0, ...ENVIRONMENT }, 'perm-cut-short', /\S/, SCRIPT_UNCHECKED],
         ['names no file and may load other code', ENVIRONMENT, 'perm-cut-short', /\S/, COMMAND_UNCHECKED],
         ['is whole and may only be denied here', { text: SCRIPT, hidden_lines: 0, deny_only: true }, 'perm-cut-short', /\S/, NOT_HERE],
@@ -86,6 +89,8 @@ describeNative.each(['run_shell_command', 'bash_execute', 'wait_for_condition'])
         for (const id of ['perm-allow', ...LASTING_IDS]) expect(screen.queryByTestId(id)).toBeNull();
         expect(screen.getByTestId('perm-deny')).toBeTruthy();
         expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(why);
+        // A file in doubt has one reason, said once.
+        if (noteId === 'perm-cut-short') expect(screen.queryByTestId('perm-script-unreadable')).toBeNull();
         expect(screen.queryByTestId('perm-code-risk')).toBeNull();
         expect(screen.getByTestId(noteId)).toHaveTextContent(note);
     });

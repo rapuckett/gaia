@@ -102,6 +102,41 @@ describe('the chat header and its title', () => {
     });
 });
 
+/** Where the buttons' row ends at each stage, in a 360px phone header with 12px of padding at its end. */
+let rowEnds: Record<string, number> = {};
+
+function PhoneHeader() {
+    const { header, fit } = useHeaderFit('a');
+    const rect = (left: number, right: number) => ({ left, right, top: 0, bottom: 40, width: right - left, height: 40, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+    return (
+        <header ref={(el) => {
+            header.current = el;
+            if (el) el.getBoundingClientRect = () => rect(0, 360);
+        }} data-testid="header" data-fit={fit} style={{ flexWrap: 'wrap', paddingLeft: '58px', paddingRight: '12px' }}>
+            <button type="button" className="task-title"><span>a</span></button>
+            <div className="task-header-right" ref={(el) => {
+                if (el) el.getBoundingClientRect = () => { const end = rowEnds[el.closest('header')!.dataset.fit!]; return rect(end - 200, end); };
+            }} />
+        </header>
+    );
+}
+
+describe('the chat header on a phone', () => {
+    afterEach(() => { rowEnds = {}; });
+
+    it('keeps everything while the buttons stay inside the padding', () => {
+        rowEnds = { full: 348, icons: 300, menu: 260 };
+        render(<PhoneHeader />);
+        expect(fit()).toBe('full');
+    });
+
+    it('steps down before a button reaches into the padding at the window\'s edge', () => {
+        rowEnds = { full: 352, icons: 348, menu: 300 };
+        render(<PhoneHeader />);
+        expect(fit()).toBe('icons');
+    });
+});
+
 describe('the Private button in words', () => {
     it('says whether the chat is private where there is room', () => {
         const { rerender } = render(<PrivateChatButton isPrivate labelled onToggle={() => {}} />);

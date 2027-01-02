@@ -70,6 +70,85 @@ describeNative('Permissions pane', () => {
         queryClient.clear();
     });
 
+    it.each([
+        ['ask', false, false],
+        ['auto', false, false],
+        ['full_access', false, true],
+        ['full_access', true, true],
+    ] as const)('with %s as the start mode (changed on the PC only: %s), says that phone chats start in Ask: %s', async (mode, pcOnly, said) => {
+        const client = createFakeClient({ defaultPermissionMode: mode, defaultModePcOnly: pcOnly });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(<Permissions />, {
+            wrapper: ({ children }: { children: ReactNode }) => (
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                            <ThemeProvider>
+                                <SheetHost>{children}</SheetHost>
+                            </ThemeProvider>
+                        </SafeAreaProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            ),
+        });
+        await screen.findByText(/Chats already open keep their mode\.$/);
+        if (pcOnly) {
+            fireEvent.press(screen.getByTestId('permissions-default-mode-ask'));
+            await screen.findByText('Change this on the PC running GAIA.');
+        }
+        expect(screen.queryByText(/^Chats you start on a phone are the exception: they start in Ask/) !== null).toBe(said);
+        queryClient.clear();
+    });
+
+    it.each([
+        ['ask', true],
+        ['auto', false],
+        ['full_access', false],
+    ] as const)('with %s as the start mode and nothing allowed, says every chat asks: %s', async (mode, said) => {
+        const client = createFakeClient({ sessions: [], defaultPermissionMode: mode });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(<Permissions />, {
+            wrapper: ({ children }: { children: ReactNode }) => (
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                            <ThemeProvider>
+                                <SheetHost>{children}</SheetHost>
+                            </ThemeProvider>
+                        </SafeAreaProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            ),
+        });
+        await screen.findByText(/Chats already open keep their mode\.$/);
+        expect(screen.queryByText(/^Every chat asks before acting/) !== null).toBe(said);
+        queryClient.clear();
+    });
+
+    it('asks before Full access without promising it for chats started on a phone', async () => {
+        const client = createFakeClient({ defaultPermissionMode: 'ask' });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(<Permissions />, {
+            wrapper: ({ children }: { children: ReactNode }) => (
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                            <ThemeProvider>
+                                <SheetHost>{children}</SheetHost>
+                            </ThemeProvider>
+                        </SafeAreaProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            ),
+        });
+        await screen.findByText(/^New chats ask/);
+        fireEvent.press(screen.getByTestId('permissions-default-mode-full_access'));
+        expect(await screen.findByText(/in every new chat except ones you start on a phone/)).toBeTruthy();
+        fireEvent.press(screen.getByTestId('perm-confirm'));
+        expect(await screen.findByTestId('permissions-phone-start')).toBeTruthy();
+        queryClient.clear();
+    });
+
     it('while a default-mode save runs, a spinner shows and the other segments are disabled instead of dropping taps', async () => {
         const client = createFakeClient({ defaultPermissionMode: 'ask' });
         let finish: () => void = () => undefined;

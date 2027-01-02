@@ -107,11 +107,13 @@ describeNative('card, connector and undo scenes', () => {
         expect(screen.queryByTestId('turn-changes-undo', opts)).toBeNull();
     });
 
-    it('turn-changes-error puts the PC reason on its own line, outside the sentence', async () => {
+    it('turn-changes-error keeps the PC reason in Details, out of the sentence', async () => {
         mockParams = { state: 'turn-changes-error' };
         await mount(route('messages'));
         expect(await screen.findByText(t('turnChanges.loadErrorNoReason'), opts)).toBeTruthy();
-        expect(screen.getByText('database is locked', opts)).toBeTruthy();
+        expect(screen.queryByText('database is locked', opts)).toBeNull();
+        fireEvent.press(screen.getByTestId('turn-changes-load-details-toggle', opts));
+        expect(await screen.findByText('database is locked', opts)).toBeTruthy();
     });
 
     it('turn-review lists each file with its badge and notes', async () => {

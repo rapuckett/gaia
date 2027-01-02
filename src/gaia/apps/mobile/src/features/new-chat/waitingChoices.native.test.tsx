@@ -182,7 +182,7 @@ describeNative('the choices of a new chat whose first message waits', () => {
         expect(readNewChatChoices().private).toBe(true);
     });
 
-    it.each(['auto', 'full_access'] as const)('run in Ask, as shown, on a PC whose chats start in %s', async (mode) => {
+    it.each(['auto', 'full_access'] as const)('run in Ask, as shown, on a PC that gives its chats %s', async (mode) => {
         const { pc } = await start();
         const order: string[] = [];
         pc.client.getPermissions = async (id) => ({ session_id: id, mode, grants: [] });

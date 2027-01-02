@@ -113,7 +113,7 @@ const SETTINGS: Settings = {
 const ALL_PARTS: HarnessView['parts'] = {
     memory: true, document_search: true, image_reading: true, web: true, skills: true, pictures: true, media: true, email: true, helpers: true, full_model_server: true,
 };
-const BOTH: HarnessView['harness'][] = ['gaiapy', 'gaiacpp'];
+const CPP: HarnessView['harness'][] = ['gaiacpp'];
 const HARNESS: HarnessView = {
     mode: 'full', auto: true, auto_reason: 'ram', recommended: 'full', recommended_reason: 'ram', ram_gb: 128, chat_model: 'Qwen4 35B A3B',
     image_reading_available: true, embedder_mb: 780, overrides: {}, parts: ALL_PARTS, base: ALL_PARTS, model_off: [], unreliable: {}, measured: true,
@@ -124,7 +124,7 @@ const HARNESS: HarnessView = {
         full: ALL_PARTS,
     },
     applies_to: {
-        memory: BOTH, document_search: BOTH, image_reading: BOTH, web: BOTH, skills: BOTH, pictures: BOTH, media: ['gaiapy'], email: ['gaiapy'], helpers: ['gaiacpp'], full_model_server: BOTH,
+        memory: CPP, document_search: CPP, image_reading: CPP, web: CPP, skills: CPP, pictures: CPP, media: CPP, email: CPP, helpers: CPP, full_model_server: CPP,
     },
     harness: 'gaiacpp', saved_mb: 0, mode_saved_mb: { light: 2930, balanced: 1090, full: 0 }, busy: false, notice: false,
 };
@@ -281,8 +281,8 @@ export class DemoPc {
             },
             setNetworkPolicy: async (network_policy) => (this.settings = { ...this.settings, network_policy }),
             getAgentPrograms: async () => ({
-                current: this.settings.flagship_agent,
-                programs: BOTH.map((id) => ({ id, installed: true, size_bytes: null, can_download: false, unavailable_reason: null, unavailable_code: null })),
+                current: 'gaiacpp',
+                programs: [{ id: 'gaiacpp', installed: true, size_bytes: null, can_download: false, unavailable_reason: null, unavailable_code: null }],
                 download: { state: 'idle', bytes_done: 0, bytes_total: null, error: null },
             }),
             getAgentDownload: async () => ({ state: 'idle', bytes_done: 0, bytes_total: null, error: null }),

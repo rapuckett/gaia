@@ -2440,6 +2440,7 @@ describe('SetupScreen: a Lemonade the user already runs', () => {
         const bar = () => [...(document.querySelector('.setup-footer') as HTMLElement).querySelectorAll('button')].map((b) => b.textContent?.trim());
         await waitFor(() => expect(bar()).toEqual(['Continue']));
         expect(screen.getByRole('button', { name: 'Continue' })).toHaveClass('btn-primary');
+        holdPlan();
         proceed();
         await waitFor(() => expect(mockedApi.setLemonadeTarget).toHaveBeenCalledExactlyOnceWith({ mode: 'gaia' }));
         await waitFor(() => expect(bar()).toEqual(['Continue']));

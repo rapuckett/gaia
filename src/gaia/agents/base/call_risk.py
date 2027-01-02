@@ -21,6 +21,7 @@ decided before the prompt, by the tool's own validator.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, Optional, Tuple
 
 from gaia.agents.base.command_facts import effective_argv, read_command
@@ -109,6 +110,11 @@ SCRIPT_UNSURE = (
     "GAIA can't be sure which file this command runs, or what Python loads with "
     "it, so you can't allow it here. You can run it yourself on your PC."
 )
+SCRIPT_VARIABLE = (
+    "An earlier command in this chat changed the variable {name}, which can change "
+    "what Python loads, so you can't allow this here. To undo that, start a new chat "
+    "or ask GAIA to reset its shell session."
+)
 SCRIPT_UNCHECKED = (
     "GAIA can't check everything this script would run, so you can't allow it "
     "here. You can run it yourself on your PC."
@@ -133,6 +139,13 @@ def script_refusal(args: Any) -> Optional[str]:
 
     unchecked = marked("unsure") and script.get("unsure_reason") == "environment"
     if marked("unsure") and not unchecked:
+        name = script.get("unsure_variable")
+        if (
+            script.get("unsure_reason") == "file"
+            and isinstance(name, str)
+            and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", name)
+        ):
+            return SCRIPT_VARIABLE.format(name=name)
         return SCRIPT_UNSURE
     hidden = script.get("hidden_lines")
     if (

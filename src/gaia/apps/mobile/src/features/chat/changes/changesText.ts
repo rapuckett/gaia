@@ -5,9 +5,12 @@ import type { SessionChanges } from '@/api/client.types';
 import { GaiaApiError, isPartialUndo } from '@/api/errors';
 import { pluralCategory } from '@/i18n/plural';
 import { describeFailureWith, type Translate } from '@/i18n/useT';
+import { breakPath } from '@/ui/text/breakPath';
 import { isMessageKey, isolate, ref, type MessageKey, type Say } from '@webui/i18n/registry';
 import { ApiError } from '@webui/services/apiErrors';
+import { keptCopiesNote } from '@webui/utils/keptCopies';
 import { undoRefusalRef } from '@webui/utils/requestErrors.core';
+import { undoneText, type UndoOutcome } from '@webui/utils/undoneText';
 import type { UntrackedGroup } from '@webui/utils/untrackedWork';
 
 /** "4 files" as a message param, so each language words its own count. */
@@ -41,9 +44,24 @@ export function undoRefusalText(err: unknown, t: Translate): string | null {
     return t(refusal.ref === 'changes.undoUnsafeRecord' ? 'changes.undoUnsafeRecordShort' : refusal.ref);
 }
 
+// An older PC sends only restore_turn's and restore_session's sentence (agents/base/file_snapshots.py), without the status.
+const UNKNOWN_ORIGINAL = /^(?:A selected file is not in this turn|No separate original for (?:this|a selected) file)\./;
+
+/** The PC couldn't match a file ticked for its original, so it changed nothing. */
+export function isUnknownOriginal(err: unknown): boolean {
+    if (!(err instanceof GaiaApiError) || err.status !== 409) return false;
+    const status = err.body?.status;
+    return status ? status === 'undo_unknown_original' : UNKNOWN_ORIGINAL.test(err.detail);
+}
+
 /** A conflict's sentence followed by where to finish the undo, with one gloss. */
 export function conflictText(t: Translate, key: 'mobileApp.changes.undoTurnConflict' | 'mobileApp.changes.undoConflict'): string {
     return t.compose((say) => `${say(key)} ${say('changes.undoForceOnPc')}`);
+}
+
+/** What an undo did and where it saved the versions it didn't put back, as the desktop says it; the folder can wrap. */
+export function undoResultText(result: UndoOutcome & { kept_copies?: string[] }, t: Translate): string {
+    return undoneText(result, t) + breakPath(t.compose((say) => keptCopiesNote(result.kept_copies, say)));
 }
 
 /** The paths a conflict names; undefined when it carries no list of them. */

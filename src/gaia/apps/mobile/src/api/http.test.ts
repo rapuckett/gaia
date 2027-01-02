@@ -273,6 +273,8 @@ describe('createHttpClient requests', () => {
         ],
         ['undoTurn', (c) => c.undoTurn('s1', 't1'), 'POST', '/api/sessions/s1/changes/t1/undo', JSON_HEADERS, {}],
         ['undoAllChanges', (c) => c.undoAllChanges('s1'), 'POST', '/api/sessions/s1/changes/undo', JSON_HEADERS, {}],
+        ['undoTurn, going back to an original', (c) => c.undoTurn('s1', 't1', ['/w/a.txt']), 'POST', '/api/sessions/s1/changes/t1/undo', JSON_HEADERS, { original_paths: ['/w/a.txt'] }],
+        ['undoAllChanges, going back to an original', (c) => c.undoAllChanges('s1', ['/w/a.txt']), 'POST', '/api/sessions/s1/changes/undo', JSON_HEADERS, { original_paths: ['/w/a.txt'] }],
         ['getSystemStatus', (c) => c.getSystemStatus(), 'GET', '/api/system/status', UI_HEADERS, undefined],
         [
             'downloadModel',
