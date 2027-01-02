@@ -3434,6 +3434,18 @@ std::string lastUserText(const json& request) {
     }
     return last;
 }
+
+// How many voice-turn notes a request carries, in any message.
+size_t voiceNotes(const std::string& body) {
+    const std::string note = "[Voice turn:";
+    size_t n = 0;
+    for (size_t at = body.find(note); at != std::string::npos; at = body.find(note, at + note.size())) ++n;
+    return n;
+}
+
+std::string voiceQuery(const std::string& text) {
+    return json{{"gaia_query", text}, {"reply_style", "voice"}}.dump();
+}
 }  // namespace
 
 // Voice mode in the terminal UI: reply_style beside gaia_query is for that one query.
@@ -3461,8 +3473,8 @@ TEST_F(GaiacppStdio, AVoiceQueryAsksForASpokenLeadAndTheNextTypedOneDoesNot) {
     EXPECT_NE(voiceTurn.find(gaia::voiceTurnNote()), std::string::npos) << voiceTurn;
     EXPECT_GT(voiceTurn.find("[Voice turn:"), voiceTurn.find("what time is it")) << "after the user's words";
     for (size_t i : {1u, 2u}) {
-        const std::string typed = lastUserText(json::parse(bodies[i]));
-        EXPECT_EQ(typed.find("[Voice turn:"), std::string::npos) << typed;
+        EXPECT_NE(bodies[i].find("what time is it"), std::string::npos) << "the voice turn is in the history";
+        EXPECT_EQ(voiceNotes(bodies[i]), 0u) << bodies[i];
     }
     EXPECT_EQ(json::parse(bodies[0])["messages"][0], json::parse(bodies[1])["messages"][0])
         << "a voice turn leaves the cached system prompt alone";
@@ -3488,6 +3500,87 @@ TEST_F(GaiacppStdio, AVoiceQueryOnAThinkingModelRunsWithThinkingOff) {
     EXPECT_EQ(json::parse(bodies[0])["chat_template_kwargs"], (json{{"enable_thinking", false}})) << bodies[0];
     EXPECT_EQ(json::parse(bodies[1])["chat_template_kwargs"], (json{{"enable_thinking", true}})) << bodies[1];
     finish();
+}
+
+TEST_F(GaiacppStdio, AVoiceTurnKeepsItsNoteOnEveryRequestAndTheNextVoiceTurnCarriesOnlyItsOwn) {
+    const fs::path file = work_ / "00000000decade00.sqlite3";
+    const fs::path note = work_ / "note.txt";
+    std::ofstream(note) << "hello";
+    mock_.pushResponse(toolCall("file_read", {{"path", note.string()}}));
+    mock_.pushResponse(answer("<spoken>It says hello.</spoken>"));
+    mock_.pushResponse(answer("<spoken>Yes.</spoken>"));
+    Start s;
+    s.historyFile = file.u8string();
+    s.sessionKind = "chat";
+    start(s);
+    askRaw(voiceQuery("read my note"));
+    ASSERT_TRUE(waitTerminal(1).is_object());
+    askRaw(voiceQuery("is that all?"));
+    ASSERT_TRUE(waitTerminal(2).is_object());
+
+    const auto bodies = mock_.receivedBodies();
+    ASSERT_EQ(bodies.size(), 3u);
+    for (const auto& body : bodies) EXPECT_EQ(voiceNotes(body), 1u) << body;
+    EXPECT_NE(lastUserText(json::parse(bodies[2])).find(gaia::voiceTurnNote()), std::string::npos);
+    bool keptTime = false;
+    for (const auto& m : agent_->history()) {
+        EXPECT_EQ(m.content.find("[Voice turn:"), std::string::npos) << m.content;
+        keptTime = keptTime || m.content.find("Current time: ") != std::string::npos;
+    }
+    EXPECT_TRUE(keptTime) << "the rest of the turn's context stays saved";
+    finish();
+    for (const auto& turn : SessionTranscript(file.u8string()).turns()) {
+        for (const auto& m : turn) EXPECT_EQ(m.content.find("[Voice turn:"), std::string::npos) << m.content;
+    }
+}
+
+TEST_F(GaiacppStdio, AFastModeVoiceTurnCarriesTheNoteAndTheTypedTurnAfterItDoesNot) {
+    testsupport::EnvGuard fast("GAIA_FAST");
+    fast.set("1");
+    mock_.pushResponse(answer("<spoken>It's noon.</spoken>"));
+    mock_.pushResponse(answer("Tuesday."));
+    start();
+    ASSERT_TRUE(agent_->fastMode());
+    askRaw(voiceQuery("what time is it"));
+    ASSERT_TRUE(waitTerminal(1).is_object());
+    ask("and the date?");
+    ASSERT_TRUE(waitTerminal(2).is_object());
+
+    const auto bodies = mock_.receivedBodies();
+    ASSERT_EQ(bodies.size(), 2u);
+    EXPECT_EQ(voiceNotes(bodies[0]), 1u) << bodies[0];
+    EXPECT_NE(lastUserText(json::parse(bodies[0])).find(gaia::voiceTurnNote()), std::string::npos);
+    EXPECT_NE(bodies[1].find("what time is it"), std::string::npos) << "the voice turn is in the history";
+    EXPECT_EQ(voiceNotes(bodies[1]), 0u) << bodies[1];
+    for (const auto& m : agent_->history()) {
+        EXPECT_EQ(m.content.find("[Voice turn:"), std::string::npos) << m.content;
+    }
+    finish();
+}
+
+TEST_F(GaiacppStdio, AFailedOrStoppedVoiceTurnLeavesNoNoteBehind) {
+    mock_.pushResponse(R"({"error":{"message":"bad request"}})", 400);
+    start();
+    askRaw(voiceQuery("what failed"));
+    ASSERT_TRUE(waitTerminal(1).is_object());
+
+    const int before = mock_.requestCount();
+    Release release;
+    mock_.holdNextResponse(release.promise.get_future().share());
+    askRaw(voiceQuery("what stopped"));
+    ASSERT_TRUE(waitRequests(mock_, before + 1));
+    control({{"gaia_control", "cancel"}});
+    ASSERT_TRUE(logBuf_.waitForText("stopping the running turn"));
+    release.now();
+    ASSERT_TRUE(waitTerminal(2).is_object());
+
+    mock_.pushResponse(answer("Typed answer."));
+    ask("and now?");
+    ASSERT_TRUE(waitTerminal(3).is_object());
+    const std::string body = mock_.receivedBodies().back();
+    EXPECT_NE(body.find("what failed"), std::string::npos) << body;
+    EXPECT_NE(body.find("what stopped"), std::string::npos) << body;
+    EXPECT_EQ(voiceNotes(body), 0u) << body;
 }
 
 TEST_F(GaiacppStdio, AReplyStyleOtherThanTextOrVoiceIsAnErrorNotAQuestion) {
@@ -5849,6 +5942,27 @@ TEST_F(GaiacppStdio, AnEventPostedWhileIdleWaitsForProcessEvents) {
     finish();
     EXPECT_EQ(mock_.requestCount(), 1) << "nothing waited the second time";
     EXPECT_EQ(countInbox(events(), "waiting"), 1u);
+}
+
+TEST_F(GaiacppStdio, AnEventTurnAfterAVoiceTurnCarriesNoVoiceNote) {
+    mock_.pushResponse(answer("<spoken>It's noon.</spoken>"));
+    mock_.pushResponse(answer("The config changed."));
+    start();
+    askRaw(voiceQuery("what time is it"));
+    ASSERT_TRUE(waitTerminal(1).is_object());
+    control(postEvent("watcher", "config.json changed"));
+    ASSERT_TRUE(waitEvent([](const json& e) { return inboxIs(e, "waiting"); }, 1).is_object());
+    control(kProcessEvents);
+    ++queries_;
+    ASSERT_TRUE(waitTerminal(2).is_object());
+
+    const auto bodies = mock_.receivedBodies();
+    ASSERT_EQ(bodies.size(), 2u);
+    EXPECT_EQ(voiceNotes(bodies[0]), 1u) << bodies[0];
+    EXPECT_NE(bodies[1].find("what time is it"), std::string::npos) << "the voice turn is in the history";
+    EXPECT_EQ(eventNotices(bodies[1]).size(), 1u) << bodies[1];
+    EXPECT_EQ(voiceNotes(bodies[1]), 0u) << bodies[1];
+    finish();
 }
 
 TEST_F(GaiacppStdio, EventTurnsReadTheCurrentSamplingSettingsBeforeDrainingTheInbox) {

@@ -777,6 +777,10 @@ protected:
     /// so the system prompt stays the same from turn to turn. Empty adds nothing.
     virtual std::string turnContext() const { return ""; }
 
+    /// Guidance for this turn alone, called once after turnContext() and sent at its end with
+    /// every request of the turn. It is never kept in the history. Empty adds nothing.
+    virtual std::string turnOnlyContext() const { return ""; }
+
     /// Whether this turn's reply is read aloud. A local model with a thinking switch then answers
     /// with thinking off, and the turn skips the stage check, so the first words come quickly.
     virtual bool spokenTurn() const { return false; }
