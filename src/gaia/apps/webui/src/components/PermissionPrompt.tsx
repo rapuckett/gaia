@@ -16,6 +16,7 @@ import {
     alwaysScopeText,
     coversFolder,
     cutNoteKey,
+    cutNoteText,
     cutShort,
     type PermissionDecision,
 } from '../stores/notificationStore';
@@ -962,7 +963,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const unchecked = cutNote === 'prompt.scriptUnchecked' || cutNote === 'prompt.commandUnchecked';
     const uncheckedNote = unchecked ? cutNote : uncheckedAllow;
     const uncheckedLine = uncheckedNote && <p className="perm-card-risk" role="note" data-testid={unchecked ? 'perm-cut-short' : 'perm-script-unchecked'}><bdi><MarkedText text={t(uncheckedNote)} /></bdi></p>;
-    const cutLine = cutNote && !unchecked && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi><MarkedText text={t(cutNote)} /></bdi></p>;
+    const cutLine = cutNote && !unchecked && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi><MarkedText text={cutNoteText(notification, t, markLtr) ?? ''} hold /></bdi></p>;
     // Said first: why this call is unusual, before what it would run.
     // Its blank lines are kept: the backend sets the call off that
     // way, and run together it reads as the tail of the sentence

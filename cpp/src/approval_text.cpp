@@ -480,16 +480,35 @@ enum class Unsure { File, Environment };
 // shown be allowed once (never always), with its warning.
 constexpr bool kEnvironmentUnsureAllowsOnce = false;
 
-// The most doubtful paths an `environment` card names; more than this and it is a `file` card.
+// The most doubtful paths a card names; more than this and it is a `file` card naming none.
 constexpr size_t kMaxUnsurePaths = 5;
 
 json unsureScript(Unsure why, const std::vector<std::filesystem::path>& doubts = {}) {
-    if (why == Unsure::Environment && !doubts.empty() && doubts.size() <= kMaxUnsurePaths) {
-        json paths = json::array();
+    json paths = json::array();
+    if (doubts.size() <= kMaxUnsurePaths) {
         for (const auto& d : doubts) paths.push_back(d.u8string());
+    }
+    if (why == Unsure::Environment && !paths.empty()) {
         return {{"unsure", true}, {"unsure_reason", "environment"}, {"unsure_paths", paths}};
     }
-    return {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    if (!paths.empty()) file["unsure_paths"] = paths;
+    return file;
+}
+
+// A variable name a card shows: the same rule as the readers' (call_risk.py, permissionPrompts.core.ts).
+bool variableName(const std::string& name) {
+    return !name.empty() && name.size() <= 64 && !(name[0] >= '0' && name[0] <= '9') &&
+           std::all_of(name.begin(), name.end(), [](char c) {
+               return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+           });
+}
+
+// The variable a `file` card names as why it is in doubt, or "".
+std::string unsureVariable(const json& script) {
+    const auto reason = script.find("unsure_reason"), name = script.find("unsure_variable");
+    if (reason == script.end() || *reason != "file" || name == script.end() || !name->is_string()) return "";
+    return variableName(name->get<std::string>()) ? name->get<std::string>() : "";
 }
 
 // An `environment` card names 1 to 5 whole paths in `unsure_paths`; any other shape is deny-only.
@@ -668,7 +687,7 @@ bool assignment(const std::string& w) {
 // Programs that run another program, a command string or a Python file named later on their line.
 bool runsOthers(const std::string& program) {
     static const std::vector<std::string> kRunners = {
-        "env", "sudo", "doas", "su", "runuser", "timeout", "nice", "ionice", "nohup", "time", "exec", "command",
+        "env", "sudo", "doas", "su", "runuser", "timeout", "gtimeout", "nice", "ionice", "nohup", "time", "exec", "command",
         "builtin", "xargs", "stdbuf", "chrt", "taskset", "caffeinate", "arch", "watch", "strace", "ltrace", "gdb",
         "lldb", "valgrind", "perf", "flock", "setsid", "script", "unbuffer", "parallel", "entr", "watchexec",
         "hyperfine", "uv", "uvx", "poetry", "pipenv", "pdm", "hatch", "rye", "conda", "mamba", "micromamba",
@@ -1035,6 +1054,86 @@ void segmentSeparators(const std::string& line, std::vector<std::string>& seps, 
     raws.push_back(current);
 }
 
+// Stands in for a quoted program name while a line is split; its number is its place in the line.
+constexpr const char* kQuotedProgram = "gaiaQuotedProgram";
+
+// Whether a quoted program name is that program and nothing more: no character bash or the split reads, and
+// no keyword or `NAME=` that reading it unquoted would take for something else.
+bool literalProgramName(const std::string& name) {
+    if (name.empty()) return false;
+    for (const char c : name) {
+        const unsigned char u = static_cast<unsigned char>(c);
+        if (u < 0x20 || u >= 0x7f || std::strchr("$`\\!*?[]{}~%^;|&<>#'\"", c)) return false;
+    }
+    const size_t eq = name.find('=');
+    if (eq != std::string::npos && eq < name.find('/')) return false;
+    static const std::vector<std::string> kKeywords = {"if", "then", "elif", "else", "fi", "for", "select", "while",
+                                                       "until", "do", "done", "case", "esac", "in", "function",
+                                                       "time", "coproc"};
+    return std::find(kKeywords.begin(), kKeywords.end(), name) == kKeywords.end();
+}
+
+// `command` with each program name that is one quoted, literal word replaced by its stand-in, `names` getting
+// the names in order. Any other quoted program name stays, and splitShellCommand() refuses it.
+std::string standInQuotedPrograms(const std::string& command, std::vector<std::string>& names) {
+    if (command.find(kQuotedProgram) != std::string::npos) return command;
+    std::string out;
+    char quote = 0;
+    bool starts = true;  // the next word starts a segment
+    for (size_t i = 0; i < command.size(); ++i) {
+        const char c = command[i];
+        if (quote) {
+            if (c == quote) quote = 0;
+            out += c;
+            continue;
+        }
+        if (c == '"' || c == '\'') {
+            const size_t close = command.find(c, i + 1);
+            if (starts && close != std::string::npos &&
+                (close + 1 == command.size() || command[close + 1] == ' ' || command[close + 1] == '\t')) {
+                const std::string name = command.substr(i + 1, close - i - 1);
+                if (literalProgramName(name)) {
+                    out += kQuotedProgram + std::to_string(names.size());
+                    names.push_back(name);
+                    i = close;
+                    starts = false;
+                    continue;
+                }
+            }
+            quote = c;
+        }
+        if (c == ';' || c == '|' || c == '&') starts = true;
+        else if (c != ' ' && c != '\t') starts = false;
+        out += c;
+    }
+    return out;
+}
+
+// Puts the names back. False unless each stand-in is the first word of its own segment, in order.
+bool restoreQuotedPrograms(const std::vector<std::string>& names, std::vector<std::vector<std::string>>& segments,
+                           std::vector<std::string>& raws) {
+    if (names.empty()) return true;
+    size_t next = 0;
+    for (size_t k = 0; k < segments.size(); ++k) {
+        for (size_t w = 0; w < segments[k].size(); ++w) {
+            std::string& word = segments[k][w];
+            if (word.find(kQuotedProgram) == std::string::npos) continue;
+            const size_t at = raws[k].find(word);
+            if (w != 0 || next >= names.size() || word != kQuotedProgram + std::to_string(next) || at == std::string::npos) {
+                return false;
+            }
+            const std::string& name = names[next++];
+            // A name that isn't one plain word keeps its quotes, so a later split can't read it as several.
+            const bool plain = std::all_of(name.begin(), name.end(), [](unsigned char c) {
+                return std::isalnum(c) || std::strchr("_-./+", c);
+            });
+            raws[k].replace(at, word.size(), plain ? name : "\"" + name + "\"");
+            word = name;
+        }
+    }
+    return next == names.size();
+}
+
 // Whether the shell guard finds Python somewhere on the line: a script handed to it, or an
 // interpreter inside find -exec, eval or a variable.
 bool guardSeesPython(const std::string& command, const std::string& cwd,
@@ -1217,9 +1316,19 @@ Interpreter judgeInterpreter(const std::string& word, const std::filesystem::pat
 
 // Whether the session changed any exported variable beyond a few that only shape output. Anything
 // else may steer which Python runs or what it loads (PYTHON*, PATH, HOME, loader and toolchain variables).
-bool sessionChangedVariables(const std::map<std::string, std::string>& env) {
+// `named` gets one a card can name, or "": one Python or the loader reads, else the first.
+bool sessionChangedVariables(const std::map<std::string, std::string>& env, std::string& named) {
+    const auto rank = [](const std::string& name) {
+        return name.rfind("PYTHON", 0) == 0  ? 0
+               : name == "PATH"              ? 1
+               : name.rfind("LD_", 0) == 0   ? 2
+               : name.rfind("DYLD_", 0) == 0 ? 3
+               : name == "HOME"              ? 4
+                                             : 5;
+    };
     static const std::vector<std::string> kHarmless = {"TERM",  "COLUMNS",   "LINES", "NO_COLOR", "CLICOLOR",
                                                        "PAGER", "GIT_PAGER", "LESS",  "TZ"};
+    bool changed = false;
     for (const auto& [name, value] : env) {
         if (std::find(kHarmless.begin(), kHarmless.end(), name) != kHarmless.end()) continue;
         // The session gives a shell with no HOME the user's profile folder; that one is GAIA's own.
@@ -1227,14 +1336,16 @@ bool sessionChangedVariables(const std::map<std::string, std::string>& env) {
             std::filesystem::u8path(value) == std::filesystem::u8path(shellHomeFallback())) {
             continue;
         }
-        return true;
+        changed = true;
+        if (variableName(name) && (named.empty() || rank(name) < rank(named))) named = name;
     }
-    return false;
+    return changed;
 }
 
-// Whether the user's own site-packages hold start-up code Python runs before any program: a .pth file,
-// usercustomize or sitecustomize. GAIA can write there, and the card can't show it.
-bool userSiteRunsCode() {
+// The user's own site-packages folders holding start-up code Python runs before any program: a .pth file,
+// usercustomize or sitecustomize. One too big or unreadable counts. GAIA can write there, and the card
+// can't show that code.
+std::vector<std::filesystem::path> userSitesRunningCode() {
     namespace fs = std::filesystem;
     std::vector<fs::path> bases;
     const std::optional<std::vector<std::string>> forTests = startupProbe().userSiteBases;
@@ -1270,21 +1381,20 @@ bool userSiteRunsCode() {
         }
         ec.clear();
     }
+    std::vector<fs::path> running;
     for (const auto& site : sites) {
         std::error_code e;
-        if (!fs::is_directory(site, e)) continue;
+        if (!fs::is_directory(site, e) || std::find(running.begin(), running.end(), site) != running.end()) continue;
         size_t seen = 0;
-        for (fs::directory_iterator it(site, e), end; !e && it != end; it.increment(e)) {
-            if (++seen > 20000) return true;
+        bool runs = false;
+        for (fs::directory_iterator it(site, e), end; !runs && !e && it != end; it.increment(e)) {
             const std::string name = detail::lowerAscii(it->path().filename().u8string());
-            if (detail::endsWith(name, ".pth") || name.rfind("usercustomize", 0) == 0 ||
-                name.rfind("sitecustomize", 0) == 0) {
-                return true;
-            }
+            runs = ++seen > 20000 || detail::endsWith(name, ".pth") || name.rfind("usercustomize", 0) == 0 ||
+                   name.rfind("sitecustomize", 0) == 0;
         }
-        if (e) return true;
+        if (runs || e) running.push_back(site);
     }
-    return false;
+    return running;
 }
 
 bool standardModule(const std::string& name) {
@@ -1396,7 +1506,8 @@ struct PythonRun {
     std::filesystem::path file;  // for File: absolute, links resolved, as the kernel will open it
     Unsure why = Unsure::File;   // for Unsure
     bool environment = false;    // a File whose start-up is in `environment` doubt
-    std::vector<std::filesystem::path> doubts;  // for `environment`: the paths its card names
+    std::vector<std::filesystem::path> doubts;  // the paths in doubt its card names
+    std::string variable;                       // for Unsure: the variable the session changed, if that is why
 };
 
 // Whether the program a segment runs is Python under another name: a file whose real name is
@@ -1463,7 +1574,8 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
     environment.why = Unsure::Environment;
     // cmd.exe reads quotes and `cd` differently and runs a python.bat in the folder first.
     if (!posixShell) return mentionsPython(command) || guardSeesPython(command, cwd, env) ? unsure : none;
-    const std::string line = dropOutputRedirects(dropQuietRedirects(command, true));
+    std::vector<std::string> quoted;
+    const std::string line = dropOutputRedirects(dropQuietRedirects(standInQuotedPrograms(command, quoted), true));
     std::vector<std::vector<std::string>> segments;
     if (!splitShellCommand(line, true, segments)) {
         return mentionsPython(command) || guardSeesPython(command, cwd, env) ? unsure : none;
@@ -1471,6 +1583,9 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
     std::vector<std::string> seps, raws;
     segmentSeparators(line, seps, raws);
     if (raws.size() != segments.size()) return mentionsPython(command) ? unsure : none;
+    if (!restoreQuotedPrograms(quoted, segments, raws)) {
+        return mentionsPython(command) || guardSeesPython(command, cwd, env) ? unsure : none;
+    }
 
     std::vector<SegmentRun> runs;
     size_t at = segments.size(), count = 0;
@@ -1481,17 +1596,30 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
             ++count;
         } else if (programIsPythonInDisguise(runs.back().program, cwd)) {
             return unsure;  // ./tool with a python #!, or a link to python under another name
+        } else if (!quoted.empty() && std::any_of(segments[k].begin(), segments[k].end(), mentionsPython)) {
+            return unsure;  // on a line with a quoted name, a program that speaks of Python may run it
         }
     }
     if (count == 0) return guardSeesPython(command, cwd, env) ? unsure : none;
     if (count > 1) return unsure;
+    // The card shows one run, so nothing beside it may start Python too.
+    for (size_t k = 0; k < segments.size(); ++k) {
+        if (k != at && guardSeesPython(detail::trimAllSpace(raws[k]), cwd, env)) return unsure;
+    }
     const SegmentRun& run = runs[at];
     if (run.kind == PyRun::Unsure) return run.why == Unsure::Environment ? environment : unsure;
     if (cwd.empty()) return unsure;
     // Start-up GAIA can't vouch for and that can never be allowed: a variable on the run or from the
     // session, a build it doesn't know, or the user's own start-up files.
-    if (run.assigns || run.unfamiliar || sessionChangedVariables(env)) return unsure;
-    if (!run.noUserSite && userSiteRunsCode()) return unsure;
+    if (run.assigns || run.unfamiliar || sessionChangedVariables(env, unsure.variable)) return unsure;
+    if (!run.noUserSite) {
+        const std::vector<fs::path> sites = userSitesRunningCode();
+        // A relative PYTHONUSERBASE gives no whole path to name.
+        if (std::all_of(sites.begin(), sites.end(), [](const fs::path& p) { return p.is_absolute(); })) {
+            unsure.doubts = sites;
+        }
+        if (!sites.empty()) return unsure;
+    }
 
     // Where the run starts: only `cd <folder> &&` segments ahead of it move there.
     std::error_code ec;
@@ -1503,7 +1631,8 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
         const std::string program = detail::lowerAscii(words[0]);
         const bool moves = program == "cd" || program == "pushd" || program == "popd" || program == "chdir";
         if (k == at || (!moves && k > at)) continue;
-        if (!moves || program != "cd" || k > at || seps[k] != "&&" || words.size() != 2 || words[1].empty() ||
+        // Only `cd` itself moves the shell; `CD` is another program.
+        if (!moves || words[0] != "cd" || k > at || seps[k] != "&&" || words.size() != 2 || words[1].empty() ||
             words[1][0] == '-' || words[1][0] == '~' || cdPath) {
             return unsure;
         }
@@ -1583,7 +1712,11 @@ std::optional<json> shellScriptPreview(const std::string& command, const std::st
                                        bool posixShell) {
     const PythonRun run = analyzePythonRun(command, cwd, env, posixShell);
     if (run.kind == PyRun::None || run.kind == PyRun::NoFile) return std::nullopt;
-    if (run.kind == PyRun::Unsure) return unsureScript(run.why, run.doubts);
+    if (run.kind == PyRun::Unsure) {
+        json card = unsureScript(run.why, run.doubts);
+        if (!run.variable.empty()) card["unsure_variable"] = run.variable;
+        return card;
+    }
     std::string digest;
     json preview = readScriptPreview(run.file, &digest);
     // Only a file shown in full makes it an environment card; one GAIA can't show stays a file card.
@@ -1634,6 +1767,10 @@ void setPythonStartupProbeForTesting(PythonStartupProbe probe) {
 std::string scriptRefusalText(const json& script) {
     if (!script.is_object() || !scriptPreviewCut(script)) return "";
     if (script.value("unsure", false)) {
+        if (const std::string name = unsureVariable(script); !name.empty()) {
+            return "an earlier command in this chat changed the variable " + name +
+                   ", which can change what Python loads. Ask GAIA to reset its shell session to undo that";
+        }
         return script.value("unsure_reason", "") == "environment"
                    ? "Python may load code GAIA can't show when this command starts"
                    : "GAIA can't be sure which Python file this command runs, or what Python loads with it";
@@ -1665,6 +1802,11 @@ std::string scriptPreviewText(const json& script) {
                "folder named like a standard module), so this can only be denied.";
     }
     if (script.value("unsure", false)) {
+        if (const std::string name = unsureVariable(script); !name.empty()) {
+            return "An earlier command in this chat changed the variable " + name +
+                   ", which can change what Python loads, so this can only be denied. To undo that, ask GAIA to "
+                   "reset its shell session.";
+        }
         return "GAIA can't be sure which Python file this command runs, or what Python loads with it, so it can "
                "only be denied.";
     }

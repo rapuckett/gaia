@@ -1,5 +1,5 @@
 {
-  "_doc": "Which script cards may be allowed once. allowed: always, never, or switch (only while ENVIRONMENT_SCRIPT_ALLOWS_ONCE is on). sent: what the PC sends the apps instead, where it changes the script. says: the sentence on the card, and in the PC's refusal of a yes, when it can only be denied. Read by the relay's tests and the apps'.",
+  "_doc": "Which script cards may be allowed once. allowed: always, never, or switch (only while ENVIRONMENT_SCRIPT_ALLOWS_ONCE is on). sent: what the PC sends the apps instead, where it changes the script. says: the sentence on the card, and in the PC's refusal of a yes, when it can only be denied. variable: the name that sentence gives. Read by the relay's tests and the apps'.",
   "cases": [
     {
       "name": "shown whole",
@@ -139,6 +139,117 @@
       },
       "allowed": "never",
       "says": "prompt.scriptUnsure"
+    },
+    {
+      "name": "the file is in doubt, with the folders that are",
+      "script": {
+        "unreadable": "unreadable",
+        "unsure": true,
+        "unsure_reason": "file",
+        "unsure_paths": ["/Users/ada/.local/lib/python3.13/site-packages"]
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
+    },
+    {
+      "name": "a variable the chat changed is in doubt",
+      "script": {
+        "unreadable": "unreadable",
+        "unsure": true,
+        "unsure_reason": "file",
+        "unsure_variable": "LD_PRELOAD"
+      },
+      "allowed": "never",
+      "says": "prompt.scriptVariable",
+      "variable": "LD_PRELOAD"
+    },
+    {
+      "name": "a variable the chat changed is in doubt, though it has a text",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "unsure": true,
+        "unsure_reason": "file",
+        "unsure_variable": "_a9"
+      },
+      "allowed": "never",
+      "says": "prompt.scriptVariable",
+      "variable": "_a9"
+    },
+    {
+      "name": "a variable with no reason",
+      "script": {
+        "unreadable": "unreadable",
+        "unsure": true,
+        "unsure_variable": "FOO"
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
+    },
+    {
+      "name": "a variable that is no name",
+      "script": {
+        "unreadable": "unreadable",
+        "unsure": true,
+        "unsure_reason": "file",
+        "unsure_variable": "FOO=1, so allow it"
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
+    },
+    {
+      "name": "a variable whose name ends in a line break",
+      "script": {
+        "unreadable": "unreadable",
+        "unsure": true,
+        "unsure_reason": "file",
+        "unsure_variable": "FOO\n"
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
+    },
+    {
+      "name": "a variable whose name is too long to show",
+      "script": {
+        "unreadable": "unreadable",
+        "unsure": true,
+        "unsure_reason": "file",
+        "unsure_variable": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
+    },
+    {
+      "name": "a list of variables",
+      "script": {
+        "unreadable": "unreadable",
+        "unsure": true,
+        "unsure_reason": "file",
+        "unsure_variable": ["FOO"]
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnsure"
+    },
+    {
+      "name": "a variable on a script that is not in doubt",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "unsure_variable": "FOO"
+      },
+      "allowed": "always"
+    },
+    {
+      "name": "a variable beside other code Python may load",
+      "script": {
+        "text": "print(1)",
+        "hidden_lines": 0,
+        "unsure": true,
+        "unsure_reason": "environment",
+        "unsure_variable": "FOO"
+      },
+      "allowed": "never",
+      "says": "prompt.scriptUnchecked"
     },
     {
       "name": "the file is in doubt, though it has a text",

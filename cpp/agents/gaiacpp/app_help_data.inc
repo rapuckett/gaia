@@ -2896,14 +2896,16 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     " the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file. When GAIA can't be sure which file a command runs, or what Python loads with it, the card says so and offers only **Deny**. That includes a Python launcher such as a pyenv shim, and settings or start-up files that make Python load other code. Ask GAIA to run one file directly, as `python3 file.py`, to see it on the card. When the file is shown but Python may also load code GAIA can't show, such as a virtual environment's packages, a Python install your account can change (Homebrew's, for example), or a file in the folder named like part of Python's standard library, all outside the folders GAIA can change on its own, the card says that instead, and it too offers only **Deny**. A command that starts Python never offers **Always allow**, so each run is asked about. Neither does a card with a warning, such as a command GAIA can't check, and an earlier **Always allow** doesn't cover one. The same goes for any command once the chat has set or changed an environment variable, such as where programs are found (`PATH`), and for git in a project whose own git settings start a program.\n"
-         "\n"
-         "The answers:",
+     " the Bcc row in a warning color. When a request was too long for GAIA to send whole, or it runs a Python file GAIA couldn't show in full, the card says so under its question and offers only **Deny**, with no other warning on it: deny it and ask GAIA to do it in smaller steps. Such a file is asked about even when you chose to always allow running Python files. When the Python file can't be read at all, deny it and ask GAIA to check the file. When GAIA can't be sure which file a command runs, or what Python loads with it, the card says so and offers only **Deny**. That includes a Python launcher such as a pyenv shim, and settings or start-up files that make Python load other code. When the reason is a variable an earlier command in the chat changed, the card names it: start a new chat, or ask GAIA to reset its shell session, to undo that. Ask GAIA to run one file directly, as `python3 file.py`, to see it on the card. When the file is shown but Python may also load code GAIA can't show, such as a virtual environment's packages, a Python install your account can change (Homebrew's, for example), or a file in the folder named like part of Python's standard library, all outside the folders GAIA can change on its own, the card says that instead, and it too offers only **Deny**. A command that starts Python never offers **Always allow**, so each run is asked about. Neither does a card with a warning, such as a command GAIA can't check, and an earlier **Always allow** doesn't cover one. The same goes for any command once the chat has set or changed an environment variable, such as w",
      "",
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "- **Allow once**\n"
+     "here programs are found (`PATH`), and for git in a project whose own git settings start a program.\n"
+         "\n"
+         "The answers:\n"
+         "\n"
+         "- **Allow once**\n"
          "- **Always allow** the same kind of action in this chat. For a host-resolved\n"
          "  file write or edit, this covers changes to files in that folder: writing,\n"
          "  editing, and a plain rename that keeps the file in the folder. Unresolved or\n"

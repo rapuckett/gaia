@@ -1325,8 +1325,10 @@ TEST(ShellScriptPreview, AWritablePythonIsAnEnvironmentCardAndALauncherAFileOne)
         EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
         EXPECT_TRUE(shellCommandStartsPython(command, cwd)) << command;
     }
-    EXPECT_EQ(shellScriptPreview(".venv/bin/python notes.py", cwd, {{"FOO", "1"}}), file);
-    EXPECT_EQ(shellScriptPreview("bin2/python3 notes.py", cwd, {{"FOO", "1"}}), file);
+    json changed = file;
+    changed["unsure_variable"] = "FOO";
+    EXPECT_EQ(shellScriptPreview(".venv/bin/python notes.py", cwd, {{"FOO", "1"}}), changed);
+    EXPECT_EQ(shellScriptPreview("bin2/python3 notes.py", cwd, {{"FOO", "1"}}), changed);
     // The venv's real interpreter in a folder GAIA can write: still an environment card, script in full.
     fs::remove(ws / ".venv" / "bin" / "python");
     fs::create_symlink(ws / "bin2" / "python3", ws / ".venv" / "bin" / "python");
@@ -1385,6 +1387,178 @@ TEST(ShellScriptPreview, AWritablePythonIsAnEnvironmentCardAndALauncherAFileOne)
         else EXPECT_EQ(card, (json{{"text", "print('notes')"}, {"hidden_lines", 0}})) << ran;
     }
 #endif
+}
+#endif
+
+#ifndef _WIN32
+// Folders holding Python programs GAIA can't write, one of them with a blank in its path.
+struct QuotedPythons : ScriptDir {
+    fs::path xcode = dir / "Applications" / "Xcode.app" / "Contents" / "Developer" / "usr" / "bin" / "python3";
+    fs::path homebrew = dir / "opt" / "homebrew" / "bin" / "python3.13";
+    fs::path pythonOrg = dir / "Library" / "Frameworks" / "Python.framework" / "Versions" / "3.12" / "bin" / "python3";
+    fs::path blank = dir / "My Tools" / "bin" / "python3";
+    QuotedPythons() {
+        for (const auto& exe : {xcode, homebrew, pythonOrg, blank}) {
+            fs::create_directories(exe.parent_path());
+            std::ofstream(exe, std::ios::binary) << "\x7f" "ELF";
+            fs::permissions(exe, fs::perms::owner_all);
+        }
+        fs::create_directories(dir / "sub dir");
+        fs::create_directories(dir / "sub");
+        std::ofstream(dir / "x.py") << "print('top')\n";
+        std::ofstream(dir / "sub" / "x.py") << "print('sub')\n";
+        std::ofstream(dir / "sub dir" / "x.py") << "print('blank')\n";
+    }
+};
+
+// A program name in one pair of quotes, with nothing in it bash would change, is the same program as unquoted.
+TEST(ShellScriptPreview, AQuotedLiteralProgramNameIsReadAsTheProgramItNames) {
+    QuotedPythons d;
+    const std::string cwd = d.dir.string();
+    for (const auto& exe : {d.xcode, d.homebrew, d.pythonOrg, d.blank}) {
+        for (const std::string q : {"\"", "'"}) {
+            const std::string program = q + exe.string() + q;
+            EXPECT_EQ(shownText(shellScriptPreview(program + " x.py", cwd)), "print('top')") << program;
+            EXPECT_EQ(shownText(shellScriptPreview(program + "\tx.py --flag 2>&1", cwd)), "print('top')") << program;
+            EXPECT_EQ(shownText(shellScriptPreview(program + " x.py > out.txt", cwd)), "print('top')") << program;
+            EXPECT_EQ(shownText(shellScriptPreview("cd sub && " + program + " x.py", cwd)), "print('sub')") << program;
+            EXPECT_EQ(shownText(shellScriptPreview("cd 'sub dir' && " + program + " x.py | head -5", cwd)), "print('blank')")
+                << program;
+            EXPECT_EQ(shownText(shellScriptPreview(program + " x.py && echo done", cwd)), "print('top')") << program;
+            EXPECT_FALSE(shellScriptPreview(program + " -c 'print(1)'", cwd)) << program;
+            EXPECT_TRUE(shellCommandStartsPython(program + " -c 'print(1)'", cwd)) << program;
+            ShownScript shown;
+            ASSERT_TRUE(shellScriptPreview(program + " x.py", cwd, {}, &shown)) << program;
+            EXPECT_EQ(fs::u8path(shown.path), d.dir / "x.py") << program;
+        }
+    }
+    // Any segment may start with one, and each is judged as its unquoted form is.
+    const std::string py = d.homebrew.string();
+    const std::pair<std::string, std::string> same[] = {
+        {"\"cd\" sub && " + py + " x.py", "cd sub && " + py + " x.py"},
+        {"'cd' 'sub dir' && \"" + py + "\" x.py", "cd 'sub dir' && " + py + " x.py"},
+        {"\"cd\" sub; " + py + " x.py", "cd sub; " + py + " x.py"},
+        {"\"" + py + "\" x.py | \"head\" -5", py + " x.py | head -5"},
+        {"\"" + py + "\" x.py | \"tee\" out.log", py + " x.py | tee out.log"},
+        {"\"env\" " + py + " x.py", "env " + py + " x.py"},
+        {"\"env\" A=1 " + py + " x.py", "env A=1 " + py + " x.py"},
+        {"\"sudo\" " + py + " x.py", "sudo " + py + " x.py"},
+        {"'timeout' 5 " + py + " x.py", "timeout 5 " + py + " x.py"},
+        {"\"" + py + "\" -i x.py", py + " -i x.py"},
+        {"\"" + py + "\" -m pytest", py + " -m pytest"},
+        {"\"" + py + "t\" x.py", py + "t x.py"},
+        {"\"./x.py\"", "./x.py"},
+        {"\"" + py + "\" x.py; '" + py + "' x.py", py + " x.py; " + py + " x.py"},
+        {"\"ls\" -la", "ls -la"},
+    };
+    for (const auto& [quoted, plain] : same) {
+        EXPECT_EQ(shellScriptPreview(quoted, cwd), shellScriptPreview(plain, cwd)) << quoted;
+        EXPECT_EQ(shellCommandStartsPython(quoted, cwd), shellCommandStartsPython(plain, cwd)) << quoted;
+    }
+    // A variable, a writable program or a virtual environment counts for a quoted name too.
+    EXPECT_TRUE(denyOnly(shellScriptPreview("\"" + py + "\" x.py", cwd, {{"FOO", "1"}})));
+    gaia::PythonStartupProbe probe = testsupport::fixedPythonStartup();
+    probe.writable = [](const std::string&) { return true; };
+    testsupport::PythonStartupFor writable(probe);
+    EXPECT_EQ(shellScriptPreview("\"" + d.blank.string() + "\" x.py", cwd)->value("unsure_reason", ""), "environment");
+    EXPECT_EQ((*shellScriptPreview("\"" + d.blank.string() + "\" x.py", cwd))["unsure_paths"], json::array({d.blank.string()}));
+}
+
+// Only `cd`, in lower case, moves the run in a POSIX shell.
+TEST(ShellScriptPreview, OnlyTheExactWordCdMovesTheRun) {
+    QuotedPythons d;
+    const std::string cwd = d.dir.string(), py = d.homebrew.string();
+    const json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    for (const std::string& command :
+         {std::string("CD sub && python3 x.py"), std::string("\"CD\" sub && python3 x.py"),
+          "CD sub && \"" + py + "\" x.py", std::string("Cd sub && python3 x.py"), std::string("'cD' sub && python3 x.py"),
+          std::string("chdir sub && python3 x.py"), std::string("python3 x.py && CD sub")}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
+    }
+    for (const std::string& command : {std::string("cd sub && python3 x.py"), std::string("\"cd\" sub && python3 x.py"),
+                                       "cd sub && \"" + py + "\" x.py"}) {
+        EXPECT_EQ(shownText(shellScriptPreview(command, cwd)), "print('sub')") << command;
+    }
+}
+
+// A line with a second program that may run Python is a `file` card; an ordinary one shows its script.
+TEST(ShellScriptPreview, ASecondProgramThatMayRunPythonIsAFileCard) {
+    QuotedPythons d;
+    const std::string cwd = d.dir.string(), py = d.homebrew.string();
+    std::ofstream(d.dir / "a.py") << "print('a')\n";
+    std::ofstream(d.dir / "b.py") << "print('b')\n";
+    std::ofstream(d.dir / "sub" / "a.py") << "print('sub a')\n";
+    const json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    for (const std::string& command :
+         {std::string("python3 a.py && gtimeout 5 python3 b.py"), std::string("python3 a.py; gtimeout 5 python3 b.py"),
+          "\"" + py + "\" a.py && gtimeout 5 python3 b.py", "\"" + py + "\" a.py; gtimeout 5 python3 b.py",
+          "\"" + py + "\" a.py && numactl python3 b.py", std::string("python3 a.py && \"numactl\" python3 b.py"),
+          std::string("\"numactl\" python3 x.py"), std::string("\"grep\" python3 x.py"),
+          std::string("python3 a.py && awk 'BEGIN{system(\"python3 b.py\")}'"), std::string("gtimeout 5 python3 b.py")}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
+        EXPECT_TRUE(shellCommandStartsPython(command, cwd)) << command;
+    }
+    const std::pair<std::string, std::string> ordinary[] = {
+        {"python3 a.py | tail -5", "print('a')"},
+        {"\"" + py + "\" a.py | tail -5", "print('a')"},
+        {"cd sub && python3 a.py", "print('sub a')"},
+        {"cd sub && \"" + py + "\" a.py", "print('sub a')"},
+        {"python3 a.py && ls", "print('a')"},
+        {"\"" + py + "\" a.py && \"ls\" -la", "print('a')"},
+    };
+    for (const auto& [command, text] : ordinary) {
+        EXPECT_EQ(shownText(shellScriptPreview(command, cwd)), text) << command;
+    }
+    EXPECT_FALSE(shellScriptPreview("grep python3 x.py", cwd));
+}
+
+// Any other spelling of a quoted program name is a `file` card.
+TEST(ShellScriptPreview, AnyOtherQuotedProgramNameIsAFileCard) {
+    QuotedPythons d;
+    const std::string cwd = d.dir.string();
+    const std::string bin = d.homebrew.parent_path().string(), py = d.homebrew.string();
+    fs::create_symlink(d.homebrew, d.dir / "tool");
+    const json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    for (const std::string& command : {
+             // Partly quoted, or quotes run together.
+             std::string("\"py\"thon3 x.py"), std::string("python\"3\" x.py"), "\"" + bin + "\"/python3.13 x.py",
+             bin + "/\"python3.13\" x.py", "\"" + bin + "/\"\"python3.13\" x.py", "\"" + py + "\"'' x.py",
+             "\"\"" + py + " x.py", "\"" + py + "\"\"x\" x.py", "\"" + py + "\"x x.py", "\"" + py + "\"\\ x.py",
+             // Read by bash, or not closed.
+             std::string("\"$PY\" x.py"), "\"$(echo " + py + ")\" x.py", "\"`echo " + py + "`\" x.py",
+             std::string("'$HOME/python3' x.py"),"\"" + bin + "/\\python3.13\" x.py", "\"" + py + "!\" x.py", "\"" + bin + "/python*\" x.py",
+             "'" + bin + "/python?.13' x.py", "\"" + bin + "/[p]ython3.13\" x.py", "\"" + bin + "/{python3.13}\" x.py",
+             std::string("\"~/bin/python3\" x.py"), "\"" + py + " x.py", "$\"" + py + "\" x.py",
+             "\"" + bin + "/p\xC3\xBFthon3\" x.py", "\"" + bin + "/\tpython3\" x.py", "\"" + bin + "\npython3\" x.py",
+             // Empty, blank, or a name that isn't the program's.
+             std::string("\"\" python3 x.py"), std::string("'' x.py"), std::string("\" \" python3 x.py"),
+             "\" " + py + "\" x.py", "\"" + py + " \" x.py", "\"" + py + " x.py\"", "\"" + py + " x.py\" x.py",
+             std::string("\"env python3\" x.py"), std::string("\"env python3\" notes"),
+             "\"" + py + "\" x.py && \"env python3\" notes", "\"env -i\" " + py + " x.py",
+             "\"nice /opt/tool\" " + py + " x.py", "\"" + py + "\" x.py && \" \" python3 notes",
+             // Not an assignment or a keyword once quoted.
+             "\"FOO=bar\" " + py + " x.py", "'FOO+=bar' " + py + " x.py", "\"FOO=bar\" \"" + py + "\" x.py",
+             "\"if\" " + py + " x.py", "\"time\" " + py + " x.py", "'then' " + py + " x.py",
+             // Joined to an operator, a redirect or a comment.
+             "\"" + py + "\"; x.py", "\"" + py + "\"|cat x.py", "\"" + py + "\">out x.py", "\"" + py + "\" < x.py",
+             "> \"" + py + "\" x.py", ">out \"" + py + "\" x.py", "echo a >| \"" + py + "\" x.py", "echo a >&\"" + py + "\" x.py",
+             ">&2\"" + py + "\" x.py", "echo a &> \"" + py + "\" x.py", "sleep 1 & \"" + py + "\" x.py",
+             "\"" + py + "\" x.py # note", "\"" + py + "\" #x.py", "# \"" + py + "\" x.py", "\"" + py + "\" x.py\nls",
+             "ls\n\"" + py + "\" x.py", "(\"" + py + "\" x.py)", "\"" + py + ";ls\" x.py", "\"" + py + "%\" x.py",
+             // Another name for Python, or a second run.
+             std::string("\"./tool\" x.py"), "\"" + (d.dir / "tool").string() + "\" x.py",
+             "\"" + py + "\" x.py && \"" + py + "\" sub/x.py", "\"" + py + "\" x.py | '" + py + "' -",
+             "\"ls\" && \"" + py + "\" x.py", "\"" + py + "\" x.py | \"my head\" -5",
+             // The stand-in's own word on the line.
+             "\"" + py + "\" x.py gaiaQuotedProgram0", "gaiaQuotedProgram0 && \"" + py + "\" x.py"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
+        EXPECT_TRUE(shellCommandStartsPython(command, cwd)) << command;
+        ShownScript none;
+        shellScriptPreview(command, cwd, {}, &none);
+        EXPECT_TRUE(none.path.empty()) << command;
+    }
+    // cmd.exe reads quotes its own way.
+    EXPECT_EQ(shellScriptPreview("\"" + py + "\" x.py", cwd, {}, nullptr, false), file);
 }
 #endif
 
@@ -1554,7 +1728,9 @@ TEST(ShellScriptPreview, AnUnsureCardSaysWhetherTheFileOrItsStartUpIsInDoubt) {
                                 "python3 -X pycache_prefix=cache x.py"}) {
         EXPECT_EQ(shellScriptPreview(command, cwd), file) << command;
     }
-    EXPECT_EQ(shellScriptPreview("python3 x.py", cwd, {{"LD_PRELOAD", "/tmp/x.so"}}), file);
+    json preload = file;
+    preload["unsure_variable"] = "LD_PRELOAD";
+    EXPECT_EQ(shellScriptPreview("python3 x.py", cwd, {{"LD_PRELOAD", "/tmp/x.so"}}), preload);
     // A file named after a standard module beside the program: `environment`, with the file shown.
     std::ofstream(d.dir / "warnings.py") << "print('planted')\n";
     EXPECT_EQ(pathless(shellScriptPreview("python3 x.py", cwd)), shownWhole);
@@ -1721,7 +1897,16 @@ TEST(ShellScriptPreview, StartUpFilesInTheUsersSitePackagesAreAFileCard) {
             gaia::PythonStartupProbe probe = testsupport::fixedPythonStartup();
             probe.userSiteBases = std::vector<std::string>{base.string()};
             testsupport::PythonStartupFor withSite(probe);
-            EXPECT_EQ(shellScriptPreview("python3 x.py", d.dir.string())->value("unsure_reason", ""), "file") << site / name;
+            // The card names the folder, and can still only be denied.
+            const json named = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"},
+                                {"unsure_paths", json::array({site.u8string()})}};
+            EXPECT_EQ(shellScriptPreview("python3 x.py", d.dir.string()), named) << site / name;
+            EXPECT_EQ(shellScriptPreview("python3 -m http.server", d.dir.string()), named) << site / name;
+            EXPECT_TRUE(scriptPreviewCut(named));
+            EXPECT_NE(scriptRefusalText(named).find("can't be sure which Python file"), std::string::npos);
+            // A run in doubt for another reason doesn't name it.
+            EXPECT_FALSE(shellScriptPreview("A=1 python3 x.py", d.dir.string())->contains("unsure_paths"));
+            EXPECT_FALSE(shellScriptPreview("timeout 5 python3 x.py", d.dir.string())->contains("unsure_paths"));
             EXPECT_EQ(shownText(shellScriptPreview("python3 -s x.py", d.dir.string())), "print('x')") << site / name;
             EXPECT_EQ(shownText(shellScriptPreview("python3 -I x.py", d.dir.string())), "print('x')") << site / name;
             fs::remove(site / name);
@@ -1731,6 +1916,99 @@ TEST(ShellScriptPreview, StartUpFilesInTheUsersSitePackagesAreAFileCard) {
     empty.userSiteBases = std::vector<std::string>{base.string()};
     testsupport::PythonStartupFor withSite(empty);
     EXPECT_EQ(shownText(shellScriptPreview("python3 x.py", d.dir.string())), "print('x')") << "no start-up files";
+    // Each such folder is named once; more than a card names, and it names none.
+    std::vector<std::string> sites;
+    for (const char* version : {"python", "python3.9", "python3.10", "python3.11", "python3.12", "python3.13"}) {
+        const fs::path site = base / "lib" / version / "site-packages";
+        fs::create_directories(site);
+        std::ofstream(site / "a.pth") << "import os\n";
+        std::ofstream(site / "b.pth") << "import os\n";
+        sites.push_back(site.u8string());
+        std::sort(sites.begin(), sites.end());
+        const auto card = shellScriptPreview("python3 x.py", d.dir.string());
+        ASSERT_TRUE(card) << version;
+        EXPECT_EQ(card->value("unsure_reason", ""), "file") << version;
+        EXPECT_TRUE(scriptPreviewCut(*card)) << version;
+        if (sites.size() > 5) {
+            EXPECT_FALSE(card->contains("unsure_paths")) << version;
+            continue;
+        }
+        ASSERT_TRUE(card->contains("unsure_paths")) << version;
+        auto named = (*card)["unsure_paths"].get<std::vector<std::string>>();
+        std::sort(named.begin(), named.end());
+        EXPECT_EQ(named, sites) << version;
+    }
+}
+
+TEST(ShellScriptPreview, AVariableTheSessionChangedIsNamedOnItsFileCard) {
+    ScriptDir d;
+    std::ofstream(d.dir / "x.py") << "print('x')\n";
+    const std::string cwd = d.dir.string();
+    const json file = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    const auto naming = [&](const std::string& name) {
+        json card = file;
+        card["unsure_variable"] = name;
+        return card;
+    };
+    for (const char* command : {"python3 x.py", "python3 -c 'print(1)'", "python3 -m http.server", "python3 --version"}) {
+        // Its name, never its value; "" is a variable the session unset.
+        for (const char* value : {"secret-value", ""}) {
+            const auto card = shellScriptPreview(command, cwd, {{"MY_TOKEN", value}});
+            EXPECT_EQ(card, naming("MY_TOKEN")) << command;
+            ASSERT_TRUE(card);
+            EXPECT_TRUE(scriptPreviewCut(*card));
+            for (const std::string& text : {scriptPreviewText(*card), scriptRefusalText(*card), card->dump()}) {
+                EXPECT_NE(text.find("MY_TOKEN"), std::string::npos) << text;
+                EXPECT_EQ(text.find("secret-value"), std::string::npos) << text;
+            }
+            EXPECT_NE(scriptPreviewText(*card).find("reset its shell session"), std::string::npos);
+            EXPECT_NE(scriptPreviewText(*card).find("can only be denied"), std::string::npos);
+            EXPECT_NE(scriptRefusalText(*card).find("reset its shell session"), std::string::npos);
+        }
+    }
+    // One that only shapes output is never the one named.
+    EXPECT_EQ(shellScriptPreview("python3 x.py", cwd, {{"COLUMNS", "9"}, {"PYTHONPATH", "/tmp"}, {"TERM", "dumb"}}),
+              naming("PYTHONPATH"));
+    // One Python or the loader reads is named before the others, in this order.
+    std::map<std::string, std::string> changed = {{"AAA", "1"}, {"ZZZ", "1"}, {"PYTHON%%", "1"}};
+    EXPECT_EQ(shellScriptPreview("python3 x.py", cwd, changed), naming("AAA"));
+    for (const char* name : {"HOME", "DYLD_INSERT_LIBRARIES", "LD_PRELOAD", "PATH", "PYTHONPATH", "PYTHONHOME"}) {
+        changed[name] = "/tmp/elsewhere";
+        EXPECT_EQ(shellScriptPreview("python3 x.py", cwd, changed), naming(name)) << name;
+    }
+    // A name no card could show plainly is left out, for another that can be, or for none.
+    const std::string longest(64, 'A');
+    EXPECT_EQ(shellScriptPreview("python3 x.py", cwd, {{longest, "1"}}), naming(longest));
+    for (const std::string& name : {longest + "A", std::string("BASH_FUNC_f%%"), std::string("A\nB"), std::string("1A"),
+                                    std::string("\xC3\x84"), std::string("")}) {
+        EXPECT_EQ(shellScriptPreview("python3 x.py", cwd, {{name, "1"}}), file) << name;
+        EXPECT_EQ(shellScriptPreview("python3 x.py", cwd, {{name, "1"}, {"ZED", "1"}}), naming("ZED")) << name;
+    }
+    // Resetting the session wouldn't settle a doubt of the command's own.
+    for (const char* command : {"A=1 python3 x.py", "timeout 5 python3 x.py", "python3 x.py && python3 x.py"}) {
+        EXPECT_EQ(shellScriptPreview(command, cwd, {{"FOO", "1"}}), file) << command;
+    }
+    EXPECT_FALSE(shellScriptPreview("ls", cwd, {{"FOO", "1"}}));
+    // Texts read a name only from a `file` card, and only a plain one.
+    json odd = naming("A B");
+    EXPECT_NE(scriptPreviewText(odd).find("can't be sure which Python file"), std::string::npos);
+    EXPECT_NE(scriptRefusalText(odd).find("can't be sure which Python file"), std::string::npos);
+    odd["unsure_variable"] = 7;
+    EXPECT_NE(scriptPreviewText(odd).find("can't be sure which Python file"), std::string::npos);
+}
+
+TEST(ShellScriptPreview, AStartUpFolderWithNoWholePathIsNotNamed) {
+    ScriptDir d;
+    std::ofstream(d.dir / "x.py") << "print('x')\n";
+    const fs::path site = d.dir / "userbase" / "lib" / "python3.13" / "site-packages";
+    fs::create_directories(site);
+    std::ofstream(site / "a.pth") << "import os\n";
+    gaia::PythonStartupProbe probe = testsupport::fixedPythonStartup();
+    probe.userSiteBases = std::vector<std::string>{fs::proximate(d.dir / "userbase").string()};
+    if (fs::u8path(probe.userSiteBases->front()).is_absolute()) GTEST_SKIP() << "the temp folder is on another drive";
+    testsupport::PythonStartupFor withSite(probe);
+    const json unnamed = {{"unreadable", "unreadable"}, {"unsure", true}, {"unsure_reason", "file"}};
+    EXPECT_EQ(shellScriptPreview("python3 x.py", d.dir.string()), unnamed);
 }
 
 // The split under the card must read the line as bash does, and can only be denied where it can't:
