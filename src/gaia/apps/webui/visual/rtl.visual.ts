@@ -125,7 +125,7 @@ for (const [locale, width] of [['en', 1366], ['ar', 1024], ['en', 390]] as const
         }, width === 1366 ? 'dark' : 'light');
         const box = page.locator('.new-chat .composer-input');
         await box.fill('/browser Review the checkout page');
-        await page.locator('.composer-send').click();
+        await page.locator('.composer-send:not(.is-voice)').click();
         await expect.poll(() => creating).toBe(true);
         await page.keyboard.press('Control+Shift+o');
         await expect(page.locator('.new-chat .composer-chip-permission')).toBeEnabled();
@@ -176,7 +176,7 @@ for (const locale of ['en', 'ar']) {
         await menu.locator('[role="alert"] button').click();
         await expect(chip).toHaveClass(/is-warning/);
         await box.fill('Review my documents');
-        await page.locator('.composer-send').click();
+        await page.locator('.composer-send:not(.is-voice)').click();
         await expect.poll(() => requests).toBe(1);
         await expect(chip).toBeDisabled();
         await page.locator('.sb-actions .sb-nav-item').first().click();
@@ -645,7 +645,15 @@ const auditOnce = async (page: Page): Promise<string[]> => {
             const box = el.getBoundingClientRect();
             const hidden = [box.left + 10, (box.left + box.right) / 2, box.right - 10].flatMap((x) => [box.top + 10, (box.top + box.bottom) / 2, box.bottom - 10].map((y) => document.elementFromPoint(x, y)))
                 .find((top) => top && !el.contains(top) && !top.contains(el) && !top.closest(floating));
-            if (hidden) problems.push(`opens behind ${label(hidden)}: ${label(el)}`);
+            // The phone's floating sidebar button may sit over a side pane's blank gutter, but never over its content.
+            const overGutter = hidden?.classList.contains('sidebar-toggle') && el.matches('.document-pane.is-overlay') && (() => {
+                const t = hidden!.getBoundingClientRect();
+                return ![...el.querySelectorAll('button, a, input, h1, h2, h3, [data-cut]')].some((c) => {
+                    const r = c.getBoundingClientRect();
+                    return r.width > 0 && r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top;
+                });
+            })();
+            if (hidden && !overGutter) problems.push(`opens behind ${label(hidden)}: ${label(el)}`);
         }
 
         for (const el of document.querySelectorAll('body *')) {
@@ -5949,7 +5957,7 @@ for (const locale of ['en', 'ar']) {
         const headBox = await arabic.locator('.doc-name-head').boundingBox();
         expect(ext.box.right).toBeLessThanOrEqual(headBox!.x + 0.5);
         await shot(page, `documents-${locale}-long-names`);
-        expect(await audit(page)).toEqual([]);
+expect(await audit(page)).toEqual([]);
     });
 
     // A file GAIA couldn't read used to be counted with the readable ones.
@@ -9082,6 +9090,15 @@ for (const [width, height] of [[360, 510], [390, 720], [790, 600], [1024, 640]])
             [modeChip(page), page.locator('.run-mode-menu')],
             [page.locator('.run-mode-customize'), page.locator('.composer-options')],
         ]) {
+            // Where the row is under 480px the Advanced chip goes: the model menu ends in Customize instead.
+            if (await trigger.isHidden()) {
+                expect(await trigger.evaluate((el) => getComputedStyle(el).display), 'the Advanced chip is gone, not cut off').toBe('none');
+                await modeChip(page).click();
+                await expect(page.getByRole('dialog').getByRole('button', { name: /^Customize/ })).toBeInViewport({ ratio: 1 });
+                await page.keyboard.press('Escape');
+                await expect(modeChip(page)).toBeFocused();
+                continue;
+            }
             await trigger.click();
             await expect(menu).toBeInViewport({ ratio: 1 });
             await page.keyboard.press('Escape');
@@ -9159,13 +9176,8 @@ for (const locale of ['en', 'ar']) {
     test(`the run-mode menu fits a phone (${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 780 });
         await open(page, '', locale, (p) => withCloudInUse(p));
-        const advanced = page.locator('.run-mode-customize');
-        await expect(advanced).toBeInViewport({ ratio: 1 });
-        await advanced.click();
-        await expect(page.locator('.composer-options .popover-item')).toHaveCount(4);
-        await expect(page.locator('.composer-options')).toBeInViewport({ ratio: 1 });
-        await page.keyboard.press('Escape');
-        await expect(advanced).toBeFocused();
+        // On a phone the Advanced chip steps aside; the model menu's own Customize row reaches the same settings.
+        expect(await page.locator('.run-mode-customize').evaluate((el) => getComputedStyle(el).display)).toBe('none');
         // A settled screenshot misses the frame where the animation used to cancel the sideways shift.
         const pause = await page.addStyleTag({ content: `
             .run-mode-menu {
@@ -18172,11 +18184,24 @@ for (const locale of ['en', 'ar']) for (const frame of ['web', 'mac', 'overlay']
         await page.locator('.bp-new-tab').click({ trial: true });
 
         // By keyboard, every tab and close button comes into view; a picked tab does too.
+        // Tab visits the open tab and every close button; the arrow keys, Home and End move between the tabs.
         const buttons = page.locator('.bp-tab button');
-        await buttons.first().focus();
-        for (let i = 1; i < tabs * 2; i += 1) {
+        const tabbable = page.locator('.bp-tab button:not([tabindex="-1"])');
+        const reachable = await tabbable.count();
+        expect(reachable).toBe(tabs + 1);
+        await tabbable.first().focus();
+        for (let i = 1; i < reachable; i += 1) {
             await page.keyboard.press('Tab');
-            await expect(buttons.nth(i)).toBeFocused();
+            await expect(tabbable.nth(i)).toBeFocused();
+            await expect.poll(() => stripProblems(page, '.bp-tab:focus-within', frame)).toEqual([]);
+        }
+        const titles = page.locator('.bp-tab [role="tab"]');
+        await titles.nth(tabs - 1).focus();
+        await page.keyboard.press('Home');
+        await expect(titles.first()).toBeFocused();
+        for (let i = 1; i < tabs; i += 1) {
+            await page.keyboard.press(locale === 'ar' ? 'ArrowLeft' : 'ArrowRight');
+            await expect(titles.nth(i)).toBeFocused();
             await expect.poll(() => stripProblems(page, '.bp-tab:focus-within', frame)).toEqual([]);
         }
         await buttons.first().focus();
