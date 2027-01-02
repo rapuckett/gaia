@@ -6931,6 +6931,7 @@ export const enMessages = {
     'mobileApp.newChat.modeChanged': "The message wasn't sent, because this chat's permission mode or PC just changed. Check the mode, then send again.",
     'mobileApp.tour.invite': 'Try a question, attach files and see where your messages go.',
     'mobileApp.tour.files': 'Use + to attach photos or files. Check the names, and remove one with × before you send.',
+    'mobileApp.tour.startLabel': 'Quick tour, start',
     'mobileApp.error.featuredLibrariesFailed': 'Could not load suggested libraries.',
     'mobileApp.error.modelListFailed': 'Couldn’t read the model list from the model server.',
     'mobileApp.error.pricesFailed': 'Prices could not be loaded.',

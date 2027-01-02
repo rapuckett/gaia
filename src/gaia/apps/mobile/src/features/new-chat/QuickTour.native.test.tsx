@@ -3,8 +3,8 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { AccessibilityInfo, Platform } from 'react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { AccessibilityInfo, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { SystemStatus } from '@/api/client.types';
@@ -85,6 +85,36 @@ describeNative('the quick tour on a new chat', () => {
         await mount();
         await settle();
         expect(tour()).toBeNull();
+    });
+
+    it('makes the whole invitation one button, and the close button another', async () => {
+        await mount();
+        await screen.findByTestId('quick-tour', opts);
+        const start = screen.getByRole('button', { name: t('mobileApp.tour.startLabel'), ...opts });
+        expect(start.props.accessibilityHint).toBe(t('mobileApp.tour.invite'));
+        expect(within(start).getByTestId('quick-tour-surface', opts)).toBeTruthy();
+        expect(within(start).queryByTestId('quick-tour-close', opts)).toBeNull();
+    });
+
+    it('keeps the close button in the top end corner at every step', async () => {
+        await mount();
+        await screen.findByTestId('quick-tour', opts);
+        const corner = () => StyleSheet.flatten(screen.getByTestId('quick-tour-corner', opts).props.style);
+        expect(corner()).toMatchObject({ position: 'absolute', end: 0 });
+        await press('quick-tour-open');
+        expect(corner()).toMatchObject({ position: 'absolute', end: 0 });
+    });
+
+    it('fades the page above the message box only while there is more below', async () => {
+        await mount();
+        await screen.findByTestId('quick-tour', opts);
+        const body = screen.getByTestId('new-chat-scroll', opts);
+        const fade = () => screen.queryByTestId('screen-fade', opts);
+        await fireEvent(body, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 400 } } });
+        await fireEvent(body, 'contentSizeChange', 320, 400);
+        expect(fade()).toBeNull();
+        await fireEvent(body, 'contentSizeChange', 320, 700);
+        expect(fade()).toBeTruthy();
     });
 
     it('closes for good from the invitation', async () => {

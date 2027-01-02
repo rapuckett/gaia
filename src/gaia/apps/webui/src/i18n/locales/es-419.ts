@@ -7255,6 +7255,7 @@ const messages: Messages = {
     'mobileApp.newChat.modeChanged': 'El mensaje no se envió porque el modo de permisos o la PC de este chat acaba de cambiar. Revisa el modo y vuelve a enviarlo.',
     'mobileApp.tour.invite': 'Prueba una pregunta, adjunta archivos y descubre a dónde van tus mensajes.',
     'mobileApp.tour.files': 'Usa + para adjuntar fotos o archivos. Revisa los nombres y quita alguno con × antes de enviar.',
+    'mobileApp.tour.startLabel': 'Recorrido, iniciar',
     'mobileApp.error.featuredLibrariesFailed': 'No se pudieron cargar las bibliotecas sugeridas.',
     'mobileApp.error.modelListFailed': 'No se pudo leer la lista de modelos del servidor de modelos.',
     'mobileApp.error.pricesFailed': 'No se pudieron cargar los precios.',

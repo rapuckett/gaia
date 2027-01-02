@@ -6926,6 +6926,7 @@ const messages: Messages = {
     'mobileApp.newChat.modeChanged': 'لم تُرسل الرسالة لأن وضع الأذونات أو الكمبيوتر الخاص بهذه المحادثة تغيّر للتو. تحقق من الوضع، ثم أرسلها مرة أخرى.',
     'mobileApp.tour.invite': 'جرّب طرح سؤال وإرفاق ملفات وتعرّف على وجهة رسائلك.',
     'mobileApp.tour.files': 'استخدم + لإرفاق صور أو ملفات. تحقّق من الأسماء، وأزِل ما تشاء منها بعلامة × قبل الإرسال.',
+    'mobileApp.tour.startLabel': 'جولة سريعة، ابدأ',
     'mobileApp.error.featuredLibrariesFailed': 'تعذّر تحميل المكتبات المقترحة.',
     'mobileApp.error.modelListFailed': 'تعذّرت قراءة قائمة النماذج من خادم النماذج.',
     'mobileApp.error.pricesFailed': 'تعذّر تحميل الأسعار.',

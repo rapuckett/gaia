@@ -528,6 +528,8 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
             keyboard="avoid"
             scroll
             scrollRef={scrollRef}
+            scrollTestID="new-chat-scroll"
+            fades
             footerBleed
             onRoom={(height) => spaceIs('room', height)}
             // On the phone, the PC's state has no bearing on the chat.
