@@ -107,6 +107,9 @@ function drawnOver(card: Element): 'covered' | 'passing' | null {
     return over.every((el) => el.matches(PASSING)) ? 'passing' : 'covered';
 }
 
+/** The row that stays at the foot of a card scrolling as a whole: the way down, and Deny. */
+export const footOf = (card: Element): HTMLElement | null => (card.hasAttribute('data-scrolls') ? card.querySelector<HTMLElement>(':scope > .perm-card-foot') : null);
+
 /** A scrolling edge's fade, which an answer taller than what shows of the card may lose to it. */
 const EDGE_FADE_PX = 24;
 
@@ -123,9 +126,9 @@ export function answerInView(card: Element, button: Element): boolean {
     const title = view.querySelector('.perm-card-title');
     if (!scrolls && title && !view.hasAttribute('data-loose')) top += title.getBoundingClientRect().height;
     const atEnd = view.scrollHeight - view.clientHeight - view.scrollTop <= 1;
-    // A card scrolling as a whole keeps its hint stuck over what comes before it, until the end is reached.
-    const hint = scrolls && !atEnd ? card.querySelector('.perm-card-down') : null;
-    if (hint && button.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING) bottom = Math.min(bottom, hint.getBoundingClientRect().top || bottom);
+    // A card scrolling as a whole keeps its hint and Deny stuck over what comes before them.
+    const foot = footOf(card);
+    if (foot) bottom = Math.min(bottom, foot.getBoundingClientRect().top || bottom);
     const own = button.getBoundingClientRect();
     const shown = Math.min(own.bottom, bottom) - Math.max(own.top, top);
     if (own.height > bottom - top) return bottom > top && shown >= bottom - top - EDGE_FADE_PX - 1;
@@ -133,59 +136,179 @@ export function answerInView(card: Element, button: Element): boolean {
     return (own.top >= top - 1 && own.bottom <= bottom + 1) || (scrolls && atEnd && shown > 0);
 }
 
+/** From where to where something shows. */
+type Shown = { top: number; bottom: number };
+
+const atItsEnd = (view: Element) => view.scrollHeight - view.clientHeight - view.scrollTop <= 1;
+
+/** The room in the part of a card that scrolls: below a heading that stays put, above the row stuck at its foot. */
+function roomOf(card: Element, view: Element): Shown {
+    const box = view.getBoundingClientRect();
+    const title = view.querySelector('.perm-card-title');
+    const top = box.top + view.clientTop + (title &&!view.querySelector('[data-loose]') && !view.hasAttribute('data-loose') ? title.getBoundingClientRect().height : 0);
+    const foot = view === card ? footOf(card)?.getBoundingClientRect().top : 0;
+    return { top, bottom: Math.min(box.bottom, foot || box.bottom) };
+}
+
+/** What shows in that room: a line cut by the row at the foot is covered whole. */
+function shownOf(card: Element, view: Element): Shown {
+    const room = roomOf(card, view);
+    return view === card && footOf(card) ? { ...room, bottom: cutLineTop(card, room.bottom) } : room;
+}
+
+/** How far down something taller than what shows was seen without a gap, for as long as it keeps its height. `on` keeps the record. */
+function seenDownTo(on: Element, record: string, own: DOMRect, { top, bottom }: Shown): number {
+    const [height, before] = (on.getAttribute(record) ?? '').split(' ').map(Number);
+    let seen = height === Math.round(own.height) ? before : 0;
+    if (top - own.top <= seen + 1) seen = Math.max(seen, bottom - own.top);
+    on.setAttribute(record, `${Math.round(own.height)} ${Math.max(0, Math.floor(seen))}`);
+    return seen;
+}
+
 /** Moves a card's warnings into view where they scroll with it, part by part when they are taller than it. True once all of them were seen. */
 export function noticeRead(card: HTMLElement, reveal = false): boolean {
     const notice = card.querySelector('.perm-card-notice');
     const view = card.hasAttribute('data-scrolls') ? card : notice?.closest('.perm-card-head');
     if (!notice || !view || card.hasAttribute('data-notice-read')) return true;
-    const box = view.getBoundingClientRect();
-    const title = view.querySelector('.perm-card-title');
-    const top = box.top + (title && !view.querySelector('[data-loose]') && !view.hasAttribute('data-loose') ? title.getBoundingClientRect().height : 0);
-    const atEnd = view.scrollHeight - view.clientHeight - view.scrollTop <= 1;
-    const hint = view === card && !atEnd ? card.querySelector('.perm-card-down')?.getBoundingClientRect().top : 0;
-    const bottom = Math.min(box.bottom, hint || box.bottom);
+    const { top, bottom } = shownOf(card, view);
     const own = notice.getBoundingClientRect();
-    const tall = own.height > bottom - top;
-    // How far down it was seen without a gap, for as long as it keeps its height.
-    const [height, before] = (card.getAttribute('data-notice-seen') ?? '').split(' ').map(Number);
-    let seen = tall && height === Math.round(own.height) ? before : 0;
-    if (top - own.top <= seen + 1) seen = Math.max(seen, bottom - own.top);
+    const tall = own.height > roomOf(card, view).bottom - top;
+    const seen = tall ? seenDownTo(card, 'data-notice-seen', own, { top, bottom }) : 0;
     const read = tall ? seen >= own.height - 1 : own.top >= top - 1 && own.bottom <= bottom + 1;
     if (read) {
         card.setAttribute('data-notice-read', '');
         return true;
     }
-    card.setAttribute('data-notice-seen', `${Math.round(own.height)} ${Math.max(0, Math.floor(seen))}`);
     if (reveal) {
         const line = parseFloat(getComputedStyle(notice.firstElementChild ?? notice).lineHeight) || 1;
-        // The next part starts on a whole line, so none is read in halves.
-        const from = tall ? Math.floor(Math.max(0, seen) / line) * line : 0;
+        // The next part starts on a whole line, so none is read in halves. Above a foot, what was seen already ends with one.
+        const from = !tall ? 0 : footOf(card) ? Math.max(0, seen) : Math.floor(Math.max(0, seen) / line) * line;
         view.scrollTop += own.top + from - top;
     }
     return false;
 }
 
+/** The most of each edge that a fade may take. A card that scrolls as a whole has none. */
+const fadeOf = (view: Element, { top, bottom }: Shown) => (view.hasAttribute('data-scrolls') ? 0 : Math.min(EDGE_FADE_PX, Math.max(0, bottom - top) / 4));
+
+/** What shows of something that scrolls, clear of the fade over each edge with more past it. */
+function unfaded(view: Element, shown: Shown): Shown {
+    const fade = fadeOf(view, shown);
+    return { top: view.scrollTop > 1 ? shown.top + fade : shown.top, bottom: atItsEnd(view) ? shown.bottom : shown.bottom - fade };
+}
+
+/** Where the last line with text in it is drawn: a line of a box that marks each of its own, else the last row of the text. */
+function lastLine(run: Element): DOMRect | undefined {
+    const line = [...run.querySelectorAll('.perm-run-line')].reverse().find((el) => el.textContent?.trim());
+    return line ? line.getBoundingClientRect() : [...run.getClientRects()].pop();
+}
+
+/**
+ * The short commands and scripts on the card whose last line hasn't been in view yet, whole and clear of every fade.
+ * Nothing counts while the card is hidden or still coming in. One with its unseen part above what shows is marked `data-end-up`. `reveal` scrolls to the first of them, a part at a time where the line is taller than what shows.
+ */
+export function unseenRunEnds(card: HTMLElement, reveal = false): HTMLElement[] {
+    const runs = [...card.querySelectorAll<HTMLElement>('[data-run-ends]:not([data-end-seen])')];
+    if (!runs.length || enteringAnimations(card).length || approvalCardHidden(card)) return runs;
+    const look = (run: HTMLElement) => {
+        const view = card.hasAttribute('data-scrolls') ? card : run.closest('.perm-card-head');
+        const own = lastLine(run);
+        // Not drawn, so there is nothing to scroll to.
+        if (!view || !own || own.height === 0) return null;
+        const scrollers = (run.matches('.perm-card-run') ? [run, view] : [view]).map((el) => ({ el, part: () => (el === run ? run.getBoundingClientRect() : roomOf(card, view)) }));
+        const parts = scrollers.map(({ el, part }) => unfaded(el, el === run ? part() : shownOf(card, view)));
+        const shown = { top: Math.max(...parts.map(({ top }) => top)), bottom: Math.min(...parts.map(({ bottom }) => bottom)) };
+        // Each edge may lose a quarter to its fade, so a line this tall can't always show whole.
+        const tall = scrollers.some(({ el, part }) => own.height > (part().bottom - part().top) / (el.hasAttribute('data-scrolls') ? 1 : 2));
+        const seen = Math.max(0, tall && shown.bottom > shown.top ? seenDownTo(run, 'data-end-part', own, shown) : 0);
+        const whole = own.top >= shown.top - 1 && own.bottom <= shown.bottom + 1;
+        // Past the top of the box itself, or of the card: a box scrolled out of view is where its own bottom is, wherever the line is in it.
+        const from = own.top + seen;
+        const up = scrollers.some(({ el, part }) => (el === run ? from : Math.min(from, run.getBoundingClientRect().bottom)) < unfaded(el, part()).top - 1);
+        return { scrollers, seen, tall, up, read: whole || seen >= own.height - 1 };
+    };
+    const unseen = runs.filter((run) => {
+        const at = look(run);
+        if (at?.read) run.setAttribute('data-end-seen', '');
+        run.toggleAttribute('data-end-up', !!at?.up && !at.read);
+        return at && !at.read;
+    });
+    if (reveal && unseen.length) {
+        const run = unseen[0];
+        const { scrollers, seen, tall } = look(run)!;
+        for (const { el, part } of scrollers) {
+            const own = lastLine(run)!;
+            const { top, bottom } = unfaded(el, part());
+            // Clear of the fade that scrolling brings to the top.
+            if (tall) el.scrollTop += Math.floor(own.top + seen - part().top - fadeOf(el, part()));
+            else if (own.bottom > bottom) el.scrollTop += Math.ceil(own.bottom - bottom);
+            else if (own.top < top) el.scrollTop -= Math.ceil(top - own.top);
+        }
+    }
+    return unseen;
+}
+
 /** Room over a cut line in which it fades out. */
 const CUT_FADE_PX = 3;
 
-/** How far a refusal pinned to the end of a scrolling card covers what is above it, so no line of text shows in part. The heading stays clear. */
-export function cutLineCover(card: Element, hint: Element): number {
-    if (!card.hasAttribute('data-scrolls')) return 0;
-    const edge = hint.getBoundingClientRect().top;
+/**
+ * The lines of text and the buttons between two heights of a card that scrolls as a whole, as far as they fit `room`: of one taller than it,
+ * a part is all there ever is to see. What matches `skip` is left out.
+ */
+function linesOf(card: Element, from: number, to: number, room: number, skip: string): Array<{ line: DOMRect; heading: boolean }> {
     const title = card.querySelector('.perm-card-title');
-    const texts = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    const fits = (line: DOMRect) => line.bottom - line.top <= room + 1;
+    const texts = document.createTreeWalker(card, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (node) => {
+        if (!(node instanceof Element)) return NodeFilter.FILTER_ACCEPT;
+        const box = node.getBoundingClientRect();
+        return node.matches(`.perm-card-foot, ${skip}`) || (box.height > 0 && (box.bottom < from || box.top > to)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+    });
     const range = document.createRange();
-    let from = edge;
+    const found = [];
     for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-        const own = node.parentElement!;
-        if (hint.contains(own) || title?.contains(own)) continue;
+        // A button that doesn't fit goes by its text.
+        const button = node.parentElement!.closest('button')?.getBoundingClientRect();
+        // A box that scrolls by itself shows only what is in it.
+        const box = node.parentElement!.closest('pre, .perm-files, .perm-card-diff')?.getBoundingClientRect();
+        const inBox = (line: DOMRect) => !box || (line.bottom > box.top + 1 && line.top < box.bottom - 1);
         range.selectNodeContents(node);
-        for (const line of range.getClientRects()) {
-            if (line.width > 0 && line.top < edge - 1 && line.bottom > edge + 1) from = Math.min(from, line.top);
+        for (const line of button && fits(button) ? [button] : range.getClientRects?.() ?? []) {
+            if (line.width > 0 && fits(line) && inBox(line)) found.push({ line, heading: !!title?.contains(node) });
         }
     }
+    return found;
+}
+
+/** Where the line that `edge`, the top of a card's foot, cuts starts, else `edge`. */
+function cutLineTop(card: Element, edge: number): number {
+    const top = card.getBoundingClientRect().top + card.clientTop;
+    // Under a refusal there is nothing to read on for, however little room it leaves.
+    const room = card.querySelector('.perm-card-down.is-refused') ? Infinity : edge - top;
+    return Math.min(edge, ...linesOf(card, top, edge, room, '.is-counted').filter(({ line, heading }) => !heading && line.top < edge - 1 && line.bottom > edge + 1).map(({ line }) => line.top));
+}
+
+/** How far to scroll a card that scrolls as a whole and stopped with no line showing whole: on to the next one, or back to the one before where it was going `up`. */
+export function toWholeLine(card: Element, up: boolean): number {
+    const edge = footOf(card)?.getBoundingClientRect().top;
+    if (!edge) return 0;
+    const top = card.getBoundingClientRect().top + card.clientTop;
+    // Not the count under a box, which fades where it isn't needed.
+    const lines = (from: number, to: number) => linesOf(card, from, to, edge - top, '.perm-card-below');
+    if (lines(top, edge).some(({ line }) => line.top >= top - 1 && line.bottom <= edge + 1)) return 0;
+    const ways = lines(-Infinity, Infinity).map(({ line }) => Math.floor(line.top - top));
+    const next = Math.min(...ways.filter((by) => by > 0));
+    const before = Math.max(...ways.filter((by) => by < 0));
+    return [...(up ? [before, next] : [next, before]), 0].find(Number.isFinite)!;
+}
+
+/** How far the foot of a card that scrolls as a whole covers what is above it, so no line shows in part. The heading stays clear. */
+export function cutLineCover(card: Element): number {
+    const foot = footOf(card);
+    if (!foot) return 0;
+    const edge = foot.getBoundingClientRect().top;
+    const from = cutLineTop(card, edge);
     if (from === edge) return 0;
-    const heading = title?.getBoundingClientRect().bottom ?? 0;
+    const heading = card.querySelector('.perm-card-title')?.getBoundingClientRect().bottom ?? 0;
     return Math.max(0, Math.ceil(edge - Math.max(from - CUT_FADE_PX, heading)));
 }
 
@@ -342,5 +465,5 @@ export function spokenAllowCounts(promptId: string): boolean {
     const card = uncoveredApprovalCard(promptId);
     if (!card?.hasAttribute('data-armed')) return false;
     const allow = card.querySelector<HTMLButtonElement>('.perm-btn.is-primary');
-    return !!allow && !allow.disabled && allow.getAttribute('aria-disabled') !== 'true' && noticeRead(card) && answerInView(card, allow);
+    return !!allow && !allow.disabled && allow.getAttribute('aria-disabled') !== 'true' && noticeRead(card) && !unseenRunEnds(card).length && answerInView(card, allow);
 }

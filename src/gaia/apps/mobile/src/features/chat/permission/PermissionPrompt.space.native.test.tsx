@@ -9,7 +9,7 @@ import { AccessibilityInfo, Dimensions, Platform, StyleSheet, View } from 'react
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { GaiaNotification } from '@webui/types/agent';
-import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
+import { APPROVAL_ARM_MS, SHORT_RUN_LINES } from '@webui/utils/permissionPrompts.core';
 
 import { layOut, prompt, USUAL, withApprovalPhone } from '@/test-support/approvalPhone';
 import { PRESSABLE_MIN_SIZE, Text, ThemeProvider } from '@/ui';
@@ -85,7 +85,7 @@ describeNative('the least an approval card shows of what is approved', () => {
 describeNative('the count of lines still below', () => {
     withApprovalPhone();
 
-    it.each([['a file', FILE(40), 40], ['a command', prompt('run_shell_command', { command: lines(40) }), 40]])('is of the lines of %s alone, whatever GAIA adds around them', async (_, p, all) => {
+    it.each([['a file', FILE(40), 40], ['a command', prompt('run_shell_command', { command: lines(SHORT_RUN_LINES + 1) }), SHORT_RUN_LINES + 1]])('is of the lines of %s alone, whatever GAIA adds around them', async (_, p, all) => {
         await mount(p, 560);
         const { drawn } = await layOut(PHONE, true);
         await wait();
@@ -148,9 +148,16 @@ describeNative('the count of lines still below', () => {
 
     it('is right for one line on very many rows', async () => {
         await mount(prompt('run_shell_command', { command: `echo berth 1${'.'.repeat(200 * PHONE.columns - 12)}` }), 560);
-        const { drawn } = await layOutAll({ ...PHONE, extra: 0.5 });
+        const { drawn, content } = await layOutAll({ ...PHONE, extra: 0.5 });
         await wait();
         await wait();
+        // Until the whole line has been in view, the hint stands where the count does.
+        const last = content - USUAL.view;
+        for (let y = 0; y < last + 100; y += 100) {
+            for (const event of ['scrollBeginDrag', 'scroll', 'scrollEndDrag']) await fireEvent(screen.getByTestId('perm-preview-scroll'), event, { nativeEvent: { contentOffset: { x: 0, y: Math.min(y, last) } } });
+            await wait();
+        }
+        await fireEvent.scroll(screen.getByTestId('perm-preview-scroll'), { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
         expect(rowsPast(drawn, 0)).toBe(200);
         expect(count()).toBe(rowsPast(drawn, USUAL.view));
     });

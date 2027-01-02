@@ -287,7 +287,7 @@ describeNative('the approval card keeps long text in view', () => {
 
     it.each([
         ['a risk-noted command', shell('run --end-of-it', { _risk_note: 'Writes outside the chat.' })],
-        ['a relayed command', prompt({ tool: 'run_shell_command', summary: 'run --end-of-it\nin /Users/Shared\nCan run any code, with your permissions.' })],
+        ['a relayed command', prompt({ tool: 'run_shell_command', summary: 'run --end-of-it\nin /Users/Shared\nCan run any code with your permissions.' })],
         ['an email body', prompt({ tool: 'send_now', toolArgs: { _exact_text: 'To: ada@example.com\nSubject: Lunch\n\nrun --end-of-it' } })],
     ])('wraps %s', async (_, p) => {
         await mount(p);
@@ -313,7 +313,7 @@ describeNative('the approval card keeps long text in view', () => {
 describe("GAIA's fixed notes in the app's language", () => {
     beforeEach(() => act(async () => useLocaleStore.getState().setLocale('ar')));
     afterEach(() => act(async () => useLocaleStore.getState().setLocale('en')));
-    const NOTE = 'Can run any code, with your permissions.';
+    const NOTE = 'Can run any code with your permissions.';
 
     it.each([
         ['sent with the call', shell('python3 build.py', { _risk_note: NOTE }), NOTE, 'يمكنه تشغيل أي برنامج بصلاحياتك.'],
@@ -420,7 +420,7 @@ describeNative('the approval card shows a direction mark outside prose as a code
         ['a search', (text) => prompt({ tool: 'web_search', toolArgs: { query: text } })],
         ['the exact text of something other than an email', (text) => prompt({ tool: 'send_note', toolArgs: { _exact_text: text } })],
         ['a summary by itself', (text) => prompt({ tool: 'mcp_job', summary: text })],
-        ['what comes with a relayed command', (text) => prompt({ tool: 'run_shell_command', summary: `ls\nin /srv\n(${text})\nCan run any code, with your permissions.` })],
+        ['what comes with a relayed command', (text) => prompt({ tool: 'run_shell_command', summary: `ls\nin /srv\n(${text})\nCan run any code with your permissions.` })],
         ['the question of a re-run', (text) => prompt({ tool: 'run_shell_command', toolArgs: { command: 'ls' }, rerunQuestion: `Run it?\n\n${text}` })],
         ['what an automation is told to do', (text) => prompt({ tool: 'create_automation', toolArgs: { name: 'Tidy', every: '1h', prompt: text } })],
         ['the automation an edit is for', (text) => prompt({ tool: 'edit_automation', toolArgs: { ref: text, name: 'Tidy' } })],
@@ -1413,7 +1413,7 @@ describeNative('where a line of a command or code starts', () => {
     const PAIR = 'cp \u05D0 \u05D1';
     it.each([
         ['a summary by itself', prompt({ tool: 'mcp_job', summary: PAIR }), PAIR],
-        ['what comes with a relayed command', prompt({ tool: 'run_shell_command', summary: `ls\nin /srv\n(${PAIR})\nCan run any code, with your permissions.` }), `(${PAIR})`],
+        ['what comes with a relayed command', prompt({ tool: 'run_shell_command', summary: `ls\nin /srv\n(${PAIR})\nCan run any code with your permissions.` }), `(${PAIR})`],
         ['the note of a relayed command', prompt({ tool: 'run_shell_command', summary: `ls\nin /srv\nGAIA can't check where this command reads or writes: ${PAIR}. It can reach files outside the folders this chat may use.` }), `GAIA can't check where this command reads or writes: ${PAIR}. It can reach files outside the folders this chat may use.`],
         ['a risk note', shell('ls', { _risk_note: `${PAIR} writes files.` }), `${PAIR} writes files.`],
     ])('keeps a command in the order it is written in %s', async (_, p, line) => {

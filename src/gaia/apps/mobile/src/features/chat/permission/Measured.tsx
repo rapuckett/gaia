@@ -22,25 +22,31 @@ export interface ContentSpan extends Span {
     left?: number;
     /** How tall each text in it was drawn, from the top down with nothing between them. Unset, it is one text. */
     heights?: readonly number[];
+    /** The last line with text in it is waited for: which one that is, counted from the end. */
+    end?: number;
 }
+/** The height of a part that is waited for and not laid out yet. */
+export const UNPLACED = -1;
 /** Collects the lines of what is approved, each placed in the view that listens; null when they are gone. Unset where nothing counts them. */
 export const ContentContext = createContext<((id: string, at: ContentSpan | null) => void) | null>(null);
 
 /** Marks lines of what is approved, for the count of those still below. Everything unmarked is GAIA's own. */
-export function Content({ role = 'caption', left, heights, name, children, ...view }: Omit<ViewProps, 'onLayout' | 'role'> & Pick<Partial<ContentSpan>, 'role' | 'left' | 'heights'> & { name?: string; children: ReactNode }) {
+export function Content({ role = 'caption', left, heights, end, name, children, ...view }: Omit<ViewProps, 'onLayout' | 'role'> & Pick<Partial<ContentSpan>, 'role' | 'left' | 'heights' | 'end'> & { name?: string; children: ReactNode }) {
     const report = useContext(ContentContext);
     const own = useId();
     const id = name ?? own;
     const at = useRef<Span | null>(null);
     const tell = useCallback(() => {
-        if (at.current) report?.(id, { ...at.current, role, left, heights });
-    }, [report, id, role, left, heights]);
+        if (at.current) report?.(id, { ...at.current, role, left, heights, end });
+        else if (end) report?.(id, { y: 0, height: UNPLACED, role, end });
+    }, [report, id, role, left, heights, end]);
     useLayoutEffect(() => {
         tell();
         return () => report?.(id, null);
     }, [tell, report, id]);
     return (
         <Measured
+            testID={end && report ? 'perm-lead-end' : undefined}
             {...view}
             onMeasured={(now) => {
                 at.current = now;
@@ -55,7 +61,7 @@ export function Content({ role = 'caption', left, heights, name, children, ...vi
 const nothing = () => undefined;
 /** A view between what is approved and the box, so its place is known. */
 export function Placed(view: Omit<ViewProps, 'onLayout'> & { children: ReactNode }) {
-    return <Measured {...view} onMeasured={nothing} />;
+    return <Measured testID="perm-placed" {...view} onMeasured={nothing} />;
 }
 
 /** Tells where it was laid out, on mount and at each change; a browser tells only of a new size. Jest's setup answers for this one. */
@@ -71,6 +77,7 @@ export function Measured({ onMeasured, children, ...view }: Omit<ViewProps, 'onL
             else inside.current.delete(id);
             if (!at) report?.(id, null);
             else if (own.current) report?.(id, { ...at, y: own.current.y + at.y });
+            else if (at.end) report?.(id, { ...at, height: UNPLACED });
         },
         [report],
     );

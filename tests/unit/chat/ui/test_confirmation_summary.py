@@ -125,7 +125,7 @@ def test_the_translator_uses_it_and_carries_the_risk():
             "risk": "execute",
         }
     )
-    assert event["summary"] == "pytest -q\nCan run any code, with your permissions."
+    assert event["summary"] == "pytest -q\nCan run any code with your permissions."
     assert event["risk"] == "execute"
     assert "run_shell_command" not in event["summary"]
 

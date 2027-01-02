@@ -328,6 +328,24 @@ function useFixtures(now: number): Fixture[] {
                     }),
                 },
             })),
+            ...[
+                ['script-short', 'A script of twelve lines: Allow opens once its last line has been in view'],
+                ['script-short-warning', 'The same script, with a warning', "GAIA can't check where this command reads or writes: python3 runs a script file. It can reach files outside the folders this chat may use."],
+            ].map(([id, label, note]) => ({
+                id,
+                label,
+                props: {
+                    prompt: prompt(id, {
+                        tool: 'run_shell_command',
+                        toolArgs: {
+                            command: 'python3 tide_table.py',
+                            working_directory: '/Users/Shared/Projects',
+                            _script: { text: "import csv\n\nwith open('tides.csv') as f:\n    rows = list(csv.DictReader(f))\n\nhigh = [r for r in rows if r['kind'] == 'high']\nlow = [r for r in rows if r['kind'] == 'low']\n\nwith open('tides.txt', 'w') as out:\n    for r in high + low:\n        out.write(f\"{r['time']} {r['height']}\\n\")\nprint(f'{len(high)} high tides, {len(low)} low tides')", hidden_lines: 0 },
+                            ...(note ? { _risk_note: note } : {}),
+                        },
+                    }),
+                },
+            })),
             {
                 id: 'script',
                 label: 'Python file that cannot be read',

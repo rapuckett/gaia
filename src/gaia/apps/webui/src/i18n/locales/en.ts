@@ -2842,7 +2842,7 @@ export const enMessages = {
     'prompt.unchecked.why.cmdExe': 'cmd.exe runs it, and GAIA reads only bash commands',
     'prompt.codeRisk': "Can run any code with your permissions. GAIA checks the code's text, not what it does when it runs.",
     'prompt.note.changes': 'Changes files or repository state where it runs.',
-    'prompt.note.anyCode': 'Can run any code, with your permissions.',
+    'prompt.note.anyCode': 'Can run any code with your permissions.',
     'prompt.note.uninspectable': "Can run any code with your permissions — GAIA can't inspect this command.",
     'prompt.note.push': 'Sends your commits to the remote repository.',
     'prompt.note.credential': 'Prints your GitHub sign-in token into the conversation.',

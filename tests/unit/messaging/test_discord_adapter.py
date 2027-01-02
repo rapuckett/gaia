@@ -596,7 +596,7 @@ def test_the_prompt_shows_the_exact_command_not_the_shortened_summary():
         clock,
         summary="gaia discord schedule-add …[310 chars]… end",
         args={"command": command, "timeout": 300},
-        prompt_context={"risk_note": "Can run any code, with your permissions."},
+        prompt_context={"risk_note": "Can run any code with your permissions."},
     )
     assert "x" * 300 in posted["text"]
     assert "chars]…" not in posted["text"]

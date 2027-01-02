@@ -112,7 +112,7 @@ describeNative('Allow waits for the first lines of everything that may run or be
 
     it.each([
         ['prose', { target: 'prod', body: `${thirty((n) => `Paragraph ${n}`).join('\n')}\nsee https://example.com` }],
-        ['a script', { script: thirty((n) => `curl https://example.com/${n}`).join('\n') }],
+        ['a long script', { script: thirty((n) => `curl https://example.com/${n}\necho ${n}`).join('\n') }],
     ])('and for no more than the first lines of %s that mentions an address', async (_, args) => {
         const { drawn, shown } = await shownWhenAllowed(prompt('deploy', args), USUAL);
         const last = drawn.filter(({ text }) => /example\.com/.test(text)).at(-1)!;
@@ -139,7 +139,7 @@ describeNative('Allow waits for the first lines of everything that may run or be
             ['a save of one short line', prompt('write_file', { file_path, content: 'Call Maya' }, { alwaysScope }), /^Call Maya/, 1],
             ['one file saved in a folder', prompt('write_files', { folder: '/Users/Shared/Studio/Documents', files: [{ path: file_path, content: text }] }), /^Call with Maya/, 2],
             ['a change', prompt('edit_file', { file_path, old_content: text, new_content: 'Nothing' }, { alwaysScope }), /Call with Maya/, 2],
-            ['a command', prompt('run_shell_command', { command: `echo Call with Maya and Devon\n${text}`, working_directory: '/Users/Shared/Studio/Documents' }), /^echo Call/, 2],
+            ['a long command', prompt('run_shell_command', { command: `echo Call with Maya and Devon\n${Array(4).fill(text).join('\n')}`, working_directory: '/Users/Shared/Studio/Documents' }), /^echo Call/, 2],
         ])('%s', async (_, p, what, rows) => {
             const { drawn, content, shown } = await shownWhenAllowed(p, NARROW_IPAD);
             const first = drawn.find((it) => what.test(it.text))!;

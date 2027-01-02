@@ -25,6 +25,9 @@ const FIXED_NOTES: readonly MessageKey[] = [
     'prompt.note.outsideExisting',
 ];
 
+/** Earlier wordings, which a PC on an older version still sends. */
+const EARLIER_NOTES: ReadonlyArray<readonly [string, MessageKey]> = [['Can run any code, with your permissions.', 'prompt.note.anyCode']];
+
 /** The same notes where the card offers no Allow to name. */
 const DENY_ONLY: Partial<Record<MessageKey, MessageKey>> = {
     'prompt.note.outsideNew': 'prompt.note.outsideNew.denyOnly',
@@ -34,7 +37,7 @@ const DENY_ONLY: Partial<Record<MessageKey, MessageKey>> = {
 let fixedNotes: Map<string, MessageKey> | null = null;
 
 function fixedNote(note: string, denyOnly: boolean): MessageKey | undefined {
-    fixedNotes ??= new Map(FIXED_NOTES.map((key) => [tEn(key), key]));
+    fixedNotes ??= new Map([...FIXED_NOTES.map((key) => [tEn(key), key] as const), ...EARLIER_NOTES]);
     const key = fixedNotes.get(note);
     return (denyOnly && key && DENY_ONLY[key]) || key;
 }

@@ -30,6 +30,21 @@ export const APPROVAL_MOVE_PX = 4;
 /** The longest Deny waits, counted from the card's first paint, whatever moves; an allow's press must also fall in one wait, so moves can hold it longer. */
 export const APPROVAL_ARM_CAP_MS = 1000;
 
+/** A command or script of at most this many lines, as its card draws them, is seen to the end of its last line before anything allows it. */
+export const SHORT_RUN_LINES = 40;
+
+/** Arguments that run something, in the order a phone's card lists them. */
+export const RUN_ARGS = ['command', 'cmd', 'argv', 'script', 'code'];
+
+/** Whether a listed argument of this name runs: an automation's `check` does too. */
+export const runsByName = (name: string): boolean => name === 'check' || RUN_ARGS.includes(name);
+
+/** Whether this command or script is short enough to be seen to its end. Lines of only whitespace around it don't count. */
+export function isShortRun(text: string): boolean {
+  const withText = text.split('\n').flatMap((line, i) => (line.trim() ? [i] : []));
+  return !withText.length || withText[withText.length - 1] - withText[0] < SHORT_RUN_LINES;
+}
+
 /** Where the answer buttons sit on screen. */
 export interface ButtonsBox { top: number; left: number; width: number; height: number }
 
