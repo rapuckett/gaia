@@ -41,6 +41,9 @@ export interface ModelListProps {
     activeModel: string | null | undefined;
     /** The model a Use is switching to, while it does. */
     switching: string | null;
+    /** The model no longer served whose Use was tapped, waiting for its own button. */
+    asked: string | null;
+    onAsk: (model: string | null) => void;
     onUse: (model: string) => void;
     /** Read the list again. */
     onRefresh: () => void;
@@ -69,7 +72,7 @@ function Group({ id, title, count, defaultOpen, force, children }: {
 }
 
 /** Settings > Model's list: what is on the PC, what can be downloaded, and what can't run here. */
-export function ModelList({ provider, remote, providerLabel, models, activeModel, switching, onUse, onRefresh }: ModelListProps) {
+export function ModelList({ provider, remote, providerLabel, models, activeModel, switching, asked, onAsk, onUse, onRefresh }: ModelListProps) {
     const pc = useNeedsPc();
     const t = useT();
     const seeded = useContext(SeedAddedModel);
@@ -158,8 +161,15 @@ export function ModelList({ provider, remote, providerLabel, models, activeModel
             label={labels[m.id] ?? modelLabel(m)}
             current={sameModelId(activeModel, m.id)}
             remote={remote}
+            providerName={providerLabel}
+            asking={asked === m.id}
+            onConfirm={() => void use(m)}
             busy={effectiveBusy}
-            onUse={() => void use(m)}
+            onUse={() => {
+                const gone = remote && !!m.provider_missing;
+                onAsk(gone ? m.id : null);
+                if (!gone) void use(m);
+            }}
             onDownload={() => void startDownload(m)}
             onRemove={() => setConfirmRemove(m)}
             onNpuRecheck={onRefresh}

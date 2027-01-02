@@ -27,11 +27,16 @@ export interface ModelInUseProps {
     /** Models the Switch model select offers: ready to use, on the provider being viewed. */
     choices: ProviderModel[];
     busy: boolean;
+    /** The viewed provider's name, for what a model it no longer serves says. */
+    providerLabel?: string;
+    /** The model no longer served that was picked, waiting for its own button. */
+    asked?: string | null;
+    onAsk?: (model: string | null) => void;
     onSwitch: (model: string) => void;
 }
 
 /** The answer to "what am I using?": the model, what it runs on, and its context size. */
-export function ModelInUse({ active, readFailed, row, localModels, waitingServer, choices, busy, onSwitch }: ModelInUseProps) {
+export function ModelInUse({ active, readFailed, row, localModels, waitingServer, choices, busy, providerLabel, asked, onAsk, onSwitch }: ModelInUseProps) {
     const pc = useNeedsPc();
     const t = useT();
     const menu = useRunModeSheet();
@@ -53,6 +58,13 @@ export function ModelInUse({ active, readFailed, row, localModels, waitingServer
         description: labels.filter((l) => l === labels[i]).length > 1 ? m.id : undefined,
     }));
     const current = choices.find((m) => sameModelId(model, m.id))?.id;
+    const held = choices.find((m) => m.id === asked && !sameModelId(model, m.id));
+    const heldName = held ? modelLabel(held) : '';
+    const choose = (id: string) => {
+        const gone = !sameModelId(model, id) && !!choices.find((m) => m.id === id)?.provider_missing;
+        onAsk?.(gone ? id : null);
+        if (!gone) onSwitch(id);
+    };
 
     return (
         <SettingsAnchor name="model-in-use">
@@ -101,11 +113,21 @@ export function ModelInUse({ active, readFailed, row, localModels, waitingServer
                             value={current}
                             options={options}
                             placeholder={t.bare('settings.model.switchPlaceholder')}
-                            onChange={onSwitch}
+                            onChange={choose}
                             disabled={busy}
                             testID="model-switch"
                         />
                     ) : null}
+                    <Presence show={!!held && !!providerLabel} kind="height">
+                        {held && providerLabel ? (
+                            <Notice
+                                tone="warning"
+                                message={t('failedTurn.providerMissing', { provider: providerLabel, model: isolate(heldName) })}
+                                action={{ label: t('modelMenu.useModel', { name: heldName }), onPress: () => onSwitch(held.id), busy, locked: pc }}
+                                testID="model-switch-gone"
+                            />
+                        ) : null}
+                    </Presence>
                     {model && !lost && !remote && active?.downloaded !== false ? <ContextSize model={model} /> : null}
                     {model ? <ContextCap model={model} /> : null}
                     {model && !lost && !remote && active?.downloaded !== false ? <ThinkingLevel model={model} /> : null}

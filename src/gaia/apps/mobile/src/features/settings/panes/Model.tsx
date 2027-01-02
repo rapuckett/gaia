@@ -73,6 +73,8 @@ export default function Model({ provider: requested }: { provider?: string }) {
     const [howOpen, setHowOpen] = useState(false);
     const [switched, setSwitched] = useState<string | null>(null);
     const [inUseRow, setInUseRow] = useState<ProviderModel | null>(null);
+    // A picked model its provider no longer serves, waiting for its own Use button; `where` is the control it was picked in.
+    const [held, setHeld] = useState<{ model: string; where: 'list' | 'select' } | null>(null);
     // A dev scene opens on Add provider.
     const addSeed = useContext(SeedAddProvider);
     const [adding, setAdding] = useState(addSeed != null || requested === ADDING);
@@ -87,6 +89,13 @@ export default function Model({ provider: requested }: { provider?: string }) {
     const active = activeQuery.data;
     const asked = providers?.find((p) => p.id === requested)?.id;
     const chosen: ProviderId = picked ?? asked ?? active?.provider ?? 'local';
+    // The question goes once the model in use or the provider viewed changes.
+    const [askedOn, setAskedOn] = useState('');
+    const on = `${chosen}|${active?.model ?? ''}`;
+    if (on !== askedOn) {
+        setAskedOn(on);
+        setHeld(null);
+    }
     const provider = providers?.find((p) => p.id === chosen) ?? null;
     const blocked = !!provider?.blocked;
     const connected = !!provider && !blocked && provider.configured;
@@ -173,6 +182,9 @@ export default function Model({ provider: requested }: { provider?: string }) {
                 waitingServer={serverHung}
                 choices={choices}
                 busy={select.isPending}
+                providerLabel={provider ? providerName(t, provider) : undefined}
+                asked={held?.where === 'select' ? held.model : null}
+                onAsk={(model) => setHeld(model ? { model, where: 'select' } : null)}
                 onSwitch={switchTo}
             />
             {select.isPending ? (
@@ -301,6 +313,8 @@ export default function Model({ provider: requested }: { provider?: string }) {
                                     models={models}
                                     activeModel={active?.model}
                                     switching={select.isPending ? (select.variables ?? null) : null}
+                                    asked={held?.where === 'list' ? held.model : null}
+                                    onAsk={(model) => setHeld(model ? { model, where: 'list' } : null)}
                                     onUse={switchTo}
                                     onRefresh={() => void modelsQuery.refetch()}
                                 />
