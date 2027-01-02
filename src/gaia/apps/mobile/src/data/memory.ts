@@ -130,12 +130,32 @@ export function useSetMemoryEmbedder() {
     });
 }
 
-/** Deletes every memory: `mutate()`. Re-reads the memory queries afterwards. */
+const COUNT_TIMEOUT_MS = 10_000;
+
+/** How many memories the PC holds right now, unfiltered: `mutateAsync()`. Rejects rather than guess. */
+export function useCountMemories() {
+    const client = useGaiaClient();
+    return useMutation<number, Error, void>({
+        mutationFn: async () => {
+            const request = new AbortController();
+            const timer = setTimeout(() => request.abort(), COUNT_TIMEOUT_MS);
+            try {
+                const count = (await requireClient(client).getMemoryStats({ signal: request.signal }))?.knowledge?.total;
+                if (!Number.isSafeInteger(count) || count < 0) throw new Error('Invalid memory count');
+                return count;
+            } finally {
+                clearTimeout(timer);
+            }
+        },
+    });
+}
+
+/** Deletes every memory: `mutate(confirmedCount)`. Re-reads the memory queries afterwards. */
 export function useClearAllMemory() {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    return useMutation<MemoryCleared, Error, void>({
-        mutationFn: () => requireClient(client).clearAllMemory(),
+    return useMutation<MemoryCleared, Error, number>({
+        mutationFn: (expectedCount) => requireClient(client).clearAllMemory(expectedCount),
         onSettled: () => queryClient.invalidateQueries({ queryKey: memoryKeys.all }),
     });
 }
