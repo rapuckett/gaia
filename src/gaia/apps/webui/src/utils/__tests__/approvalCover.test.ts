@@ -50,6 +50,16 @@ describe('the line of text the foot of a card cuts', () => {
         pinned([[-10, 6], [20, 36], [48, 64]], -15);
         expect(toWholeLine(document.querySelector('.perm-card')!, false)).toBe(0);
     });
+    it('is scrolled to where one as tall as the room is whole, and stays there', () => {
+        pinned([[-40, -24], [17.6, 78.4]], -45);
+        const el = document.querySelector('.perm-card')!;
+        expect(toWholeLine(el, false)).toBe(18);
+        vi.restoreAllMocks();
+        document.body.innerHTML = '';
+        expect(pinned([[-58, -42], [-0.4, 60.4]], -63)).toBe(0);
+        const there = document.querySelector('.perm-card')!;
+        expect([toWholeLine(there, false), toWholeLine(there, true)]).toEqual([0, 0]);
+    });
     it('is nothing on a card that keeps its answers pinned', () => expect(pinned([[48, 64]], 20, false)).toBe(0));
 });
 

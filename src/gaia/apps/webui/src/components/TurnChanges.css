@@ -214,6 +214,11 @@
     word-break: break-all;
 }
 
+/* The line starts where the sentence above it does; its own text still reads left to right. */
+:root[dir='rtl'] .turn-changes-detail {
+    text-align: right;
+}
+
 .turn-changes-details {
     flex-basis: 100%;
     font-family: var(--font-sans);
