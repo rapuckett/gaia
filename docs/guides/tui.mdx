@@ -1110,7 +1110,14 @@ On Linux, eligible commands can run without prompting when the installed GAIA
 workspace guard and bubblewrap are available. The guard allows writes in
 the granted folders and a private temporary directory. It isolates the
 network, masks credential locations and checks for changes to protected
-paths when the command exits. Commands can still read most local files.
+paths when the command exits. Commands can still read most local files. They can
+open a `.env` file (`.env`, `.env.local` and the like) that is in the granted
+folders when the command starts only if it is checked into git and unchanged.
+The templates `.env.example` and `.env.sample` stay readable, and so do copies
+under other names, versions saved in git, and `.env` files in folders above the
+granted ones. A tool that needs a closed `.env` file, such as a Vite build,
+fails there. With `/workspace off`, GAIA asks first and then runs the command
+outside the sandbox. What a command prints goes to the session's model.
 Changes to the shell's directory and environment last only for that command.
 
 The Python SDK and daemon supply the interpreter for the guard. For a

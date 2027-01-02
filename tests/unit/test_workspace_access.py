@@ -453,6 +453,56 @@ def test_an_unverified_run_is_reported_not_passed(repo, monkeypatch):
     assert left in result["error"]
 
 
+@needs_git
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell")
+@pytest.mark.parametrize(
+    "command, hint",
+    [
+        ("echo '.env: Permission denied'; exit 3", "GAIA keeps .env files out"),
+        (
+            "echo '.env: Read-only file system' >&2; exit 1",
+            "can change files only in",
+        ),
+        ("exit 3", None),
+        ("echo '.env: Permission denied'", None),
+    ],
+)
+def test_a_failed_command_names_the_env_files_kept_out(
+    repo, gaia_home_dir, monkeypatch, command, hint
+):
+    root = os.path.realpath(repo)
+    env = os.path.join(root, ".env")
+
+    def unfenced(line, cwd, roots, withheld=(), scratch=None, guard=None):
+        guard.kept_out = [workspace_sandbox.KeptOut(env, env)]
+        return ["/bin/sh", "-c", line]
+
+    monkeypatch.setattr(workspace_sandbox, "command_argv", unfenced)
+    agent = _shell_agent(_handler(repo), repo)
+    result = agent._run_approved_once(
+        command, root, [], 10.0, "default", 0.0, fence=(root,)
+    )
+    if hint is None:
+        assert "hint" not in result
+    else:
+        assert hint in result["hint"]
+        assert f"can't open {env}." in result["hint"]
+
+
+@live
+@needs_git
+def test_an_env_file_is_an_error_in_the_sandbox_and_named(repo, gaia_home_dir):
+    (repo / ".env").write_text("KEY=made-up\n")
+    (repo / "read.sh").write_text("cat .env\n")
+    handler = _handler(repo)
+    agent = _shell_agent(handler, repo)
+    result, prompts = _drive(agent, handler, _shell("sh read.sh", repo))
+    assert prompts == []
+    assert result["return_code"] != 0
+    assert "made-up" not in result["stdout"]
+    assert os.path.join(os.path.realpath(repo), ".env") in result["hint"]
+
+
 @live
 @needs_git
 def test_a_missing_hooks_folder_is_not_made_into_one(repo, gaia_home_dir):
