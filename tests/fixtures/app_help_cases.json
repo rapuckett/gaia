@@ -360,15 +360,15 @@
         "sections": [
           {
             "app": "GAIA terminal app",
-            "title": "Terminal UI › The boot sequence › When the agent asks first › Workspace mode",
-            "where": [],
-            "text_bytes": 108
-          },
-          {
-            "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › 2. The readiness gate › First run",
             "where": [],
             "text_bytes": 1522
+          },
+          {
+            "app": "GAIA terminal app",
+            "title": "Terminal UI › The boot sequence › When the agent asks first › Workspace mode",
+            "where": [],
+            "text_bytes": 875
           },
           {
             "app": "GAIA terminal app",

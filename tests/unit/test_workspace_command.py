@@ -46,6 +46,35 @@ def test_moved_workspace_cannot_redirect_a_grant(project, tmp_path):
     assert guard._run(dict(project, command="mkdir test"), None) == {"ask": True}
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell and sockets")
+@pytest.mark.parametrize(
+    "command, named",
+    [
+        ("echo '.env: Permission denied' >&2; exit 3", True),
+        ("exit 3", False),
+        ("echo '.env: Permission denied' >&2", False),
+    ],
+)
+def test_a_failed_command_names_the_env_files_kept_out(
+    project, monkeypatch, command, named
+):
+    env = str(Path(project["cwd"]).resolve() / ".env")
+    project["cwd"] = str(Path(project["cwd"]).resolve())
+    project["roots"] = [project["cwd"]]
+
+    def unfenced(line, cwd, roots, withheld=(), guard=None):
+        guard.kept_out = [fence.KeptOut(env, env)]
+        return ["/bin/sh", "-c", line]
+
+    fence = guard.fence
+    monkeypatch.setattr(fence, "command_argv", unfenced)
+    local, peer = socket.socketpair()
+    with local, peer:
+        result = guard._run(dict(project, command=command), local)
+    assert ("GAIA keeps .env files out" in result["note"]) is named
+    assert (env in result["note"]) is named
+
+
 @pytest.fixture
 def live(project, monkeypatch):
     if sys.platform != "linux":
@@ -77,6 +106,18 @@ def test_live_limits_writes_masks_secrets_and_settles_hidden_files(live):
     assert not (root / ".envrc").exists()
     assert result["set_aside"]
     assert not (root.parent / "outside").exists()
+
+
+def test_live_an_env_file_is_an_error_and_named(live):
+    env = Path(live["cwd"]) / ".env"
+    env.write_text("KEY=made-up\n")
+    local, peer = socket.socketpair()
+    with local, peer:
+        result = guard._run(dict(live, command="cat .env"), local)
+    assert result["exit_code"] != 0
+    assert "Permission denied" in result["stderr"]
+    assert "made-up" not in result["stdout"]
+    assert str(env) in result["note"]
 
 
 @pytest.mark.parametrize("stop", ["cancelled", "timed_out"])

@@ -6,9 +6,13 @@ The argv tests pin what the fence opens and hides on any host. The live tests
 run real bubblewrap and skip where this PC cannot start one.
 """
 
+import errno
 import os
 import subprocess
 import sys
+import tempfile
+import time
+from pathlib import Path
 
 import pytest
 
@@ -307,6 +311,31 @@ def test_no_fence_when_bubblewrap_cannot_start(monkeypatch):
         ws.command_argv("ls", os.getcwd(), [os.getcwd()])
 
 
+@pytest.mark.parametrize(
+    ("printed", "code"),
+    [
+        ("0000000000000000\n", None),
+        ("000001ffffffffff\n", ws.BLOCKED),
+        ("0000000000000400\n", ws.BLOCKED),
+        ("", ws.BLOCKED),
+    ],
+)
+def test_the_sandbox_is_used_only_when_its_programs_have_no_capabilities(
+    monkeypatch, printed, code
+):
+    runs = []
+    monkeypatch.setattr(ws.sys, "platform", "linux")
+    monkeypatch.setattr(ws.shutil, "which", lambda name: "/usr/bin/bwrap")
+    monkeypatch.setattr(
+        ws.subprocess,
+        "run",
+        lambda argv, **k: runs.append(argv)
+        or subprocess.CompletedProcess(argv, 0, printed, ""),
+    )
+    assert ws.unavailable_code() == code
+    assert "/proc/self/status" in runs[0][-1]
+
+
 def test_a_failed_probe_is_retried_later(monkeypatch):
     calls = []
     monkeypatch.setattr(
@@ -387,6 +416,15 @@ def set_aside_home(tmp_path, monkeypatch):
 
 def _protected(argv):
     return [pair[0] for pair in _pairs(argv, "--ro-bind")]
+
+
+def _emptied(argv):
+    """The folders that are empty and read-only in the fence."""
+    return [
+        argv[i + 1]
+        for i, a in enumerate(argv)
+        if a == "--tmpfs" and argv[i + 2 : i + 4] == ["--remount-ro", argv[i + 1]]
+    ]
 
 
 def test_the_command_gets_no_network(fence_ok, repo):
@@ -629,7 +667,7 @@ def test_a_folder_the_run_locks_still_has_its_new_files_found(
 
 
 @real_permissions
-def test_a_folder_shut_before_the_run_is_mounted_read_only(fence_ok, repo):
+def test_a_folder_shut_before_the_run_is_an_empty_read_only_folder(fence_ok, repo):
     shut = repo / "sub" / "private"
     shut.mkdir()
     os.chmod(shut, 0o000)
@@ -637,11 +675,13 @@ def test_a_folder_shut_before_the_run_is_mounted_read_only(fence_ok, repo):
         argv = ws.command_argv("make", str(repo), [str(repo)])
     finally:
         os.chmod(shut, 0o755)
-    assert os.path.join(os.path.realpath(repo), "sub", "private") in _protected(argv)
+    private = os.path.join(os.path.realpath(repo), "sub", "private")
+    assert private in _emptied(argv)
+    assert private not in _protected(argv)
 
 
 @real_permissions
-def test_a_listable_but_unenterable_folder_is_mounted_whole(fence_ok, repo):
+def test_a_listable_but_unenterable_folder_is_emptied_whole(fence_ok, repo):
     """Nothing below it can be found or mounted on its own: the folder is."""
     shut = repo / "sub" / "a"
     (shut / "b").mkdir(parents=True)
@@ -651,9 +691,44 @@ def test_a_listable_but_unenterable_folder_is_mounted_whole(fence_ok, repo):
     finally:
         os.chmod(shut, 0o755)
     real = os.path.realpath(repo)
-    protected = _protected(argv)
-    assert os.path.join(real, "sub", "a") in protected
-    assert os.path.join(real, "sub", "a", "b") not in protected
+    assert os.path.join(real, "sub", "a") in _emptied(argv)
+    assert os.path.join(real, "sub", "a", "b") not in argv
+
+
+@real_permissions
+def test_what_an_unenterable_folder_holds_is_left_alone_afterwards(
+    repo, set_aside_home
+):
+    shut = repo / "sub" / "a"
+    shut.mkdir()
+    (shut / ".envrc").write_text("x")
+    os.chmod(shut, 0o444)
+    try:
+        guard = ws.WorkspaceGuard((os.path.realpath(repo),))
+        set_aside, _ = guard.settle()
+    finally:
+        os.chmod(shut, 0o755)
+    assert set_aside == []
+    assert (shut / ".envrc").read_text() == "x"
+
+
+@real_permissions
+def test_a_start_in_a_folder_that_cant_be_searched_is_refused(fence_ok, repo):
+    os.chmod(repo / "sub", 0o111)
+    try:
+        with pytest.raises(ws.FenceUnavailable, match="can't check"):
+            ws.command_argv("make", str(repo / "sub"), [str(repo)])
+    finally:
+        os.chmod(repo / "sub", 0o755)
+
+
+def test_a_folder_that_cant_be_mounted_over_refuses_the_fence(
+    fence_ok, repo, monkeypatch
+):
+    gone = os.path.join(os.path.realpath(repo), "gone")
+    monkeypatch.setattr(ws, "_env_files", lambda roots: ({}, [gone]))
+    with pytest.raises(ws.FenceUnavailable, match="can't check"):
+        ws.command_argv("make", str(repo), [str(repo)])
 
 
 @live
@@ -791,6 +866,1075 @@ def test_live_hidden_files_and_git_internals_cannot_be_changed(repo):
     assert (repo / ".envrc").read_text() == "orig\n"
     assert (repo / ".git" / "config").read_text() == "[core]\n"
     assert (repo / ".git" / "hooks").is_dir()
+
+
+# ── The workspace's .env files ─────────────────────────────────────────────
+
+
+@pytest.fixture
+def env_fence(fence_ok, set_aside_home, monkeypatch):
+    """The fence of an argv test: no sandbox runs to check the shut file."""
+    monkeypatch.setattr(ws, "_prove_shut", lambda path: None)
+    return os.path.join(
+        os.path.realpath(set_aside_home), "workspace-sandbox", "kept-out"
+    )
+
+
+def _put(root, *names):
+    for name in names:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("KEY=made-up\n")
+
+
+def _found(root):
+    return ws._env_files(ws.WorkspaceGuard((os.path.realpath(root),)))
+
+
+def _shut_paths(argv, shut):
+    """Where *shut* is mounted."""
+    return sorted(dest for src, dest in _pairs(argv, "--ro-bind") if src == shut)
+
+
+@posix_only
+def test_env_files_are_kept_out_at_any_depth_and_templates_are_not(env_fence, repo):
+    kept = [".env", ".env.local", "sub/.ENV.Production", "sub/a/b/.env"]
+    _put(repo, *kept, "sub/.env.example", "sub/.Env.Sample", "env", "sub/.environment")
+    (repo / "sub" / "venv-project" / ".env" / "bin").mkdir(parents=True)
+    real = os.path.realpath(repo)
+    argv = ws.command_argv("make", str(repo), [str(repo)])
+    assert _shut_paths(argv, env_fence) == sorted(os.path.join(real, k) for k in kept)
+    # Over the workspace, and over the read-only mount every hidden file gets.
+    env = os.path.join(real, ".env")
+    last = max(i for i, a in enumerate(argv) if a == env)
+    assert argv[last - 2 : last] == ["--ro-bind", env_fence]
+    assert last > argv.index("--bind")
+
+
+@posix_only
+def test_env_files_in_packages_caches_and_hidden_folders_are_kept_out(env_fence, repo):
+    kept = [
+        "node_modules/pkg/.env",
+        "target/.env",
+        ".next/standalone/.env",
+        ".vscode/.env",
+        ".git/.env",
+    ]
+    _put(repo, *kept, "target/CACHEDIR.TAG")
+    real = os.path.realpath(repo)
+    argv = ws.command_argv("make", str(repo), [str(repo)])
+    assert _shut_paths(argv, env_fence) == sorted(os.path.join(real, k) for k in kept)
+
+
+@posix_only
+def test_a_workspace_without_env_files_mounts_nothing_more(
+    env_fence, repo, set_aside_home
+):
+    _put(repo, ".env.example")
+    argv = ws.command_argv("make", str(repo), [str(repo)])
+    assert env_fence not in argv
+    assert not set_aside_home.exists()
+
+
+@posix_only
+def test_links_to_and_from_env_files_keep_the_file_out(repo):
+    _put(repo, "config/prod.txt", "sub/.env", ".env.example", "plain.txt")
+    (repo / ".env").symlink_to("config/prod.txt")
+    (repo / "settings").symlink_to("step")
+    (repo / "step").symlink_to("sub/.env")
+    (repo / "sub" / ".env.local").symlink_to("../.env.example")
+    (repo / "other").symlink_to("plain.txt")
+    (repo / ".env.gone").symlink_to("missing")
+    (repo / ".env.null").symlink_to("/dev/null")
+    (repo / ".env.folder").symlink_to("config")
+    (repo / ".env.loop").symlink_to(".env.loop")
+    real = os.path.realpath(repo)
+    found, shut = _found(repo)
+    prod = os.path.join(real, "config", "prod.txt")
+    env = os.path.join(real, "sub", ".env")
+    assert sorted(found) == sorted([prod, env])
+    assert found[prod].shown == f"{os.path.join(real, '.env')} (a link to {prod})"
+    assert found[env].shown == env
+    assert shut == []
+
+
+@posix_only
+def test_a_link_to_an_env_file_elsewhere_keeps_it_out(repo, tmp_path):
+    _put(tmp_path, "elsewhere/.env")
+    (repo / "settings").symlink_to(tmp_path / "elsewhere" / ".env")
+    found, _ = _found(repo)
+    assert list(found) == [os.path.realpath(tmp_path / "elsewhere" / ".env")]
+
+
+@posix_only
+@pytest.mark.parametrize("link", [".env", "sub/.env.local", ".vscode/a/.env"])
+def test_a_link_with_an_env_name_keeps_out_the_file_it_leads_to(repo, tmp_path, link):
+    _put(tmp_path, "elsewhere/prod-settings")
+    target = tmp_path / "elsewhere" / "prod-settings"
+    (repo / link).parent.mkdir(parents=True, exist_ok=True)
+    (repo / link).symlink_to(target)
+    found, shut = _found(repo)
+    assert list(found) == [os.path.realpath(target)]
+    assert shut == []
+
+
+@posix_only
+@pytest.mark.parametrize(
+    "link",
+    [
+        "node_modules/.env.x",
+        "node_modules/pkg/.env",
+        ".next/.env",
+        "target/.env",
+        ".git/.env",
+    ],
+)
+def test_a_link_where_nothing_is_set_aside_counts_by_its_targets_name(
+    repo, tmp_path, link
+):
+    _put(repo, "package.json", "sub/.env", "target/CACHEDIR.TAG")
+    _put(tmp_path, "elsewhere/tool")
+    at = repo / link
+    at.parent.mkdir(parents=True, exist_ok=True)
+    env = os.path.join(os.path.realpath(repo), "sub", ".env")
+    for target in (repo / "package.json", tmp_path / "elsewhere" / "tool"):
+        at.symlink_to(target)
+        assert list(_found(repo)[0]) == [env]
+        at.unlink()
+    (repo / "sub" / ".env").rename(tmp_path / "elsewhere" / ".env")
+    at.symlink_to(tmp_path / "elsewhere" / ".env")
+    assert list(_found(repo)[0]) == [os.path.realpath(at)]
+
+
+@posix_only
+@pytest.mark.parametrize("link", [".env", "node_modules/.env.x"])
+def test_a_link_that_cant_be_read_outside_the_workspace_is_ignored(
+    repo, monkeypatch, link
+):
+    (repo / "node_modules").mkdir()
+    (repo / link).symlink_to("/proc/1/cwd/.env")
+    real = ws._real
+    at = os.path.join(os.path.realpath(repo), link)
+
+    def refused(path):
+        if path == at:
+            raise PermissionError(errno.EACCES, "Permission denied", "/proc/1/cwd")
+        return real(path)
+
+    monkeypatch.setattr(ws, "_real", refused)
+    assert _found(repo) == ({}, [])
+
+
+@posix_only
+def test_a_link_that_cant_be_read_in_the_workspace_closes_its_folder(repo, monkeypatch):
+    (repo / ".env").symlink_to("sub/step")
+    real = os.path.realpath(repo)
+    guard = ws.WorkspaceGuard((real,))
+    step = os.path.join(real, "sub", "step")
+
+    def refused(path):
+        raise PermissionError(errno.EACCES, "Permission denied", step)
+
+    monkeypatch.setattr(ws, "_real", refused)
+    assert ws._env_files(guard) == ({}, [os.path.join(real, "sub")])
+
+
+@posix_only
+def test_another_name_of_the_same_file_is_kept_out(repo):
+    _put(repo, "sub/.env", "plain.txt")
+    os.link(repo / "sub" / ".env", repo / "copy.txt")
+    os.link(repo / "plain.txt", repo / "plain2.txt")
+    real = os.path.realpath(repo)
+    found, _ = _found(repo)
+    env, copy = os.path.join(real, "sub", ".env"), os.path.join(real, "copy.txt")
+    assert sorted(found) == sorted([env, copy])
+    assert found[copy].shown == f"{copy} (the same file as {env})"
+
+
+@posix_only
+def test_an_env_file_in_a_withheld_folder_goes_with_the_folder(env_fence, repo):
+    _put(repo, "sub/.env")
+    guard = ws.WorkspaceGuard((os.path.realpath(repo),))
+    argv = ws.command_argv(
+        "make", str(repo), [str(repo)], withheld=[str(repo / "sub")], guard=guard
+    )
+    assert _shut_paths(argv, env_fence) == []
+    assert guard.kept_out == [] and guard.kept_out_note("Permission denied") == ""
+
+
+def test_too_many_files_to_check_for_env_files_refuse_the_fence(
+    fence_ok, repo, monkeypatch
+):
+    monkeypatch.setattr(ws, "MAX_ENV_SEARCHED", 10)
+    for i in range(12):
+        _put(repo, f"node_modules/f{i}")
+    with pytest.raises(ws.FenceUnavailable, match=r"\.env files"):
+        ws.command_argv("make", str(repo), [str(repo)])
+
+
+def test_an_unlistable_package_folder_is_an_empty_read_only_folder(
+    fence_ok, repo, monkeypatch
+):
+    shut = os.path.join(os.path.realpath(repo), "node_modules", "private")
+    os.makedirs(shut)
+    _shut(monkeypatch, shut, until_chmod=False)
+    guard = ws.WorkspaceGuard((os.path.realpath(repo),))
+    argv = ws.command_argv("make", str(repo), [str(repo)], guard=guard)
+    assert shut in _emptied(argv)
+    assert guard.closed == [shut]
+    note = guard.kept_out_note("cat: node_modules/private/x: No such file")
+    assert shut in note and ".env" not in note
+    assert guard.kept_out_note("make: no rule to make target") == ""
+
+
+@posix_only
+def test_more_env_files_than_the_sandbox_takes_refuse_the_fence(
+    env_fence, repo, monkeypatch
+):
+    _put(repo, *(f"p{i}/.env" for i in range(40)))
+    ws.command_argv("make", str(repo), [str(repo)])
+    monkeypatch.setattr(ws, "_MAX_ARGS", 150)
+    with pytest.raises(ws.FenceUnavailable, match="too many .env"):
+        ws.command_argv("make", str(repo), [str(repo)])
+
+
+@posix_only
+def test_gaia_home_in_the_workspace_is_hidden_on_a_first_run(
+    env_fence, repo, monkeypatch
+):
+    home = os.path.join(os.path.realpath(repo), ".state")
+    monkeypatch.setenv("GAIA_HOME", home)
+    _put(repo, ".env")
+    guard = ws.WorkspaceGuard((os.path.realpath(repo),))
+    argv = ws.command_argv("make", str(repo), [str(repo)], guard=guard)
+    assert home in _emptied(argv)
+    assert guard.settle() == ([], None)
+    assert os.path.isdir(home)
+
+
+@real_permissions
+def test_a_linked_file_elsewhere_that_cant_be_looked_at_closes_nothing(repo, tmp_path):
+    _put(tmp_path, "elsewhere/.env")
+    folder = tmp_path / "elsewhere"
+    (repo / "settings").symlink_to(folder / ".env")
+    (repo / ".env").symlink_to(folder / ".env")
+    os.chmod(folder, 0o000)
+    try:
+        assert _found(repo) == ({}, [])
+    finally:
+        os.chmod(folder, 0o755)
+
+
+@posix_only
+def test_a_link_no_program_can_follow_closes_nothing(repo):
+    (repo / "loop").symlink_to("loop")
+    (repo / ".env").symlink_to("loop/x")
+    (repo / ".env.long").symlink_to("x" * 300)
+    assert _found(repo) == ({}, [])
+
+
+@posix_only
+def test_a_linked_file_with_too_long_a_path_closes_its_folder(repo, monkeypatch):
+    _put(repo, "sub/prod.txt")
+    (repo / ".env").symlink_to("sub/prod.txt")
+    sub = os.path.join(os.path.realpath(repo), "sub")
+    guard = ws.WorkspaceGuard((os.path.dirname(sub),))
+    lstat = os.lstat
+
+    def too_long(path, **kwargs):
+        if path == os.path.join(sub, "prod.txt"):
+            raise OSError(errno.ENAMETOOLONG, "File name too long", path)
+        return lstat(path, **kwargs)
+
+    monkeypatch.setattr(ws, "_real", lambda path: os.path.join(sub, "prod.txt"))
+    monkeypatch.setattr(ws.os, "lstat", too_long)
+    assert ws._env_files(guard) == ({}, [sub])
+
+
+def test_only_the_outermost_folders_are_kept():
+    paths = ["/a/b/c", "/a/b", "/a/bc", "/d", "/a/b/c/d", "/d"]
+    assert sorted(ws._outermost(paths)) == ["/a/b", "/a/bc", "/d"]
+
+
+@posix_only
+def test_many_hidden_files_are_refused_before_anything_slow(
+    fence_ok, repo, monkeypatch
+):
+    for i in range(20_000):
+        (repo / "sub" / f".h{i}").touch()
+    monkeypatch.setattr(ws, "_env_files", lambda guard: pytest.fail("searched"))
+    started = time.monotonic()
+    with pytest.raises(ws.FenceUnavailable, match="too many .env"):
+        ws.command_argv("make", str(repo), [str(repo)])
+    assert time.monotonic() - started < 30
+
+
+@posix_only
+def test_the_mounts_are_worked_out_once_for_every_repository(
+    env_fence, repo, monkeypatch
+):
+    for i in range(6):
+        _put(repo, f"p{i}/.env")
+        (repo / f"p{i}" / ".git").mkdir()
+    built, looked = [], []
+    fence = ws._fence
+    monkeypatch.setattr(ws, "_fence", lambda *a: built.append(a) or fence(*a))
+    monkeypatch.setattr(ws, "_output_of", lambda *a: looked.append(a) or b"")
+    ws.command_argv("make", str(repo), [str(repo)])
+    assert len(looked) == 6
+    assert len(built) == 2
+
+
+@posix_only
+def test_a_fifo_with_an_env_name_is_kept_out(env_fence, repo):
+    os.mkfifo(repo / ".env")
+    argv = ws.command_argv("make", str(repo), [str(repo)])
+    assert _shut_paths(argv, env_fence) == [
+        os.path.join(os.path.realpath(repo), ".env")
+    ]
+
+
+def test_the_command_has_no_capabilities():
+    args = ws._namespace_args()
+    assert args[args.index("--cap-drop") + 1] == "ALL"
+
+
+@posix_only
+def test_the_shut_file_has_no_permissions_and_is_made_again_when_changed(
+    env_fence,
+):
+    assert ws._shut_file() == env_fence
+    assert os.lstat(env_fence).st_mode & 0o777 == 0
+    os.chmod(env_fence, 0o644)
+    assert ws._shut_file() == env_fence
+    assert os.lstat(env_fence).st_mode & 0o777 == 0
+
+
+@real_permissions
+def test_opening_the_shut_file_is_an_error(env_fence):
+    with pytest.raises(PermissionError):
+        open(ws._shut_file(), encoding="utf-8")
+
+
+@posix_only
+@pytest.mark.parametrize("printed", ["", "open"])
+def test_no_run_when_the_sandbox_would_open_the_shut_file(
+    fence_ok, repo, set_aside_home, monkeypatch, printed
+):
+    _put(repo, ".env")
+    monkeypatch.setattr(
+        ws.subprocess,
+        "run",
+        lambda argv, **k: subprocess.CompletedProcess(argv, 0, printed, ""),
+    )
+    with pytest.raises(ws.FenceUnavailable, match=r"\.env files"):
+        ws.command_argv("make", str(repo), [str(repo)])
+
+
+@posix_only
+def test_the_shut_file_is_checked_once(fence_ok, set_aside_home, monkeypatch):
+    runs = []
+    monkeypatch.setattr(
+        ws.subprocess,
+        "run",
+        lambda argv, **k: runs.append(argv)
+        or subprocess.CompletedProcess(argv, 0, "shut\n", ""),
+    )
+    path = ws._shut_file()
+    assert ws._shut_file() == path
+    assert len(runs) == 1
+    assert runs[0][-1] == path
+    assert "--cap-drop" in runs[0]
+
+
+@posix_only
+def test_the_note_names_the_files_and_counts_the_rest(env_fence, repo):
+    _put(repo, ".env", "sub/deep/er/.env", *(f"node_modules/p{i}/.env" for i in "1234"))
+    real = os.path.realpath(repo)
+    guard = ws.WorkspaceGuard((real,))
+    assert guard.kept_out_note("Permission denied") == ""
+    ws.command_argv("make", str(repo), [str(repo)], guard=guard)
+    note = guard.kept_out_note("cat: sub/deep/er/.env: Permission denied")
+    assert note.startswith(
+        "GAIA keeps .env files out of the workspace sandbox unless they are "
+        "checked into git and unchanged, so a command there can't open "
+    )
+    assert os.path.join(real, ".env") in note
+    assert os.path.join(real, "sub", "deep", "er", ".env") in note
+    assert note.endswith(" and 1 more.")
+
+
+@posix_only
+@pytest.mark.parametrize(
+    ("output", "noted"),
+    [
+        ("", False),
+        ("make: *** [all] Error 1", False),
+        ("TypeError: process.env is undefined", False),
+        ("cat: .env.example: No such file", False),
+        ("read .envrc", False),
+        ("PermissionError: [Errno 13] Permission denied", True),
+        ("open: operation not permitted", True),
+        ("could not load .env.", True),
+        ("Error at './sub/.env'", True),
+        ("could not load config/prod.txt", True),
+        ("could not load .env.prod", True),
+    ],
+)
+def test_the_note_is_only_for_output_that_points_to_a_kept_out_file(
+    env_fence, repo, output, noted
+):
+    _put(repo, ".env", "config/prod.txt")
+    (repo / ".env.prod").symlink_to("config/prod.txt")
+    guard = ws.WorkspaceGuard((os.path.realpath(repo),))
+    ws.command_argv("make", str(repo), [str(repo)], guard=guard)
+    assert bool(guard.kept_out_note(output)) is noted
+
+
+@posix_only
+@pytest.mark.parametrize(
+    ("command", "output", "noted"),
+    [
+        ("git add -A", 'error: open(".env"): Permission denied', True),
+        ("cd sub && git diff", "fatal: cannot hash .env", True),
+        ("git push", "Permission denied (publickey)", False),
+        ("cat .env", "cat: .env: Permission denied", False),
+        ("cat .gitignore .env", "cat: .env: Permission denied", False),
+    ],
+)
+def test_the_note_says_git_cant_read_a_kept_out_file(
+    env_fence, repo, command, output, noted
+):
+    _put(repo, ".env")
+    guard = ws.WorkspaceGuard((os.path.realpath(repo),))
+    ws.command_argv(command, str(repo), [str(repo)], guard=guard)
+    assert ("`git add`" in guard.kept_out_note(output, command)) is noted
+
+
+# ── .env files checked into git and unchanged ──────────────────────────────
+
+ENV_TEXT = "KEY=made-up\n"
+
+
+@pytest.fixture
+def git(tmp_path):
+    """Runs git in the ``project`` folder, apart from this PC's own settings."""
+    top = tmp_path / "project"
+    top.mkdir()
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+    }
+
+    def run(*args):
+        return subprocess.check_output(
+            ["git", *args], cwd=top, env=env, text=True, stderr=subprocess.STDOUT
+        ).strip()
+
+    run.top = top
+    return run
+
+
+def _start(git, *names, object_format="sha1"):
+    """A repository with *names* committed."""
+    git("init", "-q", f"--object-format={object_format}")
+    git("config", "user.email", "person@example.invalid")
+    git("config", "user.name", "Person")
+    _put(git.top, "readme.txt", *names)
+    git("add", "-A")
+    git("commit", "-q", "-m", "one")
+    return os.path.realpath(git.top)
+
+
+def _closed(top):
+    """The kept-out paths under *top*, relative, with git run unfenced."""
+    found, _ = _found(top)
+    closed, left_open = ws._still_closed(found, (top,), lambda t: [])
+    assert set(closed) | set(left_open) == set(found)
+    assert not set(closed) & set(left_open)
+    return sorted(os.path.relpath(path, top) for path in closed)
+
+
+@posix_only
+@pytest.mark.parametrize("object_format", ["sha1", "sha256"])
+def test_an_unchanged_committed_env_file_stays_open(git, object_format):
+    names = [".env.test", "sub/.env", "a b/[x]/.env"]
+    top = _start(git, *names, object_format=object_format)
+    os.chmod(os.path.join(top, "sub", ".env"), 0o755)
+    _put(git.top, ".env")
+    assert _closed(top) == [".env"]
+
+
+def _untracked(git):
+    _start(git)
+    _put(git.top, ".env")
+
+
+def _ignored(git):
+    _start(git)
+    (git.top / ".gitignore").write_text(".env\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "two")
+    _put(git.top, ".env")
+
+
+def _staged(git):
+    _start(git)
+    _put(git.top, ".env")
+    git("add", ".env")
+
+
+def _staged_change(git):
+    _start(git, ".env")
+    (git.top / ".env").write_text("KEY=made-up-too\n")
+    git("add", ".env")
+
+
+def _changed(git):
+    _start(git, ".env")
+    (git.top / ".env").write_text("KEY=made-up-too\n")
+
+
+def _hidden_change(git):
+    _start(git, ".env")
+    git("update-index", "--assume-unchanged", ".env")
+    (git.top / ".env").write_text("KEY=made-up-too\n")
+
+
+def _no_commits(git):
+    git("init", "-q")
+    _put(git.top, ".env")
+    git("add", ".env")
+
+
+def _no_repository(git):
+    _put(git.top, ".env")
+
+
+def _broken_repository(git):
+    _start(git, ".env")
+    (git.top / ".git" / "HEAD").write_text("nothing\n")
+
+
+def _too_large(git):
+    _start(git)
+    (git.top / ".env").write_text("A" * (ws._MAX_ENV_BYTES + 1))
+    git("add", ".env")
+    git("commit", "-q", "-m", "two")
+
+
+def _clean_filter(git):
+    _start(git)
+    git("config", "filter.swap.clean", "sed s/made-up/stored/")
+    (git.top / ".gitattributes").write_text(".env filter=swap\n")
+    _put(git.top, ".env")
+    git("add", "-A")
+    git("commit", "-q", "-m", "two")
+    assert git("status", "--porcelain") == ""
+
+
+def _line_endings(git):
+    _start(git)
+    git("config", "core.autocrlf", "input")
+    (git.top / ".env").write_bytes(b"KEY=made-up\r\n")
+    git("add", ".env")
+    git("commit", "-q", "-m", "two")
+
+
+def _link_in_head(git):
+    _start(git)
+    (git.top / ".env").symlink_to("readme.txt")
+    git("add", ".env")
+    git("commit", "-q", "-m", "two")
+    (git.top / ".env").unlink()
+    (git.top / ".env").write_text("readme.txt")
+
+
+def _other_head(git):
+    _start(git, ".env")
+    (git.top / ".env").write_text("KEY=made-up-too\n")
+    git("commit", "-q", "-am", "two")
+    git("update-ref", "HEAD", "HEAD~1")
+
+
+def _replaced_head(git):
+    _start(git, ".env")
+    (git.top / ".env").write_text("KEY=made-up-too\n")
+    git("commit", "-q", "-am", "two")
+    two = git("rev-parse", "HEAD")
+    git("update-ref", "HEAD", "HEAD~1")
+    git("replace", "HEAD", two)
+    assert git("diff", "HEAD", "--", ".env") == ""
+
+
+@posix_only
+@pytest.mark.parametrize(
+    "prepare",
+    [
+        _untracked,
+        _ignored,
+        _staged,
+        _staged_change,
+        _changed,
+        _hidden_change,
+        _no_commits,
+        _no_repository,
+        _broken_repository,
+        _too_large,
+        _clean_filter,
+        _line_endings,
+        _link_in_head,
+        _other_head,
+        _replaced_head,
+    ],
+)
+def test_any_other_env_file_stays_closed(git, prepare):
+    prepare(git)
+    assert _closed(os.path.realpath(git.top)) == [".env"]
+
+
+@posix_only
+@pytest.mark.parametrize(
+    "failure",
+    [
+        FileNotFoundError("git"),
+        subprocess.TimeoutExpired("git", 1),
+    ],
+)
+def test_env_files_stay_closed_when_git_cant_answer(git, monkeypatch, failure):
+    top = _start(git, ".env")
+
+    def fail(*args, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(ws, "_output_of", fail)
+    assert _closed(top) == [".env"]
+
+
+@posix_only
+def test_only_so_much_of_gits_output_is_read(monkeypatch, tmp_path):
+    env = {"PATH": os.environ["PATH"]}
+    deadline = time.monotonic() + 30
+    say = ["/bin/sh", "-c", "echo made-up"]
+    assert ws._output_of(say, str(tmp_path), env, deadline) == b"made-up\n"
+    assert (
+        ws._output_of([*say[:2], "echo x; exit 1"], str(tmp_path), env, deadline) == b""
+    )
+    endless = [*say[:2], "while :; do echo made-up; done"]
+    assert ws._output_of(endless, str(tmp_path), env, deadline) == b""
+    monkeypatch.setattr(ws, "_MAX_GIT_OUTPUT", 4)
+    assert ws._output_of(say, str(tmp_path), env, deadline) == b""
+
+
+@posix_only
+@pytest.mark.parametrize("script", ["exec sleep 60", "exec >&-; exec sleep 60"])
+def test_git_is_stopped_when_its_time_is_up(tmp_path, script):
+    env = {"PATH": os.environ["PATH"]}
+    started = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        ws._output_of(["/bin/sh", "-c", script], str(tmp_path), env, started + 0.5)
+    assert time.monotonic() - started < 30
+
+
+def _fifo_head(folder):
+    """A repository in *folder* whose HEAD never finishes opening."""
+    _put(folder, ".env")
+    for name in ("objects", "refs"):
+        (folder / ".git" / name).mkdir(parents=True)
+    os.mkfifo(folder / ".git" / "HEAD")
+
+
+@posix_only
+def test_repositories_near_the_top_come_first_and_a_timeout_ends_it(git, monkeypatch):
+    top = _start(git, ".env.test")
+    _fifo_head(git.top / "a")
+    _fifo_head(git.top / "b")
+    asked = []
+    output_of = ws._output_of
+    monkeypatch.setattr(
+        ws,
+        "_output_of",
+        lambda argv, cwd, *rest: asked.append(cwd) or output_of(argv, cwd, *rest),
+    )
+    assert _closed(top) == ["a/.env", "b/.env"]
+    assert asked == [top, os.path.join(top, "a")]
+
+
+def test_repositories_are_ordered_from_the_top_of_the_workspace():
+    roots = ("/w/one", "/deep/er/two")
+    tops = ["/elsewhere", "/w/one/a/b", "/deep/er/two/a", "/deep/er/two", "/w"]
+    assert [ws._depth(top, roots) for top in tops] == [sys.maxsize, 2, 1, 0, 0]
+
+
+@posix_only
+@pytest.mark.parametrize("change", ["text", "swap", "gone", "touch"])
+def test_a_file_left_open_that_changes_before_the_run_refuses_it(
+    env_fence, git, monkeypatch, change
+):
+    top = _start(git, ".env")
+    env = git.top / ".env"
+    output_of = ws._output_of
+    monkeypatch.setattr(
+        ws,
+        "_output_of",
+        lambda argv, *rest: output_of(argv[argv.index("--") + 1 :], *rest),
+    )
+    fence = ws._fence
+
+    def late(flag, *rest):
+        if flag == "--bind":
+            if change == "text":
+                env.write_text("KEY=made-up-too\n")
+            elif change == "swap":
+                _put(git.top, "other")
+                os.replace(git.top / "other", env)
+            elif change == "gone":
+                env.unlink()
+            else:
+                os.utime(env, ns=(1, 1))
+        return fence(flag, *rest)
+
+    monkeypatch.setattr(ws, "_fence", late)
+    with pytest.raises(ws.FenceUnavailable, match="changed while"):
+        ws.command_argv("make", top, [top])
+
+
+@posix_only
+def test_env_files_stay_closed_when_git_names_another_blob(git, monkeypatch):
+    top = _start(git, ".env")
+    entry = b"100644 blob " + b"0" * 40 + b"\t.env\0"
+    monkeypatch.setattr(ws, "_output_of", lambda *a: entry)
+    assert _closed(top) == [".env"]
+
+
+@posix_only
+def test_links_and_other_names_follow_the_file(git):
+    top = _start(git, ".env.test", ".env.copy")
+    (git.top / "settings").symlink_to(".env.test")
+    os.link(git.top / ".env.test", git.top / "copy.txt")
+    assert _closed(top) == []
+    # One name that isn't in git closes every name of the file.
+    os.link(git.top / ".env.test", git.top / ".env")
+    assert _closed(top) == [".env", ".env.test", "copy.txt"]
+
+
+@posix_only
+def test_git_is_asked_once_for_each_repository(git, monkeypatch):
+    top = _start(git, ".env", "sub/.env", "deep/er/.env")
+    runs = []
+    output_of = ws._output_of
+    monkeypatch.setattr(
+        ws, "_output_of", lambda argv, *a: runs.append(argv) or output_of(argv, *a)
+    )
+    assert _closed(top) == []
+    assert len(runs) == 1
+    for name in (".env", "sub/.env", "deep/er/.env"):
+        os.unlink(git.top / name)
+    runs.clear()
+    assert _closed(top) == []
+    assert runs == []
+
+
+@posix_only
+def test_git_ignores_the_callers_own_repository_variables(git, monkeypatch, tmp_path):
+    top = _start(git, ".env")
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "nowhere"))
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "broken")
+    assert _closed(top) == []
+
+
+@posix_only
+@pytest.mark.parametrize("lost_tree", [False, True])
+def test_no_program_the_repository_names_is_started(git, tmp_path, lost_tree):
+    top = _start(git, ".env")
+    tree = git("rev-parse", "HEAD^{tree}")
+    marker = tmp_path / "started"
+    program = tmp_path / "program"
+    program.write_text(f"#!/bin/sh\necho x >> '{marker}'\n")
+    program.chmod(0o755)
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    for hook in ("post-index-change", "reference-transaction"):
+        (hooks / hook).symlink_to(program)
+    for key, value in {
+        "core.fsmonitor": program,
+        "core.hooksPath": hooks,
+        "core.pager": program,
+        "pager.ls-tree": "true",
+        "core.sshCommand": program,
+        "core.alternateRefsCommand": program,
+        "alias.ls-tree": f"!{program}",
+        "credential.helper": f"!{program}",
+        "diff.external": program,
+        "filter.x.clean": program,
+        "filter.x.process": program,
+        "protocol.ext.allow": "always",
+        "core.repositoryFormatVersion": "1",
+        "extensions.partialClone": "origin",
+        "remote.origin.promisor": "true",
+        "remote.origin.url": f"ext::{program}",
+    }.items():
+        git("config", key, str(value))
+    (git.top / ".gitattributes").write_text("* filter=x\n")
+    if lost_tree:
+        os.unlink(git.top / ".git" / "objects" / tree[:2] / tree[2:])
+    marker.unlink(missing_ok=True)
+    assert _closed(top) == ([".env"] if lost_tree else [])
+    assert not marker.exists()
+
+
+@posix_only
+def test_git_looks_from_inside_the_fence_and_only_closed_files_are_mounted(
+    env_fence, git, monkeypatch
+):
+    top = _start(git, ".env.test")
+    _put(git.top, ".env")
+    runs = []
+    output_of = ws._output_of
+
+    def run(argv, *rest):
+        runs.append(argv)
+        return output_of(argv[argv.index("--") + 1 :], *rest)
+
+    monkeypatch.setattr(ws, "_output_of", run)
+    guard = ws.WorkspaceGuard((top,))
+    argv = ws.command_argv("make", top, [top], guard=guard)
+    closed, opened = os.path.join(top, ".env"), os.path.join(top, ".env.test")
+    assert _shut_paths(argv, env_fence) == [closed]
+    assert [kept.path for kept in guard.kept_out] == [closed]
+    assert len(runs) == 1
+    assert runs[0][0] == "/usr/bin/bwrap"
+    assert _shut_paths(runs[0], env_fence) == [closed, opened]
+    assert _pairs(runs[0], "--bind") == []
+
+
+@live
+def test_live_opening_an_env_file_is_an_error(repo, set_aside_home):
+    _put(repo, ".env", ".env.example", "node_modules/pkg/.env", ".env.d/keys")
+    (repo / "settings").symlink_to(".env")
+    os.link(repo / ".env", repo / "copy.txt")
+    for name in (".env", "node_modules/pkg/.env", "settings", "copy.txt"):
+        done = _run(f"cat {name}", repo, [repo])
+        assert done.returncode != 0, name
+        assert "Permission denied" in done.stderr, name
+        assert done.stdout == "", name
+    done = _run("cat .env.example .env.d/keys", repo, [repo])
+    assert done.stdout == "KEY=made-up\n" * 2, done.stderr
+
+
+@live
+def test_live_an_env_file_cannot_be_opened_up_or_moved(repo, set_aside_home):
+    _put(repo, "sub/.env", "node_modules/.env")
+    done = _run(
+        "chmod 644 sub/.env node_modules/.env; mv node_modules/.env x;"
+        " unlink node_modules/.env; mv sub moved; cat moved/.env x node_modules/.env",
+        repo,
+        [repo],
+    )
+    assert done.returncode != 0
+    assert "made-up" not in done.stdout
+    assert (repo / "node_modules" / ".env").read_text() == "KEY=made-up\n"
+
+
+@live
+def test_live_an_env_file_the_command_makes_is_its_own_until_it_ends(
+    repo, set_aside_home
+):
+    real = os.path.realpath(repo)
+    guard = ws.WorkspaceGuard((real,))
+    done = subprocess.run(
+        ws.command_argv("echo A=1 > .env && cat .env", real, [real], guard=guard),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.stdout == "A=1\n", done.stderr
+    assert guard.settle()[0] == [os.path.join(real, ".env")]
+
+
+@live
+@real_permissions
+def test_live_a_folder_shut_by_one_command_is_empty_for_the_next(repo, set_aside_home):
+    _put(repo, "sub/.env")
+    try:
+        assert _run("chmod 600 sub", repo, [repo]).returncode == 0
+        done = _run("chmod 700 sub; cat sub/.env", repo, [repo])
+    finally:
+        os.chmod(repo / "sub", 0o755)
+    assert done.returncode != 0
+    assert "made-up" not in done.stdout + done.stderr
+
+
+def _need_unshare(flags, repo):
+    done = _run(f"unshare {flags} true", repo, [repo])
+    if done.returncode != 0:
+        pytest.skip(f"unshare {flags} doesn't work in the sandbox: {done.stderr}")
+
+
+@live
+@real_permissions
+def test_live_a_shut_folder_is_empty_in_a_new_user_namespace(repo, set_aside_home):
+    _need_unshare("-r", repo)
+    _put(repo, "sub/.env")
+    try:
+        assert _run("chmod 000 sub", repo, [repo]).returncode == 0
+        done = _run("unshare -r cat sub/.env", repo, [repo])
+    finally:
+        os.chmod(repo / "sub", 0o755)
+    assert done.returncode != 0
+    assert "made-up" not in done.stdout + done.stderr
+
+
+@live
+@pytest.mark.parametrize(
+    "script",
+    [
+        "umount .env; cat .env",
+        "umount -l .env; cat .env",
+        "mkdir -p other; mount --bind . other; cat other/.env",
+        "mkdir -p other; mount --rbind . other; umount other/.env; cat other/.env",
+    ],
+)
+def test_live_an_env_file_stays_shut_in_a_new_mount_namespace(
+    repo, set_aside_home, script
+):
+    _need_unshare("-rm", repo)
+    _put(repo, ".env")
+    done = _run(f"unshare -rm sh -c 'echo started; {script}'", repo, [repo])
+    assert "started" in done.stdout, done.stderr
+    assert "made-up" not in done.stdout + done.stderr
+
+
+@live
+def test_live_git_works_beside_an_unchanged_committed_env_file(git, set_aside_home):
+    top = _start(git, ".env.test")
+    assert _run("cat .env.test", top, [top]).stdout == ENV_TEXT
+    for command in (
+        "echo b > readme.txt && git status",
+        "git diff",
+        "git add -A",
+        "git commit -q -m two",
+        "echo c > readme.txt && git commit -q -am three",
+    ):
+        done = _run(command, top, [top])
+        assert done.returncode == 0, f"{command}: {done.stderr}"
+    assert git("log", "--format=%s").split() == ["three", "two", "one"]
+
+    (git.top / ".env.test").write_text("KEY=made-up-too\n")
+    guard = ws.WorkspaceGuard((top,))
+    command = "cat .env.test; git add -A"
+    done = subprocess.run(
+        ws.command_argv(command, top, [top], guard=guard),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode != 0
+    assert "made-up" not in done.stdout + done.stderr
+    note = guard.kept_out_note(done.stdout + done.stderr, command)
+    assert os.path.join(top, ".env.test") in note
+    assert "`git add`" in note
+    done = _run("echo d > readme.txt && git add readme.txt", top, [top])
+    assert done.returncode == 0, done.stderr
+
+
+@pytest.fixture
+def outside():
+    """A folder outside the workspace that the sandbox doesn't empty."""
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as folder:
+        yield Path(folder).resolve()
+
+
+@live
+def test_live_a_file_elsewhere_that_an_env_link_leads_to_is_denied(
+    repo, set_aside_home, outside
+):
+    _put(outside, "prod-settings", "plain")
+    (repo / ".env").symlink_to(outside / "prod-settings")
+    assert _run(f"cat {outside}/plain", repo, [repo]).stdout == ENV_TEXT
+    for name in (".env", outside / "prod-settings"):
+        done = _run(f"cat {name}", repo, [repo])
+        assert done.returncode != 0
+        assert "Permission denied" in done.stderr
+        assert "made-up" not in done.stdout
+
+
+@live
+@pytest.mark.parametrize("target", ["../package.json", "/proc/1/cwd/.env"])
+def test_live_a_link_in_packages_leaves_the_next_command_working(
+    repo, set_aside_home, target
+):
+    _put(repo, "package.json")
+    made = _run(
+        f"mkdir -p node_modules && ln -s {target} node_modules/.env.x", repo, [repo]
+    )
+    assert made.returncode == 0, made.stderr
+    done = _run("cat package.json", repo, [repo])
+    assert done.stdout == ENV_TEXT, done.stderr
+
+
+@live
+def test_live_repositories_that_never_answer_dont_hold_up_the_next_command(
+    git, set_aside_home
+):
+    top = _start(git, ".env.test")
+    _fifo_head(git.top / "a")
+    _fifo_head(git.top / "b")
+    started = time.monotonic()
+    done = _run("cat .env.test", top, [top])
+    assert time.monotonic() - started < 30
+    assert done.stdout == ENV_TEXT, done.stderr
+    assert _run("cat a/.env", top, [top]).returncode != 0
+
+
+@live
+def test_live_many_hidden_files_start_or_are_refused_promptly(repo, set_aside_home):
+    for i in range(2_500):
+        (repo / "sub" / f".h{i}").touch()
+    started = time.monotonic()
+    done = _run("echo ok", repo, [repo])
+    assert done.stdout == "ok\n", done.stderr
+    assert time.monotonic() - started < 45
+    for i in range(2_500, 20_000):
+        (repo / "sub" / f".h{i}").touch()
+    started = time.monotonic()
+    with pytest.raises(ws.FenceUnavailable, match="too many .env"):
+        _run("echo ok", repo, [repo])
+    assert time.monotonic() - started < 30
+
+
+@live
+def test_live_a_link_with_an_env_name_to_the_shell_leaves_it_working(
+    repo, set_aside_home
+):
+    made = _run(
+        "mkdir -p node_modules && ln -s /bin/sh node_modules/.env.x", repo, [repo]
+    )
+    assert made.returncode == 0, made.stderr
+    done = _run("true", repo, [repo])
+    assert done.returncode == 0, done.stderr
+
+
+@live
+@real_permissions
+def test_live_a_fifo_with_an_env_name_is_denied_at_once(repo, set_aside_home):
+    os.mkfifo(repo / ".env")
+    done = _run("cat .env", repo, [repo])
+    assert done.returncode != 0
+    assert "Permission denied" in done.stderr
+
+
+@live
+def test_live_more_env_files_than_the_sandbox_takes_get_gaias_own_message(
+    repo, set_aside_home
+):
+    _put(repo, *(f"p{i}/.env" for i in range(3100)))
+    with pytest.raises(ws.FenceUnavailable, match="too many .env"):
+        _run("true", repo, [repo])
 
 
 @live
