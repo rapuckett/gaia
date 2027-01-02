@@ -658,7 +658,7 @@ export interface GaiaClient {
      * Saves the custom model ID (`''` clears it), the dynamic-tools switch, the summarize-long-chats switch or the agent program; answers the settings as now
      * saved, with the custom ID's `model_status`. An agent program not on the PC is a 422, and a switch while an answer runs a 409.
      */
-    updateSettings(patch: { custom_model?: string; dynamic_tools?: boolean; flagship_agent?: FlagshipAgent; history_compaction?: boolean }, options?: RequestOptions): Promise<Settings>;
+    updateSettings(patch: { custom_model?: string; expected_custom_model?: string; dynamic_tools?: boolean; flagship_agent?: FlagshipAgent; history_compaction?: boolean }, options?: RequestOptions): Promise<Settings>;
     /** Both agent programs (gaiapy, gaiacpp): which is saved, whether each is on the PC, and any gaiacpp download running. */
     getAgentPrograms(options?: RequestOptions): Promise<AgentPrograms>;
     /** Starts gaiacpp's download on the PC, or joins the one running; follow it with `getAgentDownload`. */

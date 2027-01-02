@@ -5,7 +5,7 @@ import { distinctLabels, shortModelName } from '@webui/utils/modelList.core';
 import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
 
-import type { ActiveModel, PermissionMode, ProviderModel, ProviderModelsResponse, ProviderSummary, SessionPermissions } from '@/api/client.types';
+import type { ActiveModel, PermissionMode, ProviderModel, ProviderModelsResponse, ProviderSummary, SessionPermissions, Settings } from '@/api/client.types';
 import { DOWNLOAD_POLL_MS, STATUS_POLL_MS } from '@/api/constants';
 import { useFeaturesChangedStore } from '@/state/featuresChanged';
 import { usePickLoadStore } from '@/state/pickLoad';
@@ -13,6 +13,7 @@ import { usePickLoadStore } from '@/state/pickLoad';
 import { useGaiaClient } from './GaiaClientProvider';
 import { modelKeys } from './models';
 import type { SendAsking } from './lowDisk';
+import { privacyKeys } from './privacy';
 import { queryKeys, requireClient } from './queries';
 
 export const modelMenuKeys = {
@@ -99,6 +100,31 @@ export function useSelectModel() {
             void queryClient.invalidateQueries({ queryKey: modelMenuKeys.active });
             void queryClient.invalidateQueries({ queryKey: modelKeys.local });
             void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+        },
+    });
+}
+
+/** Clears the custom model ID a reply failed on, only while it is still the one set: `mutate(modelId)`. */
+export function useClearCustomModel() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<Settings, Error, string>({
+        mutationFn: (model) => requireClient(client).updateSettings({ custom_model: '', expected_custom_model: model }),
+        onSuccess: (settings, model) => {
+            queryClient.setQueryData(privacyKeys.settings, settings);
+            // The PC starts loading the local model it went back to; follow it like a pick.
+            requireClient(client)
+                .getActiveModel()
+                .then((active) => {
+                    if (active.model && !active.remote && active.model !== model) usePickLoadStore.getState().watch(requireClient(client), active.model);
+                })
+                .catch((err: unknown) => console.warn('Could not read the model in use after clearing the custom model ID', err));
+        },
+        onSettled: () => {
+            void queryClient.invalidateQueries({ queryKey: modelMenuKeys.active });
+            void queryClient.invalidateQueries({ queryKey: modelKeys.local });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.systemStatus });
         },
     });
 }
