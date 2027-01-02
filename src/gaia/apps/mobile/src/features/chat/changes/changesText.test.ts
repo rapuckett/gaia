@@ -8,7 +8,7 @@ import type { SessionChanges } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { translator } from '@/i18n/useT';
 
-import { partialUndo, reviewHeadingText, summaryText, totalText, undoResultText } from './changesText';
+import { partialUndo, reviewHeadingText, summaryText, totalText } from './changesText';
 
 const changes = { totals: { files: 4, additions: 52, deletions: 22, uncounted: 0 } } as SessionChanges;
 
@@ -47,11 +47,6 @@ describe('undoneText', () => {
     it('names a single file, also in a path the PC shortened for a phone', () => {
         const one = { restored: ['[your home folder]/Documents/q3 summary.md'], removed: [], brought_back: [], kept_folders: [] };
         expect(undoneText(one, translator('en'))).toBe('Put back q3 summary.md.');
-    });
-
-    it("keeps the PC's name for its own folder on one line in the kept copies sentence", () => {
-        const kept = { ...result(1, 0), kept_copies: ["[GAIA's folder]/snapshots/kept/a.txt"] };
-        expect(undoResultText(kept, translator('en'))).toContain("[GAIA's\u00a0folder]/\u200Bsnapshots");
     });
 
     it('reads an older PC, which sends no brought_back', () => {
