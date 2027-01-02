@@ -697,6 +697,13 @@ bool runsOthers(const std::string& program) {
     return std::find(kRunners.begin(), kRunners.end(), program) != kRunners.end();
 }
 
+// Programs that run what a pipe hands them and that the shell guard doesn't read as shells.
+bool readsCommandsFromPipe(const std::string& program) {
+    static const std::vector<std::string> kReaders = {"fish", "csh", "tcsh", "pwsh", "powershell", "cmd",
+                                                      "parallel", "at", "batch"};
+    return std::find(kReaders.begin(), kReaders.end(), detail::programName(program)) != kReaders.end();
+}
+
 // Modules `-m` may run on a card: they run no other file and no code handed to them.
 bool knownSafeModule(const std::string& module) {
     static const std::vector<std::string> kModules = {"http.server", "json.tool", "base64",
@@ -1134,13 +1141,43 @@ bool restoreQuotedPrograms(const std::vector<std::string>& names, std::vector<st
     return next == names.size();
 }
 
+bool programIsPythonInDisguise(const std::string& word, const std::string& cwd);
+
+// Whether a program run by path, from a folder the line may have reached by then, is Python under
+// another name. One named python is judged elsewhere.
+bool runsDisguisedPython(const std::vector<ShellScriptInvocation>& ran) {
+    return std::any_of(ran.begin(), ran.end(), [](const ShellScriptInvocation& r) {
+        if (r.language != "file" || pythonProgram(r.word) || unfamiliarPython(r.word)) return false;
+        // By links as the kernel opens it, and by name for a folder the line makes first.
+        return programIsPythonInDisguise(r.word, r.cwd) || programIsPythonInDisguise(r.path, r.cwd);
+    });
+}
+
+// Whether a program is run by path from a folder worked out while the line runs, so it can't be looked up.
+bool runsUnseenProgram(const std::vector<ShellScriptInvocation>& ran) {
+    return std::any_of(ran.begin(), ran.end(),
+                       [](const ShellScriptInvocation& r) { return r.language == "file" && r.folderUnknown; });
+}
+
+std::vector<ShellScriptInvocation> programsRun(const std::string& command, const std::string& cwd,
+                                               const std::map<std::string, std::string>& env) {
+    std::vector<ShellScriptInvocation> ran;
+    judgeShellCommandWithScripts(command, cwd, env, nullptr, &ran);
+    return ran;
+}
+
 // Whether the shell guard finds Python somewhere on the line: a script handed to it, or an
-// interpreter inside find -exec, eval or a variable.
+// interpreter inside find -exec, eval or a variable. `besideRun`: so does anything it can't read.
+// `piped`: so does a shell that reads its commands from a file.
 bool guardSeesPython(const std::string& command, const std::string& cwd,
-                     const std::map<std::string, std::string>& env) {
-    const ShellJudgement judged = judgeShellCommand(command, cwd, env, nullptr);
+                     const std::map<std::string, std::string>& env, bool besideRun = false, bool piped = false) {
+    std::vector<ShellScriptInvocation> ran;
+    const ShellJudgement judged = judgeShellCommandWithScripts(command, cwd, env, nullptr, &ran);
+    if (runsDisguisedPython(ran)) return true;
+    if (besideRun && !judged.hidden.empty()) return true;
     for (const auto& [language, path] : judged.scripts) {
         if (language == "python" || (language == "file" && pythonFileWord(path))) return true;
+        if (piped && language == "sh") return true;
     }
     for (const auto& line : judged.resolvedLines) {
         for (size_t from = 0; from < line.size();) {
@@ -1508,6 +1545,7 @@ struct PythonRun {
     bool environment = false;    // a File whose start-up is in `environment` doubt
     std::vector<std::filesystem::path> doubts;  // the paths in doubt its card names
     std::string variable;                       // for Unsure: the variable the session changed, if that is why
+    bool unseenProgram = false;  // for None: runs a program from a folder worked out while the line runs
 };
 
 // Whether the program a segment runs is Python under another name: a file whose real name is
@@ -1572,20 +1610,22 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
     PythonRun none, unsure, environment;
     unsure.kind = environment.kind = PyRun::Unsure;
     environment.why = Unsure::Environment;
+    // For a line with no Python run found on it.
+    const auto withoutRun = [&]() -> PythonRun {
+        if (guardSeesPython(command, cwd, env)) return unsure;
+        none.unseenProgram = runsUnseenProgram(programsRun(command, cwd, env));
+        return none.unseenProgram && mentionsPython(command) ? unsure : none;
+    };
     // cmd.exe reads quotes and `cd` differently and runs a python.bat in the folder first.
-    if (!posixShell) return mentionsPython(command) || guardSeesPython(command, cwd, env) ? unsure : none;
+    if (!posixShell) return mentionsPython(command) ? unsure : withoutRun();
     std::vector<std::string> quoted;
     const std::string line = dropOutputRedirects(dropQuietRedirects(standInQuotedPrograms(command, quoted), true));
     std::vector<std::vector<std::string>> segments;
-    if (!splitShellCommand(line, true, segments)) {
-        return mentionsPython(command) || guardSeesPython(command, cwd, env) ? unsure : none;
-    }
+    if (!splitShellCommand(line, true, segments)) return mentionsPython(command) ? unsure : withoutRun();
     std::vector<std::string> seps, raws;
     segmentSeparators(line, seps, raws);
-    if (raws.size() != segments.size()) return mentionsPython(command) ? unsure : none;
-    if (!restoreQuotedPrograms(quoted, segments, raws)) {
-        return mentionsPython(command) || guardSeesPython(command, cwd, env) ? unsure : none;
-    }
+    if (raws.size() != segments.size()) return mentionsPython(command) ? unsure : withoutRun();
+    if (!restoreQuotedPrograms(quoted, segments, raws)) return mentionsPython(command) ? unsure : withoutRun();
 
     std::vector<SegmentRun> runs;
     size_t at = segments.size(), count = 0;
@@ -1601,11 +1641,27 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
             return unsure;  // on a line with a quoted name, a program that speaks of Python may run it; cd runs none
         }
     }
-    if (count == 0) return guardSeesPython(command, cwd, env) ? unsure : none;
+    if (count == 0) return withoutRun();
     if (count > 1) return unsure;
-    // The card shows one run, so nothing beside it may start Python too.
+    // The card shows one run, so nothing beside it may start Python too, in whichever folder the line has
+    // reached. Commands joined by pipes are judged as one; what the run's output is piped to must only read, below.
+    const std::vector<ShellScriptInvocation> ran = programsRun(command, cwd, env);
+    if (runsDisguisedPython(ran) || runsUnseenProgram(ran)) return unsure;
     for (size_t k = 0; k < segments.size(); ++k) {
-        if (k != at && guardSeesPython(detail::trimAllSpace(raws[k]), cwd, env)) return unsure;
+        std::string group;
+        size_t joined = 0;
+        bool shellFromPipe = false;
+        for (; k < segments.size() && k != at; ++k) {
+            group += (joined ? " | " : "") + detail::trimAllSpace(raws[k]);
+            shellFromPipe = shellFromPipe ||
+                            (joined && (readsCommandsFromPipe(runs[k].program) ||
+                                        // Behind sudo or timeout too; `grep fish` only reads.
+                                        (std::any_of(segments[k].begin(), segments[k].end(), readsCommandsFromPipe) &&
+                                         !isReadOnlyShellCommand(detail::trimAllSpace(raws[k]), true, cwd))));
+            ++joined;
+            if (k >= seps.size() || seps[k] != "|") break;
+        }
+        if (joined && (shellFromPipe || guardSeesPython(group, cwd, env, true, joined > 1))) return unsure;
     }
     const SegmentRun& run = runs[at];
     if (run.kind == PyRun::Unsure) return run.why == Unsure::Environment ? environment : unsure;
@@ -1624,7 +1680,7 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
 
     // Where the run starts: only `cd <folder> &&` segments ahead of it move there.
     std::error_code ec;
-    fs::path folder = fs::weakly_canonical(fs::u8path(cwd), ec);
+    fs::path folder = fs::absolute(fs::u8path(cwd), ec);  // as the shell spells it, links kept, until every cd is read
     if (ec) return unsure;
     const bool cdPath = !getEnvVar("CDPATH").empty() || env.count("CDPATH");
     for (size_t k = 0; k < segments.size(); ++k) {
@@ -1648,8 +1704,10 @@ PythonRun analyzePythonRun(const std::string& command, const std::string& cwd,
         const fs::path byName = fs::canonical(target.lexically_normal(), a);
         const fs::path byLinks = fs::canonical(target, b);
         if (a || b || byName != byLinks || !fs::is_directory(byName, a)) return unsure;
-        folder = byName;
+        folder = target.lexically_normal();
     }
+    folder = fs::weakly_canonical(folder, ec);
+    if (ec) return unsure;
     // What the run's output is piped to runs beside it, so it must only read.
     for (size_t k = at; k < seps.size() && seps[k] == "|"; ++k) {
         if (!isReadOnlyShellCommand(detail::trimAllSpace(raws[k + 1]), true, folder.u8string())) return unsure;
@@ -1710,7 +1768,8 @@ bool shellCommandHasScriptCard(const std::string& command, const std::string& cw
 
 bool shellCommandStartsPython(const std::string& command, const std::string& cwd,
                               const std::map<std::string, std::string>& env, bool posixShell) {
-    return analyzePythonRun(command, cwd, env, posixShell).kind != PyRun::None;
+    const PythonRun run = analyzePythonRun(command, cwd, env, posixShell);
+    return run.kind != PyRun::None || run.unseenProgram;
 }
 
 std::optional<json> shellScriptPreview(const std::string& command, const std::string& cwd,

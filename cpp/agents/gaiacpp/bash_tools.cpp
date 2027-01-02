@@ -260,7 +260,9 @@ public:
         // Inline code (python -c, a heredoc) counts; a plain `cd "C:/project"` must not copy the project.
         const bool inlineCode = command.find(" -c") != std::string::npos || command.find("<<") != std::string::npos;
         std::string source = inlineCode ? command : "";
-        for (const auto& [language, script, cwd] : scripts) {
+        for (const auto& [language, script, cwd, word, folderUnknown] : scripts) {
+            (void)word;
+            (void)folderUnknown;
             if (language == "black") {
                 const auto path = hostPath(script);
                 if (!path.empty()) {
