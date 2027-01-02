@@ -6,7 +6,7 @@ import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } 
 import { View, type AccessibilityActionEvent, type AccessibilityActionInfo, type GestureResponderEvent } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Text } from '../text/Text';
-import { Icon } from './Icon';
+import { Icon, useIconPx } from './Icon';
 import { AWAY_OPACITY, LockMark, LockReason, useLockable, type Locked } from './locked';
 import { Pressable, RIPPLE } from './Pressable';
 import { Spinner } from './Spinner';
@@ -120,6 +120,7 @@ export function Button({
             {mark}
         </FirstLine>
     );
+    const iconBox = useIconPx('sm', true, maxScale);
     const glyph = (mark: LucideIcon) => <Icon icon={mark} size="sm" tone={v.tone} scaled maxScale={maxScale} />;
     const button = (
         <Animated.View
@@ -164,7 +165,7 @@ export function Button({
                 >
                     <Row gap="sm" justify="center" align="start">
                         {lock.mark ? onFirstLine(<LockMark />) : null}
-                        {busy ? onFirstLine(<Spinner size="sm" tone={v.tone} />) : icon ? onFirstLine(glyph(icon)) : null}
+                        {busy ? onFirstLine(<Spinner size="sm" tone={v.tone} box={icon ? iconBox : undefined} />) : icon ? onFirstLine(glyph(icon)) : null}
                         <View style={{ flexShrink: 1, minWidth: 0, paddingVertical: labelInset }}>
                             <Text role={labelRole} weight="medium" tone={v.tone} align="center" glossInline maxScale={maxScale}>
                                 {label}

@@ -24,6 +24,12 @@ const DIRECTIONAL = new Set([
     'PanelLeftOpen',
 ]);
 
+/** The drawn size in points of an icon of `size`, the same figure `Icon` uses. */
+export function useIconPx(size: keyof typeof SIZES, scaled?: boolean, maxScale: number = ICON_MAX_FONT_SCALE): number {
+    const { fontScale } = useWindowDimensions();
+    return SIZES[size] * (scaled ? Math.min(Math.max(fontScale, 1), ICON_MAX_FONT_SCALE, maxScale) : 1);
+}
+
 export interface IconProps {
     icon: LucideIcon;
     size?: keyof typeof SIZES;
@@ -45,8 +51,7 @@ export function Icon({ icon: Glyph, size = 'md', tone = 'secondary', color, duo,
     const { colors } = useTheme();
     const rtl = useDirection() === 'rtl';
     const mirror = rtl && !fixed && DIRECTIONAL.has(Glyph.displayName ?? '');
-    const { fontScale } = useWindowDimensions();
-    const px = SIZES[size] * (scaled ? Math.min(Math.max(fontScale, 1), ICON_MAX_FONT_SCALE, maxScale) : 1);
+    const px = useIconPx(size, scaled, maxScale);
     return (
         <Glyph
             size={px}
