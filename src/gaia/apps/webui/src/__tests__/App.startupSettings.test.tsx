@@ -126,13 +126,25 @@ describe('settings read before the backend listens', () => {
         mocked.listAllPermissions.mockRejectedValueOnce(NOT_LISTENING());
         render(<App />);
         await advance(0);
-        expect(screen.getByRole('button', { name: 'Permission mode: ask before acting' })).toBeInTheDocument();
+        // No guessed mode while the default is unread: it would change under the person.
+        expect(screen.getByRole('button', { name: 'Permission mode: Checking…' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Permission mode: ask before acting' })).not.toBeInTheDocument();
 
         await advance(1_100);
         expect(screen.getByRole('button', { name: 'Permission mode: full access' })).toBeInTheDocument();
 
         await send('go');
         expect(mocked.setPermissionMode).toHaveBeenCalledWith('sess-new-0001', 'full_access');
+    });
+
+    it('a fresh install\'s first chat shows Auto from the server, never Ask first', async () => {
+        mocked.listAllPermissions.mockResolvedValue({ default_mode: 'auto', sessions: [] });
+        render(<App />);
+        expect(screen.queryByRole('button', { name: 'Permission mode: ask before acting' })).not.toBeInTheDocument();
+        await advance(0);
+        expect(screen.getByRole('button', { name: /^Permission mode: auto/ })).toBeInTheDocument();
+        await send('go');
+        expect(mocked.setPermissionMode).toHaveBeenCalledWith('sess-new-0001', 'auto');
     });
 
     it('reads the saved default before applying a guess, when sent before the retry', async () => {

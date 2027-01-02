@@ -15,7 +15,7 @@ const mockedApi = vi.mocked(api);
 
 beforeEach(() => {
     vi.clearAllMocks();
-    useChatStore.setState({ draftPermissionMode: 'ask' });
+    useChatStore.setState({ draftPermissionMode: 'ask', draftPermissionModeChosen: false, defaultPermissionMode: 'ask', defaultPermissionModeKnown: true });
     useNotificationStore.setState({ notifications: [] });
     mockedApi.getPermissions.mockResolvedValue({ session_id: 'chat-1', mode: 'ask', grants: [] });
     mockedApi.setPermissionMode.mockResolvedValue({ session_id: 'chat-1', mode: 'full_access', grants: [] });
@@ -183,6 +183,21 @@ describe('PermissionModeChip in workspace mode', () => {
 });
 
 describe('PermissionModeChip before the chat exists', () => {
+    it('shows no mode until the saved default arrives, then the default', () => {
+        useChatStore.setState({ defaultPermissionModeKnown: false });
+        render(<PermissionModeChip sessionId={null} />);
+        expect(screen.getByRole('button', { name: 'Permission mode: Checking…' })).toBeInTheDocument();
+        act(() => useChatStore.getState().setDefaultPermissionMode('auto'));
+        expect(screen.getByRole('button', { name: 'Permission mode: auto' })).toBeInTheDocument();
+    });
+
+    it('shows a mode the person picked while the default is still unread', () => {
+        useChatStore.setState({ defaultPermissionModeKnown: false });
+        render(<PermissionModeChip sessionId={null} />);
+        fireEvent.click(within(openMenu()).getByRole('button', { name: /^Auto/ }));
+        expect(screen.getByRole('button', { name: 'Permission mode: auto' })).toBeInTheDocument();
+    });
+
     it('holds Workspace until the new chat has a session and folders to check', () => {
         render(<PermissionModeChip sessionId={null} />);
         fireEvent.click(within(openMenu()).getByRole('button', { name: /Workspace/ }));
