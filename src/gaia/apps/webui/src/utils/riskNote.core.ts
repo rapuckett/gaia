@@ -26,6 +26,7 @@ const FIXED_NOTES: readonly MessageKey[] = [
 ];
 
 /** Earlier wordings, which a PC on an older version still sends. */
+// english: matched against the note an older PC sends, never shown
 const EARLIER_NOTES: ReadonlyArray<readonly [string, MessageKey]> = [['Can run any code, with your permissions.', 'prompt.note.anyCode']];
 
 /** The same notes where the card offers no Allow to name. */
