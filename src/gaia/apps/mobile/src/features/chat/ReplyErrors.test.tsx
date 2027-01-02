@@ -3,6 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { failureLine } from '@webui/voice/turnTap.core';
@@ -11,7 +12,7 @@ import { GaiaUnreachableError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
-import { ThemeProvider } from '@/ui';
+import { Notice, ThemeProvider } from '@/ui';
 
 import { chatErrorInfo } from './chatErrors';
 import { TailIssues } from './ReplyErrors';
@@ -61,6 +62,7 @@ describe('a reply the phone lost its connection to', () => {
                         <ThemeProvider>
                             <Tail tail={lost} line={null} onTryAgain={() => {}} onContinue={() => {}} />
                             <TailIssues tail={lost} local />
+                            <Notice tone="warning" message="amber" testID="amber" />
                         </ThemeProvider>
                     </GaiaClientProvider>
                 </QueryClientProvider>
@@ -71,6 +73,8 @@ describe('a reply the phone lost its connection to', () => {
         expect(screen.queryByText(t('msg.error'))).toBeNull();
         expect(screen.queryByTestId('see-logs')).toBeNull();
         expect(screen.getByTestId('try-again')).toBeTruthy();
+        const box = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).backgroundColor;
+        expect(box('reply-error')).toBe(box('amber'));
     });
 
     it('is read aloud in voice mode in the same words', () => {
