@@ -113,7 +113,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
     const readable = !streaming && !cancelled && !activity.isError && spoken.trim() !== '';
     // Stopped before its answer: what the turn wrote to the user is in its notes, so Copy takes those.
     const stoppedNotes = useMemo(
-        () => (cancelled ? activity.steps.filter((s) => s.type === 'commentary').map((s) => s.detail?.trim() ?? '').filter(Boolean).join('\n\n') : ''),
+        () => (cancelled ? activity.steps.filter((s) => s.type === 'commentary').map((s) => withoutSpokenTags(s.detail?.trim() ?? '')).filter(Boolean).join('\n\n') : ''),
         [cancelled, activity.steps],
     );
     const showAllStats = useAppearance((s) => s.showAnswerStats);

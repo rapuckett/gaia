@@ -10,6 +10,7 @@ import { isErrorContent, namesAgentLog } from '@webui/utils/answerErrors.core';
 import { splitReplyCut } from '@webui/utils/replyCut.core';
 
 import type { Message } from '@/api/client.types';
+import { GaiaUnreachableError } from '@/api/errors';
 import { useHasAgentChoice, useSession } from '@/data';
 import { SaveReportAction } from '@/features/logs/SaveReportAction';
 import { AgentRecovery } from '@/features/new-chat/AgentRecovery';
@@ -220,7 +221,7 @@ export function TailIssues({ tail, local }: { tail: TurnTail; local: boolean }) 
     // The model-server fix names the failure; "Something went wrong" beside it would say it twice.
     const banner = !!tail.errorBanner && !serverDown;
     const report = !!error && chatErrorInfo(error, t).kind !== 'stream';
-    const showLog = ended && local && !!tail.failedReply && !tail.shownOnReply;
+    const showLog = ended && local && !!tail.failedReply && !tail.shownOnReply && !(error instanceof GaiaUnreachableError);
     const showReportNote = ended && !!error && namesFailureRecord(error);
     if (!banner && !serverDown && !policyAlert && !report && !showLog && !showReportNote) return null;
     return (

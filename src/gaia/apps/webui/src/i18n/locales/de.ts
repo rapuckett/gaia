@@ -6549,6 +6549,7 @@ const messages: Messages = {
     'mobileApp.error.audioTooLarge': 'Das Audio ist größer als {size}, deshalb lädt dieses Handy es nicht.',
     'mobileApp.error.streamClosed': 'GAIA hat die Verbindung geschlossen, bevor die Antwort fertig war. Sende die Nachricht erneut. Wenn es weiter passiert, sieh im GAIA-Protokoll auf deinem PC nach.',
     'mobileApp.error.streamBroke': 'Die Verbindung zu GAIA ist abgebrochen, während die Antwort eintraf. Die Antwort wird auf deinem PC womöglich noch fertig: Öffne diesen Chat in einer Minute erneut, um sie zu sehen.',
+    'mobileApp.error.connectionLost': 'Dein Handy hat die Verbindung zu deinem PC verloren. GAIA arbeitet dort womöglich noch an dieser Antwort.',
     'mobileApp.error.badEvent': 'GAIA hat ein Antwortereignis gesendet, das dieses Handy nicht lesen kann: {preview}',
     'mobileApp.error.photosDenied': 'GAIA kann deine Fotos nicht öffnen. Erlaube GAIA in den Einstellungen deines Handys den Zugriff auf Fotos und versuche es dann erneut.',
     'mobileApp.error.noConnection': 'Es ist kein PC verbunden. Koppel dieses Handy zuerst mit deinem PC.',
