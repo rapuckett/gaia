@@ -44,61 +44,62 @@ export function QuickTour({ available, onExample }: QuickTourProps) {
     return (
         <Collapse show={available && status === 'due'} gap={space.lg}>
             <Surface tone="card" radius="lg" padding="md" border testID="quick-tour" accessibilityLabel={t('tour.title')}>
-                <View accessibilityLiveRegion="polite">
-                    <Swap keyed={step}>
-                        {current === undefined ? (
-                            <Row gap="sm" align="start">
-                                <View style={{ flex: 1 }}>
-                                    <Pressable accessibilityLabel={`${t('tour.title')}. ${t('mobileApp.tour.invite')}`} onPress={() => go(1)} testID="quick-tour-open">
-                                        <Row gap="sm" align="center">
-                                            <Stack gap="xs" flex={1}>
-                                                <Text role="ui" weight="semibold">
-                                                    {t('tour.title')}
-                                                </Text>
-                                                <Text role="label" tone="secondary">
-                                                    {t('mobileApp.tour.invite')}
-                                                </Text>
-                                            </Stack>
-                                            <Icon icon={ChevronRight} size="sm" tone="muted" />
-                                        </Row>
-                                    </Pressable>
-                                </View>
-                                {close}
-                            </Row>
-                        ) : (
-                            <Stack gap="xs">
+                <Stack gap="md">
+                    <View accessibilityLiveRegion="polite">
+                        <Swap keyed={step}>
+                            {current === undefined ? (
                                 <Row gap="sm" align="start">
-                                    <Stack gap="xs" flex={1}>
-                                        <Text role="caption" tone="muted">
-                                            {isolate(`${step} / ${STEPS.length}`, 'ltr')}
-                                        </Text>
-                                        <Text role="ui" weight="semibold" accessibilityRole="header">
-                                            {t(current.title)}
-                                        </Text>
-                                    </Stack>
+                                    <View style={{ flex: 1 }}>
+                                        <Pressable accessibilityLabel={`${t('tour.title')}. ${t('mobileApp.tour.invite')}`} onPress={() => go(1)} testID="quick-tour-open">
+                                            <Row gap="sm" align="center">
+                                                <Stack gap="xs" flex={1}>
+                                                    <Text role="ui" weight="semibold">
+                                                        {t('tour.title')}
+                                                    </Text>
+                                                    <Text role="label" tone="secondary">
+                                                        {t('mobileApp.tour.invite')}
+                                                    </Text>
+                                                </Stack>
+                                                <Icon icon={ChevronRight} size="sm" tone="muted" />
+                                            </Row>
+                                        </Pressable>
+                                    </View>
                                     {close}
                                 </Row>
-                                <Text role="label" tone="secondary">
-                                    {t(current.hint)}
-                                </Text>
-                            </Stack>
-                        )}
-                    </Swap>
-                </View>
-                {current === undefined ? null : (
-                    <Stack paddingY="sm">
+                            ) : (
+                                <Stack gap="xs">
+                                    <Row gap="sm" align="start">
+                                        <Stack gap="xs" flex={1}>
+                                            <Text role="caption" tone="muted">
+                                                {isolate(`${step} / ${STEPS.length}`, 'ltr')}
+                                            </Text>
+                                            <Text role="ui" weight="semibold" accessibilityRole="header">
+                                                {t(current.title)}
+                                            </Text>
+                                        </Stack>
+                                        {close}
+                                    </Row>
+                                    <Text role="label" tone="secondary">
+                                        {t(current.hint)}
+                                    </Text>
+                                </Stack>
+                            )}
+                        </Swap>
+                    </View>
+                    {current === undefined ? null : (
                         <Row gap="sm" wrap justify="end">
                             {step === 1 ? <Button size="sm" variant="ghost" label={t('tour.try')} onPress={() => onExample(t.bare('tour.prompt.example'))} testID="quick-tour-try" /> : null}
                             {step > 1 ? <Button size="sm" variant="secondary" label={t('setup.back')} onPress={() => go(step - 1)} testID="quick-tour-back" /> : null}
                             <Button
                                 size="sm"
+                                variant="primary"
                                 label={step === STEPS.length ? t('voice.gotIt') : t('tour.next')}
                                 onPress={step === STEPS.length ? endQuickTour : () => go(step + 1)}
                                 testID="quick-tour-next"
                             />
                         </Row>
-                    </Stack>
-                )}
+                    )}
+                </Stack>
             </Surface>
         </Collapse>
     );
