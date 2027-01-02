@@ -29,8 +29,8 @@ const CHAT_APP_PATH = path.join(__dirname, '../../src/gaia/apps/webui');
 const EN_MESSAGES = (() => {
   const src = fs.readFileSync(path.join(CHAT_APP_PATH, 'src/i18n/locales/en.ts'), 'utf8');
   const messages = {};
-  for (const m of src.matchAll(/^\s*'([\w.-]+)':\s*'((?:[^'\\]|\\.)*)',\s*$/gm)) {
-    messages[m[1]] = m[2].replace(/\\(.)/g, '$1');
+  for (const m of src.matchAll(/^\s*'([\w.-]+)':\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"),\s*$/gm)) {
+    messages[m[1]] = (m[2] ?? m[3]).replace(/\\(.)/g, '$1');
   }
   return messages;
 })();
