@@ -3430,14 +3430,21 @@ constexpr SectionEntry kSections[] = {
          "  Commands can read your files except GAIA's own data (`~/.gaia`), credential\n"
          "  files and folders (`~/.ssh`, `~/.aws`, `~/.npmrc`, browser profiles\342\200\246), the\n"
          "  folders you removed from the chat, and the sockets that would start a\n"
-         "  program outside the sandbox. A command that writes past the chat's folders\n"
-         "  fails there, and the agent is told where it may write.\n"
-         "- **Everything else asks**, as in Ask: a command that names a path outside the",
+         "  program outside the sandbox. A command can open a `.env` file (`.env`,\n"
+         "  `.env.local` and the like) that is in the chat's folders when it starts only\n"
+         "  if the file is checked into git and unchanged. The templates `.env.example`",
      "",
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 Workspace \342\200\272 What Workspace allows, blocks and needs",
-     "  chat's folders, installs into the system, pushes to a remote or reaches your\n"
+     "  and `.env.sample` stay readable, and so do copies under other names, versions\n"
+         "  saved in git, and `.env` files in folders above the chat's. A tool that needs\n"
+         "  a closed `.env` file, such as a Vite build, fails there. In Ask, GAIA asks\n"
+         "  first and then runs the command outside the sandbox. What a command prints\n"
+         "  goes to the chat's model. A command that writes past the chat's folders\n"
+         "  fails there, and the agent is told where it may write.\n"
+         "- **Everything else asks**, as in Ask: a command that names a path outside the\n"
+         "  chat's folders, installs into the system, pushes to a remote or reaches your\n"
          "  local network, one that starts outside the folders, one that needs the\n"
          "  internet (`pip install`, `npm install`, `git fetch`, `curl`), the Python\n"
          "  tools, and every other gated tool. A question nobody answers times out as in Ask, and\n"
@@ -3452,9 +3459,12 @@ constexpr SectionEntry kSections[] = {
          "folders, a build script, `node_modules` or a commit included, so look over what\n"
          "you later run or push from them yourself. Workspace is set per chat; new chats start in Ask, Auto\n"
          "or Full access. The activity shows one **Workspace** chip listing the actions\n"
-         "that ran without a question.\n"
-         "\n"
-         "The native agent supports Workspace edits.\n"
+         "that ran without a question.",
+     "",
+     ""},
+    {"agent_ui",
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 Workspace \342\200\272 What Workspace allows, blocks and needs",
+     "The native agent supports Workspace edits.\n"
          "On Linux, shell commands also need the workspace guard and its sandbox\n"
          "dependencies. If the shield reports an older agent contract, update GAIA\n"
          "and restart the chat.",
@@ -6419,10 +6429,20 @@ constexpr SectionEntry kSections[] = {
          "workspace guard and bubblewrap are available. The guard allows writes in\n"
          "the granted folders and a private temporary directory. It isolates the\n"
          "network, masks credential locations and checks for changes to protected\n"
-         "paths when the command exits. Commands can still read most local files.\n"
-         "Changes to the shell's directory and environment last only for that command.\n"
-         "\n"
-         "The Python SDK and daemon supply the interpreter for the guard. For a\n"
+         "paths when the command exits. Commands can still read most local files. They can\n"
+         "open a `.env` file (`.env`, `.env.local` and the like) that is in the granted\n"
+         "folders when the command starts only if it is checked into git and unchanged.\n"
+         "The templates `.env.example` and `.env.sample` stay readable, and so do copies\n"
+         "under other names, versions saved in git, and `.env` files in folders above the\n"
+         "granted ones. A tool that needs a closed `.env` file, such as a Vite build,\n"
+         "fails there. With `/workspace off`, GAIA asks first and then runs the command\n"
+         "outside the sandbox. What a command prints goes to the session's model.\n"
+         "Changes to the shell's directory and environment last only for that command.",
+     "",
+     ""},
+    {"tui",
+     "Terminal UI \342\200\272 The boot sequence \342\200\272 When the agent asks first \342\200\272 Workspace mode",
+     "The Python SDK and daemon supply the interpreter for the guard. For a\n"
          "standalone terminal launch, set `GAIA_WORKSPACE_PYTHON` to the absolute\n"
          "path of a trusted Python interpreter with amd-gaia installed. Without the\n"
          "guard, or on Windows and macOS, commands keep their usual approval checks.\n"
@@ -6435,12 +6455,9 @@ constexpr SectionEntry kSections[] = {
          "Through the background service, the TUI checks for workspace support and\n"
          "sends the folder with the first message. The grant applies only to this\n"
          "chat. On that connection `Shift+Tab` cycles through ask, workspace and\n"
-         "full access.",
-     "",
-     ""},
-    {"tui",
-     "Terminal UI \342\200\272 The boot sequence \342\200\272 When the agent asks first \342\200\272 Workspace mode",
-     "For direct Claude access, launch the TUI with `--use-claude` and set `ANTHROPIC_API_KEY` in its environment.",
+         "full access.\n"
+         "\n"
+         "For direct Claude access, launch the TUI with `--use-claude` and set `ANTHROPIC_API_KEY` in its environment.",
      "",
      ""},
     {"tui",

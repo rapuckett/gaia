@@ -252,6 +252,7 @@ _USER_DATA_NAMES = (
     "browser",
     # Undo copies of files the agent changed — the user's own file contents.
     "snapshots",
+    "workspace-sandbox",
     "agents",
     "tui",
     "ui",

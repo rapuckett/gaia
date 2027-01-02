@@ -710,7 +710,14 @@ from writing anywhere else, and everything outside them asks as in Ask.
   Commands can read your files except GAIA's own data (`~/.gaia`), credential
   files and folders (`~/.ssh`, `~/.aws`, `~/.npmrc`, browser profiles…), the
   folders you removed from the chat, and the sockets that would start a
-  program outside the sandbox. A command that writes past the chat's folders
+  program outside the sandbox. A command can open a `.env` file (`.env`,
+  `.env.local` and the like) that is in the chat's folders when it starts only
+  if the file is checked into git and unchanged. The templates `.env.example`
+  and `.env.sample` stay readable, and so do copies under other names, versions
+  saved in git, and `.env` files in folders above the chat's. A tool that needs
+  a closed `.env` file, such as a Vite build, fails there. In Ask, GAIA asks
+  first and then runs the command outside the sandbox. What a command prints
+  goes to the chat's model. A command that writes past the chat's folders
   fails there, and the agent is told where it may write.
 - **Everything else asks**, as in Ask: a command that names a path outside the
   chat's folders, installs into the system, pushes to a remote or reaches your

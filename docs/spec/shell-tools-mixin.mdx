@@ -601,7 +601,40 @@ returns the folders a line runs fenced in, or `()`:
   it; hides GAIA's home, credential files and folders, token files, withheld
   folders, control sockets and `_PRIVILEGED_SOCKETS` (LXD, Incus, libvirt, the
   system bus) by name; unsets `DBUS_SYSTEM_BUS_ADDRESS`; and runs in its own PID, IPC and network namespaces: no network but
-  its own loopback. Once the command exits, however it ended,
+  its own loopback, and no capabilities, also when GAIA runs as root (the
+  startup probe reads `CapEff` in the sandbox, and the sandbox is unavailable
+  unless it is zero). A command there can open a `.env` file in the roots (named
+  `.env` or `.env.*`, in any case and in any folder, `node_modules` and caches
+  included) only when it is checked into git and unchanged. Any other that is
+  there when the command starts fails to open with "Permission denied". The
+  templates `.env.example` and `.env.sample` stay readable, and a folder named
+  `.env` is left as it is. Commands can still read copies under other names,
+  versions saved in git, and `.env` files in folders above the roots. A tool
+  that needs a closed file, such as a Vite build, fails there; in Ask, GAIA asks
+  first and then runs the command outside the sandbox. A link with a
+  `.env` name in a place `WorkspaceGuard.settle` checks counts as the file it
+  leads to, whatever that file's name and inside the roots or not. Any other link
+  (in `node_modules` or a cache, or without a `.env` name) counts only when the
+  file it leads to has a `.env` name itself. A link out of the roots that can't be
+  followed is ignored. One closed name of a file closes its other hard links in
+  the roots.
+  `_env_files` finds them just before the run, up to `MAX_ENV_SEARCHED` entries.
+  `_still_closed` then compares each file's bytes, up to `_MAX_ENV_BYTES`, with
+  the blob that `HEAD` of its repository holds at that path; `git ls-tree` names
+  the blob, run once for each repository inside the same sandbox with the roots
+  read-only, and any doubt leaves the file closed. Repositories nearest the top of
+  the roots come first, with `_GIT_SECONDS` for each and `_ALL_GIT_SECONDS` in
+  all; the first to run out of time ends the comparison. The run doesn't start
+  when a file left open has changed since it was compared. `_shut_file`, a file with no
+  permissions in `<gaia home>/workspace-sandbox/`, is mounted over each closed
+  file. The run doesn't start when there are more entries, when a check in the
+  sandbox can still open that file, or when there are more mounts than
+  bubblewrap takes. When the command fails and its output mentions a closed file
+  or a refused one, the result (`hint` here, `note` from
+  `gaia.workspace_command`) names the files kept out, without saying they caused
+  the failure; for a git command it adds that git can't read such a file there
+  and that files can be named in `git add`. What a command prints goes to the
+  chat's model. Once the command exits, however it ended,
   `WorkspaceGuard.settle` searches again and compares each such path by
   `(st_dev, st_ino)`: whatever is new there, created or swapped in after the
   command renamed the folder holding the original, is moved into
@@ -612,8 +645,9 @@ returns the folders a line runs fenced in, or `()`:
   entries; past that the run doesn't start. The search after it has no limit,
   so a run can't hide what it made by making more; a folder the command made
   unlistable or unenterable is opened to its owner (with the folders above
-  it) and searched, and a folder that was already unlistable before the run
-  is mounted read-only. What still can't be searched,
+  it) and searched, and a folder that was already unlistable or unenterable
+  before the run is an empty read-only folder in the sandbox, named in the
+  result when a failed command's output mentions it. What still can't be searched,
   or set aside, goes in `WorkspaceGuard.unverified`, and the result becomes an
   error listing it in `unverified`, never a quiet pass. A root on `PATH` is never fenced. The run is
   audited as `workspace`, is marked as started by an agent, and its result

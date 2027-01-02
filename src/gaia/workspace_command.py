@@ -118,6 +118,11 @@ def _run(req, channel):
     result["note"] = (
         "Ran in a workspace sandbox without network access. Shell state changes are local to this command."
     )
+    if result["exit_code"] and not (result["cancelled"] or result["timed_out"]):
+        output = result["stdout"] + "\n" + result["stderr"]
+        kept_out = guard.kept_out_note(output, command)
+        if kept_out:
+            result["note"] += f" {kept_out}"
     if moved:
         result.update(set_aside=moved, set_aside_at=where)
         result["note"] += " GAIA set aside changes to protected paths."

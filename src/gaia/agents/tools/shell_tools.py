@@ -10118,6 +10118,13 @@ class ShellToolsMixin:
                     "it in Ask mode, where GAIA asks first and then runs it with "
                     "the network."
                 )
+            kept_out = ""
+            if code != 0 and guard is not None:
+                kept_out = guard.kept_out_note(f"{raw_err}\n{raw_out}", command)
+            if kept_out:
+                outcome["hint"] = " ".join(
+                    part for part in (outcome.get("hint"), kept_out) if part
+                )
         if waited:
             outcome["waited_seconds"] = round(waited, 1)
         for segment in segments:
