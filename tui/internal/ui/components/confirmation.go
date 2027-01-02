@@ -120,6 +120,7 @@ var confirmationRiskTiers = map[string]RiskTier{
 	"send-email/forward_message":  RiskWrite,
 	"send-email/reply_to_message": RiskWrite,
 	"send-email/update_draft":     RiskWrite,
+	"send-email/create_draft":     RiskWrite,
 	"send-email/discard_draft":    RiskDestructive,
 
 	"run_shell_command":        RiskDestructive,
@@ -299,6 +300,7 @@ var actionTitles = map[string]string{
 	"send-email/forward_message":     "Send this email now?",
 	"send-email/discard_draft":       "Delete this draft?",
 	"send-email/update_draft":        "Change this draft?",
+	"send-email/create_draft":        "Save this draft?",
 	"calendar/create_calendar_event": "Add this event to your calendar?",
 	"calendar/update_calendar_event": "Change this event?",
 	"calendar/cancel_calendar_event": "Delete this event?",
