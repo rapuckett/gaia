@@ -47,9 +47,9 @@ const openChat = async (page: Page) => { await page.locator('.sb-row-main').firs
 const nav = (label: string, shows: string): Interaction => ({
     name: `Sidebar: ${label}`, shows,
     before: async (page) => {
-        // Bench the destination itself on builds both with and without the disclosure.
-        const tools = page.locator('.sb-tools-toggle[aria-expanded="false"]');
-        if (['Usage', 'Scheduled', 'Connectors', 'Skills'].includes(label) && await tools.isVisible()) await tools.click();
+        // Bench the destination itself, with the sidebar's Pages section unfolded if a run left it folded.
+        const pages = page.locator('.sb-pages-toggle[aria-expanded="false"]');
+        if (['Memory', 'Usage', 'Scheduled', 'Connectors', 'Documents', 'Skills'].includes(label) && await pages.isVisible()) await pages.click();
     },
     act: (page) => page.locator('.sb-nav-item', { hasText: label }).first().click(),
     after: async (page) => { await escape(page); await openChat(page); },

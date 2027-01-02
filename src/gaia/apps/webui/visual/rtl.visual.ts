@@ -125,7 +125,7 @@ for (const [locale, width] of [['en', 1366], ['ar', 1024], ['en', 390]] as const
         }, width === 1366 ? 'dark' : 'light');
         const box = page.locator('.new-chat .composer-input');
         await box.fill('/browser Review the checkout page');
-        await page.locator('.composer-send').click();
+        await page.locator('.composer-send:not(.is-voice)').click();
         await expect.poll(() => creating).toBe(true);
         await page.keyboard.press('Control+Shift+o');
         await expect(page.locator('.new-chat .composer-chip-permission')).toBeEnabled();
@@ -176,7 +176,7 @@ for (const locale of ['en', 'ar']) {
         await menu.locator('[role="alert"] button').click();
         await expect(chip).toHaveClass(/is-warning/);
         await box.fill('Review my documents');
-        await page.locator('.composer-send').click();
+        await page.locator('.composer-send:not(.is-voice)').click();
         await expect.poll(() => requests).toBe(1);
         await expect(chip).toBeDisabled();
         await page.locator('.sb-actions .sb-nav-item').first().click();
@@ -341,15 +341,20 @@ for (const locale of ['en', 'ar']) {
 }
 
 for (const [width, height] of [[790, 415], [1280, 432]]) {
-    test(`opening More tools reveals its first actions in a short window (${width}px)`, async ({ page }) => {
+    test(`the Pages section keeps its first pages reachable in a short window (${width}px)`, async ({ page }) => {
         await page.setViewportSize({ width, height });
         await open(page, '', 'en');
-        const toggle = page.locator('.sb-tools-toggle');
-        await toggle.click();
+        const toggle = page.locator('.sb-pages-toggle');
+        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
         await expect(toggle).toBeInViewport({ ratio: 1 });
-        await expect(page.locator('.sb [data-destination="usage"]')).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('.sb #sb-pages .sb-nav-item').first()).toBeInViewport({ ratio: 1 });
         await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
         await expect(page.locator('.sb-actions .sb-nav-item').first()).toBeInViewport({ ratio: 1 });
+        await toggle.click();
+        await expect(page.locator('.sb #sb-pages .sb-nav-item').first()).toBeInViewport({ ratio: 1 });
+        await openPage(page, 'usage');
+        await expect(page.locator('.usage-page')).toBeVisible();
     });
 }
 
@@ -394,8 +399,7 @@ for (const locale of ['en', 'de', 'es-419', 'pt-BR', 'ar']) {
         expect(await audit(page)).toEqual([]);
         await page.keyboard.press('Escape');
         await expect(page.locator('.run-mode-customize')).toBeFocused();
-        await page.locator('.sb-tools-toggle').click();
-        await expect(page.locator('.sb [data-destination="skills"]')).toBeVisible();
+        await expect(page.locator('.sb #sb-pages .sb-nav-item').nth(5)).toBeVisible();
         expect(await audit(page)).toEqual([]);
     });
 }
@@ -435,6 +439,19 @@ for (const [width, height] of [[360, 510], [820, 424], [1024, 640]]) {
         await expect(page.locator('.tour-close')).toBeInViewport({ ratio: 1 });
         expect((await audit(page)).filter((p) => width > 480 || /tour-|new-chat|composer|scrolls sideways/.test(p))).toEqual([]);
     });
+}
+
+const SIDEBAR_PAGES = ['memory', 'usage', 'schedules', 'connectors', 'documents', 'skills'] as const;
+
+/** Opens a page from the sidebar's Pages section, unfolding it first when it is folded. At phone width the drawer must already be open. */
+async function openPage(page: Page, key: (typeof SIDEBAR_PAGES)[number], how: 'click' | 'tap' = 'click'): Promise<void> {
+    const toggle = page.locator('.sb .sb-pages-toggle');
+    await expect(toggle).toBeVisible();
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle[how]();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const row = page.locator('.sb #sb-pages .sb-nav-item').nth(SIDEBAR_PAGES.indexOf(key));
+    await expect(row).toBeVisible();
+    await row[how]();
 }
 
 /** The sidebar's Skills row opens Settings › Abilities › Skills. */
@@ -628,7 +645,15 @@ const auditOnce = async (page: Page): Promise<string[]> => {
             const box = el.getBoundingClientRect();
             const hidden = [box.left + 10, (box.left + box.right) / 2, box.right - 10].flatMap((x) => [box.top + 10, (box.top + box.bottom) / 2, box.bottom - 10].map((y) => document.elementFromPoint(x, y)))
                 .find((top) => top && !el.contains(top) && !top.contains(el) && !top.closest(floating));
-            if (hidden) problems.push(`opens behind ${label(hidden)}: ${label(el)}`);
+            // The phone's floating sidebar button may sit over a side pane's blank gutter, but never over its content.
+            const overGutter = hidden?.classList.contains('sidebar-toggle') && el.matches('.document-pane.is-overlay') && (() => {
+                const t = hidden!.getBoundingClientRect();
+                return ![...el.querySelectorAll('button, a, input, h1, h2, h3, [data-cut]')].some((c) => {
+                    const r = c.getBoundingClientRect();
+                    return r.width > 0 && r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top;
+                });
+            })();
+            if (hidden && !overGutter) problems.push(`opens behind ${label(hidden)}: ${label(el)}`);
         }
 
         for (const el of document.querySelectorAll('body *')) {
@@ -5394,8 +5419,7 @@ for (const locale of ['ar', 'en'] as const) {
 for (const [locale, theme] of [['en', 'light'], ['ar', 'light'], ['en', 'dark']] as const) {
     test(`usage panel (${locale}, ${theme})`, async ({ page }) => {
         await open(page, `#${ANSWER_SESSION}`, locale, undefined, theme);
-        await page.locator('.sb-tools-toggle').click();
-        await page.getByRole('button', { name: locale === 'ar' ? /الاستخدام/ : /^Usage$/ }).first().click();
+        await openPage(page, 'usage');
         const panel = page.locator('.usage-page');
         await expect(panel.locator('.usage-kpi')).toHaveCount(4);
         await expect(panel.locator('.usage-chart')).toHaveCount(2);
@@ -5426,8 +5450,7 @@ for (const [locale, theme, width] of [['en', 'light', 1440], ['en', 'dark', 1440
             totals: { ...USAGE_REPORT.totals, cloud: { ...none, usd: 0, unpriced: 0 } }, models: USAGE_REPORT.models.filter((m) => m.local),
         } })), theme);
         if (width < 768) await page.locator('.sidebar-toggle').click();
-        await page.locator('.sb-tools-toggle').click();
-        await page.locator('.sb-nav-item').filter({ hasText: locale === 'ar' ? 'الاستخدام' : locale === 'de' ? 'Nutzung' : 'Usage' }).click();
+        await openPage(page, 'usage');
         const panel = page.locator('.usage-page');
         await expect(panel.locator('.usage-kpi')).toHaveCount(3);
         expect(await panel.textContent()).not.toContain('$');
@@ -5449,8 +5472,7 @@ test.describe('usage tips on a phone', () => {
         test(`a tap opens each usage tip whole, inside the window, and a second tap closes it (${lang})`, async ({ page }) => {
             await open(page, `#${ANSWER_SESSION}`, lang);
             await page.getByRole('button', { name: lang === 'ar' ? 'فتح الشريط الجانبي' : 'Open sidebar' }).tap();
-            await page.locator('.sb-tools-toggle').tap();
-            await page.locator('.sb [data-destination="usage"]').tap();
+            await openPage(page, 'usage', 'tap');
             const icons = page.locator('.usage-panel-head h2 button');
             // "Saved by running local" shows only once a price is picked.
             await page.locator('.usage-price-pick select').selectOption('kimi-k3');
@@ -5478,8 +5500,7 @@ test('usage panel at phone width', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, `#${ANSWER_SESSION}`, 'en');
     await page.getByRole('button', { name: /Open sidebar/ }).click();
-    await page.locator('.sb-tools-toggle').click();
-    await page.locator('.sb').getByRole('button', { name: /^Usage$/ }).click();
+    await openPage(page, 'usage');
     const panel = page.locator('.usage-page');
     await expect(panel.locator('.usage-kpi')).toHaveCount(4);
     const problems = (await audit(page)).filter((p) => p.includes('usage') || p.includes('scrolls sideways'));
@@ -5551,8 +5572,7 @@ for (const locale of ['en', 'de', 'ar'] as const) {
 test('usage panel in a small window keeps chart labels readable and amounts inside their cards', async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 600 });
     await open(page, `#${ANSWER_SESSION}`, 'en');
-    await page.locator('.sb-tools-toggle').click();
-    await page.locator('.sb').getByRole('button', { name: /^Usage$/ }).click();
+    await openPage(page, 'usage');
     const panel = page.locator('.usage-page');
     await expect(panel.locator('.usage-kpi')).toHaveCount(4);
     // The chart is a scaled drawing: judge the size its labels end up on screen.
@@ -5937,7 +5957,7 @@ for (const locale of ['en', 'ar']) {
         const headBox = await arabic.locator('.doc-name-head').boundingBox();
         expect(ext.box.right).toBeLessThanOrEqual(headBox!.x + 0.5);
         await shot(page, `documents-${locale}-long-names`);
-        expect(await audit(page)).toEqual([]);
+expect(await audit(page)).toEqual([]);
     });
 
     // A file GAIA couldn't read used to be counted with the readable ones.
@@ -9070,6 +9090,15 @@ for (const [width, height] of [[360, 510], [390, 720], [790, 600], [1024, 640]])
             [modeChip(page), page.locator('.run-mode-menu')],
             [page.locator('.run-mode-customize'), page.locator('.composer-options')],
         ]) {
+            // Where the row is under 480px the Advanced chip goes: the model menu ends in Customize instead.
+            if (await trigger.isHidden()) {
+                expect(await trigger.evaluate((el) => getComputedStyle(el).display), 'the Advanced chip is gone, not cut off').toBe('none');
+                await modeChip(page).click();
+                await expect(page.getByRole('dialog').getByRole('button', { name: /^Customize/ })).toBeInViewport({ ratio: 1 });
+                await page.keyboard.press('Escape');
+                await expect(modeChip(page)).toBeFocused();
+                continue;
+            }
             await trigger.click();
             await expect(menu).toBeInViewport({ ratio: 1 });
             await page.keyboard.press('Escape');
@@ -9147,13 +9176,8 @@ for (const locale of ['en', 'ar']) {
     test(`the run-mode menu fits a phone (${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 780 });
         await open(page, '', locale, (p) => withCloudInUse(p));
-        const advanced = page.locator('.run-mode-customize');
-        await expect(advanced).toBeInViewport({ ratio: 1 });
-        await advanced.click();
-        await expect(page.locator('.composer-options .popover-item')).toHaveCount(4);
-        await expect(page.locator('.composer-options')).toBeInViewport({ ratio: 1 });
-        await page.keyboard.press('Escape');
-        await expect(advanced).toBeFocused();
+        // On a phone the Advanced chip steps aside; the model menu's own Customize row reaches the same settings.
+        expect(await page.locator('.run-mode-customize').evaluate((el) => getComputedStyle(el).display)).toBe('none');
         // A settled screenshot misses the frame where the animation used to cancel the sideways shift.
         const pause = await page.addStyleTag({ content: `
             .run-mode-menu {
@@ -10500,10 +10524,7 @@ for (const locale of ['ar', 'en']) {
     test.describe(`scheduled tasks (${locale})`, () => {
         const openSchedules = async (page: Page, schedules?: unknown[], theme: 'light' | 'dark' = 'light') => {
             await open(page, '', locale, (p) => withSchedules(p, schedules), theme);
-            const tools = page.locator('.sb-tools-toggle');
-            await expect(tools).toBeVisible();
-            if (await tools.getAttribute('aria-expanded') === 'false') await tools.click();
-            await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+            await openPage(page, 'schedules');
             await expect(page.locator('.schedule-modal')).toBeVisible();
         };
         const check = async (page: Page, name: string) => {
@@ -10520,8 +10541,7 @@ for (const locale of ['ar', 'en']) {
                 await withSchedules(p, undefined);
                 await withAutomations(p, AUTOMATIONS.slice(0, 2));
             });
-            await page.locator('.sb-tools-toggle').click();
-            await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+            await openPage(page, 'schedules');
             await expect(page.locator('.schedule-card.automation')).toHaveCount(2);
             await page.locator('.schedule-card.automation').first().scrollIntoViewIfNeeded();
             await check(page, 'automations');
@@ -10559,8 +10579,7 @@ for (const locale of ['ar', 'en']) {
                 await page.setViewportSize({ width, height: 844 });
                 await open(page, '', locale, (p) => withSchedules(p));
                 if (width < 600) await page.getByRole('button', { name: locale === 'ar' ? /فتح الشريط الجانبي/ : 'Open sidebar' }).click();
-                await page.locator('.sb-tools-toggle').click();
-                await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+                await openPage(page, 'schedules');
                 await expect(page.locator('.schedule-modal')).toBeVisible();
                 await page.locator('.schedule-card').first().getByRole('button', { name: locale === 'ar' ? /تشغيل الآن/ : /Run now/ }).click();
                 const error = page.locator('.schedule-action-error');
@@ -10740,8 +10759,7 @@ test.describe('clamped English in Arabic ends with its own "…"', () => {
 
     test('a schedule prompt', async ({ page }) => {
         await open(page, '', 'ar', (p) => withSchedules(p, [{ ...SCHEDULE_ROW, id: 's9', name: 'qa-far-future', prompt: LONG_ENGLISH }]));
-        await page.locator('.sb-tools-toggle').click();
-        await page.locator('.sb').getByRole('button', { name: /المجدولة/ }).click();
+        await openPage(page, 'schedules');
         await expect(page.locator('.schedule-card-prompt')).toBeVisible();
         await shot(page, 'clamped-schedule-ar');
         expect(await clampedBlocks(page)).toContain('schedule-card-prompt ltr');
@@ -14964,8 +14982,7 @@ for (const locale of ['ar', 'en']) {
                 return route.fulfill({ json: { schedules: rows, total: rows.length } });
             });
         });
-        await page.locator('.sb-tools-toggle').click();
-        await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
+        await openPage(page, 'schedules');
         await expect(page.locator('.schedule-modal')).toBeVisible();
         await page.keyboard.press('Escape');
         await page.locator('.sb-bottom-actions .sb-icon-btn').first().click();
@@ -15979,10 +15996,9 @@ for (const locale of ['ar', 'en']) {
                 repaired = true;
                 return route.fulfill({ json: { kept_at: `${home}memory.damaged-20261221-131500.db`, memories: 48 } });
             });
-            await page.locator('.sb-tools-toggle').click();
-            await page.locator('.sb').getByRole('button', { name: /Usage|الاستخدام/ }).first().click();
+            await openPage(page, 'usage');
             await expect(page.locator('.memory-dashboard-page')).toHaveCount(0);
-            await page.locator('.sb').getByRole('button', { name: /Memory/ }).first().click();
+            await openPage(page, 'memory');
             const box = page.locator('.mem-damaged');
             await expect(box.locator('.btn-primary')).toBeVisible();
             await checkMemory(page, locale, 'damaged');
@@ -18168,11 +18184,24 @@ for (const locale of ['en', 'ar']) for (const frame of ['web', 'mac', 'overlay']
         await page.locator('.bp-new-tab').click({ trial: true });
 
         // By keyboard, every tab and close button comes into view; a picked tab does too.
+        // Tab visits the open tab and every close button; the arrow keys, Home and End move between the tabs.
         const buttons = page.locator('.bp-tab button');
-        await buttons.first().focus();
-        for (let i = 1; i < tabs * 2; i += 1) {
+        const tabbable = page.locator('.bp-tab button:not([tabindex="-1"])');
+        const reachable = await tabbable.count();
+        expect(reachable).toBe(tabs + 1);
+        await tabbable.first().focus();
+        for (let i = 1; i < reachable; i += 1) {
             await page.keyboard.press('Tab');
-            await expect(buttons.nth(i)).toBeFocused();
+            await expect(tabbable.nth(i)).toBeFocused();
+            await expect.poll(() => stripProblems(page, '.bp-tab:focus-within', frame)).toEqual([]);
+        }
+        const titles = page.locator('.bp-tab [role="tab"]');
+        await titles.nth(tabs - 1).focus();
+        await page.keyboard.press('Home');
+        await expect(titles.first()).toBeFocused();
+        for (let i = 1; i < tabs; i += 1) {
+            await page.keyboard.press(locale === 'ar' ? 'ArrowLeft' : 'ArrowRight');
+            await expect(titles.nth(i)).toBeFocused();
             await expect.poll(() => stripProblems(page, '.bp-tab:focus-within', frame)).toEqual([]);
         }
         await buttons.first().focus();
@@ -20351,8 +20380,7 @@ for (const locale of ['en', 'ar'] as const) {
         await page.setViewportSize({ width: 390, height: 844 });
         await open(page, '', locale, (p) => withConnectors(p));
         await page.locator('.sidebar-toggle').click();
-        await page.locator('.sb-tools-toggle').click();
-        await page.locator('.sb [data-destination="connectors"]').click();
+        await openPage(page, 'connectors');
         const paused = page.locator('.connector-status.disabled').first();
         await expect(paused).toBeVisible();
         expect(await paused.evaluate((el) => getComputedStyle(el).backgroundColor), 'the pill stretched').toBe('rgba(0, 0, 0, 0)');
@@ -20525,8 +20553,7 @@ for (const locale of ['en', 'ar'] as const) {
         await shot(page, `working-document-${locale}`);
         expect(await audit(page)).toEqual([]);
         await page.keyboard.press('Escape');
-        await page.locator('.sb-tools-toggle').click();
-        await page.locator('.sb [data-destination="schedules"]').click();
+        await openPage(page, 'schedules');
         const card = page.locator('.schedule-card').first();
         await expect(card.locator('.schedule-card-header .status-eyes')).toHaveAttribute('data-eyes', 'tool');
         await expect(page.locator('.schedule-card .status-eyes')).toHaveCount(1);
