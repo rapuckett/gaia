@@ -6851,7 +6851,7 @@ const messages: Messages = {
     'mobileApp.connectors.savedClientLabel': 'Gespeicherter Client:',
     'mobileApp.connectors.changeClient': 'Client ändern',
     'mobileApp.connectors.editSetup': 'Einrichtung bearbeiten',
-    'mobileApp.connectors.restoreGenerated': 'Trenne die Verbindung nicht und ersetze den Schlüssel nicht. Vielleicht hat nur GAIA eine Kopie. Falls du eine Kopie hast, wähle „Einrichtung bearbeiten“, füge denselben Schlüssel ein und wähle „Speichern“. Deaktiviere sonst den Zugriff im Chat und wähle dann unter Einstellungen › Über „Support kontaktieren“, um nur die Starteinstellungen wiederherzustellen.',
+    'mobileApp.connectors.restoreGenerated': 'Trenne die Verbindung nicht und ersetze den Schlüssel nicht. Vielleicht hat nur GAIA eine Kopie. Falls du eine Kopie hast, wähle „Einrichtung bearbeiten“, füge denselben Schlüssel ein und wähle „Speichern“. Deaktiviere sonst den Zugriff im Chat, öffne dann „Über“ in den Einstellungen und wähle „Support kontaktieren“, um nur die Starteinstellungen wiederherzustellen.',
     'mobileApp.connectors.restoreKeyless': 'Sichere eigene Einstellungen an deinem PC. Wähle dann „Trennen“ und anschließend „Verbinden“. Aktiviere den Konnektor wieder für den Chat.',
     'mobileApp.connectors.restoreCredentials': 'Um die Katalogeinstellungen wiederherzustellen, wähle „Einrichtung bearbeiten“, gib deine Zugangsdaten erneut ein und wähle „Speichern“.',
     'mobileApp.connectors.keyStore.locked': 'Der Schlüs\u00ADsel\u00ADspei\u00ADcher deines PCs ist gesperrt, daher kann GAIA einige deiner verbundenen Konten nicht lesen. Sie lassen sich erst nutzen, wenn er entsperrt ist.',

@@ -159,7 +159,7 @@ describeNative('ConnectorsScreen Check on a server whose saved settings changed'
 
     it.each([
         ['with keys', {}, /choose Edit setup, enter your credentials again and choose Save/],
-        ['with a key GAIA made', { can_generate: true }, /GAIA may have the only copy\. If you saved a copy, choose Edit setup.*choose Contact support under Settings › About/],
+        ['with a key GAIA made', { can_generate: true }, /GAIA may have the only copy\. If you saved a copy, choose Edit setup.*open About in Settings and choose Contact support/],
         ['with no keys', { mcp_env_keys: [] }, /Back up any custom settings on your PC\. Then choose Disconnect, then Connect\./],
     ])('%s: says the check was skipped and what to do, and not that it is broken', async (_name, over, advice) => {
         const { client, queryClient, wrap } = setup([server(over)]);

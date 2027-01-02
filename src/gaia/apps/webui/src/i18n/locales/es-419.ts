@@ -7507,7 +7507,7 @@ const messages: Messages = {
     'mobileApp.connectors.savedClientLabel': 'Cliente guardado:',
     'mobileApp.connectors.changeClient': 'Cambiar cliente',
     'mobileApp.connectors.editSetup': 'Editar configuración',
-    'mobileApp.connectors.restoreGenerated': 'No desconectes el conector ni reemplaces la clave. Es posible que GAIA tenga la única copia. Si guardaste una copia, elige Editar configuración, pega la misma clave y elige Guardar. Si no, desactiva el acceso en el chat y elige Contactar a soporte en Configuración › Acerca de para restaurar solo la configuración de inicio.',
+    'mobileApp.connectors.restoreGenerated': 'No desconectes el conector ni reemplaces la clave. Es posible que GAIA tenga la única copia. Si guardaste una copia, elige Editar configuración, pega la misma clave y elige Guardar. Si no, desactiva el acceso en el chat, abre Acerca de en Configuración y elige Contactar a soporte para restaurar solo la configuración de inicio.',
     'mobileApp.connectors.restoreKeyless': 'Guarda en tu PC una copia de los ajustes personalizados. Luego elige Desconectar y después Conectar. Vuelve a activar el conector para el chat.',
     'mobileApp.connectors.restoreCredentials': 'Para restaurar la configuración del catálogo, elige Editar configuración, vuelve a ingresar tus credenciales y elige Guardar.',
     'mobileApp.connectors.keyStore.locked': 'El almacén de claves de tu PC está bloqueado, así que GAIA no puede leer algunas de tus cuentas conectadas. No se pueden usar hasta que se desbloquee.',
