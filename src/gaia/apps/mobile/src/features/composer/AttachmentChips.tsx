@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Image as NativeImage, useWindowDimensions, View } from "react-native";
 
 import { isolate } from "@webui/i18n/registry";
@@ -26,6 +26,7 @@ import {
   VScrollFade,
 } from "@/ui";
 import { FileText, RotateCw, X } from "@/ui/icons";
+import { useAccessibilityText } from "@/ui/theme/a11y";
 
 import type { Attachment, Attachments } from "./useAttachments";
 
@@ -40,8 +41,12 @@ export interface ChipSizes {
   onAll(height: number): void;
 }
 
-/** One chip per attached file, with its upload state and a remove button. A short screen shows two, failed ones first, and folds the rest behind a button. Past `maxHeight` they scroll. */
-export function AttachmentChips({ attachments, seedRemove, maxHeight, sizes }: { attachments: Attachments; seedRemove?: string; maxHeight?: number; sizes?: ChipSizes }) {
+/**
+ * One chip per attached file, with its upload state and a remove button. A short screen shows two, failed ones first, and folds the rest behind a button. Past `maxHeight` they scroll.
+ * At accessibility text sizes `lead` and the buttons scroll with them, so the box and Send stay on screen.
+ */
+export function AttachmentChips({ attachments, seedRemove, maxHeight, sizes, lead }: { attachments: Attachments; seedRemove?: string; maxHeight?: number; sizes?: ChipSizes; lead?: ReactNode }) {
+  const scrollsAll = useAccessibilityText();
   const t = useT();
   const { colors } = useTheme();
   const { height: windowHeight } = useWindowDimensions();
@@ -71,19 +76,38 @@ export function AttachmentChips({ attachments, seedRemove, maxHeight, sizes }: {
     remove(a);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const answers = (
+    <>
+      <FailedUploads attachments={attachments} />
+      <PossibleRepeats attachments={attachments} />
+    </>
+  );
   return (
     <>
       {none ? null : (
         <View onLayout={(e) => sizes?.onBox(e.nativeEvent.layout.height)} testID="composer-chips-box">
           <VScrollFade maxHeight={maxHeight ?? windowHeight} background={colors.bgCard} keyboardShouldPersistTaps="handled" testID="composer-chips">
+            {scrollsAll ? lead : null}
             <ChipList attachments={attachments} onRemove={remove} sizes={sizes} />
+            {scrollsAll ? answers : null}
           </VScrollFade>
         </View>
       )}
-      <FailedUploads attachments={attachments} />
-      <PossibleRepeats attachments={attachments} />
+      {scrollsAll && !none ? null : answers}
       <UndoBar undo={undo} testID="attachment-undo-bar" />
     </>
+  );
+}
+
+/** Small buttons that wrap. Each holds a 44 pt target around a shorter shape, so stacked ones need no gap of their own. */
+function Actions({ children, testID }: { children: ReactNode; testID: string }) {
+  const { space } = useTheme();
+  // Stacked 44 pt targets already hold the shapes apart; at accessibility sizes the shapes fill them.
+  const rowGap = useAccessibilityText() ? space.sm : 0;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm, rowGap }} testID={testID}>
+      {children}
+    </View>
   );
 }
 
@@ -99,7 +123,7 @@ function FailedUploads({ attachments }: { attachments: Attachments }) {
   const one = offered.failed === 1;
   return (
     <Collapse show={show}>
-      <Row gap="sm" wrap testID="composer-recovery">
+      <Actions testID="composer-recovery">
         {offered.retries > 0 ? (
           <Button
             variant="secondary"
@@ -110,12 +134,12 @@ function FailedUploads({ attachments }: { attachments: Attachments }) {
           />
         ) : null}
         <Button
-          variant="ghost"
+          variant="secondary"
           size="sm"
           label={one ? t("queue.remove") : t("composer.removeFailed", { n: offered.failed })}
           onPress={() => failed.forEach((a) => attachments.remove(a.id))}
         />
-      </Row>
+      </Actions>
     </Collapse>
   );
 }
@@ -136,10 +160,10 @@ function PossibleRepeats({ attachments }: { attachments: Attachments }) {
             </FileName>
           ))}
         </VScrollFade>
-        <Row gap="sm" wrap>
+        <Actions testID="composer-similar-actions">
           <Button variant="secondary" size="sm" label={t("composer.include")} onPress={() => attachments.resolveSimilar(true)} />
           <Button variant="ghost" size="sm" label={t("composer.skip")} onPress={() => attachments.resolveSimilar(false)} />
-        </Row>
+        </Actions>
       </Notice>
     </Collapse>
   );

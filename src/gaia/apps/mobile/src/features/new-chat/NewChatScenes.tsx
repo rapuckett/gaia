@@ -16,6 +16,7 @@ import { useResearchStore } from '@/state/research';
 import { useNextChatDocs } from '@/features/documents';
 import { useT } from '@/i18n/useT';
 import { useWaitingScene } from '@/features/composer/queueScenes';
+import { FAILED_FILES } from '@/features/composer/uploadScenes';
 import { SheetScope, UIProvider } from '@/ui';
 
 import { NewChatScreen } from './NewChatScreen';
@@ -47,7 +48,7 @@ import { NewChatScreen } from './NewChatScreen';
  * fails, so the chip says Ask) and `new-chat-mode-picked` (the setting is Auto, and Workspace was picked by hand).
  * `new-chat-mode-refused`: Send was turned down because the mode had just changed, so the text is still in the box.
  */
-export const NEW_CHAT_SCENES = ['new-chat-setup-failed', 'new-chat-library', 'new-chat-warmup', 'new-chat-send-error', 'new-chat-assistant', 'new-chat-doc-brief', 'create-failed', 'skill-prompt', 'new-chat-folder-own-fixed', 'new-chat-folder-own-add', 'new-chat-folder-project-fixed', 'new-chat-folder-project-add', 'new-chat-folder-picker', 'new-chat-folder-picked', 'new-chat-folder-refused', 'new-chat-folder-outside-home', 'new-chat-agent-missing', 'new-chat-agent-invalid', 'new-chat-agent-cant-download', 'new-chat-agent-downloading', 'new-chat-agent-pc-only', 'new-chat-agent-fallback', 'new-chat-agent-fallback-download', 'new-chat-agent-ready', 'new-chat-agent-fast', 'new-chat-one-agent', 'new-chat-starters', 'new-chat-starters-none', 'new-chat-research-off', 'new-chat-research-on', 'new-chat-internet-off', 'new-chat-research-internet-off', 'new-chat-harness-notice', 'new-chat-harness-refused', 'new-chat-harness-read-failed', 'new-chat-moved-model', 'new-chat-restore-failed', 'new-chat-mode-ask', 'new-chat-mode-auto', 'new-chat-mode-full', 'new-chat-mode-unreadable', 'new-chat-mode-picked', 'new-chat-mode-refused'] as const;
+export const NEW_CHAT_SCENES = ['new-chat-setup-failed', 'new-chat-library', 'new-chat-warmup', 'new-chat-send-error', 'new-chat-assistant', 'new-chat-doc-brief', 'create-failed', 'skill-prompt', 'new-chat-folder-own-fixed', 'new-chat-folder-own-add', 'new-chat-folder-project-fixed', 'new-chat-folder-project-add', 'new-chat-folder-picker', 'new-chat-folder-picked', 'new-chat-folder-refused', 'new-chat-folder-outside-home', 'new-chat-agent-missing', 'new-chat-agent-invalid', 'new-chat-agent-cant-download', 'new-chat-agent-downloading', 'new-chat-agent-pc-only', 'new-chat-agent-fallback', 'new-chat-agent-fallback-download', 'new-chat-agent-ready', 'new-chat-agent-fast', 'new-chat-one-agent', 'new-chat-starters', 'new-chat-starters-none', 'new-chat-research-off', 'new-chat-research-on', 'new-chat-internet-off', 'new-chat-research-internet-off', 'new-chat-harness-notice', 'new-chat-harness-refused', 'new-chat-harness-read-failed', 'new-chat-moved-model', 'new-chat-restore-failed', 'new-chat-mode-ask', 'new-chat-mode-auto', 'new-chat-mode-full', 'new-chat-mode-unreadable', 'new-chat-mode-picked', 'new-chat-mode-refused', 'new-chat-failed-files'] as const;
 export type NewChatScene = (typeof NEW_CHAT_SCENES)[number];
 
 const READY = {
@@ -219,7 +220,8 @@ export function NewChatScenes({ state }: { state: NewChatScene }) {
                             initialInternetOff={state === 'new-chat-internet-off' || state === 'new-chat-research-internet-off'}
                             initialMode={state === 'new-chat-mode-picked' ? 'workspace' : undefined}
                             initialSendRefused={state === 'new-chat-mode-refused'}
-                            initialText={state === 'create-failed' || state === 'new-chat-mode-refused' ? 'Draft a status update for the team' : state === 'new-chat-agent-ready' ? 'Plan my week' : state === 'skill-prompt' ? 'Compare these two quotes' : undefined}
+                            initialFiles={state === 'new-chat-failed-files' ? FAILED_FILES : undefined}
+                            initialText={state === 'new-chat-failed-files' ? 'Summarize these' : state === 'create-failed' ||state === 'new-chat-mode-refused' ? 'Draft a status update for the team' : state === 'new-chat-agent-ready' ? 'Plan my week' : state === 'skill-prompt' ? 'Compare these two quotes' : undefined}
                             prompt={state === 'skill-prompt' ? { id: 'skill:summarize', text: t('settings.skills.tryPrompt', { name: 'summarize' }) } : undefined}
                         />
                     </SheetScope>

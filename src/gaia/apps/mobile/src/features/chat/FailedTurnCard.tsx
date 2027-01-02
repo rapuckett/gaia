@@ -12,7 +12,7 @@ import { openSettings } from '@/features/settings/openSettings';
 import { sectionPath } from '@/features/settings/sectionPath';
 import { isSectionId, SETTINGS_SECTIONS } from '@/features/settings/sections';
 import { Button, Disclosure, Ltr, Notice, Presence, Stack, Text } from '@/ui';
-import { Settings, Trash2 } from '@/ui/icons';
+import { Settings, X } from '@/ui/icons';
 
 /** The desktop's `[data-settings-target="x"]` selector, as the phone's anchor name. */
 export const targetName = (selector: string | undefined): string | undefined => selector?.match(/data-settings-target="([^"]+)"/)?.[1];
@@ -89,7 +89,7 @@ export function ClearCustomModel({ model }: { model: string }) {
     return (
         <Stack gap="sm" align="start">
             <Presence show={matches && !clear.isSuccess && !pcOnly} kind="height">
-                <Button size="sm" variant="secondary" icon={Trash2} label={t('failedTurn.clearCustomModel')} busy={clear.isPending} onPress={() => clear.mutate(model)} testID="clear-custom-model" />
+                <Button size="sm" variant="secondary" icon={X} label={t('failedTurn.clearCustomModel')} busy={clear.isPending} onPress={() => clear.mutate(model)} testID="clear-custom-model" />
             </Presence>
             <Presence show={clear.isSuccess} kind="height">
                 <Notice tone="success" role="status" message={t('failedTurn.customModelCleared')} testID="custom-model-cleared" />

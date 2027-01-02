@@ -29,6 +29,7 @@ jest.mock('@/ui', () => {
         Row: host('Row'),
         Stack: host('Stack'),
         Surface: host('Surface'), ScrollFade: host('ScrollFade'), useTheme: () => ({ colors: {}, radius: {} }),
+        VScrollFade: host('VScrollFade'), Text: host('Text'), FileName: host('FileName'),
     };
 });
 
@@ -221,6 +222,33 @@ describe('Composer', () => {
         await type(r, 'hello');
         expect(find(r, 'composer-send').props.disabled).toBe(true);
         expect(find(r, 'composer-refused')).toBeTruthy();
+    });
+
+    it.each([
+        ['an interrupted upload', [true], ['mobileApp.composer.retryListed', '0.txt']],
+        ['a refused file', [false], ['mobileApp.composer.removeListed', '0.txt']],
+        ['one of each', [false, true], ['mobileApp.composer.removeListed', '0.txt', 'mobileApp.composer.retryListed', '1.txt']],
+    ])('says what to do about %s, a name to a line, and holds Send', async (_name, retryable, said) => {
+        const attachments: Attachments = {
+            items: retryable.map((again, i) => ({ id: `${i}`, key: `file:///${i}`, name: `${i}.txt`, uri: `file:///${i}`, isImage: false, isMedia: false, status: 'failed' as const, error: 'failed', retryable: again })),
+            add: jest.fn(),
+            addFailed: jest.fn(),
+            remove: jest.fn(),
+            restore: jest.fn(),
+            clear: jest.fn(),
+            similar: [],
+            resolveSimilar: jest.fn(),
+            retryFailed: jest.fn(),
+            uploading: false,
+            hasUploaded: false,
+            compose: (text) => text,
+        };
+        const { r } = await mount({ attachments });
+        await type(r, 'hello');
+        expect(find(r, 'composer-send').props.disabled).toBe(true);
+        const notice = find(r, 'composer-refused');
+        const lines = notice.queryAll((i) => i.type === 'FileName' || i.type === 'Text').map((i) => i.props.children);
+        expect([notice.props.message, ...lines]).toEqual(said);
     });
 
     it('holds Send while a possible repeat waits for a choice, during an upload too', async () => {

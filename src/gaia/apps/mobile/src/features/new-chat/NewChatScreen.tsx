@@ -15,6 +15,7 @@ import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { FeaturesChangedNotice, HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelNotices } from '@/features/model/ModelNotices';
 import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
+import type { Attachment } from '@/features/composer/useAttachments';
 import { draftWithEdited, NEW_CHAT, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
 import { carryCursorTo } from '@/features/composer/keepKeyboard';
 import { parseSavedMode, stricterMode } from '@/features/composer/newChatChoices';
@@ -94,9 +95,11 @@ export interface NewChatScreenProps {
     initialSendRefused?: boolean;
     /** With no PC, starts with the pair line shown, as after one Send press (developer gallery). */
     initialAskedToPair?: boolean;
+    /** Starts with these files attached (developer gallery). */
+    initialFiles?: readonly Attachment[];
 }
 
-export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText = '', prompt, initialPicking, initialInternetOff, initialMode, initialSendRefused, initialAskedToPair }: NewChatScreenProps) {
+export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText = '', prompt, initialPicking, initialInternetOff, initialMode, initialSendRefused, initialAskedToPair, initialFiles }: NewChatScreenProps) {
     const t = useT();
     const statusRead = useSystemStatus();
     const status = statusRead.data;
@@ -117,6 +120,10 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
     // New chat chosen while this screen is open: attached files go, as on the desktop.
     const resetRequests = useNewChatReset((s) => s.count);
     const clearAttachments = attachments.clear;
+    const restoreAttachment = attachments.restore;
+    useEffect(() => {
+        initialFiles?.forEach((file, at) => restoreAttachment(file, at));
+    }, [initialFiles, restoreAttachment]);
     const seenResets = useRef(resetRequests);
     useEffect(() => {
         if (seenResets.current === resetRequests) return;

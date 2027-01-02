@@ -15,6 +15,9 @@ import { LOST_ACTIVE } from '@/features/model/lostScene';
 import { jumpToMessage } from './messages/jumpToMessage';
 import { IDLE_TURN, useChatStreamStore, writeTurn } from '@/state/chatStreams';
 import { failureOf, queueUnsent, useComposerQueueStore } from '@/features/composer/composerQueue';
+import { FAILED_FILES } from '@/features/composer/uploadScenes';
+import { boxOf, useAttachmentStore } from '@/state/attachments';
+import { currentOwner } from '@/state/owner';
 import { ScreenBannerProvider, SheetScope, UIProvider, useAppearance } from '@/ui';
 
 import { ChatScreen } from './ChatScreen';
@@ -37,6 +40,7 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `one-agent-recovery-invalid`: the agent fails its check. `one-agent-recovery-failed`, `-kept`: tap Download again, and the PC turns it down, or keeps it to itself.
  * `agent-fast`, `agent-recovery` (CMP-32): an older PC on gaiacpp, so the box shows Fast and light; the second adds a failed reply whose agent can't start, with the two fixes under it.
  * `custom-model-failed` (CV-84): a reply that failed on a custom model ID that is still set, so it offers to clear it.
+ * `failed-files` (CMP-42): two failed uploads under a typed message, one that can be tried again.
  * `failed-no-retry` (CV-21): a failed reply whose text says asking again won't help, so it shows no Try again.
  * `failed-no-retry-unknown`: a failed reply the PC marked not retryable whose text is a generic failure, so it shows the plain no-retry body and no Try again.
  * `agent-native-failed` (CV-69): a reply Fast and light itself failed on, with the way to Full-featured under it (`#tap=native-failed-use-python` switches); `-model` is a model failure, which gets no suggestion.
@@ -53,7 +57,7 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `lost-reply`: the phone lost the PC during a reply. The PC doesn't answer, so Try again stays busy once pressed.
  * `?model=none`: the PC reports no model, so the + menu's Runs on row says Not known yet. Otherwise it says your PC · Local.
  */
-export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'queue-starting', 'queue-starting-one', 'queue-starting-three', 'not-sent', 'not-sent-voice', 'env-offline', 'one-agent', 'one-agent-recovery', 'one-agent-try-again', 'one-agent-recovery-invalid', 'one-agent-recovery-failed', 'one-agent-recovery-kept', 'one-agent-native-failed', 'agent-fast','agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'custom-model-failed', 'failed-no-retry','failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'ask-command', 'ask-command-short', 'ask-write', 'ask-save', 'ask-save-short', 'ask-folder', 'ask-blanks', 'ask-cleared', 'ask-cut', 'ask-huge', 'ask-longest', 'ask-longest-wrapped', 'ask-event', 'ask-files', 'ask-email', 'ask-image', 'ask-image-unknown', 'ask-encoded', 'ask-tool', 'ask-tool-names', 'ask-tool-bare', 'ask-connector', 'ask-rtl', 'ask-command-keyboard', 'ask-write-keyboard', 'panel-from-meter', 'long-title', 'long-chat', 'moved-model', 'restore-failed', 'lost-model', 'lost-reply'] as const;
+export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'queue-starting', 'queue-starting-one', 'queue-starting-three', 'not-sent', 'not-sent-voice', 'env-offline', 'one-agent', 'one-agent-recovery', 'one-agent-try-again', 'one-agent-recovery-invalid', 'one-agent-recovery-failed', 'one-agent-recovery-kept', 'one-agent-native-failed', 'agent-fast','agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'custom-model-failed', 'failed-files', 'failed-no-retry','failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'ask-command', 'ask-command-short', 'ask-write', 'ask-save', 'ask-save-short', 'ask-folder', 'ask-blanks', 'ask-cleared', 'ask-cut', 'ask-huge', 'ask-longest', 'ask-longest-wrapped', 'ask-event', 'ask-files', 'ask-email', 'ask-image', 'ask-image-unknown', 'ask-encoded', 'ask-tool', 'ask-tool-names', 'ask-tool-bare', 'ask-connector', 'ask-rtl', 'ask-command-keyboard', 'ask-write-keyboard', 'panel-from-meter', 'long-title', 'long-chat', 'moved-model', 'restore-failed', 'lost-model', 'lost-reply'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
 
 /** The web has no soft keyboard, so its scene shrinks the screen by an iPhone's: 336 pt, 260 on one with a home button, 200 in landscape. */
@@ -315,6 +319,8 @@ const STATUS: StreamEvent = { type: 'status', phase: 'reading', message: 'Readin
 
 function seedScene(state: ChatGalleryState) {
     if (state === 'env-offline') return;
+    useAttachmentStore.setState({ byBox: state === 'failed-files' ? { [boxOf(currentOwner(), 'dev')]: FAILED_FILES } : {} });
+    if (state === 'failed-files') useComposerQueueStore.setState({ byChat: {}, drafts: { dev: 'Summarize these' } });
     if (state.startsWith('pinned-') || CARD_PERMISSIONS[state]) {
         useAppearance.setState({ showResources: true });
         useResourceChoices.setState(sceneChoices(RESOURCE_SCENES.hint!));
@@ -325,7 +331,7 @@ function seedScene(state: ChatGalleryState) {
             status: 'streaming',
             pendingPermission: (state === 'permission-room' ? ROOM_PERMISSION : state.startsWith('permission-tall') ? TALL_PERMISSION : PERMISSION) as typeof IDLE_TURN.pendingPermission,
         });
-    } else if (state.startsWith('agent-') || ONE_PROGRAMS[state] || state.startsWith('empty') || WAITING_IN[state] || state.startsWith('not-sent') || state === 'panel-from-meter' || state === 'moved-model' || state === 'restore-failed' || state === 'lost-model' || state === 'long-chat' || state === 'failed-no-retry' || state === 'failed-no-retry-unknown' || state === 'custom-model-failed') writeTurn('dev', { ...IDLE_TURN });
+    } else if (state.startsWith('agent-') || ONE_PROGRAMS[state] || state.startsWith('empty') || WAITING_IN[state] || state.startsWith('not-sent') || state === 'panel-from-meter' || state === 'moved-model' || state === 'restore-failed' || state === 'lost-model' || state === 'long-chat' || state === 'failed-no-retry' || state === 'failed-no-retry-unknown' || state === 'custom-model-failed' || state === 'failed-files') writeTurn('dev', { ...IDLE_TURN });
     else if (state === 'lost-reply') writeTurn('dev', { ...IDLE_TURN, error: new GaiaUnreachableError(new GaiaNetworkError('https://pc.local', new Error('connection reset'))) });
     else if (state === 'approval') writeTurn('dev', { ...IDLE_TURN, pendingConfirmation: CONFIRMATION as typeof IDLE_TURN.pendingConfirmation });
     else {

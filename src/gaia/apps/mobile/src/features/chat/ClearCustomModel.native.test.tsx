@@ -3,7 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 
 import type { ActiveModel, Message, Settings } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
@@ -63,6 +63,13 @@ describeNative('a reply that failed on a custom model ID', () => {
         expect(update.mock.calls.map(([patch]) => patch)).toEqual([{ custom_model: '', expected_custom_model: ID }]);
         expect(screen.getByText(t('failedTurn.customModelCleared'))).toBeTruthy();
         expect(button()).toBeNull();
+    });
+
+    it('gives the button 44 pt to tap', async () => {
+        await show();
+        const target = screen.getByRole('button', { name: t('failedTurn.clearCustomModel') });
+        const heights = [target, target.parent, target.parent?.parent].map((node) => (StyleSheet.flatten(node?.props.style) as ViewStyle | undefined)?.minHeight);
+        expect(heights).toContain(44);
     });
 
     it.each([
