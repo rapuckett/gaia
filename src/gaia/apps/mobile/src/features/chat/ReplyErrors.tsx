@@ -26,8 +26,8 @@ import { savedActivity } from './activity/savedActivity';
 import { useAgentCard } from './useAgentCard';
 import { NativeAgentFailedNotice } from './NativeAgentFailedNotice';
 import { ranOnNative } from './nativeFailure';
-import { FailedLead, OpenSettingsButtons, causeTitleKey, failedTurnOf } from './FailedTurnCard';
-import { failedTurnDetails } from '@webui/utils/failedTurn';
+import { ClearCustomModel, FailedLead, OpenSettingsButtons, causeTitleKey, failedTurnOf } from './FailedTurnCard';
+import { describeFailedTurn, failedTurnDetails } from '@webui/utils/failedTurn';
 import { useMessageActionsContext } from './messages/MessageActionsContext';
 import { chatErrorInfo, namesFailureRecord, reportTitle } from './chatErrors';
 import { phoneBugReportUrl } from './bugReport';
@@ -107,6 +107,8 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
     const ownsRetry = ownsTryAgain(message, { fixShownBelow, latest, busy, readOnly });
     const offersCard = offersAgentRecovery(message, ownsRetry);
     const agent = useAgentCard(offersCard);
+    // Only the newest failed reply may change the setting it failed on.
+    const failedModel = latest && !busy && !readOnly && message.failed === true && !fixShownBelow && describeFailedTurn(message.content, message.failure).kind === 'modelUnavailable' ? message.stats?.model : undefined;
     if (!isError && !showLog && !agentLog && !showReport) return null;
     const titleKey = turn ? causeTitleKey(turn) : null;
     const tryAgain = () => {
@@ -144,6 +146,7 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
                 </Row>
             </Presence>
             {turn ? <OpenSettingsButtons turn={turn} /> : null}
+            {failedModel ? <ClearCustomModel key={failedModel} model={failedModel} /> : null}
             {agentLog ? (
                 <Row gap="sm" wrap stack>
                     <Button size="sm" variant="secondary" icon={ScrollText} label={t('logs.agentLog')} onPress={() => router.push({ pathname: '/logs', params: { source: 'agent' } })} testID="agent-log" />

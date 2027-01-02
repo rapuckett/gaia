@@ -5,6 +5,9 @@ import type { Translate } from '../i18n/translator';
 
 const MODERN_OFFICE: Record<string, string> = { '.doc': '.docx', '.xls': '.xlsx', '.ppt': '.pptx' };
 
+/** An upload the PC answered this way may go through when it is tried again; 0 is no answer at all. */
+export const retryableUploadStatus = (status: number): boolean => [0, 408, 429, 500, 502, 503, 504].includes(status);
+
 /**
  * The upload refusal in the chosen language. `reason` and `body` are the backend's `detail.status` and
  * `detail` object; a refusal this build doesn't know shows `fallback`, the server's own words.

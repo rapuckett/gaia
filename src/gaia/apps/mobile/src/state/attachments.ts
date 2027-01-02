@@ -3,6 +3,8 @@
 
 import { create } from 'zustand';
 
+import type { PickedFile } from '@/features/composer/pickFiles';
+
 import { currentOwner } from './owner';
 
 export interface Attachment {
@@ -19,12 +21,19 @@ export interface Attachment {
     progress?: number;
     serverUrl?: string;
     error?: string;
+    /** The upload was interrupted, so trying it again may work. */
+    retryable?: boolean;
 }
 
 /** Files attached and not sent, by message box, so they stay with their chat while another one shows. In memory only. */
-export const useAttachmentStore = create<{ byBox: Readonly<Record<string, Attachment[]>> }>(() => ({ byBox: {} }));
+export const useAttachmentStore = create<{
+    byBox: Readonly<Record<string, Attachment[]>>;
+    /** Picked files that look like ones already attached, until the person includes or skips them. */
+    similarByBox: Readonly<Record<string, PickedFile[]>>;
+}>(() => ({ byBox: {}, similarByBox: {} }));
 
 const NONE: Attachment[] = [];
+const NO_SIMILAR: PickedFile[] = [];
 const uploads = new Map<string, AbortController>();
 
 /** One chat's message box on one PC. */
@@ -33,6 +42,17 @@ export const boxOf = (owner: string | null, chat: string) => JSON.stringify([own
 export const attachedIn = (box: string) => useAttachmentStore.getState().byBox[box] ?? NONE;
 
 export const useAttachedIn = (box: string) => useAttachmentStore((s) => s.byBox[box] ?? NONE);
+
+export const similarIn = (box: string) => useAttachmentStore.getState().similarByBox[box] ?? NO_SIMILAR;
+
+export const useSimilarIn = (box: string) => useAttachmentStore((s) => s.similarByBox[box] ?? NO_SIMILAR);
+
+export function setSimilar(box: string, files: PickedFile[]): void {
+    useAttachmentStore.setState(({ similarByBox }) => {
+        const { [box]: _was, ...others } = similarByBox;
+        return { similarByBox: files.length ? { ...others, [box]: files } : others };
+    });
+}
 
 /** A web paste's object URL lives until its chip goes. */
 export function releasePasted(file: { uri: string; blob?: Blob }): void {
@@ -70,14 +90,19 @@ export function endUpload(id: string, controller: AbortController): void {
     if (uploads.get(id) === controller) uploads.delete(id);
 }
 
-export const dropAttached = (box: string) => changeAttached(box, () => NONE);
+export function dropAttached(box: string): void {
+    changeAttached(box, () => NONE);
+    similarIn(box).forEach(releasePasted);
+    if (similarIn(box).length > 0) setSimilar(box, NO_SIMILAR);
+}
 
 /** The chat is gone from the PC in use. */
 export const dropChatAttached = (chat: string) => dropAttached(boxOf(currentOwner(), chat));
 
 /** Another PC, or the demo on either side, gets none of these. */
 export function dropAllAttached(): void {
-    const all = Object.values(useAttachmentStore.getState().byBox).flat();
+    const { byBox, similarByBox } = useAttachmentStore.getState();
     useAttachmentStore.setState(useAttachmentStore.getInitialState(), true);
-    letGo(all);
+    letGo(Object.values(byBox).flat());
+    Object.values(similarByBox).flat().forEach(releasePasted);
 }

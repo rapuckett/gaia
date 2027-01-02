@@ -27,7 +27,7 @@ const wrap = ({ children }: { children: ReactNode }) => (
 const file = (n: number, over: Record<string, unknown> = {}) => ({ id: `f${n}`, name: `file${n}.txt`, uri: `file:///file${n}.txt`, isImage: false, isMedia: false, key: `k${n}`, status: 'done', ...over });
 
 function attachmentsOf(items: unknown[]) {
-    return { items, remove: jest.fn() } as unknown as Attachments;
+    return { items, similar: [], remove: jest.fn() } as unknown as Attachments;
 }
 
 function windowSize(width: number, height: number) {

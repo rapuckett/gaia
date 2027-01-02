@@ -26,7 +26,7 @@ import { inDemo } from '@/state/demo';
 import { ActionButton, Button, IconButton, Notice, Pressable, Row, ScrollFade, SCROLL_FADE_WIDTH, Stack, TextField, useTheme } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { Presence, Swap } from '@/ui/motion';
-import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
+import { INPUT_MAX_FONT_SCALE, useAccessibilityText } from '@/ui/theme/a11y';
 import { contentDir } from '@/ui/text/direction';
 import { metrics } from '@/ui/tokens/generated';
 import { typeScale } from '@/ui/tokens/type';
@@ -40,6 +40,7 @@ import { CHIP_GAP, collapsedChips, type RoomId, modelRoom, folderRoom } from './
 import { actionKind, actionWordKey } from './actionWord';
 import { hasOptionChips, OptionChips, TARGET_PAD } from './OptionChips';
 import { pickedFromPaste } from './pickFiles';
+import { RefusedNotice } from './RefusedNotice';
 import { detectLargePaste, pastedTextFile, withoutPaste, type LargePaste } from './pasteOffer';
 import { usePageShown } from './pageShown';
 import { SkillMenu } from './SkillMenu';
@@ -172,7 +173,8 @@ export function Composer({
     const t = useT();
     const { colors } = useTheme();
     const uiDir = getLocale(useLocaleCode()).meta.dir;
-    const { fontScale } = useWindowDimensions();
+    const { fontScale, height: windowHeight } = useWindowDimensions();
+    const accessibilityText = useAccessibilityText();
     const [own, setOwn] = useState('');
     const [stopping, setStopping] = useState(false);
     const [prepareError, setPrepareError] = useState<unknown>(null);
@@ -207,8 +209,9 @@ export function Composer({
     // One line of the message field, as TextField works it out from the text's own direction.
     const lineHeight = Math.round(Math.max(typeScale.body, metrics.inputFontSize) * (contentDir(value ?? own, uiDir) === 'rtl' ? metrics.lineHeightAr : 1.4));
     const oneLine = Math.ceil(Math.max(40, lineHeight * Math.min(fontScale, INPUT_MAX_FONT_SCALE) + 16));
-    // The chips never get less than one whole file, with the fade that says more follow.
-    const chipFloor = chip.one > 0 && fit.box > 0 ? Math.ceil(chip.one + (chip.all > chip.one + 1 ? SCROLL_FADE_WIDTH : 0)) : 0;
+    // The chips never get less than one whole file, with the fade that says more follow; at accessibility sizes one file can fill the screen.
+    const wholeFile = chip.one > 0 && fit.box > 0 ? Math.ceil(chip.one + (chip.all > chip.one + 1 ? SCROLL_FADE_WIDTH : 0)) : 0;
+    const chipFloor = accessibilityText ? Math.min(wholeFile, Math.round(windowHeight * 0.25)) : wholeFile;
     const capped = chipFloor > 0;
     // The chips' height when a card arrived, or of the first file added under it; 0 with no card.
     const [held, setHeld] = useState(0);
@@ -428,11 +431,18 @@ export function Composer({
     const tooLong = sent.length > MAX_MESSAGE_CHARS;
     const hasContent = message.length > 0 || !!attachments?.hasUploaded;
     const refused = attachments?.items.filter((a) => a.error) ?? [];
-    // First-strong isolates keep a Latin file name in one piece inside Arabic text.
-    const refusedNames = refused.map((a) => `\u2068${a.name}\u2069`).join(t.bare('composer.refusedJoin'));
-    const canSend = !disabledReason && !attachments?.uploading && hasContent && !tooLong && !refusedNames;
+    const blocked = refused.length > 0;
+    // At accessibility text sizes the notice scrolls with the files it names.
+    const filesScroll = accessibilityText && !!attachments?.items.length;
+    const refusedNotice = blocked && hasContent ? (
+        <Presence show kind="height">
+            <RefusedNotice files={refused} inScroll={filesScroll} />
+        </Presence>
+    ) : null;
+    const unresolved = !!attachments?.similar.length;
+    const canSend = !disabledReason && !attachments?.uploading && hasContent && !tooLong && !blocked && !unresolved;
     // Send stays tappable during an upload so the tap can say to wait.
-    const waitUpload = !!attachments?.uploading && !disabledReason && !tooLong && !refusedNames && (message.length > 0 || attachments.items.length > 0);
+    const waitUpload = !!attachments?.uploading && !disabledReason && !tooLong && !blocked && !unresolved && (message.length > 0 || attachments.items.length > 0);
     const [uploadTapped, setUploadTapped] = useState(false);
     if (!attachments?.uploading && uploadTapped) setUploadTapped(false);
     const [voiceTapped, setVoiceTapped] = useState(false);
@@ -533,11 +543,7 @@ export function Composer({
                     />
                 </Presence>
             ) : null}
-            {refusedNames && hasContent ? (
-                <Presence show kind="height">
-                    <Notice tone="danger" message={t.plural('composer.removeRefused', refused.length, { names: refusedNames })} testID="composer-refused" />
-                </Presence>
-            ) : null}
+            {filesScroll ? null : refusedNotice}
             {offerPaste ? (
                 <Presence show kind="height">
                     <Notice tone="info" message={t('composer.pasteLines', { n: largePaste.lines })} testID="composer-paste-offer">
@@ -578,7 +584,7 @@ export function Composer({
             {disabledReason ? null : <SkillMenu value={text} onPick={(name) => setText(pickSkillCommand(text, name))} />}
             <DictationSurface recording={dictating}>
                 <Stack gap="xs">
-                    {attachments ? <AttachmentChips key={attachments.box} attachments={attachments} seedRemove={seedRemoveAttachment} maxHeight={chipsMax} sizes={chipSizes} /> : null}
+                    {attachments ? <AttachmentChips key={attachments.box} attachments={attachments} seedRemove={seedRemoveAttachment} maxHeight={chipsMax} sizes={chipSizes} lead={filesScroll ? refusedNotice : undefined} /> : null}
                     <Swap keyed={dictating}>
                     {dictating ? (
                         <Pressable

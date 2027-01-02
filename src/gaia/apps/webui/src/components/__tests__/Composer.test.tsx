@@ -46,7 +46,7 @@ describe('Composer file shelf', () => {
             const files = [new File([text], 'plan.txt', { lastModified: 500 })];
             fireEvent.change(fileInput, { target: { files } });
         }
-        expect(screen.getByText('Possible repeats (1)')).toBeVisible();
+        expect(screen.getByText('These may already be attached (1)')).toBeVisible();
         expect(mockedApi.uploadFile).toHaveBeenCalledTimes(1);
         const box = screen.getByRole('textbox', { name: 'Message' });
         fireEvent.keyDown(box, { key: 'Enter' });
@@ -56,7 +56,7 @@ describe('Composer file shelf', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
         expect(mockedApi.uploadFile).toHaveBeenCalledTimes(count);
         expect(screen.getAllByRole('listitem')).toHaveLength(count);
-        expect(screen.queryByText('Possible repeats (1)')).toBeNull();
+        expect(screen.queryByText('These may already be attached (1)')).toBeNull();
     });
 
     it('surfaces late failures in a collapsed batch and removes only those files on request', async () => {

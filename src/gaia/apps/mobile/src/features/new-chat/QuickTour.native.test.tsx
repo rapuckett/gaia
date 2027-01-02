@@ -14,7 +14,7 @@ import { translator } from '@/i18n/useT';
 import { holdAppStorage, releaseAppStorage } from '@/state/appStorage';
 import { useDemoStore } from '@/state/demo';
 import { usePcReachStore, type PcReach } from '@/state/pcReach';
-import { UIProvider } from '@/ui';
+import { PRESSABLE_MIN_SIZE, UIProvider } from '@/ui';
 
 import { NewChatScreen } from './NewChatScreen';
 import { useQuickTourStore } from './quickTour';
@@ -103,6 +103,14 @@ describeNative('the quick tour on a new chat', () => {
         expect(corner()).toMatchObject({ position: 'absolute', end: 0 });
         await press('quick-tour-open');
         expect(corner()).toMatchObject({ position: 'absolute', end: 0 });
+    });
+
+    it("puts the invitation's arrow on the close button's center line", async () => {
+        await mount();
+        await screen.findByTestId('quick-tour', opts);
+        const card = StyleSheet.flatten(screen.getByTestId('quick-tour-surface', opts).props.style);
+        const arrow = StyleSheet.flatten(screen.getByTestId('quick-tour-arrow', opts).props.style);
+        expect(Number(card.borderWidth) + Number(card.padding) + Number(arrow.width) / 2).toBe(PRESSABLE_MIN_SIZE / 2);
     });
 
     it('fades the page above the message box only while there is more below', async () => {

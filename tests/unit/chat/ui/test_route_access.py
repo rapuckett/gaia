@@ -2547,6 +2547,44 @@ def test_an_allowed_device_downloads_and_switches_the_agent_program(
     ]
 
 
+def test_an_allowed_device_clears_a_custom_model_only_while_it_is_the_one_named(
+    setup, monkeypatch, agent_program_env
+):
+    from gaia.ui.routers import providers, system
+
+    app, clients, _device = setup
+    db = app.state.db
+    failed, picked = "fireworks.glm-5p3-flash", "fireworks.deepseek-v4p1-flash-1214"
+    monkeypatch.setenv("GAIA_POLICY_FILE", str(agent_program_env / "policy.json"))
+    monkeypatch.setattr(providers, "_save_pick", lambda *args: None)
+    monkeypatch.setattr(system, "_load_newly_selected_model", lambda db: None)
+    db.set_setting(providers.PICKED_MODEL_SETTING, picked)
+    db.set_setting("custom_model", failed)
+    ui = {"X-Gaia-UI": "1"}
+    clear = {"custom_model": "", "expected_custom_model": failed}
+
+    waiting = clients["pending"].put("/api/settings", json=clear, headers=ui)
+    assert waiting.status_code == 403 and "device_pending" in waiting.text
+
+    phone = clients["device"]
+    stale = phone.put(
+        "/api/settings",
+        json={**clear, "expected_custom_model": "another-id"},
+        headers=ui,
+    )
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["detail"]["status"] == "custom_model_changed"
+    for extra in ({"dynamic_tools": False}, {"developer_mode": True}):
+        mixed = phone.put("/api/settings", json={**clear, **extra}, headers=ui)
+        assert mixed.status_code == 422, extra
+    assert db.get_setting("custom_model") == failed
+
+    cleared = phone.put("/api/settings", json=clear, headers=ui)
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["custom_model"] is None
+    assert db.get_setting("custom_model") == picked
+
+
 @pytest.mark.parametrize(
     "outcome",
     [False, HTTPException(409, "chat running"), HTTPException(422, "not installed")],
