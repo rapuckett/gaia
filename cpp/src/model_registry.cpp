@@ -354,11 +354,12 @@ std::vector<std::string> limitedPartLabels(const std::vector<std::string>& notOf
 } // namespace
 
 std::string notOfferedLine(const std::vector<std::string>& notOffered, const ToolAvailable& available) {
-    const std::vector<std::string> limited = limitedPartLabels(notOffered, available);
-    const bool noHelpers = std::find(notOffered.begin(), notOffered.end(), "helpers") != notOffered.end();
-    if (limited.empty()) return noHelpers ? "- You have no helper agents on this model.\n" : "";
-    return "- Not on this model (say so if asked): " + spokenList(limited) +
-           (noHelpers ? "; no helper agents on this model.\n" : ".\n");
+    std::vector<std::string> limited = limitedPartLabels(notOffered, available);
+    if (std::find(notOffered.begin(), notOffered.end(), "helpers") != notOffered.end()) {
+        limited.push_back("helper agents");
+    }
+    if (limited.empty()) return "";
+    return "- Not on this model (say so if asked): " + spokenList(limited) + ".\n";
 }
 
 std::string skillUnavailableReason(const std::string& skillName, const std::vector<std::string>& toolsRequired,

@@ -729,6 +729,16 @@ TEST(ModelLimitsTest, WhatIsLeftOutPerModelMatchesPython) {
     }
 }
 
+TEST(SkillUnavailableReasonTest, TheShortPromptListsWhatThisModelIsNotOfferedInOneLine) {
+    const std::string lead = "- Not on this model (say so if asked): ";
+    EXPECT_EQ(notOfferedLine({}, {}), "");
+    EXPECT_EQ(notOfferedLine({"helpers"}, {}), lead + "helper agents.\n");
+    EXPECT_EQ(notOfferedLine({"pictures"}, {}), lead + "creating pictures.\n");
+    EXPECT_EQ(notOfferedLine({"pictures", "helpers"}, {}), lead + "creating pictures or helper agents.\n");
+    EXPECT_EQ(notOfferedLine({"helpers", "email", "pictures"}, {}),
+              lead + "creating pictures, email and calendar, or helper agents.\n");
+}
+
 TEST(SkillUnavailableReasonTest, PromptNamesWhatThisModelIsNotOffered) {
     const auto all = [](const std::string&) { return true; };
     EXPECT_TRUE(unavailableFeaturesPrompt("Qwen4-35B-A3B-GGUF", {}, all).empty());

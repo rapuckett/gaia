@@ -3085,8 +3085,7 @@ std::string GaiaAgent::shortSystemPrompt() const {
     const std::string cloud = cachedCloudProvider(cfg);
     const auto access = promptAccess();
     const bool local = !isHostedModel(cfg.modelId, cfg.baseUrl) && cloud.empty() && provenLocal(cfg);
-    std::string out = std::string("You are GAIA, an AI agent ") +
-                      (local ? "running locally on the user's PC. " : "on the user's PC. ") +
+    std::string out = "You are GAIA, an AI agent on the user's PC. " +
                       inferenceLocation(cfg.modelId, cfg.baseUrl, cloud, local) +
                       R"(
 
