@@ -11,6 +11,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import type { DefaultPermissionMode, PermissionMode, SavedGrant, SessionPermissions } from '@/api/client.types';
 import { useAllPermissions, useLoadGate, usePermissionActions, useSessions } from '@/data';
+import { STARTS_IN_FULL_ACCESS } from '@/features/new-chat/useStartMode';
 import { UndoBar, useUndo } from '@/features/undo';
 import { LoadGateView } from '@/features/states/LoadGateView';
 import { describeHttpFailure, useT } from '@/i18n/useT';
@@ -87,6 +88,21 @@ function SavedGrants({ saved, refused, onRemove, onRemoveOne, undoBar }: { undoB
                 ) : null}
             </Stack>
         </Card>
+    );
+}
+
+/** What the chosen start mode means, and where a phone chat differs from it. */
+function StartHint({ mode }: { mode: DefaultPermissionMode }) {
+    const t = useT();
+    return (
+        <View>
+            <Text role="caption" tone="muted">{t(DEFAULT_MODES.find((m) => m.mode === mode)!.hint)}</Text>
+            <Presence show={mode === 'full_access' && !STARTS_IN_FULL_ACCESS} kind="height">
+                <Stack paddingY="xs">
+                    <Text role="caption" tone="muted" testID="permissions-phone-start">{t('mobileApp.settings.permissionsPhoneStart')}</Text>
+                </Stack>
+            </Presence>
+        </View>
     );
 }
 
@@ -174,7 +190,7 @@ export default function Permissions() {
                         </Row>
                         {defaultRefused ? (
                             <>
-                                {defaultMode === null ? null : <Text role="caption" tone="muted">{t(DEFAULT_MODES.find((m) => m.mode === defaultMode)!.hint)}</Text>}
+                                {defaultMode === null ? null : <StartHint mode={defaultMode} />}
                                 <PcOnlyNotice testID="permissions-default-pc-only" />
                             </>
                         ) : (
@@ -187,7 +203,7 @@ export default function Permissions() {
                                         accessibilityLabel={t('settings.permissions.startIn')}
                                         testID="permissions-default-mode"
                                     />
-                                    <Text role="caption" tone="muted">{t(DEFAULT_MODES.find((m) => m.mode === defaultMode)!.hint)}</Text>
+                                    <StartHint mode={defaultMode} />
                                 </>
                             )
                         )}

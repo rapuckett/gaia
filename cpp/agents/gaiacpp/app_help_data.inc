@@ -3153,9 +3153,10 @@ constexpr SectionEntry kSections[] = {
          "one click. Full access sets the same `full_access` option as the TUI's\n"
          "`/full-access always`, and Auto sets `auto_mode`. The terminal UI has no Auto\n"
          "yet and starts in Ask. The next new chat follows the choice right away, unless\n"
-         "you already picked a mode on the message box's shield for that chat. Chats\n"
-         "already open keep their mode. It can only be changed on the PC running GAIA,\n"
-         "not from a phone over mobile access.",
+         "you already picked a mode on the message box's shield for that chat. A chat\n"
+         "started in the phone app follows Ask and Auto, but starts in Ask when the choice\n"
+         "is Full access. Chats already open keep their mode. It can only be changed on\n"
+         "the PC running GAIA, not from a phone over mobile access.",
      "settings.permissions",
      "settings.permissions"},
     {"agent_ui",
