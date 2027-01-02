@@ -68,6 +68,8 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
     const rowRuns = steps.some((s) => s.active && s.type !== 'status');
     const showLine = tail.live && !rowRuns && (line !== null || !tail.text);
     const errorInfo = useMemo(() => (tail.error ? chatErrorInfo(tail.error, t) : null), [tail.error, t]);
+    // The answer may still be on its way, so this is a warning.
+    const lostPc = tail.error instanceof GaiaUnreachableError;
     useAnnounce(showLine ? (line ?? t('msg.thinking')) : null);
     return (
         <Stack gap="sm" paddingX="lg" paddingY="xs" testID="turn-tail">
@@ -96,8 +98,8 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
             ) : null}
             {errorInfo ? (
                 <Notice
-                    tone="danger"
-                    title={t(tail.error instanceof GaiaUnreachableError ? 'mobileApp.error.networkTitle' : 'msg.error')}
+                    tone={lostPc ? 'warning' : 'danger'}
+                    title={t(lostPc ? 'mobileApp.error.networkTitle' : 'msg.error')}
                     message={errorInfo.text}
                     detail={errorInfo.detail}
                     testID="reply-error"
