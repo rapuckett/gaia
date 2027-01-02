@@ -8,7 +8,7 @@ export { useAppearance } from './theme/appearanceStore';
 export type { Tone } from './theme/tone';
 export { Text, type TextProps } from './text/Text';
 export { Ltr } from './text/Ltr';
-export { breakPath } from './text/breakPath';
+export { breakPath, wholeFolderNames } from './text/breakPath';
 export { PathText, type PathTextProps } from './text/PathText';
 export { FileName, type FileNameProps } from './text/FileName';
 export { FirstLine, type FirstLineProps } from './text/FirstLine';

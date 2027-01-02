@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from 'react';
 
 import { useT } from '@/i18n/useT';
-import { Button, Disclosure, Notice, Row, Stack, Text } from '@/ui';
+import { Button, Disclosure, Notice, Row, Stack, Text, wholeFolderNames } from '@/ui';
 
 import { FileNames } from './FileNames';
 
@@ -32,8 +32,8 @@ function Details({ children, testID }: { children: ReactNode; testID: string }) 
 export function PcDetails({ text, testID }: { text: string; testID: string }) {
     return (
         <Details testID={testID}>
-            <Text role="caption" tone="muted" dir="ltr" path testID={`${testID}-details-text`}>
-                {text}
+            <Text role="caption" tone="muted" dir="ltr" path accessibilityLabel={text} testID={`${testID}-details-text`}>
+                {wholeFolderNames(text)}
             </Text>
         </Details>
     );

@@ -11,6 +11,7 @@ import type { DefaultPermissionMode, PermissionMode, SessionPermissions } from '
 import type { SavedGrant } from '../../services/chatTurnApi';
 import { announcePermissionMode } from '../../utils/permissionModeEvents';
 import { RadioGroup } from '../RadioGroup';
+import { Presence } from '../motion';
 import { InToastDock } from '../ToastDock';
 import { ToastClose } from '../ToastClose';
 import { SettingsDisclosure } from './SettingsDisclosure';
@@ -177,9 +178,9 @@ export function PermissionsSettings() {
 
             {error && <p className="settings-error" role="alert">{error}</p>}
             {/* Said only when it is true: new chats start in Ask, and no rule covers every chat. */}
-            {defaultMode === 'ask' && rows?.length === 0 && saved?.length === 0 && (
+            <Presence show={defaultMode === 'ask' && rows?.length === 0 && saved?.length === 0} kind="height">
                 <p className="settings-hint">{t('settings.permissions.none')}</p>
-            )}
+            </Presence>
             {!!rows?.length && (
                 <SettingsDisclosure title={t('settings.permissions.chats')} count={rows.length} defaultOpen>
                 {rows.map((r) => (

@@ -209,7 +209,7 @@ describeNative.each(['turn', 'chat'] as const)('Undo of files that also changed 
             expect(note.queryByText(t('mobileApp.changes.originalOnPc'))).toBeNull();
             expect(note.getAllByLabelText(AT_HOME.path)).toHaveLength(1);
             for (const line of [note.getByText(/budget\.csv/), note.getByText(/look the same/)]) expect(line.props.maxFontSizeMultiplier).toBe(TITLE_MAX_FONT_SCALE);
-            expect(shown(v.onPc)).toBe(`budget.csv \u00b7 [your home folder]/Documents${twins.length + 1} files look the same on your phone. Undo on your PC to choose between them.`);
+            expect(shown(v.onPc)).toBe(`budget.csv \u00b7 [your\u00a0home\u00a0folder]/Documents${twins.length + 1} files look the same on your phone. Undo on your PC to choose between them.`);
             await tick(EDITED);
             await undo();
             await screen.findByTestId(v.message);
