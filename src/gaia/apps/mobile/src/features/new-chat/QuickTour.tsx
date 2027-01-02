@@ -61,7 +61,8 @@ export function QuickTour({ available, onExample }: QuickTourProps) {
                                             {t('mobileApp.tour.invite')}
                                         </Text>
                                     </Stack>
-                                    <View style={{ width: CLOSE_ROOM, alignItems: 'center' }}>
+                                    {/* Centered under the close button, past the card's border and padding. */}
+                                    <View testID="quick-tour-arrow" style={{ width: PRESSABLE_MIN_SIZE - 2 * (space.md + 1), alignItems: 'center' }}>
                                         <Icon icon={ChevronRight} size="sm" tone="muted" />
                                     </View>
                                 </Row>
