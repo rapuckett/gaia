@@ -1177,7 +1177,7 @@ for (const locale of ['en', 'ar']) {
         await expect(batch).toHaveAttribute('aria-expanded', 'false');
         await expect(removeFailed).toBeInViewport({ ratio: 1 });
         await expect(page.locator('.composer-attachment.has-error')).toBeInViewport({ ratio: 1 });
-        const send = page.locator('.composer-send');
+        const send = page.locator('.composer-send:not(.is-voice)');
         await expect(send).toBeDisabled();
         await removeFailed.click();
         await expect(send).toBeEnabled();
