@@ -33,6 +33,7 @@ import { useReachToSend } from '@/features/setup/gateReach';
 import { focusNode } from '@/features/setup/setupScroll';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
+import { useInDemo } from '@/state/demo';
 import { holdStartup } from '@/state/startupHold';
 import { useLastChatStore } from '@/state/lastChat';
 import { readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
@@ -48,6 +49,8 @@ import { DocumentBriefCard } from './DocumentBriefCard';
 import { LibraryDocuments } from './LibraryDocuments';
 import { FadeAway } from './FadeAway';
 import { greetingKey } from './greeting';
+import { QuickTour } from './QuickTour';
+import { endQuickTour, useQuickTourStore } from './quickTour';
 import { setupError } from './setupFailed';
 import { saveNewChatRoom, useNewChatRoomStore } from './newChatRoom';
 import { GreetingRoom, greetingFit } from './GreetingRoom';
@@ -205,6 +208,8 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
         },
         [claim, makePrivate, waitForStart],
     );
+    const inDemo = useInDemo();
+    const tourDue = useQuickTourStore((s) => s.status === 'due');
     const sender = useNewChatSender(() => begin(memoryOff));
     const { state, setText, submit, sendWaiting, settled } = useFirstSend(
         {
@@ -289,6 +294,9 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
         });
     }, [saveAgent, assistant, t]);
     const [keptForAgent, setKeptForAgent] = useState(false);
+    // The tour talks about attaching, Cloud and Private, so it waits for a PC that has all three to hand.
+    const tourAvailable = pcParts && !pcMissing && !pcLost && !away && !onPhone && !inDemo && !state.sending && !opened && queue.held.length === 0;
+    const tourShown = tourAvailable && tourDue;
     // The card is the way out of a dead end: keep it, buttons and all, above the composer as it appears or grows.
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const showCard = useCallback(() => {
@@ -341,10 +349,12 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
                 return false;
             }
             useNextChatPlace.getState().clear();
+            // The first empty chat is over.
+            if (tourShown) endQuickTour();
             if (waits && !opened) holdForStart(message);
             else void submit(message, hold);
         },
-        [agentProblem, fallback, handled, showCard, waits, opened, press, submit, hold, holdForStart, phoneModel, router, setText, t],
+        [agentProblem, fallback, handled, showCard, waits, opened, press, submit, hold, holdForStart, phoneModel, router, setText, tourShown, t],
     );
     // A held Send moves screen-reader focus to the button; sighted people get the button's re-fade.
     useEffect(() => {
@@ -518,6 +528,8 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
             keyboard="avoid"
             scroll
             scrollRef={scrollRef}
+            scrollTestID="new-chat-scroll"
+            fades
             footerBleed
             onRoom={(height) => spaceIs('room', height)}
             // On the phone, the PC's state has no bearing on the chat.
@@ -600,6 +612,7 @@ export function NewChatScreen({ onOpen, onLeft, onChooseDocuments, initialText =
                         </GreetingRoom>
                     </AnimatedRows>
                 )}
+                <QuickTour available={tourAvailable} onExample={fillExample} />
                 <View style={room} testID="new-chat-rest">
                 <View
                     onLayout={(e) => {
