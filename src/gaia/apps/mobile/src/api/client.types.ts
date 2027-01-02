@@ -962,7 +962,8 @@ export interface GaiaClient {
     /** Moves the embedder to `device`; `null` returns to the PC's default. Refused while a reply runs on the PC. */
     setMemoryEmbedder(device: EmbedderDevice | null, options?: RequestOptions): Promise<EmbedderView>;
     /** Deletes every memory, conversation and tool log; irreversible. Answers with the rows deleted. */
-    clearAllMemory(options?: RequestOptions): Promise<MemoryCleared>;
+    /** With `expectedCount`, the PC deletes only if it still holds that many memories, else answers 409 `memory_count_changed`. */
+    clearAllMemory(expectedCount?: number, options?: RequestOptions): Promise<MemoryCleared>;
     /** Deletes everything as clearAllMemory does, then re-collects this PC's facts; irreversible. */
     reinitializeMemory(options?: RequestOptions): Promise<MemoryReinitializeResult>;
     getEmbeddingCoverage(options?: RequestOptions): Promise<EmbeddingCoverage>;

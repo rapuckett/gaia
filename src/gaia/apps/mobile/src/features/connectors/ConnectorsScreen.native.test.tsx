@@ -141,6 +141,42 @@ describeNative('ConnectorsScreen MCP server', () => {
     });
 });
 
+describeNative('ConnectorsScreen Check on a server whose saved settings changed', () => {
+    const server = (over: Record<string, unknown>) =>
+        ({
+            id: 'mcp-brave-search',
+            display_name: 'Brave Search',
+            type: 'mcp_server',
+            description: 'Web search.',
+            configured: true,
+            configurable: true,
+            enabled: true,
+            account_id: null,
+            mcp_env_keys: ['BRAVE_API_KEY'],
+            activations: {},
+            ...over,
+        }) as unknown as ConnectorRow;
+
+    it.each([
+        ['with keys', {}, /choose Edit setup, enter your credentials again and choose Save/],
+        ['with a key GAIA made', { can_generate: true }, /GAIA may have the only copy\. If you saved a copy, choose Edit setup.*open About in Settings and choose Contact support/],
+        ['with no keys', { mcp_env_keys: [] }, /Back up any custom settings on your PC\. Then choose Disconnect, then Connect\./],
+    ])('%s: says the check was skipped and what to do, and not that it is broken', async (_name, over, advice) => {
+        const { client, queryClient, wrap } = setup([server(over)]);
+        client.testConnector = async () => ({ ok: false, reason: 'settings_changed', detail: 'Chat uses the command saved in mcp_servers.json.' });
+        await render(<ConnectorsScreen />, { wrapper: wrap });
+        await fireEvent.press(await screen.findByLabelText(/^Brave Search(,|$)/));
+        await fireEvent.press(await screen.findByTestId('connector-check-mcp-brave-search'));
+        expect(await screen.findByText('GAIA skipped the check for Brave Search. Its saved settings differ from the catalog.')).toBeTruthy();
+        expect(screen.getByText(advice)).toBeTruthy();
+        expect(screen.queryByText('Not working')).toBeNull();
+        // The advice comes before the buttons it warns about.
+        const drawn = JSON.stringify(screen.toJSON());
+        expect(drawn.indexOf('connector-check-status-mcp-brave-search')).toBeLessThan(drawn.indexOf('"connector-check-mcp-brave-search"'));
+        queryClient.clear();
+    });
+});
+
 describeNative('ConnectorsScreen disconnect warning', () => {
     const cloudish = { ...slack, id: 'mcp-cloudish', display_name: 'Cloudish', mcp_env_keys: ['CLOUDISH_API_KEY'], can_generate: true, configured: true } as ConnectorRow;
     const stillThere = async (client: ReturnType<typeof createFakeClient>) => ((await client.listConnectors()).connectors[0] as ConnectorRow).configured;

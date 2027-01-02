@@ -93,6 +93,9 @@ export function ConnectAccountCard({ data }: { data: unknown }) {
                             />
                         );
                     })}
+                    {data.providers.includes('microsoft') && !data.providers.includes('microsoft_work') ? (
+                        <Text role="label" tone="secondary">{t('connectCard.microsoftWork')}</Text>
+                    ) : null}
                     <Stack align="start">
                         <Button
                             size="sm"

@@ -9,10 +9,10 @@ import type { MemorySettings } from '@/api/client.types';
 import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
-import { useClearAllMemory, useReinitializeMemory, useUpdateMemorySettings } from '@/data';
+import { useClearAllMemory, useCountMemories, useReinitializeMemory, useUpdateMemorySettings } from '@/data';
 import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { plainFailureText, useT } from '@/i18n/useT';
-import { Badge, Button, Card, Row, Sheet, Stack, Switch, Text } from '@/ui';
+import { Badge, Button, Card, Notice, Presence, Row, Sheet, Stack, Switch, Text } from '@/ui';
 import { Shield } from '@/ui/icons';
 
 import { DISCOVERY_CONFIRM } from '../discoveryConfirm';
@@ -22,6 +22,15 @@ import { useNeedsPc } from '@/features/states/useNeedsPc';
 
 type Beta = 'memory' | 'mcp' | 'discovery';
 type Danger = 'reinit' | 'delete';
+/** What the confirm sheet asks; kept while it closes. `changed`: the PC's total moved, so this is a second ask. */
+type Ask = { kind: 'reinit' } | { kind: 'delete'; count: number; changed: boolean };
+
+/** The new total when the PC refused a delete because it no longer matches `confirmed`. */
+function changedTotal(error: unknown, confirmed: number): number | null {
+    if (!(error instanceof GaiaApiError) || error.status !== 409 || error.body?.status !== 'memory_count_changed') return null;
+    const count = error.body.current_count;
+    return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 && count !== confirmed ? count : null;
+}
 
 const BETA: Record<Beta, { title: MessageKey; description: MessageKey; bullets: MessageKey[]; confirm: MessageKey; setting: keyof MemorySettings }> = {
     memory: {
@@ -57,14 +66,16 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
     const update = useUpdateMemorySettings();
     const clear = useClearAllMemory();
     const reinit = useReinitializeMemory();
+    const count = useCountMemories();
     const [beta, setBeta] = useState<Beta | null>(null);
-    const [danger, setDanger] = useState<Danger | null>(null);
+    const [ask, setAsk] = useState<Ask>({ kind: 'reinit' });
+    const [asking, setAsking] = useState(false);
     // Turning consent on is a PUT of the settings; the PC lets an allowed device do it and answers 403 to the rest.
     const scanRefused = useDeviceRefused('PUT', ENDPOINTS.memorySettings);
     const [notAllowed, setNotAllowed] = useState(false);
     const scanRefusedHere = scanRefused || notAllowed;
     const reinitRefused = useDeviceRefused('POST', ENDPOINTS.memoryReinitialize);
-    const busy = update.isPending || clear.isPending || reinit.isPending;
+    const busy = update.isPending || clear.isPending || reinit.isPending || count.isPending;
 
     const fail = (key: MessageKey, error: unknown) => notify({ tone: 'danger', text: plainFailureText(t, key, {}, error) });
 
@@ -87,9 +98,24 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
         }
     };
 
-    const wipe = async (kind: Danger) => {
+    const askFor = async (kind: Danger) => {
+        if (kind === 'reinit') {
+            setAsk({ kind });
+            setAsking(true);
+            return;
+        }
         try {
-            if (kind === 'reinit') {
+            setAsk({ kind, count: await count.mutateAsync(), changed: false });
+            setAsking(true);
+        } catch (error) {
+            fail('mem.toast.clearFailed', error);
+        }
+    };
+
+    const wipe = async () => {
+        const { kind } = ask;
+        try {
+            if (ask.kind === 'reinit') {
                 const result = await reinit.mutateAsync();
                 notify(
                     result.system_context.error
@@ -97,13 +123,16 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                         : { tone: 'info', text: t('mem.toast.reinitialized', { cleared: result.cleared.knowledge, stored: result.system_context.stored }) },
                 );
             } else {
-                const result = await clear.mutateAsync();
+                const result = await clear.mutateAsync(ask.count);
                 notify({ tone: 'info', text: t('mem.toast.cleared', { knowledge: result.knowledge, conversations: result.conversations }) });
             }
+            setAsking(false);
         } catch (error) {
+            const total = ask.kind === 'delete' ? changedTotal(error, ask.count) : null;
+            // Nothing was deleted: the sheet stays up with the new total, for a fresh yes.
+            if (total !== null) return setAsk({ kind: 'delete', count: total, changed: true });
             fail(kind === 'reinit' ? 'mem.toast.reinitFailed' : 'mem.toast.clearFailed', error);
-        } finally {
-            setDanger(null);
+            setAsking(false);
         }
     };
 
@@ -111,7 +140,9 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
     const showBeta = offlineEngineAvailable();
     const toggle = (kind: Beta, on: boolean) => (on ? turnOff(kind) : setBeta(kind));
     const betaConfig = beta ? BETA[beta] : null;
-    const dangerConfig = danger ? DANGER[danger] : null;
+    const history = ask.kind === 'delete' && ask.count === 0;
+    const askTitle = ask.kind === 'reinit' ? t(DANGER.reinit.title) : history ? t('mem.settings.deleteHistory') : t.plural('mem.settings.deleteAsk', ask.count);
+    const askConfirm: MessageKey = history ? 'mem.settings.deleteHistoryConfirm' : DANGER[ask.kind].confirm;
 
     return (
         <Stack gap="md" testID="memory-admin">
@@ -162,8 +193,9 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                             variant="danger"
                             full
                             label={t(DANGER[kind].button)}
+                            busy={kind === 'delete' && count.isPending}
                             disabled={busy || (kind === 'reinit' && reinitRefused)}
-                            onPress={() => setDanger(kind)}
+                            onPress={() => void askFor(kind)}
                             testID={`memory-${kind}`}
                         />
                     </Stack>
@@ -198,25 +230,28 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
             </Sheet>
 
             <Sheet
-                open={danger !== null}
-                onClose={() => setDanger(null)}
-                title={t(dangerConfig?.title ?? 'mem.settings.deleteAll')}
+                open={asking}
+                onClose={() => setAsking(false)}
+                title={askTitle}
                 footer={
                     <Stack gap="sm">
                         <Button locked={pc}
                             variant="danger"
                             full
-                            label={t(dangerConfig?.confirm ?? 'mem.settings.deleteConfirm')}
+                            label={t(askConfirm)}
                             busy={clear.isPending || reinit.isPending}
-                            onPress={() => danger && void wipe(danger)}
+                            onPress={() => void wipe()}
                             testID="memory-wipe-confirm"
                         />
-                        <Button variant="secondary" full label={t('mem.cancel')} onPress={() => setDanger(null)} />
+                        <Button variant="secondary" full label={t('mem.cancel')} onPress={() => setAsking(false)} />
                     </Stack>
                 }
             >
                 <Stack gap="sm">
-                    <Text role="body">{t(dangerConfig?.description ?? 'mem.settings.deleteAllDesc')}</Text>
+                    <Presence show={ask.kind === 'delete' && ask.changed} kind="height">
+                        <Notice tone="warning" message={t('mem.settings.deleteChanged')} />
+                    </Presence>
+                    <Text role="body">{t(DANGER[ask.kind].description)}</Text>
                 </Stack>
             </Sheet>
         </Stack>

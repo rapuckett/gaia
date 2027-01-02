@@ -96,6 +96,24 @@ describeNative('ConnectAccountCard', () => {
     });
 });
 
+describeNative('ConnectAccountCard and Microsoft work or school accounts', () => {
+    const line = /Manage Microsoft work or school accounts in Connectors/;
+
+    it('says where they are managed beside a personal Microsoft button', async () => {
+        const { wrapper } = setup({ connectors: [microsoft] });
+        await render(<ConnectAccountCard data={{ kind: 'connect_account', providers: ['microsoft'] }} />, { wrapper });
+        expect(await screen.findByText(line)).toBeTruthy();
+        expect(screen.getByText('Open Connectors')).toBeTruthy();
+    });
+
+    it.each([[['google']], [['microsoft', 'microsoft_work']]])('says nothing of them for %j', async (providers) => {
+        const { wrapper } = setup({ connectors: [microsoft, google] });
+        await render(<ConnectAccountCard data={{ kind: 'connect_account', providers }} />, { wrapper });
+        expect(await screen.findByTestId('connect-card-settings')).toBeTruthy();
+        expect(screen.queryByText(line)).toBeNull();
+    });
+});
+
 const loopbackDeps = (loopback: BrowserSignInDeps['loopback']): BrowserSignInDeps => ({
     loopback,
     returnUrl: () => 'ai.amd.gaia.mobile.dev://oauth-done',

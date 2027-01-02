@@ -10823,7 +10823,7 @@ const std::map<std::string, std::pair<std::string, std::string>> kOffMessages = 
     {"pictures", {"Creating pictures is turned off", "creating pictures"}},
     {"email", {"Email and calendar are turned off", "email and calendar"}},
     {"media", {"transcribing recordings, are turned off", "making music"}},
-    {"helpers", {"Helper agents are turned off", "no helper agents on this model"}},
+    {"helpers", {"Helper agents are turned off", "helper agents"}},
 };
 
 // No part may be off without the model being told to say so, at any size.
@@ -10867,12 +10867,16 @@ TEST_F(GaiacppSidecar, WhatAutomaticLeavesOutForAModelIsToldToIt) {
         mock().pushResponse(answerReply("ok"));
         Turn t(port_, queryBody("run-" + model, "hello", {{"session_id", "chat-" + model}, {"model", model}}));
         ASSERT_TRUE(t.waitDone()) << t.describe();
-        const std::string body = mock().receivedBodies().back();
+        const std::string system = json::parse(mock().receivedBodies().back())["messages"][0]["content"];
+        const auto start = system.find("Not on this model");
+        ASSERT_NE(start, std::string::npos) << system;
+        // The words can appear elsewhere in the request, so only that line counts.
+        const std::string line = system.substr(start, system.find('\n', start) - start);
         const auto off = gaia::partsNotOffered(model);
         ASSERT_FALSE(off.empty()) << model;
         for (const auto& id : off) {
             ASSERT_TRUE(kOffMessages.count(id)) << id << " has no message";
-            EXPECT_NE(body.find(kOffMessages.at(id).second), std::string::npos) << model << ": " << id;
+            EXPECT_NE(line.find(kOffMessages.at(id).second), std::string::npos) << model << ": " << id;
         }
     }
 }

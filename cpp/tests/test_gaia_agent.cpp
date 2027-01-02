@@ -670,14 +670,16 @@ TEST(GaiaAgentTest, ThePromptPlacesAModelOnlyFromTheCatalogOrGaiasOwnList) {
     // Proven local: listed with a recipe that runs on the server's own machine, or GAIA declares it.
     for (const std::string model : {"my-finetune-GGUF", "Gemma-4-E4B-it-GGUF"}) {
         const std::string local = promptFor(model);
-        EXPECT_NE(local.find("running locally on the user's PC"), std::string::npos) << model;
         EXPECT_NE(local.find("Lemonade on this machine, model `" + model + "`"), std::string::npos) << local;
+        EXPECT_NE(local.find("not sending this conversation to any cloud provider"), std::string::npos) << local;
+        EXPECT_EQ(local.find("— a cloud provider —"), std::string::npos) << local;
     }
 
     // Unknown: not listed, or listed with a recipe that can forward to a cloud.
     for (const std::string model : {"never-listed", "router-model"}) {
         const std::string unknown = promptFor(model);
         EXPECT_EQ(unknown.find("running locally"), std::string::npos) << model;
+        EXPECT_EQ(unknown.find("on this machine, model"), std::string::npos) << model;
         EXPECT_EQ(unknown.find("not sending this conversation"), std::string::npos) << model;
         EXPECT_NE(unknown.find("GAIA can't tell whether it is answered on this PC"), std::string::npos) << unknown;
     }
@@ -11620,11 +11622,11 @@ TEST(GaiaAgentTest, ASmallModelIsToldWhichPartsItIsntOfferedAndGetsThemBackOnALa
     GaiaAgent agent(c, optionsFor(w));
     const Offered onGemma = offeredTo(agent, mock, "draw a picture of a cat");
     EXPECT_FALSE(has(onGemma.tools, "generate_image"));
-    EXPECT_NE(onGemma.prompt.find("no helper agents on this model"), std::string::npos);
     ASSERT_TRUE(agent.toolRegistry().hasTool("search_email"));
     EXPECT_FALSE(agent.toolRegistry().isEnabled("search_email"));
     EXPECT_FALSE(has(onGemma.tools, "delegate_task"));
-    EXPECT_NE(onGemma.prompt.find("Not on this model (say so if asked): creating pictures or email and calendar"),
+    EXPECT_NE(onGemma.prompt.find(
+                  "Not on this model (say so if asked): creating pictures, email and calendar, or helper agents."),
               std::string::npos)
         << onGemma.prompt;
     EXPECT_EQ(onGemma.prompt.find("## Image generation"), std::string::npos);

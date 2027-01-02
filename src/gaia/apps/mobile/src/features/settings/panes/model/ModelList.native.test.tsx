@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { useState, type ReactNode } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -59,7 +59,7 @@ describeNative('Model list', () => {
             model('Never-GGUF', { available: false, unavailable_reason: 'needs 64 GB' }),
         ];
         await render(
-            <ModelList provider="local" remote={false} models={models} activeModel="Have-GGUF" switching={null} onUse={jest.fn()} onRefresh={jest.fn()} />,
+            <ModelList provider="local" remote={false} models={models} activeModel="Have-GGUF" switching={null} asked={null} onAsk={jest.fn()} onUse={jest.fn()} onRefresh={jest.fn()} />,
             { wrapper: wrap },
         );
 
@@ -95,7 +95,7 @@ describeNative('Model list', () => {
         );
         const mine = model('user.my-tuned-GGUF', { downloaded: true, custom: true, source_url: url });
         await render(
-            <ModelList provider="local" remote={false} models={[mine]} activeModel="" switching={null} onUse={jest.fn()} onRefresh={jest.fn()} />,
+            <ModelList provider="local" remote={false} models={[mine]} activeModel="" switching={null} asked={null} onAsk={jest.fn()} onUse={jest.fn()} onRefresh={jest.fn()} />,
             { wrapper: wrap },
         );
 
@@ -121,7 +121,7 @@ describeNative('Model list', () => {
         );
         const models = [model('Have-GGUF', { downloaded: true }), model('Never-GGUF', { available: false, unavailable_reason: 'needs 64 GB' })];
         await render(
-            <ModelList provider="local" remote={false} models={models} activeModel="Have-GGUF" switching={null} onUse={jest.fn()} onRefresh={jest.fn()} />,
+            <ModelList provider="local" remote={false} models={models} activeModel="Have-GGUF" switching={null} asked={null} onAsk={jest.fn()} onUse={jest.fn()} onRefresh={jest.fn()} />,
             { wrapper: wrap },
         );
         await fireEvent.press(screen.getByLabelText(translator('en')('mobileApp.settings.model.groupUnavailable')));
@@ -150,7 +150,7 @@ describeNative('Model list', () => {
                 model('Small-GGUF', { downloaded: true, fits: true }),
             ];
             await render(
-                <ModelList provider="local" remote={false} models={models} activeModel="Have-GGUF" switching={null} onUse={onUse} onRefresh={jest.fn()} />,
+                <ModelList provider="local" remote={false} models={models} activeModel="Have-GGUF" switching={null} asked={null} onAsk={jest.fn()} onUse={onUse} onRefresh={jest.fn()} />,
                 { wrapper: wrap },
             );
         };
@@ -184,6 +184,49 @@ describeNative('Model list', () => {
             await fireEvent.press(await screen.findByTestId('model-use-Small-GGUF'));
             expect(onUse).toHaveBeenCalledWith('Small-GGUF');
             expect(screen.queryByTestId('confirm-ok')).toBeNull();
+        });
+    });
+
+    describe('Use on a model the provider no longer serves', () => {
+        function Held({ onUse }: { onUse: (id: string) => void }) {
+            const [asked, setAsked] = useState<string | null>(null);
+            const models = [model('old', { provider_missing: true }), model('fine', {})];
+            return <ModelList provider="fireworks" providerLabel="Fireworks AI" remote models={models.map((m) => ({ ...m, downloaded: true }))} activeModel="other" switching={null} asked={asked} onAsk={setAsked} onUse={onUse} onRefresh={jest.fn()} />;
+        }
+        const mountHeld = async (onUse: jest.Mock) => {
+            const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+            await render(
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={createFakeClient()}>
+                        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                            <ThemeProvider>
+                                <SheetHost>
+                                    <Held onUse={onUse} />
+                                </SheetHost>
+                            </ThemeProvider>
+                        </SafeAreaProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>,
+            );
+        };
+
+        it('says so first and switches only on the button under the message', async () => {
+            const onUse = jest.fn();
+            await mountHeld(onUse);
+            await fireEvent.press(await screen.findByTestId('model-use-old'));
+            expect(screen.getByText(/doesn't offer/)).toBeTruthy();
+            expect(onUse).not.toHaveBeenCalled();
+            await fireEvent.press(within(screen.getByTestId('model-gone-old')).getByRole('button'));
+            expect(onUse).toHaveBeenCalledWith('old');
+        });
+
+        it('takes the message away when another model is chosen', async () => {
+            const onUse = jest.fn();
+            await mountHeld(onUse);
+            await fireEvent.press(await screen.findByTestId('model-use-old'));
+            await fireEvent.press(screen.getByTestId('model-use-fine'));
+            await waitFor(() => expect(screen.queryByText(/doesn't offer/)).toBeNull());
+            expect(onUse.mock.calls).toEqual([['fine']]);
         });
     });
 });
