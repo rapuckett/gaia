@@ -38,7 +38,7 @@ const planOf = (chat: SetupCatalogEntry): SetupPlan => ({
     lemonade: { mode: 'gaia', url: null, reachable: true },
     chat_model: { id: chat.id, user_set: false, size_gb: 10, downloaded: false },
     recommended_model: chat.id, decided_after_server: false, memory_gb: 64, memory_source: null, options: [], models: [],
-    download_gb: 12, disk: { path: '/', free_gb: 500, source: 'local' }, catalog: [chat],
+    download_gb: 12, disk: { path: '/', free_gb: 500, reserve_gb: 0, source: 'local' }, catalog: [chat],
 });
 
 const show = async (chat: SetupCatalogEntry) => {

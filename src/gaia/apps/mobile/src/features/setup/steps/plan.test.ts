@@ -20,7 +20,7 @@ const plan = (catalog: SetupCatalogEntry[], free: number | null): SetupPlan => (
     lemonade: { mode: 'gaia', url: null, reachable: true },
     chat_model: { id: 'chat', user_set: false, size_gb: 10, downloaded: false },
     recommended_model: 'chat', decided_after_server: false, memory_gb: 64, memory_source: null, options: [], models: [],
-    download_gb: 12, disk: { path: '/', free_gb: free, source: 'local' }, catalog,
+    download_gb: 12, disk: { path: '/', free_gb: free, reserve_gb: 0, source: 'local' }, catalog,
 });
 
 const chat = entry({ id: 'chat', size_gb: 10 });
