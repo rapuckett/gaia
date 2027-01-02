@@ -1575,7 +1575,13 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
         downloadModel(model, options) {
             return postJson<{ status: string; model: string }>(
                 ENDPOINTS.systemDownloadModel,
-                { model_name: model, force: options?.force ?? false, load_after: options?.loadAfter ?? false },
+                {
+                    model_name: model,
+                    force: options?.force ?? false,
+                    load_after: options?.loadAfter ?? false,
+                    // Only after a yes: an older PC doesn't know the field.
+                    ...(options?.acknowledgeLowDisk ? { acknowledge_low_disk: true } : {}),
+                },
                 options?.signal,
             );
         },

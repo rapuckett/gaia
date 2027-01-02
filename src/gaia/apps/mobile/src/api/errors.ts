@@ -46,6 +46,9 @@ export class GaiaApiError extends GaiaError {
     }
 }
 
+/** A refusal meaning "not now": another turn holds the chat (409), or the model (429). */
+export const isBusyRefusal = (err: unknown) => err instanceof GaiaApiError && (err.status === 409 || err.status === 429);
+
 /** The PC says an undo stopped part-way, so some files did change. */
 export function isPartialUndo(err: unknown): err is GaiaApiError {
     return err instanceof GaiaApiError && err.status === 409 && err.body?.status === 'undo_partial';
@@ -137,10 +140,10 @@ export class GaiaStreamDroppedError extends GaiaStreamError {
     }
 }
 
-/** The last re-attach never reached GAIA, so nothing there is still answering. */
+/** The last re-attach never reached GAIA; the turn may still be running on the PC. */
 export class GaiaUnreachableError extends GaiaError {
     constructor(cause: unknown) {
-        super('chatError.gaiaStopped', {}, { cause });
+        super('mobileApp.error.connectionLost', {}, { cause });
     }
 }
 

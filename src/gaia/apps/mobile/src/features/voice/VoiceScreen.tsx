@@ -10,7 +10,7 @@ import { keepTogether, type MessageKey } from '@webui/i18n/registry';
 
 import { useT } from '@/i18n/useT';
 import { useVoiceStore, type VoicePhase } from '@/state/voice';
-import { ClearOfControls, HeaderTag, Icon, IconButton, Presence, Pressable, Row, Stack, StatusDot, Text, useHeaderTag, useTheme, VScrollFade } from '@/ui';
+import { ClearOfControls, Collapse, HeaderTag, Icon, IconButton, Presence, Pressable, Row, Stack, StatusDot, Text, useHeaderTag, useTheme, VScrollFade } from '@/ui';
 import { Keyboard, List, Mic, MicOff, Pause, SlidersHorizontal, Square, X } from '@/ui/icons';
 
 import { languageName } from './speechMessage';
@@ -48,6 +48,8 @@ export interface VoiceScreenProps {
     actions: VoiceScreenActions;
     /** The chat's approval or question card while the turn waits on it. */
     prompt?: ReactNode | ((room: PromptRoom) => ReactNode);
+    /** The prompt is a question GAIA still waits on. */
+    questionOpen?: boolean;
     /** Something here changed size, which can move the prompt. */
     onRelayout?(): void;
     /** A sheet of this screen's opened over it, or closed. */
@@ -105,7 +107,7 @@ function BigIcon({ shown }: { shown: VoicePhase }) {
 }
 
 /** Voice mode: the shape and its state word, captions, and "What GAIA did" in a sheet. Kept minimal on purpose. */
-export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialSheet, backStepRef, onRelayout, onSheet }: VoiceScreenProps) {
+export function VoiceScreen({ actions, prompt, questionOpen = false, onBackToChat, onClose, initialSheet, backStepRef, onRelayout, onSheet }: VoiceScreenProps) {
     const t = useT();
     const { colors, space } = useTheme();
     const insets = useSafeAreaInsets();
@@ -159,10 +161,13 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
 
     const failed = !!error;
     const prompting = !!prompt && !failed;
+    const approving = prompting && typeof prompt === 'function';
     const room: PromptRoom = bodyH > 0 ? { maxHeight: bodyH, fit: 'measured' } : { maxHeight: Math.round(windowHeight / 2), fit: 'guess' };
     const shown: VoicePhase = failed ? 'paused' : phase;
     const onHold = waiting && shown === 'thinking';
-    const stateKey: MessageKey = onHold ? 'activity.waiting' : `voice.state.${standby && shown === 'listening' ? 'standby' : shown}`;
+    // Speech can't answer a question, though the microphone stays on for a stop word.
+    const asked = questionOpen && shown === 'listening' && !standby;
+    const stateKey: MessageKey = onHold || asked ? 'activity.waiting' : `voice.state.${standby && shown === 'listening' ? 'standby' : shown}`;
     // No offline voice for the language: answers are captioned, not spoken.
     const unspoken = !!status && !status.speaks;
     const pressedAt = useRef(0);
@@ -235,17 +240,14 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
                         </Text>
                     ) : null}
                 </View>
-                {prompting ? (
+                {prompting && typeof prompt === 'function' ? <Stack paddingX="gutter">{prompt(room)}</Stack> : null}
+                <Presence show={prompting && !approving} kind="fade">
                     <Stack paddingX="gutter">
-                        {typeof prompt === 'function' ? (
-                            prompt(room)
-                        ) : (
-                            <VScrollFade maxHeight={room.maxHeight} background={colors.bgPrimary}>
-                                {prompt}
-                            </VScrollFade>
-                        )}
+                        <VScrollFade maxHeight={room.maxHeight} background={colors.bgPrimary}>
+                            {typeof prompt === 'function' ? null : prompt}
+                        </VScrollFade>
                     </Stack>
-                ) : null}
+                </Presence>
             </View>
 
             <View style={{ height: space.md }} />
@@ -325,16 +327,32 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
                     </NativePressable>
                     <SideButton icon={X} label={t('voice.close')} onPress={onClose} testID="voice-close" />
                 </Row>
-                <Presence show={holdHint && holdable} kind="fade">
-                    <Text role="caption" tone="secondary" align="center" testID="voice-hold-hint">
-                        {t('mobileApp.voice.holdHint')}
-                    </Text>
-                </Presence>
+                <HoldHint show={holdHint && holdable} approving={approving} />
             </Stack>
 
             <VoiceWorkSheet open={sheet === 'work'} onClose={() => setSheet(null)} />
             <VoiceQuickSettings open={sheet === 'settings'} onClose={() => setSheet(null)} actions={actions} />
         </View>
+    );
+}
+
+/**
+ * How to talk, under the big button. What is above it slides as it comes and goes, except over an approval
+ * (`approving`): each step of a slide would start that card's wait again, so there it takes its room at once.
+ */
+function HoldHint({ show, approving }: { show: boolean; approving: boolean }) {
+    const t = useT();
+    const { space } = useTheme();
+    const line = (
+        <Text role="caption" tone="secondary" align="center" testID="voice-hold-hint">
+            {t('mobileApp.voice.holdHint')}
+        </Text>
+    );
+    if (approving) return <Presence show={show}>{line}</Presence>;
+    return (
+        <Collapse show={show} gap={space.md}>
+            {line}
+        </Collapse>
     );
 }
 

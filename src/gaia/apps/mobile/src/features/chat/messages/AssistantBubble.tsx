@@ -22,6 +22,7 @@ import { readAloudId } from '@/features/audio/useChatReadAloud';
 import { openUnreadImages } from '@/features/states/openUnreadImages';
 import { UnreadImagesNotice } from '@/features/states/UnreadImagesNotice';
 import { useSpeech } from '@/features/voice/speech';
+import { useIsRetrying } from '@/state/chatStreamSelectors';
 
 import { TurnChanges } from '../changes/TurnChanges';
 import { ActivityTimeline } from '../activity/ActivityTimeline';
@@ -113,7 +114,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
     const readable = !streaming && !cancelled && !activity.isError && spoken.trim() !== '';
     // Stopped before its answer: what the turn wrote to the user is in its notes, so Copy takes those.
     const stoppedNotes = useMemo(
-        () => (cancelled ? activity.steps.filter((s) => s.type === 'commentary').map((s) => s.detail?.trim() ?? '').filter(Boolean).join('\n\n') : ''),
+        () => (cancelled ? activity.steps.filter((s) => s.type === 'commentary').map((s) => withoutSpokenTags(s.detail?.trim() ?? '')).filter(Boolean).join('\n\n') : ''),
         [cancelled, activity.steps],
     );
     const showAllStats = useAppearance((s) => s.showAnswerStats);
@@ -144,6 +145,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
     const playsMood = eyesApply && !!context?.latest && activity.steps.length === 0 && mood !== null && replyIsFresh(doneAt);
     const citesLibrary = useMemo(() => findCitations(buildCitationIndex(documents), text).length > 0, [documents, text]);
     const compare = useAnswerComparison(message.session_id);
+    const retrying = useIsRetrying(message.session_id);
     const answerText = (
         <Pressable
             onLongPress={cancelled ? undefined : actions.openSheet}
@@ -232,7 +234,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                         onPress={actions.copy}
                     />
                     {!cancelled && actions.regenerate ? (
-                        <IconButton icon={RotateCcw} label={t('msg.tryAgain')} size="sm" onPress={actions.regenerate} testID="regenerate" />
+                        <IconButton icon={RotateCcw} label={t('msg.tryAgain')} size="sm" busy={retrying} onPress={actions.regenerate} testID="regenerate" />
                     ) : null}
                     {cancelled ? null : <IconButton icon={Ellipsis} label={t('msg.actions')} size="sm" onPress={actions.openSheet} testID="reply-more" />}
                 </Row>

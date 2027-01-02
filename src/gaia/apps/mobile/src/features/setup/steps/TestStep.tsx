@@ -9,6 +9,7 @@ import { isolate } from '@webui/i18n/registry';
 import type { SetupTest } from '@webui/types';
 
 import { requireClient, useCancelSetup, useGaiaClient, useHasAgentChoice, useRedownloadSetupModel, useStartSetup } from '@/data';
+import { useLowDiskDownload } from '@/features/model/useLowDiskDownload';
 import { AgentRecovery } from '@/features/new-chat/AgentRecovery';
 import { failureLine } from '@/features/settings/panes/model/agentText';
 import { useTypeFirst } from '@/features/states/useTypeFirst';
@@ -122,7 +123,8 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
     const catalog = ctx.plan?.catalog ?? [];
     const cancel = useCancelSetup();
     const start = useStartSetup();
-    const redownload = useRedownloadSetupModel();
+    const { sendAsking, sheet: lowDiskSheet } = useLowDiskDownload();
+    const redownload = useRedownloadSetupModel(sendAsking);
     const { ask, sheet } = useConfirmSheet();
     const [errorOpen, setErrorOpen] = useState(false);
     const client = useGaiaClient();
@@ -284,6 +286,7 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
             {actionError ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(actionError, t).text} detail={describeHttpFailure(actionError, t).detail} /></Presence> : null}
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}
             {sheet}
+            {lowDiskSheet}
         </Stack>
     );
 }

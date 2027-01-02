@@ -8,6 +8,7 @@ import { distinctLabels, groupModels } from '@webui/utils/modelList.core';
 
 import type { ProviderModel } from '@/api/client.types';
 import { useRemoveCustomModel, useStartModelDownload } from '@/data';
+import { useLowDiskDownload } from '@/features/model/useLowDiskDownload';
 import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
 import { PcLoading } from '@/features/states/WaitsForPc';
 import { useT } from '@/i18n/useT';
@@ -72,7 +73,8 @@ export function ModelList({ provider, remote, providerLabel, models, activeModel
     const pc = useNeedsPc();
     const t = useT();
     const seeded = useContext(SeedAddedModel);
-    const download = useStartModelDownload();
+    const { sendAsking, sheet: downloadSheet } = useLowDiskDownload();
+    const download = useStartModelDownload(sendAsking);
     const remove = useRemoveCustomModel();
     const [query, setQuery] = useState(useContext(SeedModelSearch));
     const [showAll, setShowAll] = useState(false);
@@ -258,6 +260,7 @@ export function ModelList({ provider, remote, providerLabel, models, activeModel
                 </Stack>
             </Sheet>
             {sheet}
+            {downloadSheet}
         </Stack>
     );
 }

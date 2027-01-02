@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { useGaiaClient, useModelActions } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { useT } from '@/i18n/useT';
+import { useLowDiskDownload } from '@/features/model/useLowDiskDownload';
 import { openChat, openNewChat } from '@/features/nav/navigation';
 import { useGateReach } from '@/features/setup/gateReach';
 import { reopenSetup } from '@/features/setup/reopenSetup';
@@ -62,7 +63,8 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     const t = useT();
     const client = useGaiaClient();
     const { picked, refetch, status } = useBannerPick();
-    const redownload = useModelActions(picked?.downloadRetry ?? null, status.data);
+    const { sendAsking, sheet } = useLowDiskDownload();
+    const redownload = useModelActions(picked?.downloadRetry ?? null, status.data, sendAsking);
     const { dismissed, dismiss, reconcile } = useBannerDismissedStore();
     useEffect(() => reconcile(picked), [picked?.id, picked?.dismissible, reconcile]); // eslint-disable-line react-hooks/exhaustive-deps
     // The warning sign in the headers says it; and while the gate looks for the PC, its silence isn't slowness either.
@@ -88,7 +90,8 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     const alert = useChatAlertBannerStore((s) => s.alert);
     useAnnounce([alert?.title, alert?.message, banner?.title, banner?.message].filter(Boolean).join('. '));
     const saveFailed = useSaveFailedStore((s) => Object.keys(s.retries).length > 0);
-    if (!banner && !alert && !saveFailed) return null;
+    // The sheet outlives the banner it was opened from.
+    if (!banner && !alert && !saveFailed) return <>{sheet}</>;
     const action = !banner
         ? undefined
         : banner.downloadRetry
@@ -134,6 +137,7 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
                     {banner.progress ? <ProgressLine value={banner.progress.value} label={banner.progress.label} /> : null}
                 </Stack>
             ) : null}
+            {sheet}
         </Stack>
     );
 }

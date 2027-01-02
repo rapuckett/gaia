@@ -19,6 +19,7 @@ import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { Ban, Check, CircleAlert, FolderLock, ShieldAlert, ShieldHalf } from '@/ui/icons';
 
 import { LiveEyes, SettledGlyph } from '../eyes/Eyes';
+import { withoutSpokenTags } from '../messages/spokenLead';
 import { QuietNote } from '../QuietNote';
 import { PHONE_DURATION } from './footerText';
 import { PlanChecklist } from './PlanChecklist';
@@ -200,7 +201,7 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
                 if (item.kind === 'note') {
                     return (
                         <Text key={item.row.id} role="label" dir="auto" tone="secondary">
-                            {item.row.detail}
+                            {withoutSpokenTags(item.row.detail ?? '')}
                         </Text>
                     );
                 }

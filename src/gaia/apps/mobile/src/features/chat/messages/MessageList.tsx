@@ -11,7 +11,7 @@ import { parseScheduleRunMarker } from '@webui/utils/scheduleRun.core';
 import type { Message } from '@/api/client.types';
 import { GaiaError } from '@/api/errors';
 import { findSaved, useChatActions, useMessages } from '@/data';
-import { queueUnsent } from '@/features/composer/composerQueue';
+import { queueUnsent, tryAgainOnce } from '@/features/composer/composerQueue';
 import { drawerDiag, useListDiag, useScrollDiag } from '@/features/diagnostics/drawerDiag';
 import { describeHttpFailure, useDirection, useT } from '@/i18n/useT';
 import { useChatStreamStore, type ChatTurn } from '@/state/chatStreams';
@@ -326,7 +326,7 @@ export const MessageList = memo(function MessageList({
         const keep = (text: string, error?: GaiaError, replaceFrom?: number) => queueUnsent(sessionId, text, error, replaceFrom);
         return {
             send: (text: string, replaceFrom?: number) => resend(text, keep, replaceFrom),
-            retry: (replyId: number | null) => (sessionLoading ? Promise.reject(new GaiaError('mobileApp.chat.stillLoading')) : retry(replyId, keep)),
+            retry: (replyId: number | null) => (sessionLoading ? Promise.reject(new GaiaError('mobileApp.chat.stillLoading')) : tryAgainOnce(sessionId, (again) => retry(replyId, again))),
             busy: status !== 'idle' || comparing,
             readOnly,
             loading: sessionLoading,

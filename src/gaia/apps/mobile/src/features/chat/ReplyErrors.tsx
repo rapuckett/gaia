@@ -10,6 +10,7 @@ import { isErrorContent, namesAgentLog } from '@webui/utils/answerErrors.core';
 import { splitReplyCut } from '@webui/utils/replyCut.core';
 
 import type { Message } from '@/api/client.types';
+import { GaiaUnreachableError } from '@/api/errors';
 import { useHasAgentChoice, useSession } from '@/data';
 import { SaveReportAction } from '@/features/logs/SaveReportAction';
 import { AgentRecovery } from '@/features/new-chat/AgentRecovery';
@@ -17,6 +18,7 @@ import { openPolicyReceipts } from '@/features/notifications/openPolicyReceipts'
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
 import { openLink } from '@/platform/openLink';
+import { useIsRetrying } from '@/state/chatStreamSelectors';
 import { Button, Icon, Notice, Presence, Row, Stack, Text, FirstLine } from '@/ui';
 import { Archive, Info, RotateCcw, ScrollText } from '@/ui/icons';
 
@@ -90,6 +92,7 @@ export function showsTextBelowNotice(message: Message, fixShownBelow: boolean): 
 export function SavedReplyErrors({ message, fixShownBelow = false, latest = false, body }: { message: Message; fixShownBelow?: boolean; latest?: boolean; body?: ReactNode }) {
     const t = useT();
     const { retry, busy, readOnly } = useMessageActionsContext();
+    const retrying = useIsRetrying(message.session_id);
     const [retryFailure, setRetryFailure] = useState<{ text: string; detail?: string } | null>(null);
     const ranNative = !fixShownBelow && agentsFault(message) && ranOnNative(message, latest, busy);
     const native = useHasAgentChoice(ranNative) && ranNative;
@@ -137,7 +140,7 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
             {retryFailure ? <Notice tone="danger" message={retryFailure.text} detail={retryFailure.detail} testID="failed-retry-error" /> : null}
             <Presence show={ownsRetry && !cardStandsIn} kind="height">
                 <Row gap="sm" wrap stack>
-                    <Button size="sm" icon={RotateCcw} label={t('msg.tryAgain')} onPress={tryAgain} testID="try-again" />
+                    <Button size="sm" icon={RotateCcw} label={t('msg.tryAgain')} busy={retrying} onPress={tryAgain} testID="try-again" />
                 </Row>
             </Presence>
             {turn ? <OpenSettingsButtons turn={turn} /> : null}
@@ -220,7 +223,7 @@ export function TailIssues({ tail, local }: { tail: TurnTail; local: boolean }) 
     // The model-server fix names the failure; "Something went wrong" beside it would say it twice.
     const banner = !!tail.errorBanner && !serverDown;
     const report = !!error && chatErrorInfo(error, t).kind !== 'stream';
-    const showLog = ended && local && !!tail.failedReply && !tail.shownOnReply;
+    const showLog = ended && local && !!tail.failedReply && !tail.shownOnReply && !(error instanceof GaiaUnreachableError);
     const showReportNote = ended && !!error && namesFailureRecord(error);
     if (!banner && !serverDown && !policyAlert && !report && !showLog && !showReportNote) return null;
     return (

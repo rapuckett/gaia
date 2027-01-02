@@ -10,12 +10,13 @@ import { cutNoteKey } from '@webui/utils/permissionPrompts.core';
 import { agentEventToStep } from '@webui/utils/streamSteps.core';
 
 import type { StreamEvent } from '@/api/client.types';
+import { isBusyRefusal } from '@/api/errors';
 import { fetchVoiceSettings, saveVoiceSettings, useGaiaClient, useSpeechSettings } from '@/data';
 import { sendTurn, stopTurn } from '@/data/chatStream';
 import { stopPcAudio } from '@/features/audio/playPcAudio';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
 import { markVoiced, stopTalkBack } from '@/features/audio/talkBack';
-import { isBusyRefusal, queueNotSent, queueUnsent, returnToDraft } from '@/features/composer/composerQueue';
+import { queueNotSent, queueUnsent, returnToDraft } from '@/features/composer/composerQueue';
 import { useOfflineStore } from '@/features/offline/offlineStore';
 import { useT } from '@/i18n/useT';
 import { whileSystemQuestion } from '@/platform/systemPanels';
@@ -27,7 +28,6 @@ import { useInDemo } from '@/state/demo';
 import { useVoiceStore } from '@/state/voice';
 
 import { chatErrorInfo } from '../chat/chatErrors';
-import { ChatPrompts } from '../chat/ChatPrompts';
 import { PermissionPrompt } from '../chat/permission/PermissionPrompt';
 import { usePermissionPrompt } from '../chat/permission/usePermissionPrompt';
 import { speechMessage } from './speechMessage';
@@ -40,6 +40,7 @@ import { createVoiceLoop, feedTap, type VoiceHost } from './voiceLoop';
 import { timedStep, VoiceNotInBuild, voiceStep } from './voiceSteps';
 import { VoiceNoTarget, useOfflineChoice } from './VoiceNoTarget';
 import { useVoicePrefs } from './voicePrefs';
+import { VoiceQuestion } from './VoiceQuestion';
 import { VoiceScreen, type PromptRoom } from './VoiceScreen';
 
 const AWAKE_TAG = 'gaia-voice';
@@ -381,6 +382,9 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
         loop.hold(consentOpen);
     }, [consentOpen, loop, cover]);
 
+    const [expiredId, setExpiredId] = useState<string | null>(null);
+    const questionOpen = target === 'pc' && !permission && !!question && !question.sensitive && question.request_id !== expiredId;
+
     // Android's `blur` can't help here: this modal's own window already has the focus it reports on.
     useEffect(() => {
         const sub = AppState.addEventListener('change', (state) => {
@@ -420,8 +424,8 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
     const prompt = permission ? (
         ({ maxHeight, fit }: PromptRoom) => <PermissionPrompt key={permission.prompt.id} {...permission} maxHeight={maxHeight} fit={fit} rearmRef={rearmRef} allowableRef={allowableRef} />
     ) : question && !question.sensitive ? (
-        <ChatPrompts sessionId={chatId} question={question} />
+        <VoiceQuestion chatId={chatId} question={question} onBackToChat={onBackToChat} onExpired={() => setExpiredId(question.request_id ?? null)} />
     ) : null;
 
-    return <VoiceScreen actions={actions} prompt={target === 'pc' ? prompt : null} onBackToChat={onBackToChat} onClose={onClose} backStepRef={backStepRef} onRelayout={() => rearmRef.current?.()} onSheet={onSheet} />;
+    return <VoiceScreen actions={actions} prompt={target === 'pc' ? prompt : null} questionOpen={questionOpen} onBackToChat={onBackToChat} onClose={onClose} backStepRef={backStepRef} onRelayout={() => rearmRef.current?.()} onSheet={onSheet} />;
 }

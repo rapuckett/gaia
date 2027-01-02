@@ -14,6 +14,8 @@ const FIELDS: Record<keyof SamplingValues, number | undefined> = {
     repeat_penalty: undefined,
 };
 const keys = Object.keys(FIELDS) as (keyof SamplingValues)[];
+// Sampler names stay Latin in every language, so they're isolated like model names.
+const LATIN_NAMES = new Set<keyof SamplingValues>(['top_p', 'top_k', 'min_p']);
 
 interface Props {
     values?: SamplingValues;
@@ -53,7 +55,7 @@ export function ModelSampling({ values, defaults, busy, hasThinkingChoice, onSav
             <div className="model-sampling-grid">
                 {keys.map((key) => (
                     <label className="settings-field" key={key}>
-                        <span className="settings-label">{t(`settings.sampling.${key}`)}</span>
+                        <span className="settings-label">{LATIN_NAMES.has(key) ? <bdi dir="ltr">{t(`settings.sampling.${key}`)}</bdi> : t(`settings.sampling.${key}`)}</span>
                         <input
                             className="settings-input" type="number" dir="ltr"
                             id={`sampling-${key}`} name={key} aria-describedby="sampling-hint"

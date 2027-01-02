@@ -23,10 +23,10 @@ import {
 } from '@webui/utils/messageQueue';
 
 import type { GaiaClient, StreamEvent } from '@/api/client.types';
-import { GaiaApiError, GaiaConfigError, GaiaConsentDeclinedError, GaiaError } from '@/api/errors';
+import { GaiaApiError, GaiaConfigError, GaiaConsentDeclinedError, GaiaError, GaiaStreamError, isBusyRefusal } from '@/api/errors';
 import type { MessageKey, Params } from '@webui/i18n/registry';
 import { folderRefusalKey } from '@/features/files/folderRefusal';
-import { sendTurn, stillReplaces, useGaiaClient } from '@/data';
+import { checkWaitingRetry, sendTurn, stillReplaces, useGaiaClient, type KeepUnsent, type WaitingRetry } from '@/data';
 import { onThisSide, sameSide } from '@/state/appStorage';
 import { dropChatAttached } from '@/state/attachments';
 import { undecidedOf } from '@/state/undecidedSends';
@@ -42,8 +42,8 @@ export interface QueueFailure {
     detail?: string;
 }
 
-/** `kept`: brought back from an earlier launch, so it goes out only when the person asks. `replaceFrom`: the saved question it asks again. `handed`: its new chat keeps it as undecided now. */
-export type HeldMessage = QueuedMessage & { failure?: QueueFailure; kept?: boolean; replaceFrom?: number; handed?: boolean };
+/** `kept`: brought back from an earlier launch, so it goes out only when the person asks. `replaceFrom`: the saved question it asks again. `handed`: its new chat keeps it as undecided now. `lastSeen`: a waiting Try again, which goes out by itself only while this is the chat's last message. */
+export type HeldMessage = QueuedMessage & { failure?: QueueFailure; kept?: boolean; replaceFrom?: number; handed?: boolean; lastSeen?: number };
 
 const NONE: HeldMessage[] = [];
 const DECLINED_KEY = new GaiaConsentDeclinedError('chat').messageKey;
@@ -110,8 +110,6 @@ function holdBusy(chat: string): void {
 /** Not sent because the person declined its cloud provider, in this launch. */
 export const wasDeclined = (m: HeldMessage) => m.state === 'failed' && !m.kept && m.failure?.messageKey === DECLINED_KEY;
 
-/** A refusal meaning "not now": another turn holds the chat (409), or the model (429). */
-export const isBusyRefusal = (err: unknown) => err instanceof GaiaApiError && (err.status === 409 || err.status === 429);
 const isChatGone = (err: unknown) => err instanceof GaiaApiError && err.status === 404;
 
 export const isReturning = (chat: string) => (useComposerQueueStore.getState().returning ?? []).includes(chat);
@@ -220,20 +218,32 @@ export function queueNotSent(chat: string, text: string, replaceFrom?: number): 
     change(chat, (items) => aheadOfWaiting(items, { ...newItem(text, 'failed'), error: '', replaceFrom }));
 }
 
-/** Keeps a question that left the chat to be asked again but didn't go out: next in line, or shown as Not sent with its reason. */
-export function queueUnsent(chat: string, text: string, err?: GaiaError, replaceFrom?: number): void {
+const isWaitingRetry = (m: HeldMessage) => m.state === 'queued' && m.lastSeen !== undefined;
+
+/** Keeps a question that left the chat to be asked again but didn't go out: next in line, or shown as Not sent with its reason. A Try again (`lastSeen`) waits once, before what was typed after it. */
+export function queueUnsent(chat: string, text: string, err?: GaiaError, replaceFrom?: number, lastSeen?: number): void {
     const waits = err === undefined || isBusyRefusal(err);
     const { error, failure } = failureOf(err);
     change(chat, (items) => {
         if (!waits) return aheadOfWaiting(items, { ...newItem(text, 'failed'), error, replaceFrom, ...(failure && { failure }) });
-        return [...items, { ...newItem(text, 'queued'), replaceFrom }];
+        if (lastSeen === undefined) return [...items, { ...newItem(text, 'queued'), replaceFrom }];
+        if (items.some(isWaitingRetry)) return items.map((m) => (isWaitingRetry(m) ? { ...m, text, replaceFrom, lastSeen } : m));
+        return aheadOfWaiting(items, { ...newItem(text, 'queued'), replaceFrom, lastSeen });
     });
     if (err !== undefined && waits) holdBusy(chat);
 }
 
+/** Try again: once `retry` has sent the question, a copy of it that still waits in line goes. */
+export async function tryAgainOnce(chat: string, retry: (keep: KeepUnsent) => Promise<boolean>): Promise<boolean> {
+    const here = sameSide();
+    const sent = await retry((text, error, replaceFrom, lastSeen) => queueUnsent(chat, text, error, replaceFrom, lastSeen));
+    if (sent && here() && itemsOf(chat).some(isWaitingRetry)) change(chat, (items) => items.filter((m) => !isWaitingRetry(m)));
+    return sent;
+}
+
 export type SendHeld = (sessionId: string, text: string, replaceFrom?: number) => Promise<boolean | void>;
-/** The question a held message asks again, if sending it now may still replace it; rejects when the chat can't be read. */
-export type StillReplaces = (sessionId: string, questionId: number) => Promise<number | undefined>;
+/** The question a held message asks again, if sending it now may still replace it; for a waiting Try again (`asked`), also why it can't go. Rejects when the chat can't be read. */
+export type StillReplaces = (sessionId: string, questionId: number, asked?: { text: string; lastSeen: number }) => Promise<number | undefined | Exclude<WaitingRetry, 'send'>>;
 
 /** Chats read before a held message goes out, so a second flush can't send it too. */
 const checking = new Set<string>();
@@ -251,13 +261,14 @@ function readyToSend(chat: string): HeldMessage | undefined {
 export async function flushHeld(sessionId: string, send: SendHeld, stillReplaces: StillReplaces): Promise<void> {
     const here = sameSide();
     for (let next = readyToSend(sessionId); next; next = readyToSend(sessionId)) {
-        const { id, text } = next;
+        const { id, text, lastSeen } = next;
         let replaceFrom: number | undefined;
         let unread: unknown;
         if (next.replaceFrom !== undefined) {
+            let standing: Awaited<ReturnType<StillReplaces>>;
             checking.add(sessionId);
             try {
-                replaceFrom = await stillReplaces(sessionId, next.replaceFrom);
+                standing = await stillReplaces(sessionId, next.replaceFrom, lastSeen === undefined ? undefined : { text, lastSeen });
             } catch (err) {
                 unread = err;
             } finally {
@@ -266,6 +277,20 @@ export async function flushHeld(sessionId: string, send: SendHeld, stillReplaces
             if (!here()) return;
             // Taken out of the line, or the chat got busy, while it was read.
             if (readyToSend(sessionId)?.id !== id) continue;
+            if (standing === 'running') {
+                holdBusy(sessionId);
+                return;
+            }
+            if (standing === 'answered') {
+                change(sessionId, (items) => remove(items, id));
+                continue;
+            }
+            if (standing === 'changed') {
+                const why = failureOf(new GaiaStreamError('chatError.resendStale'));
+                change(sessionId, (items) => items.map((m) => (m.id === id ? { ...m, ...why, state: 'failed' } : m)));
+                return;
+            }
+            replaceFrom = standing;
         }
         change(sessionId, (items) => promote(items, id, 'queued', 'starting'));
         try {
@@ -474,9 +499,11 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
             await flushHeld(
                 chat,
                 (id, text, replaceFrom) => start(id, text, { replaceFrom }),
-                async (id, questionId) => {
+                async (id, questionId, asked) => {
                     if (!client) throw new GaiaConfigError('mobileApp.error.noConnection');
-                    return stillReplaces({ client, queryClient }, id, questionId);
+                    if (!asked) return stillReplaces({ client, queryClient }, id, questionId);
+                    const standing = await checkWaitingRetry({ client, queryClient }, id, questionId, asked);
+                    return standing === 'send' ? questionId : standing;
                 },
             );
         },
