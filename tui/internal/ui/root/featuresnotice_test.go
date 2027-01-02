@@ -96,13 +96,13 @@ func TestTheFeaturesNoticeNamesThePythonAgentsParts(t *testing.T) {
 
 // No notice when it was seen, when GAIA runs Full, or when a mode was chosen.
 // A launch records the mode it runs; a first launch below Full also counts as
-// told. Nothing else is written.
+// told, and a fresh install saves Auto. Nothing else is written.
 func TestTheFeaturesNoticeIsNotShownWhenItDoesNotApply(t *testing.T) {
 	for name, c := range map[string]struct{ ram, config, after string }{
 		"seen":   {"16", `{"features_notice_seen":true}`, `{"features_notice_seen":true,"harness_last_mode":"light"}`},
 		"full":   {"64", `{"last_model":"Qwen4-35B-A3B-GGUF"}`, `{"last_model":"Qwen4-35B-A3B-GGUF","harness_last_mode":"full"}`},
 		"chosen": {"16", `{"harness_mode":"light"}`, `{"features_notice_seen":true,"harness_last_mode":"light","harness_mode":"light"}`},
-		"none":   {"64", ``, `{"features_notice_seen":true,"harness_last_mode":"balanced"}`},
+		"none":   {"64", ``, `{"auto_mode":true,"features_notice_seen":true,"harness_last_mode":"balanced"}`},
 	} {
 		m, f := startGaia(t, preflight.FlagshipAgentNative, c.ram, c.config)
 		if strings.Contains(transcript(m), noticeOpening) {
