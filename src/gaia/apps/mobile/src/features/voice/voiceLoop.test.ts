@@ -1129,3 +1129,20 @@ describe('a question on screen over voice mode', () => {
         expect(r.announced).toContain(line('mobileApp.cloudConsent.voiceNotSent'));
     });
 });
+
+describe('an answer written beside a last call', () => {
+    const TEXT = '<spoken>Your list is ready.</spoken>\n\nIt has **three** items.';
+    const answer = { type: 'answer', content: TEXT } as StreamEvent;
+    const last = done({ content: TEXT, message_id: 1 });
+
+    it.each([[true], [false]])('is said, captioned and listed once (status updates %s)', async (status_updates) => {
+        const r = make({ settings: { status_updates } });
+        await started(r);
+        await hear(r, 'make a list');
+        r.feed(chunk(TEXT), { type: 'commentary', content: TEXT } as StreamEvent, { type: 'plan', steps: [] } as unknown as StreamEvent, answer, last);
+        await settle();
+        expect(spoken(r)).toEqual(['Your list is ready.']);
+        expect(state().caption).toMatchObject({ kind: 'spoken', text: 'Your list is ready.' });
+        expect(state().log.some((row) => row.kind === 'status' || row.text.includes('<spoken>'))).toBe(false);
+    });
+});
