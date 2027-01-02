@@ -339,7 +339,7 @@ async function undo(client: ReturnType<typeof createFakeClient>) {
                 </GaiaClientProvider>
             </QueryClientProvider>,
         );
-        expect(await screen.findByTestId('turn-changes-untracked-chip')).toHaveTextContent(/^[^(]*\(Undo doesn't cover 2 commands\)[^(]*$/);
+        expect(await screen.findByTestId('turn-changes-untracked-chip')).toHaveTextContent(/^[^a-z]*\(Undo doesn't cover this: [^()]*Ran 2 commands[^()]*\)[^()]*$/);
     });
 
     it('folds the warning into one chip that opens to the sentence and the grouped list', async () => {
