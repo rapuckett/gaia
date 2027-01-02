@@ -237,6 +237,8 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     const [askDownload, setAskDownload] = useState<{ model: ProviderModel; pick: boolean; at: 'mode' | 'row' } | null>(null);
     // A remote model or remote mode picked from a local model waits here on its provider's privacy notice.
     const [askCloud, setAskCloud] = useState<{ model: string; provider: ProviderRow; at: 'mode' | 'row'; mode: RunModeId } | null>(null);
+    // A tapped model its provider no longer serves waits here for its own Use button.
+    const [askGone, setAskGone] = useState<{ at: 'mode' | 'row'; mode: RunModeId; model: string; provider: string } | null>(null);
     const [expanded, setExpanded] = useState<Record<RunModeId, boolean>>({ local: false, gateway: false, cloud: false });
     const [showAll, setShowAll] = useState(false);
     // The row whose facts are open; a phone has no hover, so each row has an info button.
@@ -255,6 +257,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
             setError(null);
             setAskDownload(null);
             setAskCloud(null);
+            setAskGone(null);
             setShowAll(false);
             setInfoRow(initialInfoRow ?? null);
             setExpanded({ local: !!initialExpanded?.includes('local'), gateway: !!initialExpanded?.includes('gateway'), cloud: !!initialExpanded?.includes('cloud') });
@@ -272,7 +275,16 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     const finish = () => {
         setAskCloud(null);
         setAskDownload(null);
+        setAskGone(null);
         onClose();
+    };
+
+    /** Holds a tapped model that is no longer served: it says so, and nothing switches. */
+    const holdGone = (ask: NonNullable<typeof askGone>) => {
+        setError(null);
+        setAskCloud(null);
+        setAskDownload(null);
+        setAskGone(ask);
     };
 
     /** Switch to *model* (named *name*, in *mode*): queued while a reply runs, else now. */
@@ -323,17 +335,19 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
 
     const chooseCloud = (model: string, name: string, provider: ProviderRow, gone?: boolean) => {
         if (consented(model, provider, 'row')) choose(model, name, runModeOfProvider(provider), gone);
+        else setAskGone(null);
     };
 
     const listedLocal = (id: string | undefined) => (id ? localModels.find((m) => sameListedModel(id, m.id)) : undefined);
 
-    /** Switch to *mode* on its chat model; whatever stands in the way shows in its open list. */
-    const pickMode = (mode: RunModeId) => {
+    /** Switch to *mode* on its chat model; whatever stands in the way shows in its open list. `confirmed` comes from a Use button. */
+    const pickMode = (mode: RunModeId, confirmed = false) => {
         if (mode === currentMode && !active?.lost) {
             finish();
             return;
         }
         setError(null);
+        if (!confirmed) setAskGone(null);
         // Picking Local drops a cloud question still waiting.
         if (mode === 'local') setAskCloud(null);
         setExpanded((x) => ({ ...x, [mode]: true }));
@@ -354,7 +368,14 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
         } else {
             const provider = providersIn(mode).find((p) => p.id === chat.provider);
             if (!provider || provider.blocked || !provider.configured) return;
-            if (!consented(chat.model, provider, 'mode')) return;
+            if (!confirmed && mode !== currentMode && chatGone(mode)) {
+                holdGone({ at: 'mode', mode, model: chat.model, provider: provider.id });
+                return;
+            }
+            if (!consented(chat.model, provider, 'mode')) {
+                setAskGone(null);
+                return;
+            }
         }
         const done = mode !== 'local' && chatGone(mode) ? () => setAskCloud(null) : finish;
         gate(() => {
@@ -438,10 +459,19 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
         <Notice
             tone="info"
             message={providerNotice(t, ask.provider)}
-            action={{ label: t('modelMenu.useModel', { name }), onPress: () => (askCloud?.at === 'mode' ? pickMode(askCloud.mode) : chooseCloud(ask.model, name, ask.provider, gone)) }}
+            action={{ label: t('modelMenu.useModel', { name }), onPress: () => (askCloud?.at === 'mode' ? pickMode(askCloud.mode, true) : chooseCloud(ask.model, name, ask.provider, gone)) }}
             onDismiss={() => setAskCloud(null)}
             dismissLabel={t('modelMenu.cancel')}
             testID={`model-consent-${ask.model}`}
+        />
+    );
+
+    const goneNotice = (provider: ProviderRow, name: string, testID: string, use?: () => void) => (
+        <Notice
+            tone="warning"
+            message={t('failedTurn.providerMissing', { provider: providerName(t, provider), model: isolate(name, 'ltr') })}
+            action={use ? { label: t('modelMenu.useModel', { name }), onPress: use, busy } : undefined}
+            testID={testID}
         />
     );
 
@@ -463,10 +493,16 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
             .filter((x): x is string => !!x)
             .join(' · ');
         const picked = sameModel(current, m.id);
+        const held = !!provider && askGone?.at === 'row' && askGone.model === m.id && askGone.provider === provider.id;
         const onPress =
             downloading || busy
                 ? undefined
                 : () => {
+                      if (provider && m.provider_missing && !picked) {
+                          holdGone({ at: 'row', mode: runModeOfProvider(provider), model: m.id, provider: provider.id });
+                          return;
+                      }
+                      setAskGone(null);
                       onPickAfterDownload(null);
                       if (provider) chooseCloud(m.id, name, provider, !!m.provider_missing);
                       else if (needsDownload) {
@@ -545,8 +581,11 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                     </Stack>
                 ) : null}
                 {provider ? (
-                    <Presence show={picked && !!m.provider_missing} kind="height">
-                        <Notice tone="warning" message={t('failedTurn.providerMissing', { provider: providerName(t, provider), model: isolate(name, 'ltr') })} testID={`model-gone-${m.id}`} />
+                    <Presence show={held || (picked && !!m.provider_missing)} kind="height">
+                        {goneNotice(provider, name, `model-gone-${m.id}`, held && !picked ? () => {
+                            onPickAfterDownload(null);
+                            chooseCloud(m.id, name, provider, true);
+                        } : undefined)}
                     </Presence>
                 ) : null}
                 {askDownload?.at === 'row' && askDownload.model.id === m.id ? downloadNotice(m, askDownload.pick) : null}
@@ -619,13 +658,14 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
         const askHere = askDownload?.at === 'mode' && mode === 'local' ? askDownload : null;
         const consentHere = askCloud?.at === 'mode' && askCloud.mode === mode ? askCloud : null;
         const switchingMode = change.isPending && change.variables?.mode === mode;
+        const goneHere = askGone?.at === 'mode' && askGone.mode === mode && currentMode !== mode ? providersIn(mode).find((p) => p.id === askGone.provider) : undefined;
         const spendHere = mode === (activeMode === 'gateway' ? 'gateway' : 'cloud') && !!spendLine;
         // The open list's own check stands for the selection, so the header draws none.
         const localHolds: Holds = localError || !ordered.some((m) => sameModel(current, m.id)) ? null : sameModel(current, ordered[0]?.id) ? 'first' : 'shown';
         const holds = mode === 'local' ? [localHolds] : shownIn(mode).map((p) => listHolds[p.id] ?? null);
         const listChecks = expanded[mode] && holds.some(Boolean);
         // Nothing between the header and the selected row (a Cloud provider's name is): their fills join.
-        const joined = expanded[mode] && currentMode === mode && mode !== 'cloud' && holds[0] === 'first' && !spendHere && state?.percent === undefined && !askHere && !consentHere;
+        const joined = expanded[mode] && currentMode === mode && mode !== 'cloud' && holds[0] === 'first' && !spendHere && state?.percent === undefined && !askHere && !consentHere && !goneHere;
         // A failure the top of the sheet already says is not repeated in the list.
         const localSaid = !!topError && !!localError && describeHttpFailure(topError, t).text === describeHttpFailure(localError, t).text;
         return (
@@ -666,6 +706,11 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                 {state?.percent !== undefined ? <ProgressLine value={state.percent / 100} accessibilityLabel={state.text} /> : null}
                 {askHere ? downloadNotice(askHere.model, askHere.pick) : null}
                 {consentHere && chat ? cloudNotice(consentHere, chat.display_name) : null}
+                {mode !== 'local' ? (
+                    <Presence show={!!goneHere} kind="height">
+                        {goneHere && chat ? goneNotice(goneHere, chat.display_name, `mode-gone-${mode}`, () => pickMode(mode, true)) : null}
+                    </Presence>
+                ) : null}
                 {expanded[mode] ? (
                     <View style={{ paddingStart: indent, marginTop: joined ? -space.xs : 0 }} testID={joined ? `run-mode-joined-${mode}` : undefined}>
                         <Stack gap="sm" testID={`run-mode-models-${mode}`}>

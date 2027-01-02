@@ -183,6 +183,8 @@ const ENTRIES: Entry[] = [
                 models={[{ id: 'Want-GGUF', display_name: 'Want', context_length: null, downloaded: false, labels: [], rank: null, note: null, evidence: null, available: true }]}
                 activeModel={null}
                 switching={null}
+                asked={null}
+                onAsk={jest.fn()}
                 onUse={jest.fn()}
                 onRefresh={jest.fn()}
             />

@@ -20,8 +20,11 @@ export interface ModelRowProps {
     label: string;
     current: boolean;
     remote: boolean;
-    /** The provider's name, for what a model it no longer serves says once in use. */
+    /** The provider's name, for what a model it no longer serves says. */
     providerName?: string;
+    /** Use was tapped on a model no longer served: it says so, and its own button switches. */
+    asking?: boolean;
+    onConfirm?: () => void;
     /** What the list is doing: a model id (switching), `dl:<id>` or `rm:<id>`. */
     busy: string | null;
     onUse: () => void;
@@ -35,7 +38,7 @@ export interface ModelRowProps {
 export const SeedOpenDetails = createContext<string | null>(null);
 
 /** One model: its name and chips, the long facts behind Details, and its one action. */
-export function ModelRow({ model: m, label, current, remote, providerName, busy, onUse, onDownload, onRemove, onNpuRecheck }: ModelRowProps) {
+export function ModelRow({ model: m, label, current, remote, providerName, asking, onConfirm, busy, onUse, onDownload, onRemove, onNpuRecheck }: ModelRowProps) {
     const pc = useNeedsPc();
     const t = useT();
     const [detailsOpen, setDetailsOpen] = useState(useContext(SeedOpenDetails) === m.id);
@@ -181,8 +184,13 @@ export function ModelRow({ model: m, label, current, remote, providerName, busy,
                     ) : null}
                 </Row>
                 ) : null}
-                <Presence show={current && remote && !!m.provider_missing && !!providerName} kind="height">
-                    <Notice tone="warning" message={t('failedTurn.providerMissing', { provider: providerName ?? '', model: isolate(label) })} />
+                <Presence show={(current || !!asking) && remote && !!m.provider_missing && !!providerName} kind="height">
+                    <Notice
+                        tone="warning"
+                        message={t('failedTurn.providerMissing', { provider: providerName ?? '', model: isolate(label) })}
+                        action={asking && !current && onConfirm ? { label: t('modelMenu.useModel', { name: label }), onPress: onConfirm, busy: anyBusy, locked: pc } : undefined}
+                        testID={`model-gone-${m.id}`}
+                    />
                 </Presence>
             </Stack>
         </Surface>
