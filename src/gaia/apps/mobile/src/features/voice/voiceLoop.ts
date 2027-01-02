@@ -11,7 +11,7 @@
 import { Platform } from 'react-native';
 
 import type { MessageKey } from '@webui/i18n/registry';
-import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, spokenApproval } from '@webui/voice/conversationRules.core';
+import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, spokenApproval, yesOrNo } from '@webui/voice/conversationRules.core';
 import { failureLine, VoiceTurnTap, type StepBuilder, type TurnOutcome } from '@webui/voice/turnTap.core';
 import { classifyChatError } from '@webui/utils/streamErrors.core';
 import { toolRowText } from '@webui/utils/agentActivity.core';
@@ -156,6 +156,29 @@ export function splitSentences(text: string): { sentences: string[]; rest: strin
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+const isNo = (text: string) => yesOrNo(text) === false;
+
+/**
+ * Whether the whole of `text` is a refusal: "no", "never mind", "no, don't", and nothing beside it. `yesOrNo` alone
+ * finds a no inside a longer sentence, which is not enough for words the recognizer never finished.
+ */
+export function onlyRefuses(text: string): boolean {
+    const said = text.replace(/\u2019/g, "'").split(/[^\p{L}\p{N}']+/u).filter(Boolean);
+    let at = 0;
+    while (at < said.length) {
+        const word = said[at]!;
+        const next = said[at + 1];
+        // A pair counts only when it takes both words to say no, so "wait no" isn't one.
+        const size = isNo(word) ? 1 : next && !isNo(next) && isNo(`${word} ${next}`) ? 2 : 0;
+        if (!size) return false;
+        const no = said.slice(at, at + size).join(' ');
+        at += size;
+        // Only a stop word may have another no after it: "don't stop" says to go on.
+        if (at < said.length && afterStopWord(no) !== '') return false;
+    }
+    return said.length > 0;
+}
+
 let sessionCount = 0;
 
 export type VoiceLoop = ReturnType<typeof createVoiceLoop>;
@@ -186,6 +209,11 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     let held = false;
     /** The request the open question is about. */
     let askedId: string | undefined;
+    /** Counts the requests GAIA asked about, and which of them the words being heard were begun on. */
+    let asks = 0;
+    let begunAsk = 0;
+    /** What the recognizer last showed of the utterance it is hearing. */
+    let lastPartial = '';
     /** What a yes could allow when the words being heard were begun: when the recognizer first hears speech, or at the press in push to talk. */
     let begunOn: string | null = null;
     let begun = false;
@@ -294,6 +322,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         if (pushToTalk() && !get().holding) return;
         const id = current;
         listening = true;
+        lastPartial = '';
         if (!pushToTalk()) {
             begun = false;
             begunOn = null;
@@ -337,6 +366,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         overVoice = !pushToTalk() && voiceInRoom();
         begunOn = overVoice ? null : host.allowable();
         afterSpeech = clearToAnswer();
+        begunAsk = asks;
     }
 
     function onSpeechStart(): void {
@@ -346,6 +376,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     function onPartial(text: string): void {
         if (!listening) return;
         if (!begun && text.trim()) begin();
+        lastPartial = text;
         set({ heard: text, heardPartial: true });
         if (speaking() && words(text) >= BARGE_IN_WORDS) {
             bargeIn();
@@ -542,6 +573,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                     const key = kind === 'permission' ? 'voice.askYesNo' : 'voice.needsYou';
                     if (kind === 'permission') {
                         askedId = id;
+                        asks += 1;
                         setAsking(true);
                     }
                     set({ waiting: true });
@@ -679,19 +711,59 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         return true;
     }
 
+    /** Another sound the app made while the words were said may be in them, as GAIA's own voice may. */
+    function noteOtherSound(): void {
+        if (!begun || pushToTalk() || !soundSince(begunAt)) return;
+        overVoice = true;
+        begunOn = null;
+    }
+
+    /** Gives the open request its answer. */
+    function answerRequest(text: string, allow: boolean): void {
+        addRow({ kind: 'user', text });
+        setAsking(false);
+        answering = true;
+        const sent = host.answerPermission(allow, (refusal) => {
+            answering = false;
+            if (!alive) return;
+            if (!refusal) {
+                note(allow ? 'voice.allowed' : 'voice.denied');
+                return;
+            }
+            // The turn may have ended meanwhile.
+            if (refusal.open && host.notAllowed() !== false) setAsking(true);
+            sayLine(refusal.line);
+        });
+        if (sent) set({ phase: 'thinking' });
+        else answering = false;
+    }
+
+    /**
+     * The recognizer showed words but ended with none. Denies the open request when they were a no and nothing else, begun
+     * after GAIA finished asking about it. There is no way to allow from here.
+     */
+    function deniedUnfinished(): boolean {
+        if (!get().turnRunning || !asking || host.notAllowed() === false || !begun || begunAsk !== asks) return false;
+        noteOtherSound();
+        if (!afterSpeech || overVoice || readAloud() || !onlyRefuses(lastPartial)) return false;
+        const text = lastPartial.trim();
+        set({ heard: text });
+        if (!pushToTalk()) earcon();
+        answerRequest(text, false);
+        return true;
+    }
+
     function onFinal(raw: string): void {
         const text = raw.trim();
         set({ heard: text, heardPartial: false });
         if (!text) {
+            if (deniedUnfinished()) return;
             if (!get().turnRunning && get().phase === 'thinking') set({ phase: resting() });
             return;
         }
         if (!pushToTalk()) earcon();
         if (get().turnRunning && asking) {
-            if (begun && !pushToTalk() && soundSince(begunAt)) {
-                overVoice = true;
-                begunOn = null;
-            }
+            noteOtherSound();
             const quietly = afterSpeech && !overVoice;
             const verdict = spokenApproval({
                 text,
@@ -703,29 +775,14 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             });
             // Most likely GAIA's own voice, and asking again would answer itself: the card stays, and the phone keeps listening.
             if (verdict === 'ignore' || (verdict === 'unclear' && !quietly && !pushToTalk())) return;
-            addRow({ kind: 'user', text });
             if (verdict === 'unclear' || verdict === 'refused') {
+                addRow({ kind: 'user', text });
                 const why = verdict === 'unclear' ? 'voice.yesOrNo' : whyNot();
                 if (why) sayLine(why);
                 else setAsking(false);
                 return;
             }
-            const answer = verdict === 'allow';
-            setAsking(false);
-            answering = true;
-            const sent = host.answerPermission(answer, (refusal) => {
-                answering = false;
-                if (!alive) return;
-                if (!refusal) {
-                    note(answer ? 'voice.allowed' : 'voice.denied');
-                    return;
-                }
-                // The turn may have ended meanwhile.
-                if (refusal.open && host.notAllowed() !== false) setAsking(true);
-                sayLine(refusal.line);
-            });
-            if (sent) set({ phase: 'thinking' });
-            else answering = false;
+            answerRequest(text, verdict === 'allow');
             return;
         }
         if (get().turnRunning) {
