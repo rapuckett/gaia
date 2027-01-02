@@ -242,10 +242,18 @@ export function cutNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 
   if (!cutShort(n)) return null;
   const script = shownScript(n.tool, n.toolArgs ?? {});
   const reason = script?.unreadable;
+  if (script?.variable) return 'prompt.scriptVariable';
   if (reason) return reason === 'unsure' || reason === 'environment' ? SCRIPT_UNREADABLE[reason] : 'prompt.scriptCantRead';
   if (script?.hiddenLines) return 'prompt.cutShort';
   if (script?.unchecked) return 'prompt.scriptUnchecked';
   return markedDenyOnly(n.toolArgs) ? 'prompt.scriptDenyOnly' : 'prompt.cutShort';
+}
+
+/** `cutNoteKey` in words; `mark` wraps the variable's name it may give. */
+export function cutNoteText(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs' | 'summary'>, t: Translate, mark: (name: string) => string = (name) => name): string | null {
+  const key = cutNoteKey(n);
+  const variable = shownScript(n.tool, n.toolArgs ?? {})?.variable;
+  return key && (variable ? t(key, { name: mark(variable) }) : t(key));
 }
 
 /**
@@ -924,6 +932,9 @@ export const SCRIPT_UNREADABLE = {
   environment: 'prompt.commandUnchecked',
 } as const;
 
+/** A shell variable's name short enough for a card, as in `script_refusal` in call_risk.py. */
+const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
 /**
  * The script a file-running call runs, as GAIA read it when it built the prompt
  * (`SCRIPT_ARG` in call_risk.py): its text and the lines past the cap, or why there is none.
@@ -934,15 +945,20 @@ export function shownScript(tool: string | undefined, args: Record<string, unkno
   unreadable: keyof typeof SCRIPT_UNREADABLE | null;
   /** Python may load code beside the script that GAIA can't check. */
   unchecked?: boolean;
+  /** The variable an earlier command changed, when that is why the file is in doubt. */
+  variable?: string;
 } | null {
   const script = args._script;
   if (!SCRIPT_TOOLS.has(tool ?? '') || script === undefined) return null;
   // Anything but the shapes the PC sends is a script that can't be shown, so it is never allowed.
   if (typeof script !== 'object' || script === null) return { text: null, hiddenLines: 0, unreadable: 'unreadable' };
-  const { text, hidden_lines: hidden, unreadable, unsure, unsure_reason: why } = script as Record<string, unknown>;
+  const { text, hidden_lines: hidden, unreadable, unsure, unsure_reason: why, unsure_variable: changed } = script as Record<string, unknown>;
   const unchecked = isMarked(unsure) && why === 'environment';
   // The PC couldn't pin the command to one file, so there is nothing to read. Any other reason counts as this one.
-  if (isMarked(unsure) && !unchecked) return { text: null, hiddenLines: 0, unreadable: 'unsure' };
+  if (isMarked(unsure) && !unchecked) {
+    const variable = why === 'file' && typeof changed === 'string' && VARIABLE_NAME.test(changed) ? { variable: changed } : {};
+    return { text: null, hiddenLines: 0, unreadable: 'unsure', ...variable };
+  }
   if (typeof text === 'string' && unreadable === undefined && Number.isInteger(hidden) && (hidden as number) >= 0) {
     return { text, hiddenLines: hidden as number, unreadable: null, ...(unchecked ? { unchecked } : {}) };
   }

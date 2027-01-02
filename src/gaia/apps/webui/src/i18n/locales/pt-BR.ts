@@ -2534,6 +2534,7 @@ const messages: Messages = {
     'prompt.cutShort': 'Parte deste pedido é longa demais para ser mostrada, então ele não pode ser permitido. Negue e peça ao GAIA para fazer isso em etapas menores.',
     'prompt.scriptCantRead': 'Este script não pode ser lido, então ele não pode ser permitido. Negue e peça ao GAIA para verificar o arquivo.',
     'prompt.scriptUnsure': 'O GAIA não consegue ter certeza de qual arquivo este comando executa nem do que o Python carrega com ele, então você não pode permiti-lo aqui. Você mesmo pode executá-lo no seu PC.',
+    'prompt.scriptVariable': 'Um comando anterior nesta conversa mudou a variável {name}, que pode mudar o que o Python carrega, então você não pode permitir isto aqui. Para desfazer isso, comece uma nova conversa ou peça ao GAIA para redefinir a sessão de shell dele.',
     'prompt.scriptDenyOnly': 'Este script não pode ser permitido por aqui, então ele só pode ser negado.',
     'prompt.scriptUnchecked': 'O GAIA não consegue verificar tudo o que este script executaria, então você não pode permiti-lo aqui. Você mesmo pode executá-lo no seu PC.',
     'prompt.commandUnchecked': 'O GAIA não consegue verificar tudo o que este comando executaria, então você não pode permiti-lo aqui. Você mesmo pode executá-lo no seu PC.',

@@ -2786,6 +2786,7 @@ export const enMessages = {
     'prompt.cutShort': "Part of this request is too long to show, so it can't be allowed. Deny it and ask GAIA to do it in smaller steps.",
     'prompt.scriptCantRead': "This script can't be read, so it can't be allowed. Deny it and ask GAIA to check the file.",
     'prompt.scriptUnsure': "GAIA can't be sure which file this command runs, or what Python loads with it, so you can't allow it here. You can run it yourself on your PC.",
+    'prompt.scriptVariable': "An earlier command in this chat changed the variable {name}, which can change what Python loads, so you can't allow this here. To undo that, start a new chat or ask GAIA to reset its shell session.",
     'prompt.scriptDenyOnly': "This script can't be allowed from here, so it can only be denied.",
     'prompt.scriptUnchecked': "GAIA can't check everything this script would run, so you can't allow it here. You can run it yourself on your PC.",
     'prompt.commandUnchecked': "GAIA can't check everything this command would run, so you can't allow it here. You can run it yourself on your PC.",

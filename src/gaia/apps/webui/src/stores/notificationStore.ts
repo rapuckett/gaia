@@ -16,7 +16,7 @@ import { markDelivery, type AutomationDelivery } from '../services/automationsAp
 import { log } from '../utils/logger';
 import { getT } from '../i18n/useT';
 import { useChatStore } from './chatStore';
-import { cutNoteKey, offeredScope, requiresFreshConsent } from '../utils/permissionPrompts.core';
+import { cutNoteText, offeredScope, requiresFreshConsent } from '../utils/permissionPrompts.core';
 import {
   ALERT_SETTINGS_KEY,
   DEFAULT_ALERT_SETTINGS,
@@ -35,6 +35,7 @@ export {
   coversFolder,
   alwaysScopeText,
   cutNoteKey,
+  cutNoteText,
   cutShort,
   isPathAccessFollowUp,
   pathAccessQuestion,
@@ -235,8 +236,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     const notification = get().notifications.find((n) => n.id === id);
     if (!notification) throw new Error('That permission request is no longer pending.');
     const allow = decision !== 'deny';
-    const cutNote = allow ? cutNoteKey(notification) : null;
-    if (cutNote) throw new Error(getT()(cutNote));
+    const cutNote = allow ? cutNoteText(notification, getT()) : null;
+    if (cutNote) throw new Error(cutNote);
     const always = decision.startsWith('always') && !!offeredScope(notification);
     const everywhere = always && decision.endsWith('_everywhere');
     const changes = always && decision.startsWith('always_changes');

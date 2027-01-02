@@ -2555,6 +2555,7 @@ const messages: Messages = {
     'prompt.cutShort': 'Ein Teil dieser Anfrage ist zu lang zum Anzeigen, daher kann sie nicht erlaubt werden. Lehne sie ab und bitte GAIA, es in kleineren Schritten zu tun.',
     'prompt.scriptCantRead': 'Dieses Skript kann nicht gelesen werden, daher kann es nicht erlaubt werden. Lehne es ab und bitte GAIA, die Datei zu prüfen.',
     'prompt.scriptUnsure': 'GAIA kann nicht sicher erkennen, welche Datei dieser Befehl ausführt oder was Python dabei lädt, daher kannst du ihn hier nicht erlauben. Du kannst ihn selbst auf deinem PC ausführen.',
+    'prompt.scriptVariable': 'Ein früherer Befehl in diesem Chat hat die Variable {name} geändert, die beeinflussen kann, was Python lädt, daher kannst du das hier nicht erlauben. Um das rückgängig zu machen, starte einen neuen Chat oder bitte GAIA, seine Shell-Sitzung zurückzusetzen.',
     'prompt.scriptDenyOnly': 'Dieses Skript kann von hier aus nicht erlaubt werden, daher kann es nur abgelehnt werden.',
     'prompt.scriptUnchecked': 'GAIA kann nicht alles prüfen, was dieses Skript ausführen würde, daher kannst du es hier nicht erlauben. Du kannst es selbst auf deinem PC ausführen.',
     'prompt.commandUnchecked': 'GAIA kann nicht alles prüfen, was dieser Befehl ausführen würde, daher kannst du ihn hier nicht erlauben. Du kannst ihn selbst auf deinem PC ausführen.',
