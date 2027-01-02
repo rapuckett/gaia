@@ -723,6 +723,8 @@
 }
 
 .perm-card[data-scrolls] > .perm-card-head {
+    /* Below 60px the gap over Deny's row halves, so Allow shows whole above it. */
+    margin-block-end: clamp(-1px, var(--perm-room) - 60px, 0px);
     flex-shrink: 0;
     overflow: visible;
 }

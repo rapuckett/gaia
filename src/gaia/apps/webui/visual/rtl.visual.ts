@@ -13572,7 +13572,12 @@ for (const locale of ['ar', 'en'] as const) {
         const card = page.locator('.perm-card');
         await expect(card).toContainText('dana@example.com');
         await expect(card).toContainText('Could you bring the ladder?');
-        await expect(card.locator('.perm-btn').nth(1)).toContainText(translateBare(locale, 'prompt.always.drafts'));
+        // The lasting answer stands first, just above Allow once and Deny, and names this chat.
+        await expect(card.locator('.perm-btn')).toHaveCount(3);
+        const always = card.locator('.perm-btn').first();
+        await expect(always).toHaveAttribute('data-testid', 'perm-always');
+        expect(stripIsolates((await always.textContent()) ?? '')).toContain(stripIsolates(translateBare(locale, 'prompt.alwaysAllow', { scope: translateBare(locale, 'prompt.always.drafts') })));
+        await expect(card.locator('.perm-btn').nth(1)).toHaveClass(/is-primary/);
         await expect(card.getByRole('checkbox')).toHaveCount(0);
         await shot(page, `permission-draft-${locale}`);
         expect(await audit(page)).toEqual([]);
@@ -19621,13 +19626,17 @@ const SAVED_GRANTS = [
     { key: 's3', label: 'run_shell: git -C C:\\Users\\you\\project log --since="2 weeks ago" --pretty=format:"%h %an %s" --no-merges', at: 1_765_000_200 },
 ];
 
-async function withPermissions(page: Page, defaultMode: string, chatMode: string): Promise<void> {
+async function withPermissions(page: Page, defaultMode: string, chats: Array<{ session_id: string; mode: string; grants: Array<{ key: string; label: string }> }>): Promise<void> {
     await withSettingsPanes(page);
     await page.route((url) => url.pathname === '/api/chat/permissions', (route) =>
-        route.fulfill({ json: { default_mode: defaultMode, sessions: [{ session_id: ANSWER_SESSION, mode: chatMode, grants: [] }], saved: SAVED_GRANTS } }));
+        route.fulfill({ json: { default_mode: defaultMode, sessions: chats, saved: SAVED_GRANTS } }));
 }
 
-const withAutoPermissions = (page: Page) => withPermissions(page, 'auto', 'auto');
+const PLAIN_AUTO_CHAT = { session_id: 'a1b2c3d4-0000-4000-8000-000000000002', mode: 'auto', grants: [] };
+/** Two chats in Auto, the first with an "always allow" answer of its own. */
+const withAutoPermissions = (page: Page) => withPermissions(page, 'auto', [
+    { session_id: ANSWER_SESSION, mode: 'auto', grants: [{ key: 'k1', label: 'fetch_page: go.nps.gov' }] }, PLAIN_AUTO_CHAT,
+]);
 
 for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
     for (const locale of ['en', 'ar']) {
@@ -19642,13 +19651,37 @@ for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
             await expect(page.locator('.swap > .presence:not(.is-exiting) .segmented [aria-checked="true"]')).toBeVisible();
             await expect(saved.locator('.link-btn').last()).toBeVisible();
             await expect(page.locator('.settings-card .settings-hint').first()).toContainText(locale === 'en' ? 'New chats run routine work without asking' : /./);
-            await expect(page.locator('.permission-chat').getByRole('button', { name: locale === 'en' ? 'Turn off Auto' : /./ })).toBeVisible();
+            // A chat in Auto has no extra access where new chats start in Auto: only the one with its own answer is listed.
+            const chat = page.locator('.permission-chat');
+            await expect(chat).toHaveCount(1);
+            await expect(chat.getByRole('button', { name: translateBare(locale, 'settings.permissions.turnOffAuto') })).toBeVisible();
+            await expect(chat.locator('.grant-row .link-btn')).toBeVisible();
             await saved.scrollIntoViewIfNeeded();
             await shot(page, `settings-permissions-auto-${label}-${locale}`);
             expect(await audit(page)).toEqual([]);
             if (locale === 'ar') expect(await untranslated(page)).toEqual([]);
         });
     }
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`Settings › Permissions lists a plain Auto chat, with its way off, where new chats start in Ask (${locale})`, async ({ page }) => {
+        const sent: unknown[] = [];
+        await open(page, '', locale, async (p) => {
+            await withPermissions(p, 'ask', [PLAIN_AUTO_CHAT]);
+            await p.route((url) => url.pathname === `/api/chat/permissions/${PLAIN_AUTO_CHAT.session_id}`, (route) => {
+                sent.push(route.request().postDataJSON());
+                return route.fulfill({ json: { ...PLAIN_AUTO_CHAT, mode: 'ask' } });
+            });
+        });
+        await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+        await page.getByRole('dialog').locator('[data-section="permissions"]').click();
+        const off = page.locator('.permission-chat').getByRole('button', { name: translateBare(locale, 'settings.permissions.turnOffAuto') });
+        await expect(off).toBeVisible();
+        expect(await audit(page)).toEqual([]);
+        await off.click();
+        await expect.poll(() => sent).toEqual([expect.objectContaining({ mode: 'ask' })]);
+    });
 }
 
 const AUTO_NOTICE = (action: string) => `Auto mode is on, so GAIA didn't ask first. ${action}`;
@@ -19749,7 +19782,7 @@ for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
     for (const locale of ['en', 'ar']) {
         test(`Settings › Permissions with a Workspace chat and saved grants (${label}, ${locale})`, async ({ page }) => {
             await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-            await open(page, '', locale, (p) => withPermissions(p, 'ask', 'workspace'));
+            await open(page, '', locale, (p) => withPermissions(p, 'ask', [{ session_id: ANSWER_SESSION, mode: 'workspace', grants: [] }]));
             if (width === 390) await page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ }).click();
             await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
             await page.getByRole('dialog').locator('[data-section="permissions"]').click();
@@ -22289,7 +22322,7 @@ for (const locale of ['en', 'ar']) {
         await expect(chip).toBeVisible();
         expect(await c390Small(page, '.turn-changes-warning .quiet-note-chip')).toEqual([]);
         await chip.click();
-        await expect(page.locator('.turn-changes')).toContainText(locale === 'en' ? 'GAIA ran 2 commands. Undo only restores' : 'التراجع يعيد فقط');
+        await expect(page.locator('.turn-changes')).toContainText(locale === 'en' ? 'Undo only restores files GAIA edited itself, so this stays: Ran 2 commands.' : 'التراجع يعيد فقط');
         await page.locator('.turn-changes').scrollIntoViewIfNeeded();
         // "Commands ×2" is a heading line, not a list item with a bullet.
         const bullets = await page.locator('.turn-changes-warning li:has(> details)').evaluateAll((els) => els.map((el) => getComputedStyle(el).listStyleType));
@@ -23716,7 +23749,8 @@ function hintAndUnread(card: Element) {
     });
     const under = (el: Element, rect: DOMRect) => {
         for (let p: Element | null = el; p && p !== card; p = p.parentElement) {
-            if (getComputedStyle(p).overflowY !== 'visible' && rect.bottom > p.getBoundingClientRect().bottom + 2) return true;
+            // The card itself counts a line as left from one pixel under the edge.
+            if (getComputedStyle(p).overflowY !== 'visible' && rect.bottom > p.getBoundingClientRect().bottom + 1) return true;
         }
         return false;
     };

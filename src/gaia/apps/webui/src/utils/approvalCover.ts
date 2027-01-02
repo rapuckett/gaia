@@ -295,7 +295,11 @@ export function toWholeLine(card: Element, up: boolean): number {
     // Not the count under a box, which fades where it isn't needed.
     const lines = (from: number, to: number) => linesOf(card, from, to, edge - top, '.perm-card-below');
     if (lines(top, edge).some(({ line }) => line.top >= top - 1 && line.bottom <= edge + 1)) return 0;
-    const ways = lines(-Infinity, Infinity).map(({ line }) => Math.floor(line.top - top));
+    const ways = lines(-Infinity, Infinity).map(({ line }) => {
+        const by = Math.floor(line.top - top);
+        // One as tall as the room goes the last fraction too, or the foot still cuts it.
+        return line.bottom - by > edge + 1 ? by + 1 : by;
+    });
     const next = Math.min(...ways.filter((by) => by > 0));
     const before = Math.max(...ways.filter((by) => by < 0));
     return [...(up ? [before, next] : [next, before]), 0].find(Number.isFinite)!;
