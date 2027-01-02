@@ -260,10 +260,21 @@ interface ChatStreamsState {
     turns: Readonly<Record<string, ChatTurn>>;
     /** How each prompt ended, by chat id then prompt id (a question's `request_id`, an approval's `confirm_id`). Outlives turns. */
     resolved: Readonly<Record<string, Readonly<Record<string, ResolvedPrompt>>>>;
+    /** Chats whose Try again was tapped and has not sent or followed anything yet. */
+    retrying: Readonly<Record<string, true>>;
 }
 
 // Live turns only: once a turn ends, its messages come from the transcript query.
-export const useChatStreamStore = create<ChatStreamsState>(() => ({ turns: {}, resolved: {} }));
+export const useChatStreamStore = create<ChatStreamsState>(() => ({ turns: {}, resolved: {}, retrying: {} }));
+
+export const isRetrying = (sessionId: string): boolean => !!useChatStreamStore.getState().retrying[sessionId];
+
+export function setRetrying(sessionId: string, on: boolean): void {
+    useChatStreamStore.setState((state) => {
+        const { [sessionId]: _was, ...others } = state.retrying;
+        return { retrying: on ? { ...others, [sessionId]: true } : others };
+    });
+}
 
 /** An answer is final; an expiry never replaces one. */
 export function markPromptResolved(sessionId: string, promptId: string, resolution: ResolvedPrompt): void {

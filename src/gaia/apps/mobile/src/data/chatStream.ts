@@ -10,6 +10,7 @@ import { MAX_STREAM_RECONNECTS, RECONNECT_DELAYS_MS } from '@webui/utils/streamE
 import { STOP_GRACE_MS } from '@webui/utils/turnEnding.core';
 
 import type { GaiaClient, Message, MessageList, StreamEvent } from '@/api/client.types';
+import { RETRY_LOOK_LIMIT_MS } from '@/api/constants';
 import {
     asGaiaError,
     GaiaApiError,
@@ -21,6 +22,7 @@ import {
     GaiaStreamStalledError,
     GaiaStreamTimeoutError,
     GaiaUnreachableError,
+    isBusyRefusal,
     type GaiaError,
 } from '@/api/errors';
 import {
@@ -29,10 +31,12 @@ import {
     dropUnconfirmed,
     expirePendingPrompts,
     IDLE_TURN,
+    isRetrying,
     markPromptResolved,
     openTurn,
     permissionAsked,
     readTurn,
+    setRetrying,
     unconfirmPrompts,
     writeTurn,
     type ChatStreamStatus,
@@ -863,26 +867,46 @@ function closeUnconfirmed(sessionId: string, run: Run): void {
     if (run.aside) void refreshChat(run.aside.queryClient, sessionId);
 }
 
-/** Keeps a question that didn't go out; no error means another turn was in the way. `replaceFrom` is the question it asks again. */
-export type KeepUnsent = (text: string, error?: GaiaError, replaceFrom?: number) => void;
+/**
+ * Keeps a question that didn't go out; no error means another turn was in the way. `replaceFrom` is the question it asks again.
+ * `lastSeen` is set for a Try again that waits: the chat's last message then, and it goes out only while that is still the last.
+ */
+export type KeepUnsent = (text: string, error?: GaiaError, replaceFrom?: number, lastSeen?: number) => void;
 
 /**
  * Asks a question again: unless GAIA takes it, `keep` gets the text. With `replaceFrom`, that saved
  * question and everything after it stay on the PC until the new turn is answered, and come back if it isn't.
  */
 export function resendTurn(deps: ChatStreamDeps, sessionId: string, text: string, keep: KeepUnsent, replaceFrom?: number): boolean {
+    return startResend(deps, sessionId, text, keep, replaceFrom, (outcome) => {
+        if (!outcome.taken) keep(text, outcome.error, replaceFrom);
+    });
+}
+
+function startResend(deps: ChatStreamDeps, sessionId: string, text: string, keep: KeepUnsent, replaceFrom: number | undefined, onQueuedOutcome: (outcome: QueuedOutcome) => void): boolean {
     // How the exchange being replaced ended says nothing about the chat now.
     if (readTurn(sessionId).status === 'idle') writeTurn(sessionId, null);
-    const started = sendTurn(deps, sessionId, text, {
-        keep,
-        waitWhenUndecided: true,
-        replaceFrom,
-        onQueuedOutcome: (outcome) => {
-            if (!outcome.taken) keep(text, outcome.error, replaceFrom);
-        },
-    });
+    const started = sendTurn(deps, sessionId, text, { keep, waitWhenUndecided: true, replaceFrom, onQueuedOutcome });
     if (!started) keep(text, undefined, replaceFrom);
     return started;
+}
+
+/** As `resendTurn`, but a busy refusal is not kept: it resolves with the refusal, and the chat is as it was before. */
+function resendUnlessBusy(deps: ChatStreamDeps, sessionId: string, text: string, keep: KeepUnsent, replaceFrom: number): Promise<GaiaError | null> {
+    const was = readTurn(sessionId);
+    return new Promise((resolve) => {
+        const started = startResend(deps, sessionId, text, keep, replaceFrom, (outcome) => {
+            if (!outcome.taken && isBusyRefusal(outcome.error)) {
+                // In the same batch, so the failure and its Try again never leave the screen.
+                writeTurn(sessionId, was);
+                resolve(outcome.error);
+                return;
+            }
+            if (!outcome.taken) keep(text, outcome.error, replaceFrom);
+            resolve(null);
+        });
+        if (!started) resolve(null);
+    });
 }
 
 /** Messages of a turn: a reminder or alert after an answer doesn't replace it. */
@@ -914,56 +938,183 @@ function lastQuestion(messages: Message[]): Message | undefined {
     return [...messages].reverse().find((m) => m.role === 'user');
 }
 
+/** Whether the chat's latest exchange is an answer to `text` that came after message `lastSeen`. */
+function answeredSince(messages: Message[], text: string, lastSeen: number): boolean {
+    const last = inTurns(messages).at(-1);
+    return !!last && last.id !== lastSeen && last.role === 'assistant' && !last.failed && lastQuestion(messages)?.content.trim() === text.trim();
+}
+
+/** Reads the chat again; once the saved answer is in it, the note that it was lost goes. */
+async function showAnswer(deps: ChatStreamDeps, sessionId: string, here: () => boolean): Promise<void> {
+    await refreshChat(deps.queryClient, sessionId);
+    const read = deps.queryClient.getQueryState(queryKeys.messages(sessionId))?.status === 'success';
+    if (here() && read && !runs.has(sessionId) && readTurn(sessionId).error) writeTurn(sessionId, null);
+}
+
+/** What a waiting Try again can do now: replace its question, wait for the turn that answers it, or nothing more. */
+export type WaitingRetry = 'send' | 'running' | 'answered' | 'changed';
+
+/** Reads whether a Try again that waited may still go out, and shows what the chat holds if not. Rejects when the PC can't tell in time. */
+export function checkWaitingRetry(deps: ChatStreamDeps, sessionId: string, questionId: number, asked: { text: string; lastSeen: number }): Promise<WaitingRetry> {
+    const here = sameSide();
+    return withinLook(async ({ signal, inTime }) => {
+        // Before the chat is read, as in `readForRetry`.
+        const { session_ids: running } = await inTime(deps.client.getActiveRuns({ signal }));
+        const { messages } = await inTime(deps.client.getMessages(sessionId, { signal }));
+        const turns = inTurns(messages);
+        const isRunning = running.includes(sessionId);
+        if (turns.at(-1)?.id === asked.lastSeen && turns.some((m) => m.id === questionId)) return isRunning ? 'running' : 'send';
+        if (answeredSince(messages, asked.text, asked.lastSeen)) {
+            if (here()) await inTime(showAnswer(deps, sessionId, here));
+            return 'answered';
+        }
+        if (isRunning && turns.at(-1)?.role === 'user' && turns.at(-1)?.content.trim() === asked.text.trim()) return 'running';
+        if (here()) await inTime(refreshChat(deps.queryClient, sessionId));
+        return 'changed';
+    });
+}
+
 /** Whether this phone's transcript shows the saved question, under its id or as the copy it is still sending. */
 function showsQuestion(queryClient: QueryClient, sessionId: string, question: Message): boolean {
     const shown = queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId))?.messages;
     return !shown || shown.some((m) => m.id === question.id || (m.id < 0 && m.content === question.content.trim()));
 }
 
-/** Chats with a retry between its read and its send, so a second tap can't ask twice. */
-const retrying = new Set<string>();
+/** Whether `question` asks what this phone shows as the chat's latest question: the same one, or another try at it. */
+function asksShownQuestion(queryClient: QueryClient, sessionId: string, question: Message): boolean {
+    const shown = queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId))?.messages;
+    if (!shown) return true;
+    const last = lastQuestion(shown);
+    const first = (m: Message) => m.retryOf ?? m.id;
+    return !!last && last.content.trim() === question.content.trim() && (last.id < 0 || first(last) === first(question));
+}
+
+/** A turn holds the chat here. A look for one that hasn't heard from the PC does not. */
+function holdsChat(sessionId: string): boolean {
+    const run = runs.get(sessionId);
+    return !!run && (run.kind !== 'attach' || run.sawEvent || run.resumed);
+}
+
+interface RetryLook {
+    /** The look began on this side of the demo, and is still on it. */
+    here: () => boolean;
+    /** Aborts the reads once the look has run out of time. */
+    signal: AbortSignal;
+    /** Waits for a read, but no longer than the look may take. */
+    inTime: <T>(read: Promise<T>) => Promise<T>;
+}
+
+/** What the PC has on a retry: the button is busy meanwhile. */
+function lookForRetry(deps: ChatStreamDeps, sessionId: string, replyId: number | null, here: () => boolean): Promise<RetryAsk | null> {
+    return withinLook((limits) => readForRetry(deps, sessionId, replyId, { here, ...limits }));
+}
+
+/** Runs reads that may take `RETRY_LOOK_LIMIT_MS` in all; past that it rejects as an unreachable PC. */
+async function withinLook<T>(look: (limits: Omit<RetryLook, 'here'>) => Promise<T>): Promise<T> {
+    const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+            reject(new GaiaUnreachableError(new GaiaStreamTimeoutError('attach', RETRY_LOOK_LIMIT_MS)));
+            ctl.abort();
+        }, RETRY_LOOK_LIMIT_MS);
+    });
+    try {
+        return await look({ signal: ctl.signal, inTime: (read) => Promise.race([read, late]) });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/** The question to send again. */
+interface RetryAsk {
+    text: string;
+    replaceFrom: number;
+    /** The chat's last message when this was read. */
+    lastSeen: number;
+}
 
 /**
- * Asks the chat's latest question again with `replace_from`: GAIA keeps it and
+ * What Try again can do now: the question to send, or null when the rest is done: the running
+ * turn is followed, the saved answer is shown, or a message unaccounted for is back with the person.
+ */
+async function readForRetry(deps: ChatStreamDeps, sessionId: string, replyId: number | null, { here, signal, inTime }: RetryLook): Promise<RetryAsk | null> {
+    const open = subscribers.has(sessionId);
+    // Before the chat is read: a turn that ends between the two has its answer in what is read.
+    const { session_ids: running } = await inTime(deps.client.getActiveRuns({ signal }));
+    if (!here() || holdsChat(sessionId)) return null;
+    const { messages } = await inTime(deps.client.getMessages(sessionId, { signal }));
+    // A message sent while the chat was read is newer than what was read.
+    if (!here() || holdsChat(sessionId)) return null;
+    // A message still unaccounted for isn't the older question this would replace and ask again.
+    const unsaved = [...(watches.get(sessionId) ?? [])].filter((w) => !findSaved(w.sent, messages)?.certain);
+    if (unsaved.length) {
+        await inTime(refreshChat(deps.queryClient, sessionId));
+        for (const watch of unsaved) watch.check(messages);
+        return null;
+    }
+    const stale = async () => {
+        await inTime(refreshChat(deps.queryClient, sessionId));
+        return new GaiaStreamError('chatError.resendStale');
+    };
+    const question = lastQuestion(messages);
+    if (!question?.content.trim()) throw await stale();
+    const answered = inTurns(messages).some((m) => m.role === 'assistant' && m.id > question.id);
+    if (running.includes(sessionId) && !answered && asksShownQuestion(deps.queryClient, sessionId, question)) {
+        // Left meanwhile: opening the chat again follows the turn.
+        if (open && !subscribers.has(sessionId)) return null;
+        followRunning(deps, sessionId, { text: question.content.trim(), after: Math.max(0, ...messages.filter((m) => m.id < question.id).map((m) => m.id)) });
+        return null;
+    }
+    const shownQuestion = lastQuestion(deps.queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId))?.messages ?? []);
+    if (replyId === null ? answered : shownQuestion && answeredSince(messages, shownQuestion.content, replyId)) {
+        await inTime(showAnswer(deps, sessionId, here));
+        return null;
+    }
+    const lastSeen = inTurns(messages).at(-1)?.id ?? question.id;
+    const current = replyId === null ? showsQuestion(deps.queryClient, sessionId, question) : lastSeen === replyId;
+    if (!current) throw await stale();
+    return { text: question.content, replaceFrom: resendStart(messages, question).id, lastSeen };
+}
+
+/**
+ * Try again. While the PC still runs a turn for the question, follows that turn and sends nothing.
+ * Otherwise asks the chat's latest question again with `replace_from`: GAIA keeps it and
  * everything after it until the new answer is in, so a refused try loses nothing;
- * `keep` gets the text if it can't go. Resolves false when nothing was sent (a turn
- * is running, a message is unaccounted for, or the question already has an answer
+ * `keep` gets the text if it can't go; when the PC is busy, only once a second look finds the
+ * question neither running nor answered. Resolves false when nothing was sent (a turn is running,
+ * a message is unaccounted for, the PC is busy, or the question already has an answer
  * GAIA saved that this screen had not shown). Sends nothing and rejects when the
- * chat has a newer exchange than the one on this screen.
+ * chat has a newer exchange than the one on this screen, or the PC can't be reached.
  * `replyId` is the saved reply being retried; null when the failed reply was never saved.
  */
 export async function retryLastTurn(deps: ChatStreamDeps, sessionId: string, replyId: number | null, keep: KeepUnsent): Promise<boolean> {
-    if (runs.has(sessionId) || retrying.has(sessionId)) return false;
-    retrying.add(sessionId);
+    if (holdsChat(sessionId) || isRetrying(sessionId)) return false;
+    setRetrying(sessionId, true);
     const here = sameSide();
     try {
-        const { messages } = await deps.client.getMessages(sessionId);
-        if (!here()) return false;
-        // A message sent while the chat was read is newer than what was read.
-        if (runs.has(sessionId)) return false;
-        // A message still unaccounted for isn't the older question this would replace and ask again.
-        const unsaved = [...(watches.get(sessionId) ?? [])].filter((w) => !findSaved(w.sent, messages)?.certain);
-        if (unsaved.length) {
-            await refreshChat(deps.queryClient, sessionId);
-            for (const watch of unsaved) watch.check(messages);
-            return false;
-        }
-        const question = lastQuestion(messages);
-        if (!question?.content.trim()) return false;
-        const answered = messages.some((m) => m.role === 'assistant' && m.id > question.id);
-        if (answered && replyId === null) {
-            await refreshChat(deps.queryClient, sessionId);
-            return false;
-        }
-        const current = replyId === null ? showsQuestion(deps.queryClient, sessionId, question) : inTurns(messages).at(-1)?.id === replyId;
-        if (!current) {
-            await refreshChat(deps.queryClient, sessionId);
-            throw new GaiaStreamError('chatError.resendStale');
-        }
-        return resendTurn(deps, sessionId, question.content, keep, resendStart(messages, question).id);
+        const ask = await lookForRetry(deps, sessionId, replyId, here);
+        if (!ask) return false;
+        const refusal = await resendUnlessBusy(deps, sessionId, ask.text, keep, ask.replaceFrom);
+        if (!refusal) return true;
+        // Busy with a turn for this question, which is followed, or with something else, which it waits for.
+        const waits = here() ? await lookForRetry(deps, sessionId, replyId, here) : null;
+        if (waits && here()) keep(waits.text, refusal, waits.replaceFrom, waits.lastSeen);
+        return false;
     } finally {
-        retrying.delete(sessionId);
+        if (here()) setRetrying(sessionId, false);
     }
+}
+
+/** Follows a turn the PC says is running: it shows as running at once, and a lost connection is tried again. */
+function followRunning(deps: ChatStreamDeps, sessionId: string, asked: NonNullable<ChatTurn['asked']>): void {
+    runs.get(sessionId)?.view.abort();
+    stopAwaitingReply(sessionId);
+    const run = newRun('attach', 0, true);
+    runs.set(sessionId, run);
+    writeTurn(sessionId, beginTurn(asked));
+    void refreshChat(deps.queryClient, sessionId);
+    void follow(deps, sessionId, run, deps.client.attachToRun(sessionId, { signal: run.view.signal }));
 }
 
 /** Follows the chat's running turn, if it has one; the turn shows once its replay arrives. */
@@ -1078,7 +1229,7 @@ export function dropAllTurns(): void {
     for (const listener of foregroundListeners.values()) listener.remove();
     foregroundListeners.clear();
     dropUnsavedReplies();
-    useChatStreamStore.setState({ turns: {}, resolved: {} });
+    useChatStreamStore.setState({ turns: {}, resolved: {}, retrying: {} });
 }
 
 function subscribe(deps: ChatStreamDeps, sessionId: string): () => void {

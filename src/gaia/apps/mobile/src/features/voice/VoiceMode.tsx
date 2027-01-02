@@ -10,12 +10,13 @@ import { cutNoteKey } from '@webui/utils/permissionPrompts.core';
 import { agentEventToStep } from '@webui/utils/streamSteps.core';
 
 import type { StreamEvent } from '@/api/client.types';
+import { isBusyRefusal } from '@/api/errors';
 import { fetchVoiceSettings, saveVoiceSettings, useGaiaClient, useSpeechSettings } from '@/data';
 import { sendTurn, stopTurn } from '@/data/chatStream';
 import { stopPcAudio } from '@/features/audio/playPcAudio';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
 import { markVoiced, stopTalkBack } from '@/features/audio/talkBack';
-import { isBusyRefusal, queueNotSent, queueUnsent, returnToDraft } from '@/features/composer/composerQueue';
+import { queueNotSent, queueUnsent, returnToDraft } from '@/features/composer/composerQueue';
 import { useOfflineStore } from '@/features/offline/offlineStore';
 import { useT } from '@/i18n/useT';
 import { whileSystemQuestion } from '@/platform/systemPanels';
