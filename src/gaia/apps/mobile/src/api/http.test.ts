@@ -285,6 +285,14 @@ describe('createHttpClient requests', () => {
             { model_name: 'm', force: true, load_after: false },
         ],
         [
+            'downloadModel, after a yes to a nearly full drive',
+            (c) => c.downloadModel('m', { acknowledgeLowDisk: true }),
+            'POST',
+            '/api/system/download-model',
+            JSON_HEADERS,
+            { model_name: 'm', force: false, load_after: false, acknowledge_low_disk: true },
+        ],
+        [
             'dismissDownloadFailure',
             (c) => c.dismissDownloadFailure('m'),
             'POST',
