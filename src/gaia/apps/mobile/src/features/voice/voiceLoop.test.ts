@@ -733,6 +733,148 @@ describe('the voice loop on the phone', () => {
             expect(spoken(r).at(-1)).toBe(line('mobileApp.voice.answerAgain'));
         });
 
+        describe('words shown, and then a final with none', () => {
+            /** The recognizer shows each of `partials` in turn, then ends with nothing. */
+            const unfinished = async (r: Rig, ...partials: string[]) => {
+                for (const text of partials) r.speech.emitPartial(text);
+                r.speech.emitFinal('');
+                await settle();
+            };
+            const quietAsk = async () => {
+                const r = await asking();
+                await quiet(r);
+                return r;
+            };
+
+            it.each(['no', 'No.', 'nope', 'no, no', 'no, stop', "no, don't", 'never mind', 'do not', 'cancel'])('"%s" is taken as the no it is', async (text) => {
+                const r = await quietAsk();
+                await unfinished(r, text);
+                expect(r.answers).toEqual([false]);
+                expect(state().heard).toBe(text);
+                expect(state().log.slice(-2)).toMatchObject([{ kind: 'user', text }, { kind: 'note', text: en('voice.denied') }]);
+            });
+
+            it.each(['no wait, yes', 'no wait', 'wait no', 'no problem', 'no, go ahead', "don't stop", "don't worry", 'no one', 'yes', 'okay', 'yes or no', 'allow', 'hmm', ''])('"%s" decides nothing, and GAIA keeps waiting', async (text) => {
+                const r = await quietAsk();
+                const said = spoken(r).length;
+                await unfinished(r, text);
+                expect(r.answers).toEqual([]);
+                expect(spoken(r)).toHaveLength(said);
+                expect(state().waiting).toBe(true);
+                expect(r.speech.listening).not.toBeNull();
+                await hear(r, 'yes');
+                expect(r.answers).toEqual([true]);
+            });
+
+            it('reads either apostrophe', async () => {
+                const r = await quietAsk();
+                await unfinished(r, 'don\u2019t stop');
+                expect(r.answers).toEqual([]);
+                await unfinished(r, 'don\u2019t');
+                expect(r.answers).toEqual([false]);
+            });
+
+            it('only the last words shown count', async () => {
+                const r = await quietAsk();
+                await unfinished(r, 'no', 'no wait', 'no wait yes');
+                expect(r.answers).toEqual([]);
+                await unfinished(r, 'no', '');
+                expect(r.answers).toEqual([]);
+            });
+
+            it('words of an earlier utterance count for nothing', async () => {
+                const r = await quietAsk();
+                r.speech.emitPartial('no');
+                r.loop.toggleMute();
+                r.loop.toggleMute();
+                await settle();
+                r.speech.emitSpeechStart();
+                await unfinished(r);
+                expect(r.answers).toEqual([]);
+            });
+
+            it('words begun before the request opened count for nothing', async () => {
+                const r = make();
+                r.speech.speech['en-US'] = { ok: false, reason: 'no_offline_voice', language: 'en-US' };
+                await started(r);
+                await hear(r, 'delete the old logs');
+                r.speech.emitPartial('no');
+                r.feed({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' } as unknown as StreamEvent);
+                await unfinished(r, 'no');
+                expect(r.answers).toEqual([]);
+            });
+
+            it('words begun on one request count for nothing on the next', async () => {
+                const r = make();
+                r.speech.speech['en-US'] = { ok: false, reason: 'no_offline_voice', language: 'en-US' };
+                await started(r);
+                await hear(r, 'delete the old logs');
+                r.feed({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' } as unknown as StreamEvent);
+                r.speech.emitPartial('no');
+                r.feed({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c2' } as unknown as StreamEvent);
+                await unfinished(r, 'no');
+                expect(r.answers).toEqual([]);
+                await unfinished(r, 'no');
+                expect(r.answers).toEqual([false]);
+            });
+
+            it.each(['while GAIA talks', 'just after she stops', 'as another sound plays', 'with a screen reader running'])('"no" heard %s may not be the person, and decides nothing', async (when) => {
+                const r = when === 'while GAIA talks' || when === 'just after she stops' ? await asking() : await quietAsk();
+                if (when === 'just after she stops') {
+                    r.speech.finishSpeaking(true);
+                    await jest.advanceTimersByTimeAsync(ANSWER_TAIL_MS - 100);
+                }
+                if (when === 'with a screen reader running') r.screenReader = true;
+                r.speech.emitPartial('no');
+                if (when === 'as another sound plays') soundOn()();
+                r.speech.emitFinal('');
+                await settle();
+                expect(r.answers).toEqual([]);
+            });
+
+            it('a no for a request already answered on screen adds nothing', async () => {
+                const r = await quietAsk();
+                r.request(false);
+                await unfinished(r, 'no');
+                expect(r.answers).toEqual([]);
+                expect(state().log.at(-1)).toMatchObject({ kind: 'note', text: en('voice.askYesNo') });
+            });
+
+            it('with no request open, nothing is sent or stopped', async () => {
+                const r = make();
+                await started(r);
+                await unfinished(r, 'no');
+                expect(r.sent).toEqual([]);
+                expect(state().phase).toBe('listening');
+                await hear(r, 'find invoices');
+                await unfinished(r, 'no');
+                expect(r.stops).toBe(0);
+                expect(r.answers).toEqual([]);
+                expect(state().log.filter((row) => row.kind === 'user')).toHaveLength(1);
+            });
+
+            it('push to talk: a no held after the question counts, a yes never does', async () => {
+                const r = make({ settings: { turn_taking: 'push_to_talk' } });
+                await started(r);
+                const hold = async (text: string, final: string | null) => {
+                    r.loop.holdStart();
+                    await settle();
+                    r.speech.emitPartial(text);
+                    r.speech.finalText = final;
+                    r.loop.holdEnd();
+                    await settle();
+                };
+                await hold('delete the old logs', null);
+                r.feed({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' } as unknown as StreamEvent);
+                await settle();
+                await quiet(r);
+                await hold('yes', '');
+                expect(r.answers).toEqual([]);
+                await hold('no', '');
+                expect(r.answers).toEqual([false]);
+            });
+        });
+
         it('a question card is answered on screen, with voice.needsYou', async () => {
             const r = make();
             await started(r);

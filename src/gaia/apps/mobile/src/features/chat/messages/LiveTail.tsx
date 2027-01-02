@@ -9,7 +9,7 @@ import type { Message } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { useMessages } from '@/data';
 import { useT } from '@/i18n/useT';
-import { useChatTurn } from '@/state/chatStreamSelectors';
+import { useChatTurn, useIsRetrying } from '@/state/chatStreamSelectors';
 import { useUndecidedSends } from '@/state/undecidedSends';
 import { Notice, Presence, Stack } from '@/ui';
 
@@ -43,6 +43,7 @@ export interface LiveTailProps {
 export const LiveTail = memo(function LiveTail({ sessionId, retiredAgent, local, onTryAgain, onContinue }: LiveTailProps) {
     const t = useT();
     const turn = useChatTurn(sessionId);
+    const retrying = useIsRetrying(sessionId);
     const messages = useMessages(sessionId);
     const saved = useTranscript(sessionId, messages.data?.messages ?? NO_MESSAGES);
     const undecided = useUndecidedSends(sessionId).length > 0;
@@ -76,6 +77,7 @@ export const LiveTail = memo(function LiveTail({ sessionId, retiredAgent, local,
                     tail={replyHasTryAgain ? { ...tail, canTryAgain: false } : tail}
                     line={line}
                     awaitingUser={!!turn.pendingPermission || !!turn.pendingQuestion}
+                    retrying={retrying}
                     onTryAgain={() => onTryAgain(tail.replyId)}
                     onContinue={onContinue}
                 />

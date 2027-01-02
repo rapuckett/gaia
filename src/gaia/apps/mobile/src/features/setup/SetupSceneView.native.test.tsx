@@ -3,9 +3,10 @@
 
 import { render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { colors } from '@/ui/tokens/generated';
 import { contentWidth } from '@/ui/tokens/space';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
@@ -66,6 +67,9 @@ const wrap = ({ children }: { children: ReactNode }) => (
     </SafeAreaProvider>
 );
 
+const FILLS: unknown[] = [colors.light.actionFill, colors.dark.actionFill];
+const isFilled = (button: ReturnType<typeof screen.getByTestId>) => button.queryAll((n) => FILLS.includes(StyleSheet.flatten(n.props.style as ViewStyle)?.backgroundColor)).length > 0;
+
 // react-native-web’s DOM can't be mounted by the component test renderer.
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -78,6 +82,17 @@ describeNative('setup gallery scenes', () => {
         expect(found).toBeDefined();
         await render(<SetupSceneView found={found!} />, { wrapper: wrap });
         expect((await screen.findAllByText(new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), undefined, { timeout: 4000 })).length).toBeGreaterThan(0);
+    });
+
+    it.each([
+        ['confirm/low-disk', true],
+        ['confirm/server-low-disk', true],
+        ['confirm/server-no-fit', false],
+        ['confirm/no-fit-one', false],
+    ])('%s makes Change models the filled button: %s', async (key, safe) => {
+        await render(<SetupSceneView found={SETUP_SCENES[key]!} />, { wrapper: wrap });
+        const [yes, no] = [await screen.findByTestId('confirm-ok', undefined, { timeout: 4000 }), screen.getByTestId('confirm-cancel')];
+        expect([isFilled(yes), isFilled(no)]).toEqual([!safe, safe]);
     });
 
     it('leaves the key-accepted flag as it found it once the scene closes', async () => {

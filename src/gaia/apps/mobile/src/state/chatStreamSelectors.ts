@@ -13,6 +13,11 @@ export function useChatStatus(sessionId: string): ChatStreamStatus {
     return useChatStreamStore((state) => state.turns[sessionId]?.status ?? 'idle');
 }
 
+/** Try again was tapped and is still finding out what to do. */
+export function useIsRetrying(sessionId: string): boolean {
+    return useChatStreamStore((state) => !!state.retrying[sessionId]);
+}
+
 /** Why the last send or stream failed. */
 export function useChatError(sessionId: string): ChatTurn['error'] {
     return useChatStreamStore((state) => (state.turns[sessionId] ?? IDLE_TURN).error);

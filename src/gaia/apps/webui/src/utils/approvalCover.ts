@@ -113,27 +113,92 @@ export const footOf = (card: Element): HTMLElement | null => (card.hasAttribute(
 /** A scrolling edge's fade, which an answer taller than what shows of the card may lose to it. */
 const EDGE_FADE_PX = 24;
 
-/**
- * Whether an answer that scrolls with its card shows enough to be pressed: whole, or as much of it as ever can.
- * A pinned answer is always in view.
- */
-export function answerInView(card: Element, button: Element): boolean {
+/** What an answer that scrolls with its card scrolls in, and from where to where that shows; null for a pinned one. */
+function answerRoom(card: Element, button: Element): { view: Element; top: number; bottom: number } | null {
     const scrolls = card.hasAttribute('data-scrolls');
     const view = scrolls ? card : button.closest('.perm-card-head');
-    if (!view) return true;
-    const box = view.getBoundingClientRect();
-    let { top, bottom } = box;
+    if (!view) return null;
+    let { top, bottom } = view.getBoundingClientRect();
     const title = view.querySelector('.perm-card-title');
     if (!scrolls && title && !view.hasAttribute('data-loose')) top += title.getBoundingClientRect().height;
-    const atEnd = view.scrollHeight - view.clientHeight - view.scrollTop <= 1;
     // A card scrolling as a whole keeps its hint and Deny stuck over what comes before them.
     const foot = footOf(card);
     if (foot) bottom = Math.min(bottom, foot.getBoundingClientRect().top || bottom);
+    return { view, top, bottom };
+}
+
+/** The lines of a button's label, from the top. Pieces side by side are one line, such as Arabic and its English. */
+function labelLines(button: Element): Shown[] {
+    const texts = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    const parts: DOMRect[] = [];
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        // The unseen copy only holds the room of the other wording.
+        if (node.parentElement!.closest('.perm-steady-room')) continue;
+        range.selectNodeContents(node);
+        parts.push(...[...range.getClientRects?.() ?? []].filter(({ width, height }) => width > 0 && height > 1));
+    }
+    const lines: Shown[] = [];
+    for (const { top, bottom } of parts.sort((a, b) => a.top - b.top)) {
+        const line = lines[lines.length - 1];
+        if (line && top < (line.top + line.bottom) / 2) line.bottom = Math.max(line.bottom, bottom);
+        else lines.push({ top, bottom });
+    }
+    return lines;
+}
+
+/** What must be read of a button's label in `room`: all its lines, or the first where they are taller than that. Null where none is drawn. */
+function labelToRead(button: Element, room: number): Shown | null {
+    const lines = labelLines(button);
+    if (!lines.length) return null;
+    const all = { top: lines[0].top, bottom: Math.max(...lines.map((line) => line.bottom)) };
+    return all.bottom - all.top <= room + 1 ? all : lines[0];
+}
+
+/**
+ * Whether an answer that scrolls with its card shows enough to be pressed: whole, or as much of it as ever can with
+ * its label there to read. A pinned answer is always in view.
+ */
+export function answerInView(card: Element, button: Element): boolean {
+    const within = answerRoom(card, button);
+    if (!within) return true;
+    const { view, top, bottom } = within;
     const own = button.getBoundingClientRect();
     const shown = Math.min(own.bottom, bottom) - Math.max(own.top, top);
-    if (own.height > bottom - top) return bottom > top && shown >= bottom - top - EDGE_FADE_PX - 1;
-    // At the very end there is nowhere further to scroll, however little of the answer the card can show.
-    return (own.top >= top - 1 && own.bottom <= bottom + 1) || (scrolls && atEnd && shown > 0);
+    const tall = own.height > bottom - top;
+    if (!tall && own.top >= top - 1 && own.bottom <= bottom + 1) return true;
+    // At the very end there is nowhere further to scroll.
+    if (tall ? shown < bottom - top - EDGE_FADE_PX - 1 : !(view === card && atItsEnd(view) && shown > 0)) return false;
+    const from = top + view.clientTop;
+    const label = labelToRead(button, bottom - from);
+    return !!label && label.top >= from - 1 && label.bottom <= bottom + 1;
+}
+
+/** Brings an answer that scrolls with its card into view, or its label where the card has no room for all of it. */
+export function showAnswer(card: Element, button: Element): void {
+    button.scrollIntoView?.({ block: 'nearest' });
+    const within = answerRoom(card, button);
+    if (!within || answerInView(card, button)) return;
+    const { view, bottom } = within;
+    const from = within.top + view.clientTop;
+    const label = labelToRead(button, bottom - from);
+    if (label) view.scrollTop += wayTo(label, from, bottom);
+}
+
+/** Whether the room an Allow scrolls in is too low for a line of its label, wherever it is scrolled to. */
+function labelNeverFits(card: Element): boolean {
+    const allow = card.querySelector('.perm-btn.is-primary');
+    const within = allow && answerRoom(card, allow);
+    if (!within) return false;
+    const room = within.bottom - within.top - within.view.clientTop;
+    const label = labelToRead(allow, room);
+    return !!label && label.bottom - label.top > room + 1;
+}
+
+/** How far to scroll to bring a line to `top`, and the last fraction too for one as tall as the room, or the foot still cuts it. */
+function wayTo(line: { top: number; bottom: number }, top: number, edge: number): number {
+    const by = Math.floor(line.top - top);
+    return line.bottom - by > edge + 1 ? by + 1 : by;
 }
 
 /** From where to where something shows. */
@@ -255,9 +320,9 @@ const CUT_FADE_PX = 3;
  * The lines of text and the buttons between two heights of a card that scrolls as a whole, as far as they fit `room`: of one taller than it,
  * a part is all there ever is to see. What matches `skip` is left out.
  */
-function linesOf(card: Element, from: number, to: number, room: number, skip: string): Array<{ line: DOMRect; heading: boolean }> {
+function linesOf(card: Element, from: number, to: number, room: number, skip: string): Array<{ line: Shown; heading: boolean }> {
     const title = card.querySelector('.perm-card-title');
-    const fits = (line: DOMRect) => line.bottom - line.top <= room + 1;
+    const fits = (line: Shown) => line.bottom - line.top <= room + 1;
     const texts = document.createTreeWalker(card, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (node) => {
         if (!(node instanceof Element)) return NodeFilter.FILTER_ACCEPT;
         const box = node.getBoundingClientRect();
@@ -267,13 +332,15 @@ function linesOf(card: Element, from: number, to: number, room: number, skip: st
     const found = [];
     for (let node = texts.nextNode(); node; node = texts.nextNode()) {
         // A button that doesn't fit goes by its text.
-        const button = node.parentElement!.closest('button')?.getBoundingClientRect();
+        const pressed = node.parentElement!.closest('button');
+        const button = pressed?.getBoundingClientRect();
         // A box that scrolls by itself shows only what is in it.
         const box = node.parentElement!.closest('pre, .perm-files, .perm-card-diff')?.getBoundingClientRect();
-        const inBox = (line: DOMRect) => !box || (line.bottom > box.top + 1 && line.top < box.bottom - 1);
+        const inBox = (line: Shown) => !box || (line.bottom > box.top + 1 && line.top < box.bottom - 1);
         range.selectNodeContents(node);
-        for (const line of button && fits(button) ? [button] : range.getClientRects?.() ?? []) {
-            if (line.width > 0 && fits(line) && inBox(line)) found.push({ line, heading: !!title?.contains(node) });
+        const drawn = () => [...range.getClientRects?.() ?? []].filter((line) => line.width > 0);
+        for (const line of !pressed || !button ? drawn() : !fits(button) ? labelLines(pressed) : button.width > 0 ? [button] : []) {
+            if (fits(line) && inBox(line)) found.push({ line, heading: !!title?.contains(node) });
         }
     }
     return found;
@@ -295,7 +362,7 @@ export function toWholeLine(card: Element, up: boolean): number {
     // Not the count under a box, which fades where it isn't needed.
     const lines = (from: number, to: number) => linesOf(card, from, to, edge - top, '.perm-card-below');
     if (lines(top, edge).some(({ line }) => line.top >= top - 1 && line.bottom <= edge + 1)) return 0;
-    const ways = lines(-Infinity, Infinity).map(({ line }) => Math.floor(line.top - top));
+    const ways = lines(-Infinity, Infinity).map(({ line }) => wayTo(line, top, edge));
     const next = Math.min(...ways.filter((by) => by > 0));
     const before = Math.max(...ways.filter((by) => by < 0));
     return [...(up ? [before, next] : [next, before]), 0].find(Number.isFinite)!;
@@ -333,7 +400,7 @@ export function approvalCardHidden(card: Element): CardHidden | null {
     if (!card.isConnected || hiddenByAncestor(card) || coverOf(card)) return 'covered';
     const drawn = drawnOver(card);
     if (drawn === 'covered') return drawn;
-    if (squeezed(card)) return drawn ?? 'small';
+    if (squeezed(card) || labelNeverFits(card)) return drawn ?? 'small';
     if (typeof document.elementFromPoint !== 'function') return drawn;
     const own = card.getBoundingClientRect();
     let passing = drawn === 'passing';

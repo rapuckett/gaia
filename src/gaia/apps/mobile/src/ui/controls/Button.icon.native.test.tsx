@@ -67,3 +67,31 @@ describeNative("a button's text size", () => {
         expect(sizeOf()).toBe(16 * Math.min(cap, 1.5));
     });
 });
+
+describeNative('a busy button with an icon', () => {
+    const boxOf = () => {
+        const box = screen.queryByTestId('spinner-box', { includeHiddenElements: true });
+        return box ? StyleSheet.flatten(box.props.style as never) : { width: sizeOf(), height: sizeOf() };
+    };
+
+    it.each([1, 3.1])("keeps the icon's box at text size %s, so the button does not resize", async (scale) => {
+        atFontScale(scale);
+        const view = await render(<Button icon={Bell} label="Reconnect" />, { wrapper: wrap });
+        const idle = boxOf();
+        await view.rerender(<Button icon={Bell} label="Reconnect" busy />);
+        const busy = boxOf();
+        expect(screen.queryByTestId('glyph', { includeHiddenElements: true })).toBeNull();
+        expect(busy).toMatchObject({ width: idle.width, height: idle.height });
+        expect(busy.width).toBe(16 * Math.min(Math.max(scale, 1), 1.5));
+    });
+
+    it('keeps the plain spinner when there is no icon', async () => {
+        await render(<Button label="Reconnect" busy />, { wrapper: wrap });
+        expect(screen.queryByTestId('spinner-box', { includeHiddenElements: true })).toBeNull();
+    });
+
+    it('still reports busy to a screen reader', async () => {
+        await render(<Button icon={Bell} label="Reconnect" busy />, { wrapper: wrap });
+        expect(screen.getByRole('button', { name: 'Reconnect' })).toBeBusy();
+    });
+});

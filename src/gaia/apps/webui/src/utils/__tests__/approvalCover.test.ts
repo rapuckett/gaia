@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { approvalCardCovered, approvalCardHidden, cutLineCover, noticeRead, spokenAllowCounts, toWholeLine, uncoveredApprovalCard, watchCovers } from '../approvalCover';
+import { answerInView, approvalCardCovered, approvalCardHidden, cutLineCover, noticeRead, showAnswer, spokenAllowCounts, toWholeLine, uncoveredApprovalCard, watchCovers } from '../approvalCover';
 
 function card(id: string, { armed = true, allow = true, into = document.body }: { armed?: boolean; allow?: boolean; into?: Element } = {}): HTMLElement {
     const section = document.createElement('section');
@@ -49,6 +49,16 @@ describe('the line of text the foot of a card cuts', () => {
     it('is left where it is beside one that shows whole', () => {
         pinned([[-10, 6], [20, 36], [48, 64]], -15);
         expect(toWholeLine(document.querySelector('.perm-card')!, false)).toBe(0);
+    });
+    it('is scrolled to where one as tall as the room is whole, and stays there', () => {
+        pinned([[-40, -24], [17.6, 78.4]], -45);
+        const el = document.querySelector('.perm-card')!;
+        expect(toWholeLine(el, false)).toBe(18);
+        vi.restoreAllMocks();
+        document.body.innerHTML = '';
+        expect(pinned([[-58, -42], [-0.4, 60.4]], -63)).toBe(0);
+        const there = document.querySelector('.perm-card')!;
+        expect([toWholeLine(there, false), toWholeLine(there, true)]).toEqual([0, 0]);
     });
     it('is nothing on a card that keeps its answers pinned', () => expect(pinned([[48, 64]], 20, false)).toBe(0));
 });
@@ -300,6 +310,93 @@ describe('an Allow that scrolls with its card', () => {
         expect(spokenAllowCounts('s1')).toBe(false);
         at(allow, 60, 90);
         expect(spokenAllowCounts('s1')).toBe(true);
+    });
+});
+
+describe('an answer counts once its label is on screen', () => {
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    const pair = ({ el, allow }: { el: HTMLElement; allow: Element }): [HTMLElement, Element] => [el, allow];
+    /**
+     * A card scrolling as a whole, its room from 0 to `room`, over a button from `top` to `top + height` with its
+     * lines of text at the given heights from the button's own top. `content` is how tall all of it is.
+     */
+    function scrolled({ room, top, height = 44, lines = [[14, 30]], content = 300, at = 100 }: { room: number; top: number; height?: number; lines?: Array<[number, number]>; content?: number; at?: number }) {
+        const el = card('c1');
+        el.setAttribute('data-scrolls', 'true');
+        const foot = document.createElement('div');
+        foot.className = 'perm-card-foot';
+        foot.append(el.querySelector('.perm-card-actions')!);
+        el.append(foot);
+        const allow = foot.querySelector('.is-primary')!;
+        el.querySelector('.perm-card-head')!.append(allow);
+        let scroll = at;
+        const box = (from: number, to: number) => ({ left: 0, right: 100, width: 100, top: from, bottom: to, height: to - from }) as DOMRect;
+        const moved = () => top - (scroll - at);
+        el.getBoundingClientRect = () => box(0, room + 47);
+        foot.getBoundingClientRect = () => box(room, room + 47);
+        allow.getBoundingClientRect = () => box(moved(), moved() + height);
+        Object.defineProperty(allow, 'scrollIntoView', { value: () => {} });
+        Object.defineProperties(el, {
+            scrollHeight: { value: content }, clientHeight: { value: room + 47 },
+            scrollTop: { get: () => scroll, set: (y: number) => { scroll = Math.max(0, Math.min(y, content - room - 47)); } },
+        });
+        vi.spyOn(document, 'createRange').mockImplementation(() => {
+            let of: Node | null = null;
+            return { selectNodeContents: (node: Node) => { of = node; }, getClientRects: () => (of && allow.contains(of) ? lines.map(([a, b]) => box(moved() + a, moved() + b)) : []) } as unknown as Range;
+        });
+        return { el, allow };
+    }
+
+    it.each([['under', 19], ['over', -47]])('not where the room is under 25px and it is just out of view, %s it', (_, top) => {
+        const { el, allow } = scrolled({ room: 16, top });
+        expect(answerInView(el, allow)).toBe(false);
+    });
+    it('not where a strip of it shows at the end, without its label', () => {
+        const { el, allow } = scrolled({ room: 9, top: -36, content: 156 });
+        expect(answerInView(el, allow)).toBe(false);
+    });
+    it('not where its label is cut by more than a pixel', () => {
+        expect(answerInView(...pair(scrolled({ room: 20, top: -16 })))).toBe(false);
+        document.body.innerHTML = '';
+        expect(answerInView(...pair(scrolled({ room: 20, top: -15 })))).toBe(true);
+    });
+    it('where the whole of it shows', () => {
+        expect(answerInView(...pair(scrolled({ room: 60, top: 10 })))).toBe(true);
+    });
+    it('not where its label shows but more of it could', () => {
+        expect(answerInView(...pair(scrolled({ room: 60, top: 25 })))).toBe(false);
+    });
+    it('where both lines of its label show, if the room holds two', () => {
+        const lines: Array<[number, number]> = [[5, 21], [23, 39]];
+        expect(answerInView(...pair(scrolled({ room: 36, top: 0, lines })))).toBe(false);
+        document.body.innerHTML = '';
+        expect(answerInView(...pair(scrolled({ room: 36, top: -4, lines })))).toBe(true);
+    });
+    it('where the first line shows, if the room holds only one', () => {
+        const lines: Array<[number, number]> = [[5, 21], [23, 39]];
+        expect(answerInView(...pair(scrolled({ room: 20, top: -4, lines })))).toBe(true);
+        document.body.innerHTML = '';
+        expect(answerInView(...pair(scrolled({ room: 20, top: -22, lines })))).toBe(false);
+    });
+    it.each([[16, 19], [16, -47], [15, 30], [20, -30]])('after a press brings its label there (room %i, top %i)', (room, top) => {
+        const { el, allow } = scrolled({ room, top, content: 400 });
+        expect(answerInView(el, allow)).toBe(false);
+        showAnswer(el, allow);
+        expect(answerInView(el, allow)).toBe(true);
+    });
+    it('where the card stops by itself, with every piece of a line in view', () => {
+        const { el, allow } = scrolled({ room: 19, top: -15.4, lines: [[14, 30], [15.6, 28]] });
+        expect(toWholeLine(el, false)).toBe(-2);
+        el.scrollTop += toWholeLine(el, false);
+        expect(toWholeLine(el, false)).toBe(0);
+        expect(answerInView(el, allow)).toBe(true);
+    });
+    it('and a room too low for a line of it asks for a larger window', () => {
+        const { el } = scrolled({ room: 9, top: -36 });
+        expect(approvalCardHidden(el)).toBe('small');
+        document.body.innerHTML = '';
+        expect(approvalCardHidden(scrolled({ room: 15, top: -14 }).el)).toBeNull();
     });
 });
 

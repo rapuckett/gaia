@@ -7,12 +7,12 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { Message, Session } from '@/api/client.types';
-import { GaiaNetworkError } from '@/api/errors';
+import { GaiaNetworkError, GaiaUnreachableError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { translator } from '@/i18n/useT';
-import { useChatStreamStore } from '@/state/chatStreams';
+import { IDLE_TURN, useChatStreamStore, writeTurn } from '@/state/chatStreams';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
@@ -152,5 +152,75 @@ describeNative('asking a question again', () => {
         await act(async () => answer({ ...SESSION, agent_type: 'retired-agent' }));
         await waitFor(() => expect(screen.queryByLabelText(t('msg.tryAgain'))).toBeNull());
         expect(client.deleted).toEqual([]);
+    });
+});
+
+describeNative('Try again after the PC was lost during a reply', () => {
+    beforeEach(() => {
+        useChatStreamStore.setState({ turns: {}, resolved: {}, retrying: {} });
+        useComposerQueueStore.setState({ byChat: {}, drafts: {}, returning: [], busy: [] });
+    });
+    afterEach(() => act(() => sheetStore.reset()));
+
+    async function lost(running: boolean) {
+        const client = createFakeClient({
+            sessions: [SESSION],
+            messages: { [CHAT]: [message(1, 'user', QUESTION)] },
+        });
+        await mount(client);
+        // Only now, so opening the chat found no turn.
+        let over!: () => void;
+        const ended = new Promise<void>((resolve) => (over = resolve));
+        client.attachToRun = async function* () {
+            if (!running) return;
+            yield { type: 'chunk', content: 'It lists' };
+            await ended;
+        };
+        let answer!: () => void;
+        let refuse!: () => void;
+        client.getActiveRuns = () =>
+            new Promise((resolve, reject) => {
+                answer = () => resolve({ session_ids: running ? [CHAT] : [], queued: [], awaiting_user: {} });
+                refuse = () => reject(new GaiaNetworkError('https://pc.local', new Error('connection refused')));
+            });
+        await act(async () => writeTurn(CHAT, { ...IDLE_TURN, error: new GaiaUnreachableError(new GaiaNetworkError('https://pc.local', new Error('reset'))) }));
+        const button = async () => screen.findByTestId('try-again');
+        return { client, button, over, answer: () => act(async () => answer()), refuse: () => act(async () => refuse()) };
+    }
+    const busy = (button: { props: Record<string, unknown> }) => !!button.props['aria-busy'] || !!(button.props.accessibilityState as { busy?: boolean } | undefined)?.busy;
+
+    it('shows at once that it is working, then the reply the PC is still writing', async () => {
+        const { client, button, over, answer } = await lost(true);
+        expect(busy(await button())).toBe(false);
+        await fireEvent.press(await button());
+        expect(busy(await button())).toBe(true);
+        await answer();
+        expect(await screen.findByText(/^It lists/)).toBeTruthy();
+        expect(screen.queryByTestId('try-again')).toBeNull();
+        expect(screen.queryByTestId('reply-error')).toBeNull();
+        expect(client.sent).toEqual([]);
+        expect(useComposerQueueStore.getState().byChat[CHAT] ?? []).toEqual([]);
+        await act(async () => over());
+    });
+
+    it('follows nothing once the chat is closed, and is not left working', async () => {
+        const { client, button, answer } = await lost(true);
+        const attach = jest.spyOn(client, 'attachToRun');
+        await fireEvent.press(await button());
+        await act(async () => void screen.unmount());
+        await answer();
+        expect(attach).not.toHaveBeenCalled();
+        expect(client.sent).toEqual([]);
+        expect(useChatStreamStore.getState().retrying).toEqual({});
+    });
+
+    it('says the PC cannot be reached, and can be tapped again', async () => {
+        const { client, button, refuse } = await lost(false);
+        const before = screen.queryAllByText(new RegExp('Can.t reach')).length;
+        await fireEvent.press(await button());
+        await refuse();
+        expect(busy(await button())).toBe(false);
+        await waitFor(() => expect(screen.queryAllByText(new RegExp('Can.t reach')).length).toBeGreaterThan(before));
+        expect(client.sent).toEqual([]);
     });
 });

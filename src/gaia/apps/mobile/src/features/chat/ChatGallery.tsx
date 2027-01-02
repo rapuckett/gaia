@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Platform, View, useWindowDimensions } from 'react-native';
 
 import type { ActiveModel, Message, AgentPrograms, LocalModelStatus, Session, Settings, StartScreen, StreamEvent, SystemStatus } from '@/api/client.types';
-import { GaiaApiError, GaiaConsentDeclinedError, GaiaNetworkError } from '@/api/errors';
+import { GaiaApiError, GaiaConsentDeclinedError, GaiaNetworkError, GaiaUnreachableError } from '@/api/errors';
 import { PC_ONLY_REFUSAL } from '@/api/constants';
 import { createFakeClient, harnessIn, ONE_AGENT, TWO_AGENTS, withAgent } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
@@ -49,9 +49,10 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `long-title`: a long chat title, to see how much room the header's actions leave it (narrow windows fold Download and the private toggle into More; `#tap=header-more` opens the menu).
  * `long-chat`: many answered questions and no card, so the older ones fade out under the header (`#scroll=transcript:<px>`, `&fontScale=`).
  * `moved-model`: a model GAIA moved. `restore-failed`: the same with a restore that failed, which shows alone. `lost-model`: the longest of them, a chosen cloud model that is gone.
+ * `lost-reply`: the phone lost the PC during a reply. The PC doesn't answer, so Try again stays busy once pressed.
  * `?model=none`: the PC reports no model, so the + menu's Runs on row says Not known yet. Otherwise it says your PC · Local.
  */
-export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'queue-starting', 'queue-starting-one', 'queue-starting-three', 'not-sent', 'not-sent-voice', 'env-offline', 'one-agent', 'one-agent-recovery', 'one-agent-try-again', 'one-agent-recovery-invalid', 'one-agent-recovery-failed', 'one-agent-recovery-kept', 'one-agent-native-failed', 'agent-fast','agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'ask-command', 'ask-command-short', 'ask-write', 'ask-save', 'ask-save-short', 'ask-folder', 'ask-blanks', 'ask-cleared', 'ask-cut', 'ask-huge', 'ask-longest', 'ask-longest-wrapped', 'ask-event', 'ask-files', 'ask-email', 'ask-image', 'ask-image-unknown', 'ask-encoded', 'ask-tool', 'ask-tool-names', 'ask-tool-bare', 'ask-connector', 'ask-rtl', 'ask-command-keyboard', 'ask-write-keyboard', 'panel-from-meter', 'long-title', 'long-chat', 'moved-model', 'restore-failed', 'lost-model'] as const;
+export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'queue-starting', 'queue-starting-one', 'queue-starting-three', 'not-sent', 'not-sent-voice', 'env-offline', 'one-agent', 'one-agent-recovery', 'one-agent-try-again', 'one-agent-recovery-invalid', 'one-agent-recovery-failed', 'one-agent-recovery-kept', 'one-agent-native-failed', 'agent-fast','agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'ask-command', 'ask-command-short', 'ask-write', 'ask-save', 'ask-save-short', 'ask-folder', 'ask-blanks', 'ask-cleared', 'ask-cut', 'ask-huge', 'ask-longest', 'ask-longest-wrapped', 'ask-event', 'ask-files', 'ask-email', 'ask-image', 'ask-image-unknown', 'ask-encoded', 'ask-tool', 'ask-tool-names', 'ask-tool-bare', 'ask-connector', 'ask-rtl', 'ask-command-keyboard', 'ask-write-keyboard', 'panel-from-meter', 'long-title', 'long-chat', 'moved-model', 'restore-failed', 'lost-model', 'lost-reply'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
 
 /** The web has no soft keyboard, so its scene shrinks the screen by an iPhone's: 336 pt, 260 on one with a home button, 200 in landscape. */
@@ -320,6 +321,7 @@ function seedScene(state: ChatGalleryState) {
             pendingPermission: (state === 'permission-room' ? ROOM_PERMISSION : state.startsWith('permission-tall') ? TALL_PERMISSION : PERMISSION) as typeof IDLE_TURN.pendingPermission,
         });
     } else if (state.startsWith('agent-') || ONE_PROGRAMS[state] || state.startsWith('empty') || WAITING_IN[state] || state.startsWith('not-sent') || state === 'panel-from-meter' || state === 'moved-model' || state === 'restore-failed' || state === 'lost-model' || state === 'long-chat' || state === 'failed-no-retry' || state === 'failed-no-retry-unknown') writeTurn('dev', { ...IDLE_TURN });
+    else if (state === 'lost-reply') writeTurn('dev', { ...IDLE_TURN, error: new GaiaUnreachableError(new GaiaNetworkError('https://pc.local', new Error('connection reset'))) });
     else if (state === 'approval') writeTurn('dev', { ...IDLE_TURN, pendingConfirmation: CONFIRMATION as typeof IDLE_TURN.pendingConfirmation });
     else {
         writeTurn('dev', {
@@ -412,6 +414,13 @@ export function ChatGallery({ state, model }: { state: ChatGalleryState; model?:
             return base;
         }
         if (state === 'approval') return base;
+        if (state === 'lost-reply') {
+            // A status that comes through would clear the note.
+            base.getSystemStatus = async () => {
+                throw new GaiaNetworkError('https://pc.local', new Error('connection reset'));
+            };
+            base.getActiveRuns = () => new Promise(() => undefined);
+        }
         if (state === 'question-answer-failed') {
             base.sendUserInput = async () => {
                 throw new GaiaApiError(500, 'Database is locked');

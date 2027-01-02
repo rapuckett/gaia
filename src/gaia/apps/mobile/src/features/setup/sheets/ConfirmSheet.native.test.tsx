@@ -18,4 +18,16 @@ describe('ConfirmSheet footer', () => {
         expect(buttons.map((b) => (b.props as { testID?: string }).testID)).toEqual(['confirm-ok', 'confirm-cancel']);
         for (const b of buttons) expect(b.props).toMatchObject({ full: true, wrap: true });
     });
+
+    it.each([
+        ['the action by default', {}, ['primary', 'secondary']],
+        ['a deletion as dangerous', { danger: true }, ['danger', 'secondary']],
+        ['Cancel when that is the safe choice', { safeCancel: true }, ['secondary', 'primary']],
+    ])('marks %s, with the buttons in the same order', (_name, props, variants) => {
+        const sheet = ConfirmSheet({ open: true, title: 'T', confirmLabel: 'Yes', cancelLabel: 'No', onConfirm: jest.fn(), onCancel: jest.fn(), ...props });
+        const stack = (sheet as ReactElement<{ footer: ReactNode }>).props.footer as ReactElement<{ children: ReactNode }>;
+        const buttons = Children.toArray(stack.props.children) as ReactElement<{ variant?: string; testID?: string }>[];
+        expect(buttons.map((b) => b.props.testID)).toEqual(['confirm-ok', 'confirm-cancel']);
+        expect(buttons.map((b) => b.props.variant)).toEqual(variants);
+    });
 });

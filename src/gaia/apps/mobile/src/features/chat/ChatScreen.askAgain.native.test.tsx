@@ -5,8 +5,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
+import { RETRY_LOOK_LIMIT_MS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import type { FakeGaiaClient } from '@/api/fake';
+import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { translator } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { advance, ANSWER, CHAT, fakePc, message, mountChat, QUESTION, quit, type FakePc } from '@/test-support/unsentChat';
@@ -114,8 +116,8 @@ describeNative('asking again when the try fails', () => {
             expect(contents(pc)).toEqual([QUESTION, 'The hours.']);
         });
 
-        it('after quitting while it waits for a busy chat', async () => {
-            const pc = await kept('Try again', new GaiaApiError(409, 'Busy.'));
+        it.each(ways)('after quitting while %s waits for a busy chat', async (way) => {
+            const pc = await kept(way, new GaiaApiError(409, 'Busy.'));
             await quit();
             const before = pc.client.sent.length;
             pc.refuseWith = null;
@@ -180,6 +182,73 @@ describeNative('asking again when the try fails', () => {
             await advance(5000);
             expect(replaced(pc)).toEqual([1, undefined]);
             expect(contents(pc)).toEqual([QUESTION, 'The hours.']);
+        });
+    });
+
+    describe('a Try again that waits for a busy PC', () => {
+        const waiting = () => (useComposerQueueStore.getState().byChat[CHAT] ?? []).filter((m) => m.state === 'queued');
+
+        it('goes out once when tapped again while the PC is still busy', async () => {
+            const pc = await kept('Try again', new GaiaApiError(409, 'Busy.'));
+            await askAgain['Try again']();
+            expect(waiting()).toHaveLength(1);
+            pc.refuseWith = null;
+            await advance(20_000);
+            expect(contents(pc)).toEqual([QUESTION, 'The hours.']);
+            expect(waiting()).toEqual([]);
+            const sent = pc.client.sent.length;
+            await advance(20_000);
+            expect(pc.client.sent).toHaveLength(sent);
+        });
+
+        it('goes out once when tapped again as the PC gets free', async () => {
+            const pc = await kept('Try again', new GaiaApiError(409, 'Busy.'));
+            const before = pc.client.sent.length;
+            pc.refuseWith = null;
+            await fireEvent.press(screen.getByLabelText(t('msg.tryAgain')));
+            await advance(20_000);
+            expect(pc.client.sent).toHaveLength(before + 1);
+            expect(contents(pc)).toEqual([QUESTION, 'The hours.']);
+            expect(waiting()).toEqual([]);
+        });
+
+        it('does not go out once its question is answered on the PC, and shows that answer', async () => {
+            const pc = await kept('Try again', new GaiaApiError(409, 'Busy.'));
+            const before = pc.client.sent.length;
+            pc.saved.splice(0, 2, message(11, 'user', QUESTION), message(12, 'assistant', 'Answered on the PC'));
+            pc.refuseWith = null;
+            await advance(20_000);
+            expect(pc.client.sent).toHaveLength(before);
+            expect(screen.getByText('Answered on the PC')).toBeTruthy();
+            expect(useComposerQueueStore.getState().byChat[CHAT] ?? []).toEqual([]);
+        });
+
+        it('shows as Not sent, and sends nothing, when the PC does not answer the check in 20 seconds', async () => {
+            const pc = await kept('Try again', new GaiaApiError(409, 'Busy.'));
+            const before = pc.client.sent.length;
+            const answers = pc.client.getActiveRuns;
+            pc.client.getActiveRuns = () => new Promise<never>(() => {});
+            pc.refuseWith = null;
+            await advance(RETRY_LOOK_LIMIT_MS + 10_000);
+            expect(pc.client.sent).toHaveLength(before);
+            expect(contents(pc)).toEqual([QUESTION, ANSWER]);
+            expect(waiting()).toEqual([]);
+            pc.client.getActiveRuns = answers;
+            await fireEvent.press(sendAgain()!);
+            await advance(5000);
+            expect(replaced(pc).slice(before)).toEqual([1]);
+            expect(contents(pc)).toEqual([QUESTION, 'The hours.']);
+        });
+
+        it('stays Not sent, with its reason, once the chat went on', async () => {
+            const pc = await kept('Try again', new GaiaApiError(409, 'Busy.'));
+            const before = pc.client.sent.length;
+            pc.saved.push(message(11, 'user', 'Asked on the PC'), message(12, 'assistant', 'Answered on the PC'));
+            pc.refuseWith = null;
+            await advance(20_000);
+            expect(pc.client.sent).toHaveLength(before);
+            expect(screen.getByText(t('chatError.resendStale'))).toBeTruthy();
+            expect(sendAgain()).toBeTruthy();
         });
     });
 

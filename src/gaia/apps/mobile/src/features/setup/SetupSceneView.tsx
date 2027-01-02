@@ -78,7 +78,10 @@ function confirmRequest(kind: ConfirmScene, t: ReturnType<typeof useT>): Confirm
                 t,
             );
         case 'server-low-disk':
-            return serverConfirmRequest({ code: 'low_disk', acknowledge: 'acknowledge_low_disk', message: 'Not enough free disk space: the models need 30.4 GB and 2.1 GB is free.' }, t);
+            return serverConfirmRequest({
+                code: 'low_disk', acknowledge: 'acknowledge_low_disk', drop: ['Qwen3.6-35B-A3B-GGUF'],
+                message: 'Needs 30.4 GB; only 20.1 GB free on D:\\models. Free 20.3 GB to keep 10 GB spare, or skip Qwen3.6-35B-A3B-GGUF (saves 23.3 GB).',
+            }, t);
         case 'server-no-fit':
             return serverConfirmRequest({ code: 'no_fit', acknowledge: 'acknowledge_no_fit', message: 'Qwen3.6 35B A3B needs 26.8 GB and this PC has 16 GB for models.' }, t);
     }

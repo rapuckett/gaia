@@ -10,6 +10,8 @@ import type { SetupCatalogEntry } from '@webui/types';
 
 import { GaiaApiError } from '@/api/errors';
 import type { Translate } from '@/i18n/useT';
+import { drawnForms } from '@/ui/text/catalogForms';
+import { fitBreaks } from '@/ui/text/fitBreaks';
 
 import { createConfirmBroker } from './ConfirmSheet';
 import { logsByStage } from './logLines';
@@ -117,6 +119,57 @@ describe('confirm wording', () => {
     it('re-download in Arabic keeps "(6.0 GB)" as one unbreakable left-to-right unit with the parentheses inside', () => {
         const [body] = redownloadRequest('Qwen3 4B', 6_000_000_000, translator('ar')).body;
         expect(body).toContain('\u2068(6.0\u00A0GB)\u2069');
+    });
+
+    it('only the low-disk questions make the safe choice stand out', () => {
+        expect(lowDiskRequest({ needGb: 23.3, freeGb: 10, freeUpGb: 13.3 }, t).safeCancel).toBe(true);
+        expect(serverConfirmRequest({ code: 'low_disk', message: 'msg', acknowledge: 'acknowledge_low_disk' }, t).safeCancel).toBe(true);
+        expect(serverConfirmRequest({ code: 'no_fit', message: 'msg', acknowledge: 'acknowledge_no_fit' }, t).safeCancel).toBeFalsy();
+        expect(noFitRequest([{ name: 'Big', why: 'w' }], t).safeCancel).toBeFalsy();
+        expect(redownloadRequest('Qwen3 4B', 6_000_000_000, t).safeCancel).toBeFalsy();
+    });
+
+    const QWEN = 'Qwen3.6-35B-A3B-GGUF';
+    const LOW_DISK = { code: 'low_disk', acknowledge: 'acknowledge_low_disk', message: `m, or skip ${QWEN} (saves 23.3 GB).`, free_up_gb: 5.3, reserve_gb: 10, path: 'D:\\models', drop: [QWEN] } as const;
+    const figures = (need_gb: number, free_gb: number) => ({ ...LOW_DISK, drop: [QWEN], need_gb, free_gb });
+
+    it.each([
+        ['en', 'This download leaves only 4.7 GB free on D:\\models. Free 5.3 GB to keep 10 GB spare.'],
+        ['de', 'Nach diesem Download sind nur noch 4.7 GB frei auf D:\\models. Gib 5.3 GB frei, damit 10 GB Reserve bleiben.'],
+        ['es-419', 'Esta descarga deja solo 4.7 GB libres en D:\\models. Libera 5.3 GB para conservar 10 GB de reserva.'],
+        ['pt-BR', 'Este download deixa só 4.7 GB livres em D:\\models. Libere 5.3 GB para manter 10 GB de reserva.'],
+    ])('one model that fits and leaves little says so in %s', (code, text) => {
+        const [body] = serverConfirmRequest(figures(23.3, 28), translator(code), { oneModel: true }).body;
+        expect(stripIsolates(body!).startsWith(text)).toBe(true);
+        expect(body).not.toContain(QWEN);
+    });
+
+    it('one model in Arabic keeps the path and sizes left to right', () => {
+        const [body] = serverConfirmRequest(figures(23.3, 28), translator('ar'), { oneModel: true }).body;
+        expect(body).toContain('\u2066D:\\models\u2069');
+        expect(body).toContain('\u206610 GB\u2069');
+        expect(body).not.toContain(QWEN);
+    });
+
+    it('one model bigger than the free space says what it needs, and can still be downloaded', () => {
+        const r = serverConfirmRequest({ ...figures(23.3, 20), free_up_gb: 13.3 }, translator('en'), { oneModel: true });
+        expect(r.body).toEqual(['Needs 23.3 GB; only 20.0 GB free on D:\\models. Free 13.3 GB to keep 10 GB spare.']);
+        expect(r.confirmLabel).toBe('Download anyway');
+        expect(r.safeCancel).toBe(true);
+    });
+
+    it('one model without the figures, or several models, keep the PC\'s message', () => {
+        const message = { code: 'low_disk', message: 'msg', acknowledge: 'acknowledge_low_disk' } as const;
+        expect(serverConfirmRequest(message, t, { oneModel: true }).body).toEqual(['msg']);
+        expect(serverConfirmRequest(figures(23.3, 28), t).body).toEqual([LOW_DISK.message]);
+    });
+
+    it('a model the PC names moves to the next line whole when it fits one', () => {
+        const message = `Free 5.3 GB, or skip ${QWEN} (saves 23.3 GB).`;
+        serverConfirmRequest({ ...figures(23.3, 28), message }, t);
+        const font = { size: 16, heavy: false };
+        const drawn = fitBreaks(drawnForms(message)?.broken ?? message, 288, font, font);
+        expect(stripIsolates(drawn)).toContain(QWEN.replace(/-/g, '\u2011'));
     });
 
     it('a server no-fit says "use it anyway" with the server message', () => {

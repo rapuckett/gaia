@@ -20,7 +20,7 @@ export function useLowDiskDownload() {
             } catch (err) {
                 const detail = setupConfirmFrom(err);
                 if (detail?.code !== 'low_disk' || detail.acknowledge !== 'acknowledge_low_disk') throw err;
-                if (!(await ask({ ...serverConfirmRequest(detail, t), cancelLabel: t('setup.cancel') }))) return false;
+                if (!(await ask({ ...serverConfirmRequest(detail, t, { oneModel: true }), cancelLabel: t('setup.cancel') }))) return false;
                 await send(true);
             }
             return true;
