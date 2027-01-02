@@ -726,3 +726,16 @@ class TestLastModelSetting:
         reloaded = self._cfg().load(path)
         assert reloaded.last_provider == "fireworks"
         assert reloaded.last_model == "fireworks.deepseek-v4p1-flash-1214"
+
+
+def test_ask_mode_saves_for_the_terminal_app_and_leaves_agent_ui_chats_in_ask(
+    monkeypatch, tmp_path
+):
+    from gaia.ui import permissions
+
+    _run_main(["config", "set", "ask_mode", "true"], monkeypatch, tmp_path)
+
+    saved = json.loads((tmp_path / "config.json").read_text())
+    assert saved["ask_mode"] is True
+    assert saved.get("auto_mode", False) is False
+    assert permissions.default_mode() == permissions.MODE_ASK

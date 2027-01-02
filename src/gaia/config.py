@@ -379,9 +379,10 @@ class GaiaConfig:
         auto_mode: Start every new Agent UI chat in Auto, where GAIA decides
             which gated calls need asking (``gaia.ui.auto_mode``). Off by
             default, so new chats start in Ask; ``full_access`` wins when both
-            are set. The terminal UI has no Auto yet: a session starts in
-            accept edits once its folder is trusted (``/trust`` trusts it and
-            switches at once), and in ask before that.
+            are set. The terminal UI has no Auto yet; see ``ask_mode``.
+        ask_mode: Start every new terminal UI session in ask, even in a
+            trusted folder. Off by default. Only the terminal UI reads it; the
+            Agent UI's new chats follow ``auto_mode``.
         last_provider: Provider of the model last chosen in the TUI
             (``local``, ``fireworks``, ``amd``, ``claude``, ...). Saved with
             ``last_model`` after every switch the agent confirms.
@@ -559,6 +560,7 @@ class GaiaConfig:
     vision_model: Optional[str] = None
     full_access: bool = False
     auto_mode: bool = False
+    ask_mode: bool = False
     last_provider: Optional[str] = None
     last_model: Optional[str] = None
     lemonade_mode: Optional[str] = None
